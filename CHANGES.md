@@ -2,6 +2,22 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-15 · main — Banks, presets and main panel
+
+- Main panel: FILTER (cutoff, resonance) and ENV 1 (attack, sustain) knobs plus all 16
+  MIDI A–P controllers on two rows, sized to the window; the display shows the AMP ADSR
+  while the ENV knobs move. PAGE A/B removed; SAVE, COPY and MATRIX on the bottom rail.
+- BANKS & PRESETS button in the toolbar; double-click a preset to load it; favorites
+  (star per preset, `favorites.json`) and a FAVORITES filter.
+- The last active bank (`last_bank.json`) and the 16 channels (`last_session.x3multi.json`,
+  saved every 5 s when changed and on exit) are restored at startup.
+- Unsaved preset changes marked with `*`; a blocking modal while presets are saved;
+  COPY saves the current state as "<name> COPY"; SAVE asks for the category.
+- VOICE & FILTER parameters routed in the Modulation Matrix show a dot; MIDI A–P already
+  used are marked in the matrix source lists; larger matrix text.
+- EXPORT CC .JSON: all MIDI CC assignments and their routings as a JSON file.
+- E4B MERGE TO BANK shows a progress modal (preset n / total, sample extraction).
+
 ## 2026-12-15 · main — MIDI and audio devices
 
 - The audio driver / device / sample rate / buffer and the MIDI input are saved

@@ -20,6 +20,8 @@ pub struct PresetSummary {
     pub file_path: String,
     pub is_factory: bool,
     pub zone_count: usize,
+    #[serde(default)]
+    pub favorite: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -199,7 +201,7 @@ impl BankManager {
             }
         }
 
-        Self {
+        let mut mgr = Self {
             base_dir,
             presets_dir,
             banks_dir,
@@ -208,6 +210,32 @@ impl BankManager {
             categories,
             active_bank_id: FACTORY_BANK_ID.to_string(),
             factory_presets,
+        };
+        // Reopen the bank that was active when the app was last closed, if it still exists
+        if let Some(last) = mgr.load_last_bank_id() {
+            if mgr.resolve_bank_path(&last).is_some() {
+                mgr.active_bank_id = last;
+            }
+        }
+        mgr
+    }
+
+    fn last_bank_path(&self) -> PathBuf {
+        self.base_dir.join("last_bank.json")
+    }
+
+    fn load_last_bank_id(&self) -> Option<String> {
+        let text = fs::read_to_string(self.last_bank_path()).ok()?;
+        let v: serde_json::Value = serde_json::from_str(&text).ok()?;
+        v.get("active_bank_id")?.as_str().map(|s| s.to_string()).filter(|s| !s.trim().is_empty())
+    }
+
+    /// Sets the active bank and remembers it for the next launch.
+    pub fn set_active_bank(&mut self, bank_id: &str) {
+        self.active_bank_id = bank_id.to_string();
+        let json = serde_json::json!({ "active_bank_id": bank_id });
+        if let Ok(text) = serde_json::to_string_pretty(&json) {
+            let _ = fs::write(self.last_bank_path(), text);
         }
     }
 
@@ -282,9 +310,9 @@ impl BankManager {
         let mut next = BankManager::new(new_base_dir);
         if !prev_active_bank_id.is_empty() && next.resolve_bank_path(prev_active_bank_id).is_some()
         {
-            next.active_bank_id = prev_active_bank_id.to_string();
+            next.set_active_bank(prev_active_bank_id);
         } else if let Some(first) = next.list_banks().into_iter().next() {
-            next.active_bank_id = first.id;
+            next.set_active_bank(&first.id);
         }
         Ok((next, warnings))
     }
@@ -457,7 +485,7 @@ impl BankManager {
 
     pub fn select_bank(&mut self, bank_id: &str) -> Result<(), String> {
         let (_path, meta) = self.read_bank_meta_by_id(bank_id)?;
-        self.active_bank_id = meta.id;
+        self.set_active_bank(&meta.id);
         Ok(())
     }
 
@@ -481,7 +509,7 @@ impl BankManager {
             presets: Vec::new(),
         };
         let path = self.write_bank(&bank)?;
-        self.active_bank_id = id.clone();
+        self.set_active_bank(&id);
         Ok(BankInfo {
             id,
             name: display_name,
@@ -499,7 +527,7 @@ impl BankManager {
             fs::remove_file(&path).map_err(|e| format!("Failed to delete bank: {}", e))?;
         }
         if self.active_bank_id == bank_id {
-            self.active_bank_id = FACTORY_BANK_ID.to_string();
+            self.set_active_bank(FACTORY_BANK_ID);
         }
         Ok(())
     }
@@ -526,7 +554,7 @@ impl BankManager {
             bank.presets.push(to_store);
         }
         let path = self.write_bank(&bank)?;
-        self.active_bank_id = bank.id.clone();
+        self.set_active_bank(&bank.id);
         Ok(BankInfo {
             is_factory: bank.id == FACTORY_BANK_ID,
             id: bank.id,
@@ -672,11 +700,25 @@ impl BankManager {
         programs: &[ChannelProgram],
         collect_samples: bool,
     ) -> Result<(BankInfo, usize), String> {
+        self.merge_programs_into_bank_with_progress(target_bank_id, programs, collect_samples, |_, _, _| {})
+    }
+
+    /// Same as `merge_programs_into_bank`, calling `on_progress(done, total, preset_name)`
+    /// before each preset and once more (done == total) before the bank file is written.
+    pub fn merge_programs_into_bank_with_progress(
+        &mut self,
+        target_bank_id: &str,
+        programs: &[ChannelProgram],
+        collect_samples: bool,
+        mut on_progress: impl FnMut(usize, usize, &str),
+    ) -> Result<(BankInfo, usize), String> {
         let mut bank = self.read_bank_by_id(target_bank_id)?;
         let bank_path = self.bank_file_path(&bank.id);
         let mut added = 0usize;
+        let total = programs.len();
 
-        for prog in programs {
+        for (i, prog) in programs.iter().enumerate() {
+            on_progress(i, total, &prog.name);
             let mut item = prog.clone();
             if collect_samples {
                 collect_zone_samples(&mut item, &bank_path)?;
@@ -702,8 +744,9 @@ impl BankManager {
             added += 1;
         }
 
+        on_progress(total, total, "");
         let path = self.write_bank(&bank)?;
-        self.active_bank_id = bank.id.clone();
+        self.set_active_bank(&bank.id);
         Ok((
             BankInfo {
                 is_factory: bank.id == FACTORY_BANK_ID,
@@ -815,6 +858,55 @@ impl BankManager {
     }
 
     pub fn list_presets(&self) -> Vec<PresetSummary> {
+        let favs = self.load_favorites();
+        let mut out = self.list_presets_raw();
+        let bank_favs = favs.get(&self.active_bank_id);
+        for p in &mut out {
+            p.favorite = bank_favs
+                .map(|names| names.iter().any(|n| n.eq_ignore_ascii_case(&p.name)))
+                .unwrap_or(false);
+        }
+        out
+    }
+
+    fn favorites_path(&self) -> PathBuf {
+        self.base_dir.join("favorites.json")
+    }
+
+    /// Favorite preset names per bank id.
+    fn load_favorites(&self) -> std::collections::BTreeMap<String, Vec<String>> {
+        fs::read_to_string(self.favorites_path())
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default()
+    }
+
+    /// Toggles the favorite flag of a preset (by index in the bank); returns the new state.
+    pub fn toggle_favorite(&mut self, bank_id: &str, preset_index: usize) -> Result<bool, String> {
+        let (_path, meta) = self.read_bank_meta_by_id(bank_id)?;
+        let name = meta
+            .presets
+            .get(preset_index)
+            .map(|p| p.name.clone())
+            .ok_or_else(|| "Preset index out of range".to_string())?;
+        let mut favs = self.load_favorites();
+        let list = favs.entry(meta.id.clone()).or_default();
+        let now_fav = if let Some(pos) = list.iter().position(|n| n.eq_ignore_ascii_case(&name)) {
+            list.remove(pos);
+            false
+        } else {
+            list.push(name);
+            true
+        };
+        favs.retain(|_, v| !v.is_empty());
+        let json = serde_json::to_string_pretty(&favs)
+            .map_err(|e| format!("Failed to serialize favorites: {}", e))?;
+        fs::write(self.favorites_path(), json)
+            .map_err(|e| format!("Failed to save favorites: {}", e))?;
+        Ok(now_fav)
+    }
+
+    fn list_presets_raw(&self) -> Vec<PresetSummary> {
         if let Ok((path, bank)) = self.read_bank_meta_by_id(&self.active_bank_id) {
             let is_fact_bank = bank.id == FACTORY_BANK_ID;
             let bank_path = path.to_string_lossy().to_string();
@@ -829,6 +921,7 @@ impl BankManager {
                     file_path: format!("{}#{}", bank_path, idx),
                     is_factory: is_fact_bank && idx < self.factory_presets.len(),
                     zone_count: prog.zones.len(),
+                    favorite: false,
                 })
                 .collect();
         }
@@ -843,6 +936,7 @@ impl BankManager {
                 file_path: format!("factory://{}", idx),
                 is_factory: true,
                 zone_count: prog.zones.len(),
+                favorite: false,
             })
             .collect()
     }
@@ -944,6 +1038,35 @@ impl BankManager {
             .map_err(|e| format!("Failed to serialize Multi-Setup: {}", e))?;
         fs::write(path, json).map_err(|e| format!("Failed to write Multi-Setup: {}", e))?;
         Ok(path.to_string_lossy().to_string())
+    }
+
+    /// Serializes the rack as a Multi-Setup without copying samples (zones keep
+    /// their original sample paths). Used for the automatic last-session file.
+    pub fn multi_setup_json(
+        name: String,
+        bpm: f32,
+        channels: &[ChannelRuntime; NUM_CHANNELS],
+        bus_config: &BusMatrixConfig,
+        macro_ccs: &[u8; 16],
+        macro_vals: &[f32; 16],
+    ) -> Result<String, String> {
+        let mut macros = default_macros();
+        for (i, m) in macros.iter_mut().enumerate() {
+            m.cc = macro_ccs[i];
+            m.value = macro_vals[i];
+        }
+        let setup = MultiSetup {
+            name,
+            bpm,
+            channels: channels
+                .iter()
+                .map(|ch| MultiChannelEntry { program: ch.program.clone(), mix: ch.mix })
+                .collect(),
+            bus_config: bus_config.clone(),
+            macros,
+        };
+        serde_json::to_string_pretty(&setup)
+            .map_err(|e| format!("Failed to serialize Multi-Setup: {}", e))
     }
 
     pub fn load_multi_setup(&self, path: &Path) -> Result<MultiSetup, String> {

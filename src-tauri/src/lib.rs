@@ -211,6 +211,71 @@ fn snapshot_rack_parts(
     }
 }
 
+/// Applies a loaded Multi-Setup (BPM, bus matrix, macros, 16 channels) to the engine.
+fn apply_multi_setup(audio: &AudioEngine, setup: bank_manager::MultiSetup) {
+    audio.send(AudioCommand::SetBpm(setup.bpm));
+    *lock_unpoisoned(&audio.shadow_bus_cfg) = setup.bus_config.clone();
+    audio.send(AudioCommand::SetBusConfig(setup.bus_config));
+
+    for (i, m) in setup.macros.iter().take(NUM_MACROS).enumerate() {
+        audio.telemetry.macro_ccs[i].store(m.cc.min(127), Ordering::Relaxed);
+        audio.send(AudioCommand::SetMacroValue {
+            index: i,
+            value: m.value,
+        });
+    }
+
+    for (ch_idx, entry) in setup.channels.into_iter().take(NUM_CHANNELS).enumerate() {
+        apply_channel_program(audio, ch_idx, entry.program);
+        lock_unpoisoned(&audio.shadow_channels)[ch_idx].mix = entry.mix;
+        audio.send(AudioCommand::SetChannelMix {
+            channel: ch_idx,
+            mix: entry.mix,
+        });
+    }
+}
+
+// ==================== LAST SESSION (16 CHANNELS) AUTOSAVE ====================
+
+const LAST_SESSION_FILE: &str = "last_session.x3multi.json";
+
+fn current_session_json(audio: &AudioEngine) -> Result<String, String> {
+    let chs = lock_unpoisoned(&audio.shadow_channels).clone();
+    let bus_cfg = lock_unpoisoned(&audio.shadow_bus_cfg).clone();
+    let bpm = (audio.telemetry.bpm_hundredths.load(Ordering::Relaxed) as f32) / 100.0;
+    let mut macro_ccs = [0u8; NUM_MACROS];
+    let mut macro_vals = [0.0f32; NUM_MACROS];
+    for i in 0..NUM_MACROS {
+        macro_ccs[i] = audio.telemetry.macro_ccs[i].load(Ordering::Relaxed);
+        macro_vals[i] = (audio.telemetry.macro_values[i].load(Ordering::Relaxed) as f32) / 10000.0;
+    }
+    BankManager::multi_setup_json(
+        "Last Session".to_string(),
+        bpm,
+        &chs,
+        &bus_cfg,
+        &macro_ccs,
+        &macro_vals,
+    )
+}
+
+/// Writes the session file only when it differs from `last`; atomic via temp + rename.
+fn save_session_if_changed(audio: &AudioEngine, dir: &Path, last: &mut String) {
+    let Ok(json) = current_session_json(audio) else {
+        return;
+    };
+    if json == *last {
+        return;
+    }
+    let _ = std::fs::create_dir_all(dir);
+    let tmp = dir.join(format!("{}.tmp", LAST_SESSION_FILE));
+    if std::fs::write(&tmp, &json).is_ok()
+        && std::fs::rename(&tmp, dir.join(LAST_SESSION_FILE)).is_ok()
+    {
+        *last = json;
+    }
+}
+
 fn apply_channel_program(audio: &AudioEngine, channel: usize, program: ChannelProgram) {
     if channel >= NUM_CHANNELS {
         return;
@@ -825,6 +890,15 @@ async fn e4b_load_bank_to_multi(state: State<'_, AppState>) -> Result<FullRackSt
     .map_err(|e| format!("State snapshot failed: {}", e))
 }
 
+/// Progress of a long import, streamed to the UI's progress modal.
+#[derive(Debug, Clone, Serialize)]
+struct ImportProgress {
+    done: usize,
+    total: usize,
+    /// Preset being processed ("" while the bank file is written).
+    name: String,
+}
+
 #[tauri::command]
 async fn e4b_merge_to_bank(
     state: State<'_, AppState>,
@@ -832,6 +906,7 @@ async fn e4b_merge_to_bank(
     new_bank_name: Option<String>,
     preset_indices: Option<Vec<usize>>,
     collect_samples: bool,
+    on_progress: Channel<ImportProgress>,
 ) -> Result<FullRackState, String> {
     let (e4b_name, selected_programs) = {
         let guard = lock_unpoisoned(&state.loaded_e4b);
@@ -873,7 +948,14 @@ async fn e4b_merge_to_bank(
                     .unwrap_or(&e4b_name);
                 bm.create_bank(name)?.id
             };
-            bm.merge_programs_into_bank(&bank_id, &selected_programs, collect_samples)?;
+            bm.merge_programs_into_bank_with_progress(
+                &bank_id,
+                &selected_programs,
+                collect_samples,
+                |done, total, name| {
+                    let _ = on_progress.send(ImportProgress { done, total, name: name.to_string() });
+                },
+            )?;
         }
         Ok(snapshot_rack_parts(&audio, &bank, &default_data_dir))
     })
@@ -928,6 +1010,25 @@ async fn bank_delete(
     .map_err(|e| format!("Bank delete task failed: {}", e))?
 }
 
+/// Applies the name / category chosen in the SAVE dialog to the channel's program
+/// (blank values keep the current ones) and returns a copy of it to save.
+fn rename_channel_program(
+    state: &AppState,
+    channel: usize,
+    preset_name: &str,
+    category: Option<&str>,
+) -> ChannelProgram {
+    let mut chs = lock_unpoisoned(&state.audio.shadow_channels);
+    let prog = &mut chs[channel].program;
+    if !preset_name.trim().is_empty() {
+        prog.name = preset_name.trim().to_string();
+    }
+    if let Some(cat) = category.map(str::trim).filter(|c| !c.is_empty()) {
+        prog.category = cat.to_string();
+    }
+    prog.clone()
+}
+
 #[tauri::command]
 async fn bank_save_channel_preset(
     state: State<'_, AppState>,
@@ -935,19 +1036,12 @@ async fn bank_save_channel_preset(
     bank_id: String,
     preset_name: String,
     collect_samples: bool,
+    category: Option<String>,
 ) -> Result<FullRackState, String> {
     if channel >= NUM_CHANNELS {
         return Err("Invalid channel".to_string());
     }
-    let mut prog = lock_unpoisoned(&state.audio.shadow_channels)[channel]
-        .program
-        .clone();
-    if !preset_name.trim().is_empty() {
-        prog.name = preset_name.trim().to_string();
-        lock_unpoisoned(&state.audio.shadow_channels)[channel]
-            .program
-            .name = prog.name.clone();
-    }
+    let prog = rename_channel_program(&state, channel, &preset_name, category.as_deref());
     let audio = Arc::clone(&state.audio);
     let bank = Arc::clone(&state.bank);
     let default_data_dir = state.default_data_dir.clone();
@@ -974,6 +1068,23 @@ async fn bank_remove_preset(
     })
     .await
     .map_err(|e| format!("Preset remove task failed: {}", e))?
+}
+
+#[tauri::command]
+async fn bank_toggle_favorite(
+    state: State<'_, AppState>,
+    bank_id: String,
+    preset_index: usize,
+) -> Result<FullRackState, String> {
+    let audio = Arc::clone(&state.audio);
+    let bank = Arc::clone(&state.bank);
+    let default_data_dir = state.default_data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<FullRackState, String> {
+        lock_unpoisoned(&bank).toggle_favorite(&bank_id, preset_index)?;
+        Ok(snapshot_rack_parts(&audio, &bank, &default_data_dir))
+    })
+    .await
+    .map_err(|e| format!("Favorite toggle task failed: {}", e))?
 }
 
 #[tauri::command]
@@ -1357,6 +1468,39 @@ async fn preset_load_json_dialog(
     Ok(Some(snap))
 }
 
+/// Shows a "Save as" dialog for a JSON file built by the UI and writes it.
+/// Returns the saved path, or None if the dialog was cancelled.
+#[tauri::command]
+async fn json_save_dialog(
+    app: AppHandle,
+    default_name: String,
+    filter_name: String,
+    content: String,
+) -> Result<Option<String>, String> {
+    serde_json::from_str::<serde_json::Value>(&content)
+        .map_err(|e| format!("Invalid JSON to export: {}", e))?;
+    let app_clone = app.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app_clone
+            .dialog()
+            .file()
+            .set_file_name(default_name)
+            .add_filter(filter_name, &["json"])
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|e| format!("Dialog error: {}", e))?;
+    let Some(file_path) = picked else {
+        return Ok(None);
+    };
+    let path_buf = file_path
+        .into_path()
+        .map_err(|e| format!("Invalid save path: {}", e))?;
+    std::fs::write(&path_buf, content)
+        .map_err(|e| format!("Failed to write '{}': {}", path_buf.display(), e))?;
+    Ok(Some(path_buf.to_string_lossy().to_string()))
+}
+
 #[tauri::command]
 async fn preset_save_channel_dialog(
     app: AppHandle,
@@ -1364,19 +1508,12 @@ async fn preset_save_channel_dialog(
     channel: usize,
     preset_name: String,
     collect_samples: bool,
+    category: Option<String>,
 ) -> Result<Option<String>, String> {
     if channel >= NUM_CHANNELS {
         return Err("Invalid channel".to_string());
     }
-    let mut prog = lock_unpoisoned(&state.audio.shadow_channels)[channel]
-        .program
-        .clone();
-    if !preset_name.trim().is_empty() {
-        prog.name = preset_name.trim().to_string();
-        lock_unpoisoned(&state.audio.shadow_channels)[channel]
-            .program
-            .name = prog.name.clone();
-    }
+    let prog = rename_channel_program(&state, channel, &preset_name, category.as_deref());
 
     let default_dir = lock_unpoisoned(&state.bank).presets_dir.clone();
     let default_name = format!("{}.json", prog.name.replace(' ', "_"));
@@ -1527,27 +1664,7 @@ async fn multi_load_dialog(
     let default_data_dir = state.default_data_dir.clone();
     let snapshot = tauri::async_runtime::spawn_blocking(move || -> Result<FullRackState, String> {
         let setup = lock_unpoisoned(&bank).load_multi_setup(Path::new(&path_buf))?;
-
-        audio.send(AudioCommand::SetBpm(setup.bpm));
-        *lock_unpoisoned(&audio.shadow_bus_cfg) = setup.bus_config.clone();
-        audio.send(AudioCommand::SetBusConfig(setup.bus_config));
-
-        for (i, m) in setup.macros.iter().take(NUM_MACROS).enumerate() {
-            audio.telemetry.macro_ccs[i].store(m.cc.min(127), Ordering::Relaxed);
-            audio.send(AudioCommand::SetMacroValue {
-                index: i,
-                value: m.value,
-            });
-        }
-
-        for (ch_idx, entry) in setup.channels.into_iter().take(NUM_CHANNELS).enumerate() {
-            apply_channel_program(&audio, ch_idx, entry.program);
-            lock_unpoisoned(&audio.shadow_channels)[ch_idx].mix = entry.mix;
-            audio.send(AudioCommand::SetChannelMix {
-                channel: ch_idx,
-                mix: entry.mix,
-            });
-        }
+        apply_multi_setup(&audio, setup);
 
         Ok(snapshot_rack_parts(&audio, &bank, &default_data_dir))
     })
@@ -1644,6 +1761,25 @@ pub fn run() {
                 }
             }
 
+            // Restore the 16 channels as they were at the last close, then keep the
+            // session file up to date (every 5 s when something changed, and on exit).
+            let session_path = default_data_dir.join(LAST_SESSION_FILE);
+            if session_path.is_file() {
+                match lock_unpoisoned(&bank).load_multi_setup(&session_path) {
+                    Ok(setup) => apply_multi_setup(&audio, setup),
+                    Err(e) => eprintln!("Could not restore last session: {}", e),
+                }
+            }
+            let audio_save = Arc::clone(&audio);
+            let session_dir = default_data_dir.clone();
+            thread::spawn(move || {
+                let mut last = current_session_json(&audio_save).unwrap_or_default();
+                loop {
+                    thread::sleep(Duration::from_secs(5));
+                    save_session_if_changed(&audio_save, &session_dir, &mut last);
+                }
+            });
+
             app.manage(AppState {
                 audio,
                 midi,
@@ -1692,6 +1828,7 @@ pub fn run() {
             bank_delete,
             bank_save_channel_preset,
             bank_remove_preset,
+            bank_toggle_favorite,
             bank_assign_category,
             bank_category_add,
             bank_category_rename,
@@ -1705,8 +1842,16 @@ pub fn run() {
             preset_load_json_dialog,
             preset_save_channel_dialog,
             multi_save_dialog,
+            json_save_dialog,
             multi_load_dialog,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running SY.CORE Z-16");
+        .build(tauri::generate_context!())
+        .expect("error while building SY.CORE Z-16")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                let state = app.state::<AppState>();
+                let mut last = String::new();
+                save_session_if_changed(&state.audio, &state.default_data_dir, &mut last);
+            }
+        });
 }

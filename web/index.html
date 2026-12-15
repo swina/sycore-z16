@@ -862,15 +862,37 @@ html, body {
 
 /* ==================== 8 HARDWARE ROTARY KNOBS WITH AMBER LED RINGS ==================== */
 #knob-bank {
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 10px;
+  --kn: 96px; /* knob diameter, set by layoutKnobBank() from the available space */
+  display: flex;
   align-items: center;
+  justify-content: center;
+  gap: calc(var(--kn) * 0.55);
   padding: 6px 4px;
   flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
+.kb-sec { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.kb-params { flex: 2 1 0; }
+.kb-matrix { flex: 8 1 0; }
+.kb-row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.kb-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: var(--text-2);
+  line-height: 14px;
+  margin-top: 6px;
+}
+.kb-head::before, .kb-head::after { content: ''; flex: 1; height: 1px; background: #2a3442; }
+.kb-head-spacer { visibility: hidden; }
 
 .knob-unit {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -879,8 +901,8 @@ html, body {
 
 .knob-wrap {
   position: relative;
-  width: 96px;
-  height: 96px;
+  width: var(--kn, 96px);
+  height: var(--kn, 96px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -899,8 +921,8 @@ html, body {
 }
 
 .knob-cap {
-  width: 58px;
-  height: 58px;
+  width: calc(var(--kn, 96px) * 0.6);
+  height: calc(var(--kn, 96px) * 0.6);
   border-radius: 50%;
   background:
     conic-gradient(from 0deg, #363e49, #151920, #3f4854, #14181e, #333b46, #171b22, #363e49);
@@ -927,7 +949,7 @@ html, body {
   left: 50%;
   transform: translateX(-50%);
   width: 3px;
-  height: 14px;
+  height: calc(var(--kn, 96px) * 0.146);
   background: var(--amber-bright);
   border-radius: 2px;
   box-shadow: 0 0 6px rgba(255, 180, 60, 0.9);
@@ -942,7 +964,7 @@ html, body {
   text-shadow: 0 0 6px rgba(255, 159, 28, 0.35);
   text-transform: uppercase;
   text-align: center;
-  max-width: 115px;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1546,12 +1568,19 @@ select:focus, input:focus { border-color: var(--amber); }
 
 /* MODULATION MATRIX PAGE */
 .mod-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1; }
-.mod-table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 10px; }
-.mod-table th { text-align: left; color: var(--text-2); font-size: 9px; padding: 5px 5px; border-bottom: 1px solid #2a3442; text-transform: uppercase; }
-.mod-table td { padding: 4px 4px; border-bottom: 1px solid #1b232e; vertical-align: middle; }
-.mod-table select { width: 100%; font-size: 10px; }
+.mod-table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 12px; }
+.mod-table th { text-align: left; color: var(--text-2); font-size: 10px; padding: 6px 5px; border-bottom: 1px solid #2a3442; text-transform: uppercase; }
+.mod-table td { padding: 5px 4px; border-bottom: 1px solid #1b232e; vertical-align: middle; }
+.mod-table select { width: 100%; font-size: 12px; padding: 2px 3px; }
+.mod-table select.src-shared { color: var(--amber-bright); }
 .mod-amt-cell { display: flex; align-items: center; gap: 5px; }
-.mod-amt-val { width: 44px; text-align: right; color: var(--amber-bright); font-size: 10px; }
+.mod-amt-val { width: 48px; text-align: right; color: var(--amber-bright); font-size: 12px; }
+/* Dot next to a VOICE & FILTER parameter that is a Modulation Matrix destination */
+.mod-dot {
+  display: none; width: 6px; height: 6px; border-radius: 50%; margin-left: 5px; vertical-align: middle;
+  background: var(--phosphor); box-shadow: 0 0 5px rgba(20, 241, 178, 0.85); cursor: help;
+}
+.mod-dot.on { display: inline-block; }
 .coord-badge { display: inline-block; padding: 1px 4px; font-size: 8px; border: 1px solid var(--phosphor-dim); color: var(--phosphor); margin-left: 4px; }
 
 /* KEYMAP & ZONES PAGE */
@@ -1625,6 +1654,26 @@ select:focus, input:focus { border-color: var(--amber); }
 /* INLINE MODALS */
 .modal-backdrop { position: fixed; inset: 0; background: rgba(4, 6, 9, 0.84); display: none; align-items: center; justify-content: center; z-index: 900; }
 .modal-backdrop.open { display: flex; }
+/* Blocking "busy" modal shown while a preset is being saved / copied */
+#modal-busy { z-index: 5000; cursor: progress; background: rgba(4, 6, 9, 0.9); }
+.busy-box {
+  display: flex; align-items: center; gap: 14px; padding: 18px 26px;
+  background: #0b1016; border: 1px solid var(--amber); border-radius: 4px;
+  font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.08em; color: var(--amber-bright);
+  box-shadow: 0 0 24px rgba(255, 159, 28, 0.25);
+}
+.busy-spinner {
+  width: 18px; height: 18px; border-radius: 50%;
+  border: 2px solid rgba(255, 159, 28, 0.25); border-top-color: var(--amber-bright);
+  animation: busy-spin 0.8s linear infinite;
+}
+@keyframes busy-spin { to { transform: rotate(360deg); } }
+.busy-text { display: flex; flex-direction: column; gap: 8px; min-width: 360px; }
+.busy-progress { display: flex; flex-direction: column; gap: 5px; }
+.busy-progress[hidden] { display: none; }
+.busy-bar { height: 8px; background: #121922; border: 1px solid #2a3442; border-radius: 2px; overflow: hidden; }
+.busy-bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #c46d00, var(--amber-bright)); transition: width 0.15s; }
+.busy-detail { font-size: 10px; letter-spacing: 0.04em; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 460px; }
 .modal-card { background: #12171e; border: 1px solid var(--amber); width: 580px; max-width: 92vw; max-height: 82vh; display: flex; flex-direction: column; border-radius: 4px; box-shadow: 0 12px 40px rgba(0,0,0,0.85); }
 .modal-card.modal-wide { width: 940px; max-width: 96vw; max-height: 90vh; }
 .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: #0b0e13; border-bottom: 1px solid #252f3d; }
@@ -1633,6 +1682,7 @@ select:focus, input:focus { border-color: var(--amber); }
 .modal-list { border: 1px solid #222c38; background: #05070a; max-height: 290px; overflow-y: auto; }
 .modal-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-bottom: 1px solid #18202a; font-family: var(--font-mono); font-size: 11px; }
 .modal-row:hover { background: #141a22; }
+#modal-preset-list .modal-row[data-row-pidx] { user-select: none; }
 .modal-row.selected { background: rgba(255,159,28,0.12); border-bottom-color: rgba(255,159,28,0.28); }
 .modal-row-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 .modal-row-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
@@ -1693,6 +1743,13 @@ select:focus, input:focus { border-color: var(--amber); }
 .e4b-merge-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .e4b-merge-row select { flex: 1; min-width: 190px; font-family: var(--font-mono); font-size: 11px; color: var(--phosphor); }
 .e4b-merge-row input[type="text"] { flex: 1; min-width: 170px; }
+.fav-btn {
+  background: none; border: none; padding: 0 2px; cursor: pointer; flex-shrink: 0;
+  font-size: 14px; line-height: 1; color: #3a4656;
+}
+.fav-btn:hover { color: var(--amber-bright); }
+.fav-btn.on { color: var(--amber-bright); text-shadow: 0 0 6px rgba(255, 159, 28, 0.75); }
+#btn-bank-fav-filter.active { color: var(--amber-bright); border-color: var(--amber); }
 .zone-tag { font-size: 9px; padding: 1px 4px; border: 1px solid var(--phosphor-dim); color: var(--phosphor); }
 .hw-btn.danger { border-color: #7f2533; color: #f87171; }
 .hw-btn.danger:hover { background: rgba(244,63,94,0.16); border-color: var(--red); color: #fecaca; }
@@ -2174,8 +2231,6 @@ select:focus, input:focus { border-color: var(--amber); }
         </div>
       </div>
 
-      <button id="btn-top-save" class="hw-btn">SAVE</button>
-
       <button id="btn-top-power" class="pwr-btn" title="Audio Engine Active — Click for MIDI PANIC (All Sound Off)">
         <svg viewBox="0 0 24 24" fill="none" stroke-width="2.3" stroke-linecap="round">
           <path d="M12 3v8" />
@@ -2220,6 +2275,7 @@ select:focus, input:focus { border-color: var(--amber); }
         <button class="nav-btn" data-page="routing">OUTPUT &amp; BUS MATRIX</button>
         <button class="nav-btn" data-page="keymap">KEYMAP &amp; ZONES</button>
         <button class="nav-btn" data-page="gen">PRESET GEN</button>
+        <button id="btn-nav-banks" class="nav-btn" title="Banks &amp; Presets: load a preset into the current MIDI CH">BANKS &amp; PRESETS</button>
         <button id="btn-part-mixer" class="nav-btn" data-page="mixer">MIXER</button>
       </div>
       <div class="nav-right">
@@ -2284,7 +2340,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
           <div class="oled-filter-col">
             <div class="oled-filter-head">
-              <span>FILTER</span>
+              <span id="oled-flt-title">FILTER</span>
               <span id="oled-flt-frames">LP24 &rarr; PHASER</span>
             </div>
             <canvas id="main-filter-canvas" width="340" height="156" title="Drag horizontally for Cutoff, vertically for Resonance"></canvas>
@@ -2305,19 +2361,23 @@ select:focus, input:focus { border-color: var(--amber); }
           </div>
         </div>
 
-        <!-- 8 ROTARY HARDWARE KNOBS (MIDI A–H ON PAGE A, MIDI I–P ON PAGE B) -->
+        <!-- KNOBS: FILTER CUTOFF/RES + ENV 1 ATTACK/SUSTAIN, THEN MATRIX MIDI A–P -->
         <div id="knob-bank"></div>
 
         <!-- BOTTOM HARDWARE CONTROL RAIL -->
         <div id="main-bottom-rail">
           <div class="rail-group">
             <div class="push-unit">
-              <button id="btn-page-a" class="hw-push active" title="Knobs control MIDI A – MIDI H"></button>
-              <span id="lbl-page-a" class="rail-lbl lit">PAGE A</span>
+              <button id="btn-top-save" class="hw-push" title="Save the current MIDI CH preset (bank, .json export or 16-CH multi)"></button>
+              <span class="rail-lbl lit">SAVE</span>
             </div>
             <div class="push-unit">
-              <button id="btn-page-b" class="hw-push" title="Knobs control MIDI I – MIDI P"></button>
-              <span id="lbl-page-b" class="rail-lbl">PAGE B</span>
+              <button id="btn-rail-copy" class="hw-push" title="Save a copy of the current preset, as it is now, into the active bank"></button>
+              <span class="rail-lbl lit">COPY</span>
+            </div>
+            <div class="push-unit">
+              <button id="btn-rail-matrix" class="hw-push" data-page="mod" title="Open the Modulation Matrix"></button>
+              <span class="rail-lbl lit">MATRIX</span>
             </div>
           </div>
 
@@ -2777,6 +2837,7 @@ select:focus, input:focus { border-color: var(--amber); }
           <div class="panel-box">
             <div class="panel-head">
               <span class="panel-title">MACRO CONTROLLERS MIDI A – MIDI P (CC MAPPING &amp; MIDI LEARN)</span>
+              <button id="btn-midi-cc-export" class="hw-btn" title="Export all MIDI CC assignments as a .json file" style="padding:3px 8px;">EXPORT CC .JSON</button>
             </div>
             <div id="macro-cc-grid" class="macro-cc-grid"></div>
           </div>
@@ -3072,8 +3133,9 @@ select:focus, input:focus { border-color: var(--amber); }
       <div class="bank-tools-grid">
         <div class="bank-filter-bar">
           <input id="inp-bank-search" type="text" placeholder="Find preset (min 3 chars)..." autocomplete="off" />
-          <button id="btn-bank-search-clear" class="hw-btn" title="Clear search &amp; category filter" style="padding:3px 7px;">&times;</button>
+          <button id="btn-bank-search-clear" class="hw-btn" title="Clear search, category &amp; favorites filter" style="padding:3px 7px;">&times;</button>
           <select id="sel-bank-cat-filter" title="Filter presets by Category"></select>
+          <button id="btn-bank-fav-filter" class="hw-btn" title="Show only favorite presets" style="padding:3px 9px;">&#9733; FAVORITES</button>
         </div>
         <div class="bank-bulk-bar">
           <button id="btn-bank-sel-vis" class="hw-btn" title="Select all presets matching the current filter" style="padding:3px 7px;">SELECT ALL</button>
@@ -3137,6 +3199,19 @@ select:focus, input:focus { border-color: var(--amber); }
 </div>
 
 <!-- MODAL: SAVE PRESET / BANK / MULTI -->
+<div id="modal-busy" class="modal-backdrop" aria-live="assertive" aria-busy="true">
+  <div class="busy-box">
+    <div class="busy-spinner"></div>
+    <div class="busy-text">
+      <span id="busy-msg">SAVING PRESET…</span>
+      <div id="busy-progress" class="busy-progress" hidden>
+        <div class="busy-bar"><i id="busy-bar-fill"></i></div>
+        <span id="busy-detail" class="busy-detail"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div id="modal-save" class="modal-backdrop">
   <div class="modal-card" style="width:490px;">
     <div class="modal-head">
@@ -3152,6 +3227,10 @@ select:focus, input:focus { border-color: var(--amber); }
       <div id="save-bank-row" class="param-row">
         <div class="param-label"><span>TARGET BANK</span></div>
         <select id="sel-save-bank"></select>
+      </div>
+      <div id="save-cat-row" class="param-row">
+        <div class="param-label"><span>CATEGORY</span></div>
+        <select id="sel-save-cat"></select>
       </div>
       <div class="param-row">
         <div class="param-label"><span>PRESET / FILE NAME</span></div>
@@ -3178,7 +3257,96 @@ select:focus, input:focus { border-color: var(--amber); }
   'use strict';
 
   const IS_TAURI = Boolean(window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke);
-  const invoke = IS_TAURI ? window.__TAURI__.core.invoke : null;
+  const rawInvoke = IS_TAURI ? window.__TAURI__.core.invoke : null;
+  // Every backend call goes through here so preset edits / loads / saves can
+  // update the "modified, not saved" flag of the affected MIDI CH.
+  const invoke = IS_TAURI
+    ? async (cmd, args) => {
+        const res = await rawInvoke(cmd, args);
+        trackPresetDirty(cmd, args || {}, res);
+        return res;
+      }
+    : null;
+
+  // ---- Unsaved preset changes (asterisk after the name) ----
+  const DIRTY_STORAGE_KEY = 'sycore_z16_dirty_channels';
+  const dirtyChannels = new Set((() => {
+    try { return JSON.parse(localStorage.getItem(DIRTY_STORAGE_KEY) || '[]'); } catch (_) { return []; }
+  })());
+  // Commands that edit the channel's preset
+  const PRESET_EDIT_CMDS = new Set([
+    'channel_set_fx', 'channel_set_filter', 'channel_set_synth', 'channel_set_env', 'channel_set_lfo',
+    'channel_set_mod_slot', 'channel_set_program', 'channel_update_zone', 'channel_remove_zone',
+    'channel_add_wav_zone_dialog',
+  ]);
+  // Commands that load or save a whole preset on one channel (cancelled dialogs return null)
+  const PRESET_CLEAN_CMDS = new Set([
+    'preset_load_to_channel', 'e4b_load_preset_to_channel', 'channel_load_sfz_dialog',
+    'channel_load_wav_folder_dialog', 'preset_load_json_dialog', 'bank_save_channel_preset',
+    'preset_save_channel_dialog',
+  ]);
+  // Commands that replace all 16 channels
+  const PRESET_CLEAN_ALL_CMDS = new Set(['multi_load_dialog', 'e4b_load_bank_to_multi']);
+
+  function trackPresetDirty(cmd, args, res) {
+    if (PRESET_EDIT_CMDS.has(cmd) && Number.isInteger(args.channel)) {
+      if (cmd === 'channel_add_wav_zone_dialog' && !res) return;
+      setChannelDirty(args.channel, true);
+    } else if (PRESET_CLEAN_CMDS.has(cmd) && Number.isInteger(args.channel) && res) {
+      setChannelDirty(args.channel, false);
+    } else if (PRESET_CLEAN_ALL_CMDS.has(cmd) && res) {
+      for (let i = 0; i < 16; i++) setChannelDirty(i, false);
+    }
+  }
+
+  function setChannelDirty(chIdx, dirty) {
+    if (dirtyChannels.has(chIdx) === dirty) return;
+    if (dirty) dirtyChannels.add(chIdx);
+    else dirtyChannels.delete(chIdx);
+    try { localStorage.setItem(DIRTY_STORAGE_KEY, JSON.stringify([...dirtyChannels])); } catch (_) {}
+    refreshDirtyIndicators(chIdx);
+  }
+
+  function presetDisplayName(chIdx, name) {
+    return dirtyChannels.has(chIdx) ? `${name} *` : name;
+  }
+
+  function refreshDirtyIndicators(chIdx) {
+    if (!rackState || !rackState.channels[chIdx]) return;
+    const name = rackState.channels[chIdx].program.name;
+    if (chIdx === selectedCh) {
+      const title = document.getElementById('oled-preset-title');
+      const pNum = String((activePresetIdx[selectedCh] || 0) + 1).padStart(2, '0');
+      if (title) title.textContent = `${pNum} ${presetDisplayName(chIdx, name).toUpperCase()}`;
+    }
+    const mx = document.querySelector(`#ch-prog-${chIdx} .mx-preset-name`);
+    if (mx) mx.textContent = presetDisplayName(chIdx, name);
+  }
+
+  // ---- Blocking modal while a preset is saved (blocks clicks and keys) ----
+  let busyDepth = 0;
+  function showBusy(msg) {
+    busyDepth++;
+    document.getElementById('busy-msg').textContent = msg;
+    document.getElementById('modal-busy').classList.add('open');
+  }
+  function hideBusy() {
+    busyDepth = Math.max(0, busyDepth - 1);
+    if (!busyDepth) {
+      document.getElementById('modal-busy').classList.remove('open');
+      document.getElementById('busy-progress').hidden = true;
+    }
+  }
+  /** Shows a progress bar in the busy modal: done / total and what is being processed. */
+  function setBusyProgress(done, total, detail) {
+    document.getElementById('busy-progress').hidden = false;
+    const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+    document.getElementById('busy-bar-fill').style.width = `${pct}%`;
+    document.getElementById('busy-detail').textContent = detail;
+  }
+  ['keydown', 'keyup', 'wheel'].forEach((ev) => window.addEventListener(ev, (e) => {
+    if (busyDepth) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, { capture: true, passive: false }));
 
   const FILTER_MODELS = [
     ['Lp24Resonant', 'LP24 RES'],
@@ -3241,6 +3409,77 @@ select:focus, input:focus { border-color: var(--amber); }
     Lfo1RateScale: 'LFO1 RT×', Lfo2RateScale: 'LFO2 RT×',
     ...Object.fromEntries(ENV_MOD_DESTS.map(([k, , short]) => [k, short])),
   };
+  // VOICE & FILTER controls -> Modulation Matrix destinations they correspond to
+  const ENV_STAGE_KEYS = { dly: 'Delay', atk: 'Attack', hld: 'Hold', dec: 'Decay', sus: 'Sustain', rel: 'Release' };
+  const VOICE_PARAM_DESTS = [
+    ['rng-flt-morph', ['FilterMorph']],
+    ['rng-flt-cutoff', ['FilterCutoff']],
+    ['rng-flt-res', ['FilterResonance']],
+    ['rng-flt-drive', ['FilterDrive']],
+    ...[0, 1, 2].flatMap((ei) => Object.entries(ENV_STAGE_KEYS).map(([k, st]) => [`er-${ei}-${k}`, [`Env${ei + 1}${st}`]])),
+    ...[0, 1].flatMap((li) => [
+      [`lfo-rate-${li}`, [`Lfo${li + 1}Rate`, `Lfo${li + 1}RateScale`]],
+      [`lfo-dly-${li}`, [`Lfo${li + 1}Delay`]],
+    ]),
+  ];
+
+  function modSourceLabel(src) {
+    const hit = MOD_SOURCES.find(([k]) => k === src);
+    return hit ? hit[1] : src;
+  }
+
+  // Shows a dot (with tooltip listing the routings) next to modulated VOICE & FILTER parameters
+  function updateVoiceModDots() {
+    if (!rackState) return;
+    const slots = rackState.channels[selectedCh].program.mod_matrix || [];
+    for (const [inputId, dests] of VOICE_PARAM_DESTS) {
+      const input = document.getElementById(inputId);
+      const labelSpan = input && input.closest('.param-row') && input.closest('.param-row').querySelector('.param-label span');
+      if (!labelSpan) continue;
+      let dot = labelSpan.querySelector('.mod-dot');
+      if (!dot) {
+        dot = document.createElement('i');
+        dot.className = 'mod-dot';
+        labelSpan.appendChild(dot);
+      }
+      const hits = [];
+      slots.forEach((sl, i) => {
+        if (sl && sl.source !== 'Off' && dests.includes(sl.dest)) {
+          const pct = Math.round(sl.amount * 100);
+          hits.push(`C${String(i + 1).padStart(2, '0')} ${modSourceLabel(sl.source)} ${pct > 0 ? '+' : ''}${pct}%`);
+        }
+      });
+      dot.classList.toggle('on', hits.length > 0);
+      dot.title = hits.length ? `Modulated in Modulation Matrix:\n${hits.join('\n')}` : '';
+    }
+  }
+
+  // Marks MIDI A..P in every matrix source combo with the slots that already use them
+  function updateModSourceUsage() {
+    if (!rackState) return;
+    const slots = rackState.channels[selectedCh].program.mod_matrix || [];
+    const used = {};
+    slots.forEach((sl, i) => {
+      if (sl && sl.source.startsWith('Midi') && sl.dest !== 'Off') {
+        (used[sl.source] = used[sl.source] || []).push(`C${String(i + 1).padStart(2, '0')}`);
+      }
+    });
+    for (let i = 0; i < 16; i++) {
+      const sel = document.getElementById(`mod-src-${i}`);
+      if (!sel) continue;
+      for (const opt of sel.options) {
+        if (!opt.value.startsWith('Midi')) continue;
+        const base = modSourceLabel(opt.value);
+        const where = used[opt.value];
+        opt.textContent = where ? `${base}  \u25CF ${where.join(' ')}` : base;
+        opt.style.color = where ? '#ffab2e' : '';
+      }
+      const cur = sel.value;
+      sel.classList.toggle('src-shared', Boolean(used[cur] && used[cur].length > 1));
+      sel.title = used[cur] && used[cur].length > 1 ? `${modSourceLabel(cur)} is also used in ${used[cur].join(', ')}` : '';
+    }
+  }
+
   const SHORT_SRC = {
     Lfo1: 'LFO1', Lfo2: 'LFO2', Env1: 'E1', Env2: 'E2', Env3: 'E3',
     Velocity: 'VEL', KeyTrack: 'KEY', ModWheel: 'MW', Aftertouch: 'AT',
@@ -3375,7 +3614,6 @@ select:focus, input:focus { border-color: var(--amber); }
   let selectedCh = 0;
   let selectedZoneIdx = 0;
   let activePage = 'main';
-  let knobPage = 0; // 0 = Page A (MIDI A-H), 1 = Page B (MIDI I-P)
   let midiLearnSelectMode = false;
   let learnArmed = null;
   let droneActive = false;
@@ -3642,6 +3880,7 @@ select:focus, input:focus { border-color: var(--amber); }
           file_path: `bank://${active.id}/${idx}`,
           is_factory: Boolean(active.is_factory),
           zone_count: Array.isArray(p.zones) ? p.zones.length : 0,
+          favorite: Boolean(p.favorite),
         }))
       : [];
   }
@@ -3684,7 +3923,7 @@ select:focus, input:focus { border-color: var(--amber); }
     document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.page === pageId));
     document.getElementById('btn-part-mixer').classList.toggle('active', pageId === 'mixer');
 
-    if (pageId === 'main') syncMainPanel();
+    if (pageId === 'main') { layoutKnobBank(); syncMainPanel(); }
     if (pageId === 'mixer') renderMixerRack();
     if (pageId === 'voice') drawZPlaneCanvas('zplane-canvas', true);
     if (pageId === 'fx') syncPresetFxView();
@@ -3757,69 +3996,226 @@ select:focus, input:focus { border-color: var(--amber); }
     return paths;
   }
 
+  // Fixed parameter knobs on the main panel (always the current MIDI CH's program)
+  const ATK_MIN_MS = 0.5, ATK_MAX_MS = 3000;
+  function fmtMs(ms) {
+    if (ms >= 1000) return `${(ms / 1000).toFixed(2)} s`;
+    return `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`;
+  }
+  const PARAM_KNOBS = [
+    { id: 'p-cut', label: 'CUTOFF', kind: 'filter',
+      get: (p) => cutoffToSlider(p.filter.cutoff_hz),
+      set: (p, v) => { p.filter.cutoff_hz = sliderToCutoff(v); },
+      fmt: (p) => fmtHz(p.filter.cutoff_hz) },
+    { id: 'p-res', label: 'RESONANCE', kind: 'filter',
+      get: (p) => p.filter.resonance / 0.95,
+      set: (p, v) => { p.filter.resonance = v * 0.95; },
+      fmt: (p) => `${Math.round((p.filter.resonance / 0.95) * 100)}%` },
+    { id: 'p-atk', label: 'ATTACK', kind: 'env',
+      get: (p) => Math.log(Math.max(ATK_MIN_MS, p.env1.attack_ms) / ATK_MIN_MS) / Math.log(ATK_MAX_MS / ATK_MIN_MS),
+      set: (p, v) => { p.env1.attack_ms = ATK_MIN_MS * Math.pow(ATK_MAX_MS / ATK_MIN_MS, v); },
+      fmt: (p) => fmtMs(p.env1.attack_ms) },
+    { id: 'p-sus', label: 'SUSTAIN', kind: 'env',
+      get: (p) => p.env1.sustain,
+      set: (p, v) => { p.env1.sustain = v; },
+      fmt: (p) => `${Math.round(p.env1.sustain * 100)}%` },
+  ];
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+  // Shared rotary behaviour: vertical drag and mouse wheel on a 0..1 value
+  function attachKnobInput(wrap, getVal, setVal, onDown) {
+    let dragging = false, startY = 0, startVal = 0;
+    wrap.addEventListener('mousedown', (e) => {
+      if (onDown && onDown(e) === false) return;
+      dragging = true;
+      startY = e.clientY;
+      startVal = getVal();
+      e.preventDefault();
+    });
+    window.addEventListener('mousemove', (e) => { if (dragging) setVal(startVal + (startY - e.clientY) / 145); });
+    window.addEventListener('mouseup', () => { dragging = false; });
+    wrap.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      setVal(getVal() + (e.deltaY < 0 ? 0.04 : -0.04));
+    }, { passive: false });
+  }
+
+  function makeKnobUnit(id, label, title) {
+    const unit = document.createElement('div');
+    unit.className = 'knob-unit';
+    unit.innerHTML = `
+      <div class="knob-wrap" id="knob-wrap-${id}">
+        <svg class="knob-ring-svg" id="knob-svg-${id}" viewBox="0 0 96 96"></svg>
+        <div class="knob-cap" id="knob-cap-${id}"></div>
+      </div>
+      <div class="knob-label" id="knob-lbl-${id}" title="${title}">${label}</div>
+      <div class="knob-sub" id="knob-sub-${id}"></div>
+    `;
+    return unit;
+  }
+
   function buildMainKnobs() {
     const bank = document.getElementById('knob-bank');
-    bank.innerHTML = '';
-    for (let k = 0; k < 8; k++) {
-      const unit = document.createElement('div');
-      unit.className = 'knob-unit';
-      unit.innerHTML = `
-        <div class="knob-wrap" id="knob-wrap-${k}" data-k="${k}">
-          <svg class="knob-ring-svg" id="knob-svg-${k}" viewBox="0 0 96 96"></svg>
-          <div class="knob-cap" id="knob-cap-${k}"></div>
-        </div>
-        <div class="knob-label" id="knob-lbl-${k}" title="Click to edit Modulation Matrix">MIDI A</div>
-        <div class="knob-sub" id="knob-sub-${k}">CC20 · 0%</div>
-      `;
-      bank.appendChild(unit);
+    bank.innerHTML = `
+      <div class="kb-sec kb-params">
+        <div class="kb-head"><span>FILTER</span></div>
+        <div class="kb-row" id="kb-row-flt"></div>
+        <div class="kb-head"><span>ENV 1 · AMP</span></div>
+        <div class="kb-row" id="kb-row-env"></div>
+      </div>
+      <div class="kb-sec kb-matrix">
+        <div class="kb-head"><span>MATRIX</span></div>
+        <div class="kb-row" id="kb-row-m1"></div>
+        <div class="kb-head kb-head-spacer"><span>&middot;</span></div>
+        <div class="kb-row" id="kb-row-m2"></div>
+      </div>
+    `;
 
-      const wrap = unit.querySelector(`#knob-wrap-${k}`);
-      let dragging = false;
-      let startY = 0;
-      let startVal = 0;
+    // FILTER (cutoff, resonance) and ENV 1 (attack, sustain) of the current MIDI CH
+    for (const pk of PARAM_KNOBS) {
+      const unit = makeKnobUnit(pk.id, pk.label, 'Click to open Voice & Filter');
+      document.getElementById(pk.kind === 'filter' ? 'kb-row-flt' : 'kb-row-env').appendChild(unit);
+      const setParam = (v) => {
+        if (!rackState) return;
+        const p = rackState.channels[selectedCh].program;
+        pk.set(p, clamp01(v));
+        if (pk.kind === 'env') showAmpEnvPreview();
+        else hideAmpEnvPreview();
+        syncAllViewsFromChannel();
+        if (!IS_TAURI) return;
+        if (pk.kind === 'filter') invoke('channel_set_filter', { channel: selectedCh, filter: p.filter });
+        else invoke('channel_set_env', { channel: selectedCh, envIdx: 0, env: p.env1 });
+      };
+      attachKnobInput(
+        unit.querySelector('.knob-wrap'),
+        () => (rackState ? clamp01(pk.get(rackState.channels[selectedCh].program)) : 0),
+        setParam,
+      );
+      unit.querySelector('.knob-label').addEventListener('click', () => switchPage('voice'));
+    }
 
+    // MATRIX: MIDI A..H on the first row, MIDI I..P on the second
+    for (let m = 0; m < 16; m++) {
+      const letter = String.fromCharCode(65 + m);
+      const unit = makeKnobUnit(m, `MIDI ${letter}`, 'Click to edit Modulation Matrix');
+      document.getElementById(m < 8 ? 'kb-row-m1' : 'kb-row-m2').appendChild(unit);
       const setMacroFromKnob = (v) => {
-        const mIdx = knobPage * 8 + k;
-        const clamped = Math.max(0, Math.min(1, v));
-        rackState.macro_values[mIdx] = clamped;
-        updateSingleKnobVisual(k, mIdx);
-        if (IS_TAURI) invoke('macro_set_value', { index: mIdx, value: clamped });
+        const clamped = clamp01(v);
+        rackState.macro_values[m] = clamped;
+        updateSingleKnobVisual(m, m);
+        if (IS_TAURI) invoke('macro_set_value', { index: m, value: clamped });
         // Live visual response on OLED filter curve and Preset FX meters
         drawZPlaneCanvas('main-filter-canvas', false);
         if (activePage === 'fx') updatePresetFxLiveMeters();
       };
-
-      wrap.addEventListener('mousedown', (e) => {
-        const mIdx = knobPage * 8 + k;
-        if (midiLearnSelectMode) {
-          armMacroLearn(mIdx);
-          midiLearnSelectMode = false;
-          document.getElementById('btn-top-midilearn').classList.remove('active');
-          return;
-        }
-        dragging = true;
-        startY = e.clientY;
-        startVal = rackState.macro_values[mIdx] || 0;
-        e.preventDefault();
+      const wrap = unit.querySelector('.knob-wrap');
+      attachKnobInput(wrap, () => rackState.macro_values[m] || 0, setMacroFromKnob, () => {
+        if (!midiLearnSelectMode) return true;
+        armMacroLearn(m);
+        midiLearnSelectMode = false;
+        document.getElementById('btn-top-midilearn').classList.remove('active');
+        return false;
       });
-      window.addEventListener('mousemove', (e) => {
-        if (!dragging) return;
-        const dy = startY - e.clientY;
-        setMacroFromKnob(startVal + dy / 145);
-      });
-      window.addEventListener('mouseup', () => { dragging = false; });
-
-      wrap.addEventListener('wheel', (e) => {
-        e.preventDefault();
-        const mIdx = knobPage * 8 + k;
-        const step = e.deltaY < 0 ? 0.04 : -0.04;
-        setMacroFromKnob((rackState.macro_values[mIdx] || 0) + step);
-      }, { passive: false });
-
       wrap.addEventListener('dblclick', () => setMacroFromKnob(0));
-
-      unit.querySelector(`#knob-lbl-${k}`).addEventListener('click', () => switchPage('mod'));
+      unit.querySelector('.knob-label').addEventListener('click', () => switchPage('mod'));
     }
+    layoutKnobBank();
+  }
+
+  // Size the knobs to fit 10 columns x 2 rows in the space the main panel has
+  function layoutKnobBank() {
+    const bank = document.getElementById('knob-bank');
+    if (!bank || !bank.clientWidth) return;
+    const W = bank.clientWidth - 8;
+    const H = bank.clientHeight - 12;
+    const byW = (W - 8 * 8) / (10 * 1.15 + 0.55);
+    const byH = (H - 2 * 40 - 2 * 24) / 2;
+    const kn = Math.max(48, Math.min(96, Math.floor(Math.min(byW, byH))));
+    bank.style.setProperty('--kn', `${kn}px`);
+  }
+
+  function refreshParamKnobs() {
+    if (!rackState) return;
+    const p = rackState.channels[selectedCh].program;
+    for (const pk of PARAM_KNOBS) {
+      const v = clamp01(pk.get(p));
+      const svg = document.getElementById(`knob-svg-${pk.id}`);
+      const cap = document.getElementById(`knob-cap-${pk.id}`);
+      const sub = document.getElementById(`knob-sub-${pk.id}`);
+      if (svg) svg.innerHTML = buildKnobSvgSegments(v);
+      if (cap) cap.style.transform = `rotate(${(-135 + v * 270).toFixed(1)}deg)`;
+      if (sub) sub.textContent = pk.fmt(p);
+    }
+  }
+
+  // ---- AMP ENV preview on the OLED graph while ENV knobs move ----
+  let ampEnvPreviewUntil = 0;
+  let ampEnvPreviewTimer = null;
+  function showAmpEnvPreview() {
+    ampEnvPreviewUntil = performance.now() + 1500;
+    clearTimeout(ampEnvPreviewTimer);
+    ampEnvPreviewTimer = setTimeout(() => { ampEnvPreviewUntil = 0; syncMainPanel(); }, 1550);
+  }
+  function hideAmpEnvPreview() {
+    if (!ampEnvPreviewUntil) return;
+    ampEnvPreviewUntil = 0;
+    clearTimeout(ampEnvPreviewTimer);
+  }
+
+  function drawMainAmpEnv(c) {
+    const env = rackState.channels[selectedCh].program.env1;
+    document.getElementById('oled-flt-frames').textContent =
+      `A ${fmtMs(env.attack_ms)} · D ${fmtMs(env.decay_ms)} · S ${Math.round(env.sustain * 100)}% · R ${fmtMs(env.release_ms)}`;
+    const ctx = c.getContext('2d');
+    const w = c.width, h = c.height;
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = '#0f1820';
+    ctx.lineWidth = 1;
+    for (let gx = 1; gx < 8; gx++) { ctx.beginPath(); ctx.moveTo((gx * w) / 8, 0); ctx.lineTo((gx * w) / 8, h); ctx.stroke(); }
+    for (let gy = 1; gy < 4; gy++) { ctx.beginPath(); ctx.moveTo(0, (gy * h) / 4); ctx.lineTo(w, (gy * h) / 4); ctx.stroke(); }
+
+    // Segment widths on a sqrt time scale so short attacks stay visible next to long decays
+    const padL = 8, padR = 8, yTop = 14, yBot = h - 18;
+    const sq = (ms) => Math.sqrt(Math.max(0, ms));
+    const susW = (w - padL - padR) * 0.18;
+    const parts = [sq(env.delay_ms), Math.max(sq(env.attack_ms), 1.5), sq(env.hold_ms), Math.max(sq(env.decay_ms), 2), null, Math.max(sq(env.release_ms), 2)];
+    const scale = (w - padL - padR - susW) / parts.reduce((a, v) => a + (v || 0), 0);
+    const xs = [padL];
+    for (const pw of parts) xs.push(xs[xs.length - 1] + (pw === null ? susW : pw * scale));
+    const ySus = yBot - env.sustain * (yBot - yTop);
+    const pts = [[xs[0], yBot], [xs[1], yBot], [xs[2], yTop], [xs[3], yTop], [xs[4], ySus], [xs[5], ySus], [xs[6], yBot]];
+
+    // Sustain reference line
+    ctx.setLineDash([3, 4]);
+    ctx.strokeStyle = 'rgba(20,241,178,0.28)';
+    ctx.beginPath(); ctx.moveTo(padL, ySus); ctx.lineTo(w - padR, ySus); ctx.stroke();
+    ctx.setLineDash([]);
+
+    const grad = ctx.createLinearGradient(0, yTop, 0, yBot);
+    grad.addColorStop(0, 'rgba(20,241,178,0.22)');
+    grad.addColorStop(1, 'rgba(20,241,178,0.02)');
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.lineTo(xs[6], yBot);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.strokeStyle = '#14f1b2';
+    ctx.lineWidth = 2;
+    ctx.shadowColor = 'rgba(20,241,178,0.7)';
+    ctx.shadowBlur = 6;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Stage letters under each segment
+    ctx.font = '9px monospace';
+    ctx.fillStyle = '#5b6b7c';
+    ctx.textAlign = 'center';
+    const lbl = [['A', 1, 2], ['D', 3, 4], ['S', 4, 5], ['R', 5, 6]];
+    for (const [t, i0, i1] of lbl) ctx.fillText(t, (xs[i0] + xs[i1]) / 2, h - 5);
   }
 
   function updateSingleKnobVisual(k, mIdx) {
@@ -3839,11 +4235,8 @@ select:focus, input:focus { border-color: var(--amber); }
   }
 
   function refreshAllKnobs() {
-    for (let k = 0; k < 8; k++) updateSingleKnobVisual(k, knobPage * 8 + k);
-    document.getElementById('btn-page-a').classList.toggle('active', knobPage === 0);
-    document.getElementById('lbl-page-a').classList.toggle('lit', knobPage === 0);
-    document.getElementById('btn-page-b').classList.toggle('active', knobPage === 1);
-    document.getElementById('lbl-page-b').classList.toggle('lit', knobPage === 1);
+    for (let m = 0; m < 16; m++) updateSingleKnobVisual(m, m);
+    refreshParamKnobs();
   }
 
   function armMacroLearn(mIdx) {
@@ -3972,7 +4365,7 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('val-master-gain').textContent = `${Math.round(masterVal * 100)}%`;
 
     const pNum = String((activePresetIdx[selectedCh] || 0) + 1).padStart(2, '0');
-    document.getElementById('oled-preset-title').textContent = `${pNum} ${p.name.toUpperCase()}`;
+    document.getElementById('oled-preset-title').textContent = `${pNum} ${presetDisplayName(selectedCh, p.name).toUpperCase()}`;
 
     const filteredList = getMainFilteredPresets();
     const oledCatBtn = document.getElementById('oled-category');
@@ -4182,6 +4575,8 @@ select:focus, input:focus { border-color: var(--amber); }
         const pct = Math.round(slot.amount * 100);
         document.getElementById(`mod-amt-v-${i}`).textContent = `${pct > 0 ? '+' : ''}${pct}%`;
         if (IS_TAURI) invoke('channel_set_mod_slot', { channel: selectedCh, slotIdx: i, slot });
+        updateModSourceUsage();
+        updateVoiceModDots();
         refreshAllKnobs();
         syncPresetFxView();
       };
@@ -4375,6 +4770,73 @@ select:focus, input:focus { border-color: var(--amber); }
     applyParamControlMode(savedMode, false);
   }
 
+  // Fixed CC functions handled by the MIDI router (not user-assignable)
+  const FIXED_MIDI_CCS = [
+    { cc: 0, function: 'Bank Select MSB' },
+    { cc: 1, function: 'Mod Wheel (ModWheel source)' },
+    { cc: 32, function: 'Bank Select LSB' },
+    { cc: 64, function: 'Sustain Pedal (>= 64 on)' },
+    { cc: 120, function: 'All Sound Off' },
+    { cc: 123, function: 'All Notes Off' },
+  ];
+
+  function buildMidiCcExport() {
+    const channels = rackState.channels || [];
+    const macros = [];
+    for (let i = 0; i < 16; i++) {
+      const letter = String.fromCharCode(65 + i);
+      const src = `Midi${letter}`;
+      const routings = [];
+      channels.forEach((ch, chIdx) => {
+        (ch.program.mod_matrix || []).forEach((slot, slotIdx) => {
+          if (slot.source === src && slot.dest !== 'Off') {
+            routings.push({
+              midi_channel: chIdx + 1,
+              preset: ch.program.name,
+              slot: slotIdx + 1,
+              destination: slot.dest,
+              amount: slot.amount,
+            });
+          }
+        });
+      });
+      macros.push({
+        control: `MIDI ${letter}`,
+        index: i,
+        cc: rackState.macro_ccs[i] ?? (20 + i),
+        value: Math.round((rackState.macro_values[i] || 0) * 1000) / 1000,
+        routings,
+      });
+    }
+    return {
+      format: 'sycore-z16-midi-cc',
+      version: 1,
+      exported_at: new Date().toISOString(),
+      macros,
+      fixed_ccs: FIXED_MIDI_CCS,
+    };
+  }
+
+  async function exportMidiCcJson() {
+    if (!rackState) return;
+    const content = JSON.stringify(buildMidiCcExport(), null, 2);
+    const defaultName = 'SYCORE_Z16_MIDI_CC.json';
+    if (IS_TAURI) {
+      try {
+        const saved = await invoke('json_save_dialog', { defaultName, filterName: 'MIDI CC Mapping', content });
+        if (saved) showToast(`MIDI CC exported: ${saved}`);
+      } catch (err) { showToast(String(err), true); }
+    } else {
+      const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = defaultName;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('MIDI CC exported');
+    }
+  }
+
   function renderMidiMacroCards() {
     const grid = document.getElementById('macro-cc-grid');
     if (!grid || !rackState) return;
@@ -4465,7 +4927,7 @@ select:focus, input:focus { border-color: var(--amber); }
         <button id="ch-m-${idx}" class="ch-btn${ch.mix.mute ? ' mute-on' : ''}" title="Mute MIDI CH ${idx + 1}">M</button>
         <button id="ch-s-${idx}" class="ch-btn${ch.mix.solo ? ' solo-on' : ''}" title="Solo MIDI CH ${idx + 1}">S</button>
         <div id="ch-prog-${idx}" class="mx-preset-cell" title="${ch.program.name} — Click to select channel">
-          <span class="mx-preset-name">${ch.program.name}</span>
+          <span class="mx-preset-name">${presetDisplayName(idx, ch.program.name)}</span>
           <span class="mx-preset-cat">${ch.program.category || 'SYNTH'}</span>
         </div>
         <button id="ch-open-${idx}" class="mx-open-btn" title="Open Preset / Import .E4B / .SFZ / .WAV into CH ${idx + 1}">^</button>
@@ -4614,6 +5076,8 @@ select:focus, input:focus { border-color: var(--amber); }
       document.getElementById(`mod-amt-v-${i}`).textContent = `${pct > 0 ? '+' : ''}${pct}%`;
       document.getElementById(`mod-dst-${i}`).value = s.dest;
     }
+    updateModSourceUsage();
+    updateVoiceModDots();
 
     drawZPlaneCanvas('zplane-canvas', true);
     syncPresetFxView();
@@ -4881,6 +5345,11 @@ select:focus, input:focus { border-color: var(--amber); }
   function drawZPlaneCanvas(canvasId, updateHud) {
     const c = document.getElementById(canvasId);
     if (!c || !rackState) return;
+    if (canvasId === 'main-filter-canvas') {
+      const showEnv = performance.now() < ampEnvPreviewUntil;
+      document.getElementById('oled-flt-title').textContent = showEnv ? 'AMP ENV' : 'FILTER';
+      if (showEnv) { drawMainAmpEnv(c); return; }
+    }
     const ctx = c.getContext('2d');
     const w = c.width, h = c.height;
     const ch = rackState.channels[selectedCh];
@@ -5209,6 +5678,7 @@ select:focus, input:focus { border-color: var(--amber); }
   ];
   let bankFilterQuery = '';
   let bankFilterCat = '__all__';
+  let bankFilterFav = false; // show only favorites (kept across bank switches)
   let bankSelectedIndices = new Set();
   let bankLastVisibleIndices = [];
   let bankLastClickedIdx = null;
@@ -5475,6 +5945,10 @@ select:focus, input:focus { border-color: var(--amber); }
       bankFilterCat = '__all__';
     }
     catFilterSel.value = bankFilterCat;
+    const favCount = rackState.presets.filter((pr) => pr.favorite).length;
+    const favBtn = document.getElementById('btn-bank-fav-filter');
+    favBtn.innerHTML = `&#9733; FAVORITES (${favCount})`;
+    favBtn.classList.toggle('active', bankFilterFav);
 
     // Populate Assign Category selector from managed categories (preserving selection)
     const managedCats = getManagedCategories();
@@ -5497,7 +5971,7 @@ select:focus, input:focus { border-color: var(--amber); }
     if (trimmedQ.length > 0 && trimmedQ.length < 3) {
       const rem = 3 - trimmedQ.length;
       hintEl.textContent = `TYPE ${rem} MORE CHAR${rem === 1 ? '' : 'S'} TO FILTER`;
-    } else if (searchActive || bankFilterCat !== '__all__') {
+    } else if (searchActive || bankFilterCat !== '__all__' || bankFilterFav) {
       hintEl.textContent = 'FILTER ACTIVE';
     } else {
       hintEl.textContent = '';
@@ -5505,6 +5979,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
     const filtered = rackState.presets.filter((pr) => {
       const cat = (pr.category || 'User').trim() || 'User';
+      if (bankFilterFav && !pr.favorite) return false;
       if (bankFilterCat !== '__all__' && cat.toLowerCase() !== bankFilterCat.toLowerCase()) {
         return false;
       }
@@ -5530,7 +6005,9 @@ select:focus, input:focus { border-color: var(--amber); }
       return;
     }
     if (!filtered.length) {
-      list.innerHTML = `<div class="modal-row" style="color:var(--text-2);justify-content:center;">No presets match current search / category filter</div>`;
+      list.innerHTML = `<div class="modal-row" style="color:var(--text-2);justify-content:center;">${bankFilterFav && !rackState.presets.some((pr) => pr.favorite)
+        ? 'No favorites in this bank yet — click the &#9734; next to a preset to add it'
+        : 'No presets match current search / category / favorites filter'}</div>`;
       return;
     }
 
@@ -5540,6 +6017,7 @@ select:focus, input:focus { border-color: var(--amber); }
       <div class="modal-row${checked ? ' selected' : ''}" data-row-pidx="${pr.index}">
         <label class="modal-row-left" style="cursor:pointer;">
           <input type="checkbox" class="bank-pr-chk" data-chk-pidx="${pr.index}" ${checked ? 'checked' : ''} />
+          <button type="button" class="fav-btn${pr.favorite ? ' on' : ''}" data-fav-pidx="${pr.index}" title="${pr.favorite ? 'Remove from favorites' : 'Add to favorites'}">${pr.favorite ? '&#9733;' : '&#9734;'}</button>
           <span style="color:var(--amber);flex-shrink:0;">PC ${String(pr.index).padStart(3, '0')}</span>
           <span style="color:var(--text-0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(pr.name)}</span>
           <span class="cat-tag">${escapeHtml(pr.category || 'User')}</span>
@@ -5583,11 +6061,41 @@ select:focus, input:focus { border-color: var(--amber); }
       });
     });
 
+    // Double-click a preset row to load it into the target MIDI CH (same as LOAD)
+    list.querySelectorAll('.modal-row[data-row-pidx]').forEach((row) => {
+      row.title = 'Double-click to load into the current MIDI CH';
+      row.addEventListener('dblclick', async (e) => {
+        if (e.target.closest('.modal-row-actions, input, .fav-btn')) return;
+        const pidx = parseInt(row.dataset.rowPidx, 10);
+        await loadPresetIndexToChannel(loaderTargetCh, pidx);
+        document.getElementById('modal-loader').classList.remove('open');
+      });
+    });
+
     list.querySelectorAll('button[data-pidx]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const pidx = parseInt(btn.dataset.pidx, 10);
         await loadPresetIndexToChannel(loaderTargetCh, pidx);
         document.getElementById('modal-loader').classList.remove('open');
+      });
+    });
+
+    list.querySelectorAll('button[data-fav-pidx]').forEach((btn) => {
+      btn.addEventListener('click', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const pidx = parseInt(btn.dataset.favPidx, 10);
+        const bankId = rackState.active_bank_id;
+        if (IS_TAURI) {
+          try {
+            rackState = await invoke('bank_toggle_favorite', { bankId, presetIndex: pidx });
+          } catch (err) { showToast(String(err), true); return; }
+        } else if (previewBanks[bankId] && previewBanks[bankId].presets[pidx]) {
+          const pp = previewBanks[bankId].presets[pidx];
+          pp.favorite = !pp.favorite;
+          syncPreviewBanksToRackState(bankId);
+        }
+        renderBankManagerModal();
       });
     });
 
@@ -5820,6 +6328,15 @@ select:focus, input:focus { border-color: var(--amber); }
     ).join('');
     if (rackState.active_bank_id) sel.value = rackState.active_bank_id;
 
+    // Category: managed categories, preselecting the preset's current one
+    document.getElementById('save-cat-row').style.display = saveMode === 'multi' ? 'none' : 'flex';
+    const curCat = (rackState.channels[selectedCh].program.category || 'User').trim() || 'User';
+    const cats = getManagedCategories();
+    if (!cats.some((c) => c.toLowerCase() === curCat.toLowerCase())) cats.unshift(curCat);
+    const catSel = document.getElementById('sel-save-cat');
+    catSel.innerHTML = cats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+    catSel.value = cats.find((c) => c.toLowerCase() === curCat.toLowerCase()) || cats[0];
+
     document.getElementById('inp-save-name').value =
       saveMode === 'multi' ? 'SYCORE_Z16_Multi_Setup' : rackState.channels[selectedCh].program.name;
     document.getElementById('btn-save-confirm').textContent =
@@ -5968,6 +6485,7 @@ select:focus, input:focus { border-color: var(--amber); }
   async function refreshStateAfterMidiPc(channelIndices) {
     if (Array.isArray(channelIndices)) {
       for (let i = 0; i < Math.min(16, channelIndices.length); i++) {
+        if (activePresetIdx[i] !== channelIndices[i]) setChannelDirty(i, false);
         activePresetIdx[i] = channelIndices[i];
       }
     }
@@ -6054,7 +6572,7 @@ select:focus, input:focus { border-color: var(--amber); }
       if (f.macro_ccs) rackState.macro_ccs[m] = f.macro_ccs[m];
       if (f.macro_activity[m] > 0.2) {
         rackState.macro_values[m] = f.macro_values[m];
-        if (Math.floor(m / 8) === knobPage) updateSingleKnobVisual(m % 8, m);
+        updateSingleKnobVisual(m, m);
         drawZPlaneCanvas('main-filter-canvas', false);
         if (activePage === 'fx') updatePresetFxLiveMeters();
       }
@@ -6142,6 +6660,7 @@ select:focus, input:focus { border-color: var(--amber); }
     });
     document.getElementById('btn-oled-open-loader').addEventListener('click', () => openLoaderModal(selectedCh));
     document.getElementById('btn-oled-loader').addEventListener('click', () => openLoaderModal(selectedCh));
+    document.getElementById('btn-nav-banks').addEventListener('click', () => openLoaderModal(selectedCh));
     document.getElementById('btn-oled-e4b').addEventListener('click', () => triggerOpenE4b(selectedCh));
 
     const audBtn = document.getElementById('btn-oled-audition');
@@ -6202,6 +6721,7 @@ select:focus, input:focus { border-color: var(--amber); }
       const f = rackState.channels[selectedCh].program.filter;
       f.cutoff_hz = sliderToCutoff(nx);
       f.resonance = Math.min(0.95, ny * 0.95);
+      hideAmpEnvPreview();
       syncAllViewsFromChannel();
       if (IS_TAURI) invoke('channel_set_filter', { channel: selectedCh, filter: f });
     };
@@ -6209,9 +6729,8 @@ select:focus, input:focus { border-color: var(--amber); }
     window.addEventListener('mousemove', (e) => { if (fltDrag) applyFltDrag(e); });
     window.addEventListener('mouseup', () => { fltDrag = false; });
 
-    // Bottom Rail Controls (Page A/B, Waveform, Filter, 24dB/12dB, Poly/Drone)
-    document.getElementById('btn-page-a').addEventListener('click', () => { knobPage = 0; refreshAllKnobs(); });
-    document.getElementById('btn-page-b').addEventListener('click', () => { knobPage = 1; refreshAllKnobs(); });
+    // Bottom Rail Controls (Waveform, Filter, 24dB/12dB, Poly/Drone)
+    window.addEventListener('resize', layoutKnobBank);
 
     const cycleWave = (dir) => {
       const s = rackState.channels[selectedCh].program.synth;
@@ -6512,6 +7031,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
     // MIDI & Audio Settings
     document.getElementById('btn-midi-refresh').addEventListener('click', refreshMidiList);
+    document.getElementById('btn-midi-cc-export').addEventListener('click', exportMidiCcJson);
     document.getElementById('sel-midi-in').addEventListener('change', async (e) => {
       if (!IS_TAURI) return;
       try { const res = await invoke('midi_connect_in', { portName: e.target.value }); showToast(`MIDI IN: ${res}`); }
@@ -6647,8 +7167,13 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('btn-bank-search-clear').addEventListener('click', () => {
       bankFilterQuery = '';
       bankFilterCat = '__all__';
+      bankFilterFav = false;
       document.getElementById('inp-bank-search').value = '';
       document.getElementById('sel-bank-cat-filter').value = '__all__';
+      renderBankManagerModal();
+    });
+    document.getElementById('btn-bank-fav-filter').addEventListener('click', () => {
+      bankFilterFav = !bankFilterFav;
       renderBankManagerModal();
     });
     document.getElementById('sel-bank-cat-filter').addEventListener('change', (e) => {
@@ -6985,18 +7510,33 @@ select:focus, input:focus { border-color: var(--amber); }
       const collectSamples = document.getElementById('chk-e4b-collect').checked;
 
       if (IS_TAURI) {
+        const total = selIndices.length;
+        showBusy(`IMPORTING ${total} E4B PRESET${total === 1 ? '' : 'S'}${collectSamples ? ' + SAMPLES' : ''}…`);
+        setBusyProgress(0, total, 'Preparing…');
+        const progress = new window.__TAURI__.core.Channel();
+        progress.onmessage = (m) => {
+          const detail = m.done >= m.total
+            ? `${m.total} / ${m.total} · writing bank file…`
+            : `${m.done + 1} / ${m.total} · ${m.name}${collectSamples ? ' (extracting samples)' : ''}`;
+          setBusyProgress(m.done, m.total, detail);
+        };
         try {
           rackState = await invoke('e4b_merge_to_bank', {
             targetBankId,
             newBankName,
             presetIndices: selIndices,
             collectSamples,
+            onProgress: progress,
           });
           syncMainPanel();
           document.getElementById('modal-e4b').classList.remove('open');
           const b = (rackState.banks || []).find((x) => x.id === rackState.active_bank_id);
           showToast(`Merged ${selIndices.length} E4B preset(s) into "${b ? b.name : 'Bank'}"`);
-        } catch (err) { showToast(String(err), true); }
+        } catch (err) {
+          showToast(String(err), true);
+        } finally {
+          hideBusy();
+        }
       } else if (browserE4bBank) {
         const destId = isNew ? sanitizePreviewBankId(newBankName) : targetBankId;
         if (isNew) previewBanks[destId] = { id: destId, name: newBankName, is_factory: false, presets: [] };
@@ -7043,8 +7583,17 @@ select:focus, input:focus { border-color: var(--amber); }
       const name = document.getElementById('inp-save-name').value.trim();
       const collectSamples = document.getElementById('chk-save-collect').checked;
       const bankId = document.getElementById('sel-save-bank').value || rackState.active_bank_id;
+      const category = document.getElementById('sel-save-cat').value || null;
       document.getElementById('modal-save').classList.remove('open');
+      showBusy(saveMode === 'multi' ? 'SAVING 16-CH MULTI…' : saveMode === 'preset' ? 'EXPORTING PRESET…' : `SAVING "${name.toUpperCase()}"…`);
+      try {
+        await runSaveConfirm(name, collectSamples, bankId, category);
+      } finally {
+        hideBusy();
+      }
+    });
 
+    async function runSaveConfirm(name, collectSamples, bankId, category) {
       if (saveMode === 'bank') {
         if (IS_TAURI) {
           try {
@@ -7053,6 +7602,7 @@ select:focus, input:focus { border-color: var(--amber); }
               bankId,
               presetName: name,
               collectSamples,
+              category,
             });
             syncAllViewsFromChannel();
             const b = (rackState.banks || []).find((x) => x.id === bankId);
@@ -7061,7 +7611,9 @@ select:focus, input:focus { border-color: var(--amber); }
         } else {
           const prog = JSON.parse(JSON.stringify(rackState.channels[selectedCh].program));
           if (name) prog.name = name;
+          if (category) prog.category = category;
           rackState.channels[selectedCh].program.name = prog.name;
+          rackState.channels[selectedCh].program.category = prog.category;
           appendProgramsToPreviewBank(bankId, [prog]);
           syncAllViewsFromChannel();
           showToast(`Saved "${prog.name}" to bank "${previewBanks[bankId]?.name || bankId}"`);
@@ -7073,6 +7625,7 @@ select:focus, input:focus { border-color: var(--amber); }
         if (saveMode === 'preset') {
           const prog = JSON.parse(JSON.stringify(rackState.channels[selectedCh].program));
           if (name) prog.name = name;
+          if (category) prog.category = category;
           const blob = new Blob([JSON.stringify(prog, null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
@@ -7094,11 +7647,48 @@ select:focus, input:focus { border-color: var(--amber); }
           const p = await invoke('multi_save_dialog', { multiName: name, collectSamples });
           if (p) showToast(`Multi-Setup saved to ${p}`);
         } else {
-          const p = await invoke('preset_save_channel_dialog', { channel: selectedCh, presetName: name, collectSamples });
+          const p = await invoke('preset_save_channel_dialog', { channel: selectedCh, presetName: name, collectSamples, category });
           if (p) { rackState = await invoke('get_full_state'); syncAllViewsFromChannel(); showToast(`Preset exported to ${p}`); }
         }
       } catch (err) { showToast(String(err), true); }
-    });
+    }
+
+    document.getElementById('btn-rail-copy').addEventListener('click', copyCurrentPreset);
+  }
+
+  // COPY: saves the current channel preset, as it is now (unsaved edits included),
+  // as a new preset "<name> COPY" in the active bank. The original stays untouched
+  // and the channel continues on the copy.
+  async function copyCurrentPreset() {
+    if (!rackState || busyDepth) return;
+    const prog = rackState.channels[selectedCh].program;
+    const base = prog.name.replace(/\s+COPY(\s+\d+)?$/i, '');
+    const taken = new Set((rackState.presets || []).map((pr) => (pr.name || '').toLowerCase()));
+    let name = `${base} COPY`;
+    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} COPY ${n}`;
+    const bankId = rackState.active_bank_id;
+    const collectSamples = document.getElementById('chk-save-collect').checked;
+    showBusy(`COPYING TO "${name.toUpperCase()}"…`);
+    try {
+      if (IS_TAURI) {
+        rackState = await invoke('bank_save_channel_preset', { channel: selectedCh, bankId, presetName: name, collectSamples });
+      } else {
+        const copy = JSON.parse(JSON.stringify(prog));
+        copy.name = name;
+        prog.name = name;
+        appendProgramsToPreviewBank(bankId, [copy]);
+      }
+      const hit = (rackState.presets || []).find((pr) => (pr.name || '').toLowerCase() === name.toLowerCase());
+      if (hit) activePresetIdx[selectedCh] = hit.index;
+      setChannelDirty(selectedCh, false);
+      syncAllViewsFromChannel();
+      const b = (rackState.banks || []).find((x) => x.id === bankId);
+      showToast(`Copied to "${name}" in bank "${b ? b.name : bankId}"`);
+    } catch (err) {
+      showToast(String(err), true);
+    } finally {
+      hideBusy();
+    }
   }
 
   // ==================== PARAMETRIC Z-PLANE PRESET GENERATOR ====================
