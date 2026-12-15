@@ -216,6 +216,9 @@ pub struct SharedTelemetry {
     pub macro_activity: [AtomicU32; NUM_MACROS],
     pub macro_ccs: [AtomicU8; NUM_MACROS],
     pub learn_armed_macro: AtomicI32,
+    /// Live MIDI Monitor on/off (off at every launch): when off the MIDI callback
+    /// skips formatting and queueing log entries.
+    pub midi_monitor_on: AtomicBool,
     pub midi_seq: AtomicU64,
     pub midi_log: Mutex<VecDeque<MidiLogEntry>>,
 }
@@ -239,6 +242,7 @@ impl SharedTelemetry {
             macro_activity: std::array::from_fn(|_| AtomicU32::new(0)),
             macro_ccs: std::array::from_fn(|i| AtomicU8::new(20 + (i as u8))),
             learn_armed_macro: AtomicI32::new(-1),
+            midi_monitor_on: AtomicBool::new(false),
             midi_seq: AtomicU64::new(0),
             midi_log: Mutex::new(VecDeque::with_capacity(64)),
         }

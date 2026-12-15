@@ -1,7 +1,17 @@
 use crate::audio_engine::{AudioCommand, SharedTelemetry};
 use crate::modulation_matrix::NUM_MACROS;
 use crossbeam_channel::Sender;
-use midir::{Ignore, MidiInput, MidiInputConnection};
+/// Pushes a MIDI Monitor entry only when the monitor is on; the arguments
+/// (format! calls included) are not evaluated otherwise.
+macro_rules! mlog {
+    ($on:expr, $t:expr, $($arg:expr),+ $(,)?) => {
+        if $on {
+            $t.push_midi_log($($arg),+);
+        }
+    };
+}
+
+use midir::{MidiInputPort, Ignore, MidiInput, MidiInputConnection};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -91,11 +101,21 @@ impl MidiRouter {
             MidiInput::new("SYCORE-Z16-IN").map_err(|e| format!("MIDI init error: {}", e))?;
         midi_in.ignore(Ignore::None);
 
-        let target_port = midi_in
+        // Match by name: exact first, then tolerant (case, spaces, and the "2- "
+        // prefix Windows adds when several identical devices are connected).
+        let ports: Vec<(MidiInputPort, String)> = midi_in
             .ports()
             .into_iter()
-            .find(|p| midi_in.port_name(p).map(|n| n == port_name).unwrap_or(false))
+            .filter_map(|p| midi_in.port_name(&p).ok().map(|n| (p, n)))
+            .collect();
+        let wanted = normalize_port_name(port_name);
+        let (target_port, matched_name) = ports
+            .iter()
+            .find(|(_, n)| n == port_name)
+            .or_else(|| ports.iter().find(|(_, n)| normalize_port_name(n) == wanted))
+            .cloned()
             .ok_or_else(|| format!("MIDI IN port '{}' not found", port_name))?;
+        let port_name = matched_name.as_str();
 
         let cmd_tx = self.cmd_tx.clone();
         let pc_tx = self.pc_tx.clone();
@@ -148,7 +168,9 @@ impl MidiRouter {
                         return;
                     }
 
-                    let raw_hex = format_midi_hex(msg);
+                    // Monitor off: no hex/label formatting and no log queueing on the MIDI thread
+                    let mon = telemetry.midi_monitor_on.load(Ordering::Relaxed);
+                    let raw_hex = if mon { format_midi_hex(msg) } else { String::new() };
 
                     if status >= 0xF0 {
                         let label = match status {
@@ -160,7 +182,7 @@ impl MidiRouter {
                             0xF3 => "Song Select".to_string(),
                             _ => format!("System 0x{:02X} ({} bytes)", status, msg.len()),
                         };
-                        telemetry.push_midi_log(0, "SYS", raw_hex, label);
+                        mlog!(mon, telemetry,0, "SYS", raw_hex, label);
                         return;
                     }
 
@@ -179,7 +201,7 @@ impl MidiRouter {
                                     note,
                                     velocity: vel,
                                 });
-                                telemetry.push_midi_log(
+                                mlog!(mon, telemetry,
                                     ch_num,
                                     "NOTE ON",
                                     raw_hex,
@@ -187,7 +209,7 @@ impl MidiRouter {
                                 );
                             } else {
                                 let _ = cmd_tx.try_send(AudioCommand::NoteOff { channel, note });
-                                telemetry.push_midi_log(
+                                mlog!(mon, telemetry,
                                     ch_num,
                                     "NOTE OFF",
                                     raw_hex,
@@ -198,7 +220,7 @@ impl MidiRouter {
                         0x80 if msg.len() >= 3 => {
                             let note = msg[1] & 0x7F;
                             let _ = cmd_tx.try_send(AudioCommand::NoteOff { channel, note });
-                            telemetry.push_midi_log(
+                            mlog!(mon, telemetry,
                                 ch_num,
                                 "NOTE OFF",
                                 raw_hex,
@@ -208,7 +230,7 @@ impl MidiRouter {
                         0xA0 if msg.len() >= 3 => {
                             let note = msg[1] & 0x7F;
                             let val = msg[2] & 0x7F;
-                            telemetry.push_midi_log(
+                            mlog!(mon, telemetry,
                                 ch_num,
                                 "POLY AT",
                                 raw_hex,
@@ -224,7 +246,7 @@ impl MidiRouter {
                                 channel,
                                 value: norm,
                             });
-                            telemetry.push_midi_log(
+                            mlog!(mon, telemetry,
                                 ch_num,
                                 "PB",
                                 raw_hex,
@@ -238,7 +260,7 @@ impl MidiRouter {
                                 channel,
                                 value: pressure,
                             });
-                            telemetry.push_midi_log(
+                            mlog!(mon, telemetry,
                                 ch_num,
                                 "AT",
                                 raw_hex,
@@ -257,7 +279,7 @@ impl MidiRouter {
                             } else {
                                 (msb << 7) | lsb
                             };
-                            telemetry.push_midi_log(
+                            mlog!(mon, telemetry,
                                 ch_num,
                                 "PC",
                                 raw_hex,
@@ -276,7 +298,7 @@ impl MidiRouter {
                             // Track MIDI Bank Select MSB (CC#0) & LSB (CC#32)
                             if cc == 0 {
                                 bank_msb[channel] = val_u7;
-                                telemetry.push_midi_log(
+                                mlog!(mon, telemetry,
                                     ch_num,
                                     "BANK",
                                     raw_hex.clone(),
@@ -284,7 +306,7 @@ impl MidiRouter {
                                 );
                             } else if cc == 32 {
                                 bank_lsb[channel] = val_u7;
-                                telemetry.push_midi_log(
+                                mlog!(mon, telemetry,
                                     ch_num,
                                     "BANK",
                                     raw_hex.clone(),
@@ -306,7 +328,7 @@ impl MidiRouter {
                                 telemetry.push_midi_log(
                                     ch_num,
                                     "LEARN",
-                                    raw_hex,
+                                    format_midi_hex(msg),
                                     format!("MIDI {} learned -> CC#{:02} (val {})", letter, cc, val_u7),
                                 );
                                 return;
@@ -356,7 +378,7 @@ impl MidiRouter {
                                 } else {
                                     String::new()
                                 };
-                                telemetry.push_midi_log(
+                                mlog!(mon, telemetry,
                                     ch_num,
                                     "CC",
                                     raw_hex,
@@ -365,7 +387,7 @@ impl MidiRouter {
                             }
                         }
                         _ => {
-                            telemetry.push_midi_log(
+                            mlog!(mon, telemetry,
                                 ch_num,
                                 "RAW",
                                 raw_hex,
@@ -383,4 +405,14 @@ impl MidiRouter {
         h.active_name = Some(port_name.to_string());
         Ok(port_name.to_string())
     }
+}
+
+/// Lowercases, trims, and drops a leading "N- " duplicate-device prefix (Windows).
+fn normalize_port_name(name: &str) -> String {
+    let t = name.trim();
+    let t = match t.split_once("- ") {
+        Some((n, rest)) if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) => rest,
+        _ => t,
+    };
+    t.trim().to_lowercase()
 }

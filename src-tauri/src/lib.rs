@@ -56,6 +56,38 @@ struct StorageConfig {
     data_dir: Option<String>,
 }
 
+/// Audio device + MIDI input selections, restored at startup.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct DeviceConfig {
+    #[serde(default)]
+    audio_driver: Option<String>,
+    #[serde(default)]
+    audio_device: Option<String>,
+    #[serde(default)]
+    sample_rate: Option<u32>,
+    #[serde(default)]
+    buffer_size: Option<u32>,
+    #[serde(default)]
+    midi_in: Option<String>,
+}
+
+fn load_device_config(default_dir: &Path) -> DeviceConfig {
+    std::fs::read_to_string(default_dir.join("device_config.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+fn update_device_config(default_dir: &Path, f: impl FnOnce(&mut DeviceConfig)) {
+    let mut cfg = load_device_config(default_dir);
+    f(&mut cfg);
+    if std::fs::create_dir_all(default_dir).is_ok() {
+        if let Ok(json) = serde_json::to_string_pretty(&cfg) {
+            let _ = std::fs::write(default_dir.join("device_config.json"), json);
+        }
+    }
+}
+
 fn lock_unpoisoned<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -239,9 +271,16 @@ fn audio_configure(
     sample_rate: u32,
     buffer_size: u32,
 ) -> Result<AudioHardwareInfo, String> {
-    state
+    let info = state
         .audio
-        .configure(driver, device, sample_rate, buffer_size)
+        .configure(driver.clone(), device.clone(), sample_rate, buffer_size)?;
+    update_device_config(&state.default_data_dir, |c| {
+        c.audio_driver = driver.or_else(|| Some(info.active_driver.clone()));
+        c.audio_device = device.or_else(|| Some(info.active_device.clone()));
+        c.sample_rate = Some(sample_rate);
+        c.buffer_size = Some(buffer_size);
+    });
+    Ok(info)
 }
 
 #[tauri::command]
@@ -273,7 +312,23 @@ fn midi_list_devices(state: State<'_, AppState>) -> MidiDeviceList {
 
 #[tauri::command]
 fn midi_connect_in(state: State<'_, AppState>, port_name: String) -> Result<String, String> {
-    state.midi.connect_input(&port_name)
+    let res = state.midi.connect_input(&port_name)?;
+    let saved = if port_name.is_empty() || port_name.eq_ignore_ascii_case("None") {
+        None
+    } else {
+        Some(res.clone())
+    };
+    update_device_config(&state.default_data_dir, |c| c.midi_in = saved);
+    Ok(res)
+}
+
+#[tauri::command]
+fn midi_set_monitor(state: State<'_, AppState>, enabled: bool) {
+    state
+        .audio
+        .telemetry
+        .midi_monitor_on
+        .store(enabled, Ordering::Relaxed);
 }
 
 #[tauri::command]
@@ -1569,6 +1624,26 @@ pub fn run() {
                 }
             });
 
+            // Restore the last audio device and MIDI input (by name). Failures fall
+            // back to defaults and never overwrite the saved selection.
+            let dev_cfg = load_device_config(&default_data_dir);
+            if dev_cfg.audio_driver.is_some() || dev_cfg.audio_device.is_some() {
+                let cur = audio.get_hardware_info();
+                if let Err(e) = audio.configure(
+                    dev_cfg.audio_driver.clone(),
+                    dev_cfg.audio_device.clone(),
+                    dev_cfg.sample_rate.unwrap_or(cur.sample_rate),
+                    dev_cfg.buffer_size.unwrap_or(cur.buffer_size),
+                ) {
+                    eprintln!("Could not restore audio device: {}", e);
+                }
+            }
+            if let Some(ref name) = dev_cfg.midi_in {
+                if let Err(e) = midi.connect_input(name) {
+                    audio.telemetry.push_midi_log(0, "SYS", "--".to_string(), format!("Saved MIDI IN not available: {}", e));
+                }
+            }
+
             app.manage(AppState {
                 audio,
                 midi,
@@ -1588,6 +1663,7 @@ pub fn run() {
             midi_list_devices,
             midi_connect_in,
             midi_panic,
+            midi_set_monitor,
             set_bpm,
             macro_set_value,
             macro_set_cc,

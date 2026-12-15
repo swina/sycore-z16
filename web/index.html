@@ -313,6 +313,16 @@ html, body {
   background: radial-gradient(circle at 35% 35%, #b8ffbb 0%, #44e64d 55%, #125816 100%);
   box-shadow: 0 0 8px rgba(82, 255, 91, 0.85);
 }
+.mon-led {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: #12303a; box-shadow: inset 0 0 2px rgba(0,0,0,0.8);
+}
+.mon-led.on {
+  background: radial-gradient(circle at 35% 35%, #d8fbff 0%, #38bdf8 55%, #0b4a66 100%);
+  box-shadow: 0 0 9px rgba(56, 189, 248, 0.95);
+}
+.led-block.mon-block { cursor: pointer; }
+#btn-midi-mon-toggle.active { color: #38bdf8; border-color: #38bdf8; }
 .green-led.pulse {
   background: radial-gradient(circle at 35% 35%, #fff6b8 0%, #ffb732 55%, #8a4b00 100%);
   box-shadow: 0 0 10px rgba(255, 183, 50, 0.95);
@@ -2178,6 +2188,10 @@ select:focus, input:focus { border-color: var(--amber); }
           <div id="top-status-led" class="green-led"></div>
           <span class="silk-lbl">STATUS</span>
         </div>
+        <div id="top-mon-block" class="led-block mon-block" title="Live MIDI Monitor is OFF">
+          <div id="top-mon-led" class="mon-led"></div>
+          <span class="silk-lbl">MON</span>
+        </div>
         <span class="silk-lbl" style="text-align:left;">MIDI<br/>STATUS</span>
         <button id="btn-top-midilearn" class="hw-btn" title="Arm MIDI Learn, then click or turn any Knob A–P">MIDI<br/>LEARN</button>
       </div>
@@ -2749,12 +2763,13 @@ select:focus, input:focus { border-color: var(--amber); }
                     <input id="chk-midi-mon-notes" type="checkbox" checked />
                     <span>NOTES</span>
                   </label>
+                  <button id="btn-midi-mon-toggle" class="hw-btn" style="padding:2px 8px;" title="The monitor formats and shows every incoming message: keep it off while playing to avoid possible glitches">MONITOR: OFF</button>
                   <button id="btn-midi-mon-pause" class="hw-btn" style="padding:2px 8px;">PAUSE</button>
                   <button id="btn-midi-mon-clear" class="hw-btn" style="padding:2px 8px;">CLEAR</button>
                 </div>
               </div>
               <div id="midi-mon-list" class="midi-mon-list">
-                <div class="midi-mon-empty">Waiting for incoming MIDI messages (PC, Bank Select CC#0/32, CC, Notes, Pitch Bend, Aftertouch)...</div>
+                <div class="midi-mon-empty">MIDI Monitor is OFF.</div>
               </div>
             </div>
           </div>
@@ -5904,6 +5919,10 @@ select:focus, input:focus { border-color: var(--amber); }
       ? midiMonEntries
       : midiMonEntries.filter((e) => e.msg_type !== 'NOTE ON' && e.msg_type !== 'NOTE OFF');
     if (cnt) cnt.textContent = `${visible.length} EVENT${visible.length === 1 ? '' : 'S'}`;
+    if (!midiMonEnabled) {
+      list.innerHTML = '<div class="midi-mon-empty">MIDI Monitor is OFF. Click "MONITOR: OFF" to turn it on (it may add glitches while playing; it switches off again at every launch).</div>';
+      return;
+    }
     if (!visible.length) {
       list.innerHTML = '<div class="midi-mon-empty">Waiting for incoming MIDI messages (PC, Bank Select CC#0/32, CC, Notes, Pitch Bend, Aftertouch)...</div>';
       return;
@@ -5921,8 +5940,23 @@ select:focus, input:focus { border-color: var(--amber); }
     }).join('');
   }
 
+  // Live MIDI Monitor: off at every launch, switched on by the user
+  let midiMonEnabled = false;
+  function setMidiMonitorEnabled(on) {
+    midiMonEnabled = Boolean(on);
+    if (IS_TAURI) invoke('midi_set_monitor', { enabled: midiMonEnabled });
+    const btn = document.getElementById('btn-midi-mon-toggle');
+    btn.textContent = midiMonEnabled ? 'MONITOR: ON' : 'MONITOR: OFF';
+    btn.classList.toggle('active', midiMonEnabled);
+    document.getElementById('top-mon-led').classList.toggle('on', midiMonEnabled);
+    document.getElementById('top-mon-block').title = midiMonEnabled
+      ? 'Live MIDI Monitor is ON: it may add glitches while playing (click to open MIDI)'
+      : 'Live MIDI Monitor is OFF';
+    renderMidiMonitor();
+  }
+
   function appendMidiMonitorEvents(events) {
-    if (midiMonPaused || !events || !events.length) return;
+    if (!midiMonEnabled || midiMonPaused || !events || !events.length) return;
     const now = formatMidiMonTime(new Date());
     for (let i = 0; i < events.length; i++) {
       midiMonEntries.unshift({ ...events[i], ts: now });
@@ -6496,6 +6530,9 @@ select:focus, input:focus { border-color: var(--amber); }
       midiMonEntries.length = 0;
       renderMidiMonitor();
     });
+    document.getElementById('btn-midi-mon-toggle').addEventListener('click', () => setMidiMonitorEnabled(!midiMonEnabled));
+    document.getElementById('top-mon-block').addEventListener('click', () => switchPage('midi'));
+    setMidiMonitorEnabled(false);
     document.getElementById('btn-midi-mon-pause').addEventListener('click', (e) => {
       midiMonPaused = !midiMonPaused;
       e.target.textContent = midiMonPaused ? 'RESUME' : 'PAUSE';
