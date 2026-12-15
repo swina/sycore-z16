@@ -417,6 +417,9 @@ pub struct ChannelProgram {
     #[serde(default)]
     pub fx: PresetFxConfig,
     pub zones: Vec<KeyZone>,
+    /// Step sequence played on this channel (saved with the preset).
+    #[serde(default)]
+    pub sequence: crate::sequencer::SeqPattern,
 }
 
 impl Default for ChannelProgram {
@@ -437,6 +440,7 @@ impl Default for ChannelProgram {
             mod_matrix: [ModMatrixSlot::default(); MOD_SLOTS],
             fx: PresetFxConfig::default(),
             zones: Vec::new(),
+            sequence: Default::default(),
         }
     }
 }

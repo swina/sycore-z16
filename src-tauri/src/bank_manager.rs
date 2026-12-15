@@ -1402,6 +1402,7 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
             },
         },
         zones: Vec::new(),
+        sequence: Default::default(),
     };
 
     // 2. Formant Choir Pad
@@ -1519,6 +1520,7 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
             },
         },
         zones: Vec::new(),
+        sequence: Default::default(),
     };
 
     // 3. Analog Sub Bass
@@ -1624,6 +1626,7 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
             },
         },
         zones: Vec::new(),
+        sequence: Default::default(),
     };
 
     // 4. Metallic FM Keys
@@ -1734,6 +1737,7 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
             },
         },
         zones: Vec::new(),
+        sequence: Default::default(),
     };
 
     vec![acid_lead, choir_pad, sub_bass, fm_keys]

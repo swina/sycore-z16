@@ -3,6 +3,7 @@ mod bank_manager;
 mod e4b_importer;
 mod midi_router;
 mod modulation_matrix;
+mod sequencer;
 mod voice_engine;
 mod zplane_filter;
 
@@ -385,6 +386,47 @@ fn midi_connect_in(state: State<'_, AppState>, port_name: String) -> Result<Stri
     };
     update_device_config(&state.default_data_dir, |c| c.midi_in = saved);
     Ok(res)
+}
+
+/// Replaces a channel's step sequence (edits and Generate from the UI).
+#[tauri::command]
+fn channel_set_sequence(
+    state: State<'_, AppState>,
+    channel: usize,
+    sequence: sequencer::SeqPattern,
+) -> Result<(), String> {
+    if channel >= NUM_CHANNELS {
+        return Err("Invalid channel".to_string());
+    }
+    let mut seq = sequence;
+    seq.normalize();
+    let program = {
+        let mut chs = lock_unpoisoned(&state.audio.shadow_channels);
+        chs[channel].program.sequence = seq;
+        chs[channel].program.clone()
+    };
+    state.audio.send(AudioCommand::SetChannelProgram {
+        channel,
+        program: Arc::new(program),
+    });
+    Ok(())
+}
+
+#[tauri::command]
+fn seq_play(state: State<'_, AppState>, channel: usize, play: bool) {
+    if channel < NUM_CHANNELS {
+        state.audio.send(AudioCommand::SeqPlay { channel, play });
+    }
+}
+
+/// Arms (Some) / disarms (None) MIDI Learn of a channel's sequencer trigger.
+#[tauri::command]
+fn seq_arm_learn(state: State<'_, AppState>, channel: Option<usize>) {
+    let v = match channel {
+        Some(c) if c < NUM_CHANNELS => c as i32,
+        _ => -1,
+    };
+    state.audio.telemetry.seq_learn_armed.store(v, Ordering::Relaxed);
 }
 
 #[tauri::command]
@@ -1800,6 +1842,9 @@ pub fn run() {
             midi_connect_in,
             midi_panic,
             midi_set_monitor,
+            channel_set_sequence,
+            seq_play,
+            seq_arm_learn,
             set_bpm,
             macro_set_value,
             macro_set_cc,

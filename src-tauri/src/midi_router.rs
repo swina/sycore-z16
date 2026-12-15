@@ -1,5 +1,6 @@
 use crate::audio_engine::{AudioCommand, SharedTelemetry};
 use crate::modulation_matrix::NUM_MACROS;
+use crate::sequencer::{SeqTrigger, SeqTriggerKind};
 use crossbeam_channel::Sender;
 /// Pushes a MIDI Monitor entry only when the monitor is on; the arguments
 /// (format! calls included) are not evaluated otherwise.
@@ -127,6 +128,8 @@ impl MidiRouter {
         let mut clock_ticks = 0u32;
         let mut bank_msb = [0u8; 16];
         let mut bank_lsb = [0u8; 16];
+        // last CC trigger level per part (a sequencer toggles on the rising edge, >= 64)
+        let mut seq_cc_hi = [false; 16];
 
         telemetry.push_midi_log(
             0,
@@ -195,6 +198,18 @@ impl MidiRouter {
                         0x90 if msg.len() >= 3 => {
                             let note = msg[1] & 0x7F;
                             let vel = msg[2] & 0x7F;
+                            if seq_try_learn(&telemetry, SeqTriggerKind::Note, note, channel) {
+                                return;
+                            }
+                            let mask = seq_trigger_mask(&telemetry, SeqTriggerKind::Note, note, channel);
+                            if mask != 0 {
+                                // the trigger note starts / stops the sequencers; it doesn't play
+                                if vel > 0 {
+                                    seq_toggle_mask(&cmd_tx, mask);
+                                    mlog!(mon, telemetry, ch_num, "SEQ", raw_hex, format!("{} (#{:03}) -> sequencer start/stop", midi_note_label(note), note));
+                                }
+                                return;
+                            }
                             if vel > 0 {
                                 let _ = cmd_tx.try_send(AudioCommand::NoteOn {
                                     channel,
@@ -219,6 +234,9 @@ impl MidiRouter {
                         }
                         0x80 if msg.len() >= 3 => {
                             let note = msg[1] & 0x7F;
+                            if seq_trigger_mask(&telemetry, SeqTriggerKind::Note, note, channel) != 0 {
+                                return;
+                            }
                             let _ = cmd_tx.try_send(AudioCommand::NoteOff { channel, note });
                             mlog!(mon, telemetry,
                                 ch_num,
@@ -312,6 +330,29 @@ impl MidiRouter {
                                     raw_hex.clone(),
                                     format!("Bank Select LSB (CC#32) = {}", val_u7),
                                 );
+                            }
+
+                            // Sequencer trigger: MIDI Learn first, then a learned CC starts / stops
+                            if seq_try_learn(&telemetry, SeqTriggerKind::Cc, cc, channel) {
+                                return;
+                            }
+                            let mask = seq_trigger_mask(&telemetry, SeqTriggerKind::Cc, cc, channel);
+                            if mask != 0 {
+                                let hi = val_u7 >= 64;
+                                let mut rising = 0u16;
+                                for c in 0..16 {
+                                    if mask & (1 << c) != 0 {
+                                        if hi && !seq_cc_hi[c] {
+                                            rising |= 1 << c;
+                                        }
+                                        seq_cc_hi[c] = hi;
+                                    }
+                                }
+                                if rising != 0 {
+                                    seq_toggle_mask(&cmd_tx, rising);
+                                }
+                                mlog!(mon, telemetry, ch_num, "SEQ", raw_hex, format!("CC#{:02} = {} -> sequencer{}", cc, val_u7, if rising != 0 { " start/stop" } else { "" }));
+                                return;
                             }
 
                             // Check instant MIDI Learn for MIDI A..P macros first!
@@ -415,4 +456,47 @@ fn normalize_port_name(name: &str) -> String {
         _ => t,
     };
     t.trim().to_lowercase()
+}
+
+/// Sequencer MIDI Learn: while a part is armed, the first CC / note received becomes its trigger.
+fn seq_try_learn(telemetry: &SharedTelemetry, kind: SeqTriggerKind, number: u8, midi_ch: usize) -> bool {
+    let armed = telemetry.seq_learn_armed.load(Ordering::Relaxed);
+    if !(0..16).contains(&armed) {
+        return false;
+    }
+    let t = SeqTrigger { kind, number, channel: midi_ch.min(15) as u8 };
+    telemetry.seq_trigger[armed as usize].store(SeqTrigger::encode(Some(t)), Ordering::Relaxed);
+    telemetry.seq_learn_armed.store(-1, Ordering::Relaxed);
+    let what = match kind {
+        SeqTriggerKind::Cc => format!("CC#{:02}", number),
+        SeqTriggerKind::Note => format!("note {} (#{:03})", midi_note_label(number), number),
+    };
+    telemetry.push_midi_log(
+        (midi_ch + 1) as u8,
+        "LEARN",
+        String::new(),
+        format!("Sequencer CH {:02} trigger learned -> {} on MIDI CH {}", armed + 1, what, midi_ch + 1),
+    );
+    true
+}
+
+/// Parts (bit mask) whose sequencer trigger is this message.
+fn seq_trigger_mask(telemetry: &SharedTelemetry, kind: SeqTriggerKind, number: u8, midi_ch: usize) -> u16 {
+    let mut mask = 0u16;
+    for c in 0..16 {
+        if let Some(t) = SeqTrigger::decode(telemetry.seq_trigger[c].load(Ordering::Relaxed)) {
+            if t.matches(kind, number, midi_ch) {
+                mask |= 1 << c;
+            }
+        }
+    }
+    mask
+}
+
+fn seq_toggle_mask(cmd_tx: &Sender<AudioCommand>, mask: u16) {
+    for c in 0..16 {
+        if mask & (1 << c) != 0 {
+            let _ = cmd_tx.try_send(AudioCommand::SeqToggle { channel: c });
+        }
+    }
 }

@@ -1,0 +1,377 @@
+//! Per-channel step sequencer.
+//!
+//! `SeqPattern` is part of a `ChannelProgram`, so a sequence is saved and loaded with
+//! its preset. `SeqRuntime` is the playback state that lives in the audio thread
+//! (`RtDspState`): the clock is counted in samples, so steps land sample-accurately
+//! and never depend on the UI. Generation happens in the UI (port of the
+//! sycore-refactor seq-gen); the engine only plays what it is given.
+
+use serde::{Deserialize, Serialize};
+
+pub const SEQ_MAX_STEPS: usize = 64;
+pub const SEQ_MAX_NOTES: usize = 4;
+/// Telemetry value of a channel whose sequencer is stopped.
+pub const SEQ_STEP_STOPPED: u8 = 255;
+/// Telemetry value of a channel without a MIDI trigger.
+pub const SEQ_TRIGGER_NONE: u16 = 0xFFFF;
+/// Trigger channel value meaning "any MIDI channel".
+pub const SEQ_TRIGGER_ANY_CH: u8 = 16;
+
+fn d_notes() -> Vec<u8> {
+    vec![60]
+}
+fn d_velocity() -> u8 {
+    100
+}
+fn d_gate() -> u8 {
+    75
+}
+fn d_probability() -> u8 {
+    100
+}
+fn d_length() -> u8 {
+    16
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SeqStep {
+    #[serde(default)]
+    pub active: bool,
+    /// 1..=4 MIDI notes (a chord when more than one).
+    #[serde(default = "d_notes")]
+    pub notes: Vec<u8>,
+    #[serde(default = "d_velocity")]
+    pub velocity: u8,
+    /// Note length, % of the step (1..=100).
+    #[serde(default = "d_gate")]
+    pub gate: u8,
+    /// Held into the next step (legato: the next notes start before these end).
+    #[serde(default)]
+    pub tie: bool,
+    #[serde(default)]
+    pub accent: bool,
+    /// Chance the step plays, % (0..=100).
+    #[serde(default = "d_probability")]
+    pub probability: u8,
+}
+
+impl Default for SeqStep {
+    fn default() -> Self {
+        Self {
+            active: false,
+            notes: d_notes(),
+            velocity: d_velocity(),
+            gate: d_gate(),
+            tie: false,
+            accent: false,
+            probability: d_probability(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub enum SeqRate {
+    Div1_4,
+    Div1_8,
+    Div1_8T,
+    #[default]
+    Div1_16,
+    Div1_16T,
+    Div1_32,
+}
+
+impl SeqRate {
+    /// Step length in quarter notes.
+    pub fn quarters(self) -> f64 {
+        match self {
+            SeqRate::Div1_4 => 1.0,
+            SeqRate::Div1_8 => 0.5,
+            SeqRate::Div1_8T => 1.0 / 3.0,
+            SeqRate::Div1_16 => 0.25,
+            SeqRate::Div1_16T => 1.0 / 6.0,
+            SeqRate::Div1_32 => 0.125,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub enum SeqDirection {
+    #[default]
+    Forward,
+    Reverse,
+    PingPong,
+    Random,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum SeqTriggerKind {
+    Cc,
+    Note,
+}
+
+/// The MIDI message (learned) that starts / stops the sequence.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SeqTrigger {
+    pub kind: SeqTriggerKind,
+    /// CC number or note number.
+    pub number: u8,
+    /// MIDI channel 0..=15, or 16 = any.
+    pub channel: u8,
+}
+
+impl SeqTrigger {
+    /// Packs the trigger for lock-free telemetry: number (7 bits), channel (5 bits), kind (bit 12).
+    pub fn encode(t: Option<SeqTrigger>) -> u16 {
+        match t {
+            None => SEQ_TRIGGER_NONE,
+            Some(t) => {
+                let kind = if t.kind == SeqTriggerKind::Note { 1u16 } else { 0 };
+                (t.number as u16 & 0x7F)
+                    | ((t.channel.min(SEQ_TRIGGER_ANY_CH) as u16) << 7)
+                    | (kind << 12)
+            }
+        }
+    }
+
+    pub fn decode(v: u16) -> Option<SeqTrigger> {
+        if v == SEQ_TRIGGER_NONE {
+            return None;
+        }
+        Some(SeqTrigger {
+            kind: if (v >> 12) & 1 == 1 {
+                SeqTriggerKind::Note
+            } else {
+                SeqTriggerKind::Cc
+            },
+            number: (v & 0x7F) as u8,
+            channel: ((v >> 7) & 0x1F) as u8,
+        })
+    }
+
+    pub fn matches(&self, kind: SeqTriggerKind, number: u8, midi_channel: usize) -> bool {
+        self.kind == kind
+            && self.number == number
+            && (self.channel == SEQ_TRIGGER_ANY_CH || self.channel as usize == midi_channel)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SeqPattern {
+    /// Steps played, 1..=64 (pages of 16 in the UI).
+    #[serde(default = "d_length")]
+    pub length: u8,
+    #[serde(default)]
+    pub rate: SeqRate,
+    /// 0.0..=0.5: every second step is delayed by this share of a step.
+    #[serde(default)]
+    pub swing: f32,
+    #[serde(default)]
+    pub direction: SeqDirection,
+    /// Semitones added to every note.
+    #[serde(default)]
+    pub transpose: i8,
+    #[serde(default)]
+    pub steps: Vec<SeqStep>,
+    #[serde(default)]
+    pub trigger: Option<SeqTrigger>,
+    /// Generator settings, kept with the preset for the UI (not used by the engine).
+    #[serde(default)]
+    pub gen: serde_json::Value,
+}
+
+impl Default for SeqPattern {
+    fn default() -> Self {
+        Self {
+            length: d_length(),
+            rate: SeqRate::default(),
+            swing: 0.0,
+            direction: SeqDirection::default(),
+            transpose: 0,
+            steps: Vec::new(),
+            trigger: None,
+            gen: serde_json::Value::Null,
+        }
+    }
+}
+
+impl SeqPattern {
+    /// Clamps values into range and pads / trims the steps to 64.
+    pub fn normalize(&mut self) {
+        self.length = self.length.clamp(1, SEQ_MAX_STEPS as u8);
+        self.swing = if self.swing.is_finite() { self.swing.clamp(0.0, 0.5) } else { 0.0 };
+        self.transpose = self.transpose.clamp(-48, 48);
+        self.steps.resize_with(SEQ_MAX_STEPS, SeqStep::default);
+        for s in &mut self.steps {
+            s.notes.truncate(SEQ_MAX_NOTES);
+            for n in &mut s.notes {
+                *n = (*n).min(127);
+            }
+            if s.notes.is_empty() {
+                s.notes.push(60);
+            }
+            s.velocity = s.velocity.clamp(1, 127);
+            s.gate = s.gate.clamp(1, 100);
+            s.probability = s.probability.min(100);
+        }
+        if let Some(t) = &mut self.trigger {
+            t.number = t.number.min(127);
+            t.channel = t.channel.min(SEQ_TRIGGER_ANY_CH);
+        }
+    }
+
+    /// Length of step number `count` (since start) in samples, swing applied to every second step.
+    pub fn step_samples(&self, bpm: f32, sample_rate: f32, count: u64) -> f64 {
+        let base = 60.0 / (bpm.clamp(20.0, 400.0) as f64) * sample_rate as f64 * self.rate.quarters();
+        let swing = self.swing.clamp(0.0, 0.5) as f64;
+        if count % 2 == 0 {
+            base * (1.0 + swing)
+        } else {
+            base * (1.0 - swing)
+        }
+    }
+}
+
+/// Playback state of one channel's sequencer (audio thread, no allocation).
+#[derive(Debug, Clone, Copy)]
+pub struct SeqRuntime {
+    pub playing: bool,
+    /// Index of the step playing now (-1 before the first one).
+    pub pos: i32,
+    /// Ping-pong direction, +1 / -1.
+    pub pp_dir: i32,
+    /// Steps played since start (swing parity).
+    pub count: u64,
+    /// Samples until the next step.
+    pub to_next: f64,
+    /// Notes sounding now and samples until they end (< 0: held until the next step).
+    pub held: [u8; SEQ_MAX_NOTES],
+    pub held_n: usize,
+    pub off_in: f64,
+    rng: u32,
+}
+
+impl SeqRuntime {
+    pub fn new(seed: u32) -> Self {
+        Self {
+            playing: false,
+            pos: -1,
+            pp_dir: 1,
+            count: 0,
+            to_next: 0.0,
+            held: [0; SEQ_MAX_NOTES],
+            held_n: 0,
+            off_in: -1.0,
+            rng: seed | 1,
+        }
+    }
+
+    /// Starts from the first step (it plays at once).
+    pub fn start(&mut self) {
+        self.playing = true;
+        self.pos = -1;
+        self.pp_dir = 1;
+        self.count = 0;
+        self.to_next = 0.0;
+        self.off_in = -1.0;
+    }
+
+    /// xorshift32, 0.0..1.0
+    pub fn rand(&mut self) -> f32 {
+        let mut x = self.rng;
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        self.rng = x;
+        (x >> 8) as f32 / (1u32 << 24) as f32
+    }
+
+    /// Moves to the next step for `dir` over `len` steps and returns its index.
+    pub fn advance(&mut self, dir: SeqDirection, len: usize) -> usize {
+        let len = len.clamp(1, SEQ_MAX_STEPS) as i32;
+        let next = match dir {
+            SeqDirection::Forward => (self.pos + 1).rem_euclid(len),
+            SeqDirection::Reverse => {
+                if self.pos < 0 {
+                    len - 1
+                } else {
+                    (self.pos - 1).rem_euclid(len)
+                }
+            }
+            SeqDirection::PingPong => {
+                if len == 1 {
+                    0
+                } else if self.pos < 0 {
+                    self.pp_dir = 1;
+                    0
+                } else {
+                    let mut n = self.pos + self.pp_dir;
+                    if n >= len {
+                        self.pp_dir = -1;
+                        n = len - 2;
+                    } else if n < 0 {
+                        self.pp_dir = 1;
+                        n = 1;
+                    }
+                    n.clamp(0, len - 1)
+                }
+            }
+            SeqDirection::Random => (self.rand() * len as f32) as i32 % len,
+        };
+        self.pos = next;
+        next as usize
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn step_length_and_swing() {
+        let p = SeqPattern::default(); // 1/16, no swing
+        // 120 BPM, 48 kHz: a quarter = 24000 samples, a 16th = 6000
+        assert!((p.step_samples(120.0, 48000.0, 0) - 6000.0).abs() < 1e-6);
+        let mut s = p.clone();
+        s.swing = 0.25;
+        let pair = s.step_samples(120.0, 48000.0, 0) + s.step_samples(120.0, 48000.0, 1);
+        assert!((pair - 12000.0).abs() < 1e-6, "swing keeps the pair length");
+        assert!(s.step_samples(120.0, 48000.0, 0) > s.step_samples(120.0, 48000.0, 1));
+    }
+
+    #[test]
+    fn directions() {
+        let mut r = SeqRuntime::new(7);
+        let seq: Vec<usize> = (0..6).map(|_| r.advance(SeqDirection::Forward, 4)).collect();
+        assert_eq!(seq, vec![0, 1, 2, 3, 0, 1]);
+        let mut r = SeqRuntime::new(7);
+        let seq: Vec<usize> = (0..6).map(|_| r.advance(SeqDirection::Reverse, 4)).collect();
+        assert_eq!(seq, vec![3, 2, 1, 0, 3, 2]);
+        let mut r = SeqRuntime::new(7);
+        let seq: Vec<usize> = (0..8).map(|_| r.advance(SeqDirection::PingPong, 4)).collect();
+        assert_eq!(seq, vec![0, 1, 2, 3, 2, 1, 0, 1]);
+        let mut r = SeqRuntime::new(7);
+        assert!((0..100).all(|_| r.advance(SeqDirection::Random, 5) < 5));
+    }
+
+    #[test]
+    fn trigger_roundtrip() {
+        for t in [
+            SeqTrigger { kind: SeqTriggerKind::Cc, number: 80, channel: 0 },
+            SeqTrigger { kind: SeqTriggerKind::Note, number: 127, channel: 15 },
+            SeqTrigger { kind: SeqTriggerKind::Cc, number: 0, channel: SEQ_TRIGGER_ANY_CH },
+        ] {
+            assert_eq!(SeqTrigger::decode(SeqTrigger::encode(Some(t))), Some(t));
+        }
+        assert_eq!(SeqTrigger::decode(SeqTrigger::encode(None)), None);
+    }
+
+    #[test]
+    fn old_presets_load_with_an_empty_sequence() {
+        let p: SeqPattern = serde_json::from_str("{}").unwrap();
+        assert_eq!(p.length, 16);
+        let mut p = p;
+        p.normalize();
+        assert_eq!(p.steps.len(), SEQ_MAX_STEPS);
+        assert!(p.steps.iter().all(|s| !s.active));
+    }
+}

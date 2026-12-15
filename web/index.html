@@ -1583,6 +1583,45 @@ select:focus, input:focus { border-color: var(--amber); }
 .mod-dot.on { display: inline-block; }
 .coord-badge { display: inline-block; padding: 1px 4px; font-size: 8px; border: 1px solid var(--phosphor-dim); color: var(--phosphor); margin-left: 4px; }
 
+/* STEP SEQUENCER PAGE */
+.seq-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-family: var(--font-mono); font-size: 10px; color: var(--text-1); }
+.seq-bar label { display: inline-flex; align-items: center; gap: 5px; }
+.seq-bar select, .seq-bar input[type="number"] { font-size: 11px; padding: 2px 4px; }
+.seq-bar input[type="number"] { width: 56px; }
+.seq-bar input[type="range"] { width: 90px; }
+.seq-bar b { color: var(--amber-bright); font-weight: 600; min-width: 32px; display: inline-block; }
+.seq-pages { display: inline-flex; gap: 4px; }
+.seq-pages .hw-btn { min-width: 38px; padding: 3px 6px; }
+.seq-pages .hw-btn.empty { opacity: 0.35; }
+#btn-seq-play.playing { color: #38bdf8; border-color: #38bdf8; box-shadow: 0 0 8px rgba(56,189,248,0.45); }
+#btn-seq-learn.active { color: var(--phosphor); border-color: var(--phosphor); }
+.seq-trig-lbl { color: var(--phosphor); font-weight: 700; }
+.seq-grid { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 5px; }
+.seq-step {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 6px 3px 5px; min-height: 128px; cursor: pointer; user-select: none;
+  background: #0b1016; border: 1px solid #222c38; border-radius: 3px; font-family: var(--font-mono);
+}
+.seq-step.beat { border-top: 2px solid #3a4656; }
+.seq-step.on { background: #1c1509; border-color: rgba(255,159,28,0.7); }
+.seq-step.sel { outline: 1px solid var(--phosphor); outline-offset: 1px; }
+.seq-step.playing { box-shadow: inset 0 0 0 2px #38bdf8, 0 0 10px rgba(56,189,248,0.45); }
+.seq-step.out { opacity: 0.28; }
+.seq-num { font-size: 9px; color: var(--text-2); }
+.seq-led { width: 14px; height: 6px; border-radius: 2px; background: #2b2011; }
+.seq-step.on .seq-led { background: var(--amber-bright); box-shadow: 0 0 6px rgba(255,159,28,0.85); }
+.seq-note { font-size: 11px; font-weight: 700; color: var(--text-0); white-space: nowrap; }
+.seq-step:not(.on) .seq-note { color: var(--text-2); }
+.seq-vel { width: 10px; height: 46px; background: #121922; border: 1px solid #1f2834; position: relative; }
+.seq-vel i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--phosphor); opacity: 0.75; }
+.seq-step:not(.on) .seq-vel i { background: #2a3442; }
+.seq-flags { font-size: 8px; color: var(--text-1); display: flex; gap: 3px; min-height: 10px; }
+.seq-flags .acc { color: #f87171; } .seq-flags .tie { color: #38bdf8; } .seq-flags .prob { color: var(--amber); }
+.seq-editor { display: grid; grid-template-columns: auto repeat(4, minmax(70px, 1fr)) repeat(3, minmax(110px, 1.2fr)) auto; gap: 10px; align-items: end; }
+.seq-editor .param-row select { font-size: 11px; }
+.seq-gen-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px 12px; align-items: end; }
+.seq-gen-grid .param-row select, .seq-gen-grid .param-row input[type="number"] { font-size: 11px; width: 100%; }
+
 /* KEYMAP & ZONES PAGE */
 #keymap-canvas-wrap { height: 168px; background: #030507; border: 1px solid #2c3746; flex-shrink: 0; }
 #keymap-canvas { width: 100%; height: 100%; display: block; cursor: pointer; }
@@ -2379,6 +2418,10 @@ select:focus, input:focus { border-color: var(--amber); }
               <button id="btn-rail-matrix" class="hw-push" data-page="mod" title="Open the Modulation Matrix"></button>
               <span class="rail-lbl lit">MATRIX</span>
             </div>
+            <div class="push-unit">
+              <button id="btn-rail-seq" class="hw-push" data-page="seq" title="Open the Step Sequencer of this preset (lit while it plays)"></button>
+              <span class="rail-lbl lit">SEQ</span>
+            </div>
           </div>
 
           <div class="rail-group">
@@ -2678,6 +2721,80 @@ select:focus, input:focus { border-color: var(--amber); }
       </section>
 
       <!-- ==================== VIEW 5: OUTPUT & BUS MATRIX ==================== -->
+      <!-- ==================== STEP SEQUENCER (per preset, up to 64 steps) ==================== -->
+      <section id="view-seq" class="page-view">
+        <div class="panel-box">
+          <div class="panel-head">
+            <span class="panel-title">STEP SEQUENCER — <span id="seq-ch-lbl">CH 01</span></span>
+            <div class="seq-bar">
+              <button id="btn-seq-play" class="hw-btn phosphor" style="padding:3px 12px;">&#9654; PLAY</button>
+              <span>TRIGGER <span id="seq-trig-lbl" class="seq-trig-lbl">NONE</span></span>
+              <select id="sel-seq-trig-ch" title="MIDI channel of the trigger"></select>
+              <button id="btn-seq-learn" class="hw-btn" title="Arm, then move a controller or press a key/pad: that CC or note will start / stop this sequence">MIDI LEARN</button>
+              <button id="btn-seq-trig-clear" class="hw-btn" title="Remove the MIDI trigger" style="padding:3px 7px;">&times;</button>
+            </div>
+          </div>
+          <div class="seq-bar" style="margin-top:8px;">
+            <label>LENGTH <input id="inp-seq-len" type="number" min="1" max="64" /></label>
+            <label>RATE <select id="sel-seq-rate"></select></label>
+            <label>DIRECTION <select id="sel-seq-dir"></select></label>
+            <label>SWING <input id="rng-seq-swing" type="range" min="0" max="50" step="1" /> <b id="val-seq-swing">0%</b></label>
+            <label>TRANSPOSE <input id="inp-seq-transpose" type="number" min="-48" max="48" /></label>
+            <span style="flex:1;"></span>
+            <span>PAGE</span>
+            <span id="seq-pages" class="seq-pages"></span>
+            <button id="btn-seq-shift-l" class="hw-btn" title="Shift all steps left" style="padding:3px 7px;">&#9664;</button>
+            <button id="btn-seq-shift-r" class="hw-btn" title="Shift all steps right" style="padding:3px 7px;">&#9654;</button>
+            <button id="btn-seq-double" class="hw-btn" title="Copy the steps after themselves and double the length (max 64)">DUPLICATE</button>
+            <button id="btn-seq-clear" class="hw-btn danger">CLEAR</button>
+          </div>
+          <div id="seq-grid" class="seq-grid" style="margin-top:10px;"></div>
+          <div class="mono" style="font-size:9px;color:var(--text-2);margin-top:6px;">Click a step to switch it on / off and edit it below &middot; mouse wheel on a step: note &plusmn;1 semitone (Shift: &plusmn;1 octave)</div>
+        </div>
+
+        <div class="panel-box">
+          <div class="panel-head"><span class="panel-title">STEP <span id="seq-sel-lbl">01</span></span></div>
+          <div class="seq-editor" style="margin-top:8px;">
+            <label class="mono" style="font-size:10px;display:flex;align-items:center;gap:5px;cursor:pointer;"><input id="chk-seq-active" type="checkbox" /> ON</label>
+            <div class="param-row"><div class="param-label"><span>NOTE 1</span></div><select id="sel-seq-note-0"></select></div>
+            <div class="param-row"><div class="param-label"><span>NOTE 2</span></div><select id="sel-seq-note-1"></select></div>
+            <div class="param-row"><div class="param-label"><span>NOTE 3</span></div><select id="sel-seq-note-2"></select></div>
+            <div class="param-row"><div class="param-label"><span>NOTE 4</span></div><select id="sel-seq-note-3"></select></div>
+            <div class="param-row"><div class="param-label"><span>VELOCITY</span><b id="val-seq-vel">100</b></div><input id="rng-seq-vel" class="param-slider phosphor" type="range" min="1" max="127" step="1" /></div>
+            <div class="param-row"><div class="param-label"><span>GATE</span><b id="val-seq-gate">75%</b></div><input id="rng-seq-gate" class="param-slider cyan" type="range" min="1" max="100" step="1" /></div>
+            <div class="param-row"><div class="param-label"><span>PROBABILITY</span><b id="val-seq-prob">100%</b></div><input id="rng-seq-prob" class="param-slider" type="range" min="0" max="100" step="1" /></div>
+            <div style="display:flex;gap:10px;align-items:center;">
+              <label class="mono" style="font-size:10px;display:flex;align-items:center;gap:4px;cursor:pointer;"><input id="chk-seq-accent" type="checkbox" /> ACCENT</label>
+              <label class="mono" style="font-size:10px;display:flex;align-items:center;gap:4px;cursor:pointer;" title="Hold into the next step (legato)"><input id="chk-seq-tie" type="checkbox" /> TIE</label>
+              <button id="btn-seq-audition" class="hw-btn" style="padding:3px 8px;">AUDITION</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-box">
+          <div class="panel-head">
+            <span class="panel-title">SEQUENCE GENERATOR</span>
+            <button id="btn-seq-generate" class="hw-btn active" style="padding:3px 14px;">GENERATE</button>
+          </div>
+          <div class="seq-gen-grid" style="margin-top:8px;">
+            <div class="param-row"><div class="param-label"><span>STYLE</span></div><select id="gen-seq-style"></select></div>
+            <div class="param-row"><div class="param-label"><span>KEY</span></div><select id="gen-seq-key"></select></div>
+            <div class="param-row"><div class="param-label"><span>SCALE</span></div><select id="gen-seq-scale"></select></div>
+            <div class="param-row"><div class="param-label"><span>OCTAVE</span></div><select id="gen-seq-octave"></select></div>
+            <div class="param-row"><div class="param-label"><span>RANGE (OCT)</span></div><select id="gen-seq-range"></select></div>
+            <div class="param-row"><div class="param-label"><span>DENSITY</span><b id="val-gen-seq-density">50%</b></div><input id="gen-seq-density" class="param-slider" type="range" min="5" max="100" step="1" /></div>
+            <div class="param-row"><div class="param-label"><span>MELODY</span></div><select id="gen-seq-melody"></select></div>
+            <div class="param-row"><div class="param-label"><span>RHYTHM</span></div><select id="gen-seq-rhythm"></select></div>
+            <div class="param-row"><div class="param-label"><span>SYNCOPATION</span><b id="val-gen-seq-sync">30%</b></div><input id="gen-seq-sync" class="param-slider cyan" type="range" min="0" max="100" step="1" /></div>
+            <div class="param-row"><div class="param-label"><span>EUCLID ROTATE</span></div><input id="gen-seq-rot" type="number" min="-16" max="16" /></div>
+            <div class="param-row"><div class="param-label"><span>CHORDS</span></div><select id="gen-seq-chords"></select></div>
+            <div class="param-row"><div class="param-label"><span>VOICES</span></div><select id="gen-seq-voices"></select></div>
+            <div class="param-row"><div class="param-label"><span>ARP ORDER</span></div><select id="gen-seq-arpmode"></select></div>
+            <div class="param-row"><div class="param-label"><span>ARP NOTES</span></div><select id="gen-seq-arpnotes"></select></div>
+          </div>
+        </div>
+      </section>
+
       <section id="view-routing" class="page-view">
         <div class="panel-box" style="flex-direction:row;align-items:center;justify-content:space-between;padding:8px 12px;">
           <div class="mono" style="font-size:11px;">
@@ -3277,7 +3394,7 @@ select:focus, input:focus { border-color: var(--amber); }
   const PRESET_EDIT_CMDS = new Set([
     'channel_set_fx', 'channel_set_filter', 'channel_set_synth', 'channel_set_env', 'channel_set_lfo',
     'channel_set_mod_slot', 'channel_set_program', 'channel_update_zone', 'channel_remove_zone',
-    'channel_add_wav_zone_dialog',
+    'channel_add_wav_zone_dialog', 'channel_set_sequence',
   ]);
   // Commands that load or save a whole preset on one channel (cancelled dialogs return null)
   const PRESET_CLEAN_CMDS = new Set([
@@ -3931,6 +4048,7 @@ select:focus, input:focus { border-color: var(--amber); }
     if (pageId === 'routing') renderBusMatrix();
     if (pageId === 'midi') renderMidiMacroCards();
     if (pageId === 'gen') syncGenView();
+    if (pageId === 'seq') renderSeqView();
   }
 
   // ==================== BUILD OLED METERS & 8 ROTARY KNOBS ====================
@@ -5078,6 +5196,8 @@ select:focus, input:focus { border-color: var(--amber); }
     }
     updateModSourceUsage();
     updateVoiceModDots();
+    if (activePage === 'seq') renderSeqView();
+    document.getElementById('btn-rail-seq').classList.toggle('active', seqPlayheads[selectedCh] !== SEQ_STOPPED);
 
     drawZPlaneCanvas('zplane-canvas', true);
     syncPresetFxView();
@@ -6533,6 +6653,7 @@ select:focus, input:focus { border-color: var(--amber); }
       appendMidiMonitorEvents(f.midi_events);
     }
 
+    applySeqTelemetry(f);
     if (typeof f.pc_revision === 'number' && f.pc_revision !== lastPcRevision && !pcSyncInFlight) {
       lastPcRevision = f.pc_revision;
       refreshStateAfterMidiPc(f.channel_preset_indices);
@@ -7691,6 +7812,754 @@ select:focus, input:focus { border-color: var(--amber); }
     }
   }
 
+
+  // ==================== STEP SEQUENCER (per preset) ====================
+  // The sequence lives in program.sequence (saved with the preset); the engine plays it
+  // sample-accurately in the audio thread. Generation (port of sycore-refactor seq-gen)
+  // happens here and sends the result to the engine.
+  const SEQ_MAX = 64;
+  const SEQ_PAGE = 16;
+  const SEQ_RATES = [['Div1_4', '1/4'], ['Div1_8', '1/8'], ['Div1_8T', '1/8T'], ['Div1_16', '1/16'], ['Div1_16T', '1/16T'], ['Div1_32', '1/32']];
+  const SEQ_DIRS = [['Forward', 'FORWARD'], ['Reverse', 'REVERSE'], ['PingPong', 'PING-PONG'], ['Random', 'RANDOM']];
+  const SEQ_NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const seqNoteName = (n) => `${SEQ_NOTE_NAMES[((n % 12) + 12) % 12]}${Math.floor(n / 12) - 1}`;
+  const SEQ_STOPPED = 255;
+
+  let seqPage = 0;
+  let seqSel = 0;
+  let seqPlayheads = new Array(16).fill(SEQ_STOPPED);
+  let seqLearnCh = null; // channel whose trigger MIDI Learn is armed from the UI
+  const seqPushTimers = {};
+
+  const seqDefaultStep = () => ({ active: false, notes: [60], velocity: 100, gate: 75, tie: false, accent: false, probability: 100 });
+  const seqDefaultGen = () => ({
+    style: 'House', key: 'C', scale: 'Minor', octave: 3, octaveRange: 1, density: 50,
+    melodyMode: 'line', rhythmMode: 'weighted', syncopation: 30, euclidRotation: 0,
+    chords: 'off', voices: 3, arpMode: 'up', arpNotes: 'chord',
+  });
+
+  /** The channel's sequence, completed with defaults (old presets have none). */
+  function seqOf(chIdx = selectedCh) {
+    const prog = rackState.channels[chIdx].program;
+    if (!prog.sequence || typeof prog.sequence !== 'object') prog.sequence = {};
+    const q = prog.sequence;
+    if (!Number.isInteger(q.length) || q.length < 1) q.length = 16;
+    q.length = Math.min(SEQ_MAX, q.length);
+    if (!q.rate) q.rate = 'Div1_16';
+    if (!q.direction) q.direction = 'Forward';
+    if (typeof q.swing !== 'number') q.swing = 0;
+    if (typeof q.transpose !== 'number') q.transpose = 0;
+    if (q.trigger === undefined) q.trigger = null;
+    if (!Array.isArray(q.steps)) q.steps = [];
+    while (q.steps.length < SEQ_MAX) q.steps.push(seqDefaultStep());
+    q.steps = q.steps.map((st) => ({ ...seqDefaultStep(), ...st, notes: Array.isArray(st.notes) && st.notes.length ? st.notes.slice(0, 4) : [60] }));
+    if (!q.gen || typeof q.gen !== 'object') q.gen = seqDefaultGen();
+    q.gen = { ...seqDefaultGen(), ...q.gen };
+    return q;
+  }
+
+  /** Sends the channel's sequence to the engine (debounced; marks the preset modified). */
+  function pushSeq(chIdx = selectedCh) {
+    clearTimeout(seqPushTimers[chIdx]);
+    seqPushTimers[chIdx] = setTimeout(() => {
+      if (IS_TAURI) invoke('channel_set_sequence', { channel: chIdx, sequence: seqOf(chIdx) }).catch((e) => showToast(String(e), true));
+    }, 60);
+  }
+
+  function seqTriggerText(t) {
+    if (!t) return 'NONE';
+    const what = t.kind === 'Note' ? `NOTE ${seqNoteName(t.number)}` : `CC ${t.number}`;
+    return `${what} · ${t.channel >= 16 ? 'ANY CH' : `CH ${t.channel + 1}`}`;
+  }
+  function seqDecodeTrigger(v) {
+    if (v === 0xFFFF || v === undefined || v === null) return null;
+    return { kind: (v >> 12) & 1 ? 'Note' : 'Cc', number: v & 0x7F, channel: (v >> 7) & 0x1F };
+  }
+
+  function fillSelect(id, items, value) {
+    const el = document.getElementById(id);
+    el.innerHTML = items.map(([v, l]) => `<option value="${escapeHtml(String(v))}">${escapeHtml(String(l))}</option>`).join('');
+    if (value !== undefined) el.value = String(value);
+  }
+
+  function seqStepNoteText(st) {
+    const n = st.notes.slice().sort((a, b) => a - b);
+    return n.length > 1 ? `${seqNoteName(n[0])}+${n.length - 1}` : seqNoteName(n[0]);
+  }
+
+  function renderSeqGrid() {
+    const q = seqOf();
+    const grid = document.getElementById('seq-grid');
+    const base = seqPage * SEQ_PAGE;
+    let html = '';
+    for (let k = 0; k < SEQ_PAGE; k++) {
+      const i = base + k;
+      const st = q.steps[i];
+      const cls = ['seq-step'];
+      if (st.active) cls.push('on');
+      if (i === seqSel) cls.push('sel');
+      if (k % 4 === 0) cls.push('beat');
+      if (i >= q.length) cls.push('out');
+      if (seqPlayheads[selectedCh] === i) cls.push('playing');
+      const flags = [
+        st.accent ? '<span class="acc">ACC</span>' : '',
+        st.tie ? '<span class="tie">TIE</span>' : '',
+        st.probability < 100 ? `<span class="prob">${st.probability}%</span>` : '',
+      ].join('');
+      html += `<div class="${cls.join(' ')}" data-si="${i}" title="Step ${i + 1}">
+        <span class="seq-num">${String(i + 1).padStart(2, '0')}</span>
+        <span class="seq-led"></span>
+        <span class="seq-note">${seqStepNoteText(st)}</span>
+        <span class="seq-vel"><i style="height:${Math.round((st.velocity / 127) * 100)}%"></i></span>
+        <span class="seq-flags">${flags}</span>
+      </div>`;
+    }
+    grid.innerHTML = html;
+    // page buttons: pages beyond the length dimmed
+    const pages = document.getElementById('seq-pages');
+    pages.innerHTML = [0, 1, 2, 3].map((pg) =>
+      `<button class="hw-btn${pg === seqPage ? ' active' : ''}${pg * SEQ_PAGE >= q.length ? ' empty' : ''}" data-seqpage="${pg}">${pg * 16 + 1}-${pg * 16 + 16}</button>`
+    ).join('');
+  }
+
+  function renderSeqEditor() {
+    const st = seqOf().steps[seqSel];
+    document.getElementById('seq-sel-lbl').textContent = String(seqSel + 1).padStart(2, '0');
+    document.getElementById('chk-seq-active').checked = st.active;
+    for (let n = 0; n < 4; n++) {
+      document.getElementById(`sel-seq-note-${n}`).value = st.notes[n] === undefined ? '' : String(st.notes[n]);
+    }
+    document.getElementById('rng-seq-vel').value = String(st.velocity);
+    document.getElementById('val-seq-vel').textContent = String(st.velocity);
+    document.getElementById('rng-seq-gate').value = String(st.gate);
+    document.getElementById('val-seq-gate').textContent = `${st.gate}%`;
+    document.getElementById('rng-seq-prob').value = String(st.probability);
+    document.getElementById('val-seq-prob').textContent = `${st.probability}%`;
+    document.getElementById('chk-seq-accent').checked = st.accent;
+    document.getElementById('chk-seq-tie').checked = st.tie;
+  }
+
+  function renderSeqView() {
+    if (!rackState) return;
+    const q = seqOf();
+    const p = rackState.channels[selectedCh].program;
+    document.getElementById('seq-ch-lbl').textContent = `CH ${String(selectedCh + 1).padStart(2, '0')} · ${presetDisplayName(selectedCh, p.name).toUpperCase()}`;
+    document.getElementById('inp-seq-len').value = String(q.length);
+    document.getElementById('sel-seq-rate').value = q.rate;
+    document.getElementById('sel-seq-dir').value = q.direction;
+    document.getElementById('rng-seq-swing').value = String(Math.round(q.swing * 100));
+    document.getElementById('val-seq-swing').textContent = `${Math.round(q.swing * 100)}%`;
+    document.getElementById('inp-seq-transpose').value = String(q.transpose);
+    document.getElementById('seq-trig-lbl').textContent = seqTriggerText(q.trigger);
+    document.getElementById('sel-seq-trig-ch').value = q.trigger ? String(Math.min(16, q.trigger.channel)) : '16';
+    document.getElementById('sel-seq-trig-ch').disabled = !q.trigger;
+    const g = q.gen;
+    document.getElementById('gen-seq-style').value = g.style;
+    document.getElementById('gen-seq-key').value = g.key;
+    document.getElementById('gen-seq-scale').value = g.scale;
+    document.getElementById('gen-seq-octave').value = String(g.octave);
+    document.getElementById('gen-seq-range').value = String(g.octaveRange);
+    document.getElementById('gen-seq-density').value = String(g.density);
+    document.getElementById('val-gen-seq-density').textContent = `${g.density}%`;
+    document.getElementById('gen-seq-melody').value = g.melodyMode;
+    document.getElementById('gen-seq-rhythm').value = g.rhythmMode;
+    document.getElementById('gen-seq-sync').value = String(g.syncopation);
+    document.getElementById('val-gen-seq-sync').textContent = `${g.syncopation}%`;
+    document.getElementById('gen-seq-rot').value = String(g.euclidRotation);
+    document.getElementById('gen-seq-chords').value = g.chords;
+    document.getElementById('gen-seq-voices').value = String(g.voices);
+    document.getElementById('gen-seq-arpmode').value = g.arpMode;
+    document.getElementById('gen-seq-arpnotes').value = g.arpNotes;
+    if (seqSel >= SEQ_MAX) seqSel = 0;
+    renderSeqGrid();
+    renderSeqEditor();
+    updateSeqTransport();
+  }
+
+  function updateSeqTransport() {
+    const playing = seqPlayheads[selectedCh] !== SEQ_STOPPED;
+    const btn = document.getElementById('btn-seq-play');
+    btn.innerHTML = playing ? '&#9632; STOP' : '&#9654; PLAY';
+    btn.classList.toggle('playing', playing);
+    document.getElementById('btn-rail-seq').classList.toggle('active', playing);
+    const learn = document.getElementById('btn-seq-learn');
+    learn.textContent = seqLearnCh === selectedCh ? 'WAITING MIDI…' : 'MIDI LEARN';
+    learn.classList.toggle('active', seqLearnCh === selectedCh);
+  }
+
+  function updateSeqPlayhead() {
+    const head = seqPlayheads[selectedCh];
+    document.querySelectorAll('#seq-grid .seq-step').forEach((el) => {
+      el.classList.toggle('playing', Number(el.dataset.si) === head);
+    });
+  }
+
+  /** Telemetry: playheads, the SEQ button, and a trigger learned in the engine. */
+  function applySeqTelemetry(f) {
+    if (!Array.isArray(f.seq_steps)) return;
+    const prevHead = seqPlayheads[selectedCh];
+    const wasPlaying = prevHead !== SEQ_STOPPED;
+    seqPlayheads = f.seq_steps;
+    const nowPlaying = seqPlayheads[selectedCh] !== SEQ_STOPPED;
+    if (activePage === 'seq') {
+      if (seqPlayheads[selectedCh] !== prevHead) updateSeqPlayhead();
+      if (wasPlaying !== nowPlaying) updateSeqTransport();
+    } else if (wasPlaying !== nowPlaying) {
+      document.getElementById('btn-rail-seq').classList.toggle('active', nowPlaying);
+    }
+    // MIDI Learn done: copy the learned trigger into the sequence (saved with the preset)
+    if (seqLearnCh !== null && (f.seq_learn_armed === null || f.seq_learn_armed === undefined)) {
+      const ch = seqLearnCh;
+      seqLearnCh = null;
+      const t = seqDecodeTrigger(f.seq_triggers ? f.seq_triggers[ch] : null);
+      if (t && rackState) {
+        seqOf(ch).trigger = t;
+        pushSeq(ch);
+        showToast(`Sequencer CH ${ch + 1}: trigger ${seqTriggerText(t)}`);
+      }
+      if (activePage === 'seq') renderSeqView();
+    }
+  }
+
+  function seqSetStep(i, patch) {
+    const q = seqOf();
+    q.steps[i] = { ...q.steps[i], ...patch };
+    pushSeq();
+    renderSeqGrid();
+    if (i === seqSel) renderSeqEditor();
+  }
+
+  function seqAudition(st) {
+    if (!IS_TAURI) return;
+    const notes = st.notes.map((n) => Math.max(0, Math.min(127, n + (seqOf().transpose || 0))));
+    notes.forEach((note) => invoke('channel_trigger_note', { channel: selectedCh, note, velocity: st.velocity, noteOn: true }));
+    setTimeout(() => notes.forEach((note) => invoke('channel_trigger_note', { channel: selectedCh, note, velocity: 0, noteOn: false })), 280);
+  }
+
+  function initSequencerView() {
+    fillSelect('sel-seq-rate', SEQ_RATES);
+    fillSelect('sel-seq-dir', SEQ_DIRS);
+    fillSelect('sel-seq-trig-ch', [...Array.from({ length: 16 }, (_, i) => [i, `MIDI CH ${i + 1}`]), [16, 'ANY CH']]);
+    const noteOpts = Array.from({ length: 128 }, (_, n) => [n, `${seqNoteName(n)} (${n})`]);
+    for (let n = 0; n < 4; n++) fillSelect(`sel-seq-note-${n}`, n === 0 ? noteOpts : [['', '—'], ...noteOpts]);
+    fillSelect('gen-seq-style', Object.keys(SEQ_STYLES).map((k) => [k, k]));
+    fillSelect('gen-seq-key', SEQ_NOTE_NAMES.map((k) => [k, k]));
+    fillSelect('gen-seq-scale', Object.keys(SEQ_SCALES).map((k) => [k, k]));
+    fillSelect('gen-seq-octave', [1, 2, 3, 4, 5, 6].map((o) => [o, `C${o}`]));
+    fillSelect('gen-seq-range', [0, 1, 2, 3].map((o) => [o, `+${o}`]));
+    fillSelect('gen-seq-melody', [['line', 'LINE (motif)'], ['classic', 'CLASSIC (random)']]);
+    fillSelect('gen-seq-rhythm', [['weighted', 'WEIGHTED'], ['euclid', 'EUCLID'], ['random', 'RANDOM']]);
+    fillSelect('gen-seq-chords', [['off', 'OFF'], ['chords', 'CHORDS'], ['alt', 'ALT (chord / note)']]);
+    fillSelect('gen-seq-voices', [1, 2, 3, 4].map((v) => [v, String(v)]));
+    fillSelect('gen-seq-arpmode', [['up', 'UP'], ['down', 'DOWN'], ['updown', 'UP-DOWN'], ['random', 'RANDOM']]);
+    fillSelect('gen-seq-arpnotes', [['chord', 'TRIAD'], ['chord7', 'TRIAD + 7TH'], ['scale', 'SCALE']]);
+
+    // transport & trigger
+    document.getElementById('btn-seq-play').addEventListener('click', () => {
+      const play = seqPlayheads[selectedCh] === SEQ_STOPPED;
+      if (IS_TAURI) invoke('seq_play', { channel: selectedCh, play });
+      else showToast('Sequencer playback runs in the desktop app');
+    });
+    document.getElementById('btn-seq-learn').addEventListener('click', () => {
+      if (seqLearnCh === selectedCh) {
+        seqLearnCh = null;
+        if (IS_TAURI) invoke('seq_arm_learn', { channel: null });
+      } else {
+        seqLearnCh = selectedCh;
+        if (IS_TAURI) invoke('seq_arm_learn', { channel: selectedCh });
+        showToast('Move a controller or press a key / pad to start-stop this sequence');
+      }
+      updateSeqTransport();
+    });
+    document.getElementById('btn-seq-trig-clear').addEventListener('click', () => {
+      seqOf().trigger = null;
+      pushSeq();
+      renderSeqView();
+    });
+    document.getElementById('sel-seq-trig-ch').addEventListener('change', (e) => {
+      const q = seqOf();
+      if (!q.trigger) return;
+      q.trigger = { ...q.trigger, channel: parseInt(e.target.value, 10) };
+      pushSeq();
+      renderSeqView();
+    });
+
+    // pattern parameters
+    document.getElementById('inp-seq-len').addEventListener('change', (e) => {
+      const q = seqOf();
+      q.length = Math.max(1, Math.min(SEQ_MAX, parseInt(e.target.value, 10) || 16));
+      pushSeq();
+      renderSeqView();
+    });
+    document.getElementById('sel-seq-rate').addEventListener('change', (e) => { seqOf().rate = e.target.value; pushSeq(); });
+    document.getElementById('sel-seq-dir').addEventListener('change', (e) => { seqOf().direction = e.target.value; pushSeq(); });
+    document.getElementById('rng-seq-swing').addEventListener('input', (e) => {
+      seqOf().swing = (parseInt(e.target.value, 10) || 0) / 100;
+      document.getElementById('val-seq-swing').textContent = `${e.target.value}%`;
+      pushSeq();
+    });
+    document.getElementById('inp-seq-transpose').addEventListener('change', (e) => {
+      seqOf().transpose = Math.max(-48, Math.min(48, parseInt(e.target.value, 10) || 0));
+      pushSeq();
+    });
+    document.getElementById('seq-pages').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-seqpage]');
+      if (!b) return;
+      seqPage = parseInt(b.dataset.seqpage, 10);
+      if (Math.floor(seqSel / SEQ_PAGE) !== seqPage) seqSel = seqPage * SEQ_PAGE;
+      renderSeqGrid();
+      renderSeqEditor();
+    });
+    const rotateSteps = (dir) => {
+      const q = seqOf();
+      const part = q.steps.slice(0, q.length);
+      const rot = dir < 0 ? [...part.slice(1), part[0]] : [part[part.length - 1], ...part.slice(0, -1)];
+      q.steps.splice(0, q.length, ...rot);
+      pushSeq();
+      renderSeqView();
+    };
+    document.getElementById('btn-seq-shift-l').addEventListener('click', () => rotateSteps(-1));
+    document.getElementById('btn-seq-shift-r').addEventListener('click', () => rotateSteps(1));
+    document.getElementById('btn-seq-double').addEventListener('click', () => {
+      const q = seqOf();
+      if (q.length >= SEQ_MAX) { showToast('Already 64 steps', true); return; }
+      const n = Math.min(q.length, SEQ_MAX - q.length);
+      for (let i = 0; i < n; i++) q.steps[q.length + i] = JSON.parse(JSON.stringify(q.steps[i]));
+      q.length += n;
+      pushSeq();
+      renderSeqView();
+    });
+    document.getElementById('btn-seq-clear').addEventListener('click', () => {
+      const q = seqOf();
+      q.steps = q.steps.map((st) => ({ ...st, active: false }));
+      pushSeq();
+      renderSeqView();
+    });
+
+    // grid: click toggles + selects; wheel changes the note
+    const grid = document.getElementById('seq-grid');
+    grid.addEventListener('click', (e) => {
+      const cell = e.target.closest('.seq-step');
+      if (!cell) return;
+      const i = Number(cell.dataset.si);
+      const st = seqOf().steps[i];
+      seqSel = i;
+      seqSetStep(i, { active: !st.active });
+      if (!st.active) seqAudition(st);
+    });
+    grid.addEventListener('wheel', (e) => {
+      const cell = e.target.closest('.seq-step');
+      if (!cell) return;
+      e.preventDefault();
+      const i = Number(cell.dataset.si);
+      const st = seqOf().steps[i];
+      const d = (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 12 : 1);
+      seqSel = i;
+      seqSetStep(i, { notes: st.notes.map((n) => Math.max(0, Math.min(127, n + d))) });
+    }, { passive: false });
+
+    // step editor
+    document.getElementById('chk-seq-active').addEventListener('change', (e) => seqSetStep(seqSel, { active: e.target.checked }));
+    for (let n = 0; n < 4; n++) {
+      document.getElementById(`sel-seq-note-${n}`).addEventListener('change', () => {
+        const notes = [];
+        for (let k = 0; k < 4; k++) {
+          const v = document.getElementById(`sel-seq-note-${k}`).value;
+          if (v !== '') notes.push(parseInt(v, 10));
+        }
+        seqSetStep(seqSel, { notes: notes.length ? notes : [60] });
+      });
+    }
+    [['rng-seq-vel', 'velocity', 'val-seq-vel', ''], ['rng-seq-gate', 'gate', 'val-seq-gate', '%'], ['rng-seq-prob', 'probability', 'val-seq-prob', '%']].forEach(([id, key, lbl, unit]) => {
+      document.getElementById(id).addEventListener('input', (e) => {
+        const v = parseInt(e.target.value, 10);
+        document.getElementById(lbl).textContent = `${v}${unit}`;
+        seqSetStep(seqSel, { [key]: v });
+      });
+    });
+    document.getElementById('chk-seq-accent').addEventListener('change', (e) => seqSetStep(seqSel, { accent: e.target.checked }));
+    document.getElementById('chk-seq-tie').addEventListener('change', (e) => seqSetStep(seqSel, { tie: e.target.checked }));
+    document.getElementById('btn-seq-audition').addEventListener('click', () => seqAudition(seqOf().steps[seqSel]));
+
+    // generator settings (kept in sequence.gen, saved with the preset)
+    const genFields = [
+      ['gen-seq-style', 'style', String], ['gen-seq-key', 'key', String], ['gen-seq-scale', 'scale', String],
+      ['gen-seq-octave', 'octave', Number], ['gen-seq-range', 'octaveRange', Number], ['gen-seq-density', 'density', Number],
+      ['gen-seq-melody', 'melodyMode', String], ['gen-seq-rhythm', 'rhythmMode', String], ['gen-seq-sync', 'syncopation', Number],
+      ['gen-seq-rot', 'euclidRotation', Number], ['gen-seq-chords', 'chords', String], ['gen-seq-voices', 'voices', Number],
+      ['gen-seq-arpmode', 'arpMode', String], ['gen-seq-arpnotes', 'arpNotes', String],
+    ];
+    for (const [id, key, conv] of genFields) {
+      const el = document.getElementById(id);
+      const ev = el.type === 'range' ? 'input' : 'change';
+      el.addEventListener(ev, () => {
+        seqOf().gen[key] = conv(el.value);
+        if (key === 'density') document.getElementById('val-gen-seq-density').textContent = `${el.value}%`;
+        if (key === 'syncopation') document.getElementById('val-gen-seq-sync').textContent = `${el.value}%`;
+        pushSeq();
+      });
+    }
+    document.getElementById('btn-seq-generate').addEventListener('click', () => {
+      const q = seqOf();
+      const g = q.gen;
+      const steps = seqGeneratePattern({
+        style: g.style, key: g.key, scale: g.scale, octave: g.octave, octaveRange: g.octaveRange,
+        numSteps: q.length, density: g.density, melodyMode: g.melodyMode, rhythmMode: g.rhythmMode,
+        syncopation: g.syncopation, euclidRotation: g.euclidRotation,
+        chordsEnabled: g.chords !== 'off', chordAlt: g.chords === 'alt', maxPolyphony: g.voices,
+        arpMode: g.arpMode, arpNotes: g.arpNotes,
+      });
+      if (!steps) { showToast('Nothing to generate with these settings', true); return; }
+      steps.forEach((st, i) => { q.steps[i] = st; });
+      pushSeq();
+      renderSeqView();
+      showToast(`Generated ${q.length} steps · ${g.style} · ${g.key} ${g.scale}`);
+    });
+  }
+
+  // ---------- Generator (ported from sycore-refactor src/lib/seq-gen) ----------
+  const SEQ_STYLES = {
+    House: { density: 0.50, octaves: [3, 4], velMin: 80, velMax: 110, gateMin: 40, gateMax: 70 },
+    Techno: { density: 0.65, octaves: [2, 3], velMin: 95, velMax: 127, gateMin: 35, gateMax: 70, accentGrid: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0] },
+    HipHop: { density: 0.40, octaves: [2, 4], velMin: 65, velMax: 105, gateMin: 40, gateMax: 80 },
+    Acid: { density: 0.75, octaves: [2, 3], velMin: 80, velMax: 127, gateMin: 30, gateMax: 65, slideProbability: 0.25 },
+    Funk: { density: 0.50, octaves: [3, 4], velMin: 75, velMax: 120, gateMin: 35, gateMax: 55, accentGrid: [1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0] },
+    Jazz: { density: 0.45, octaves: [3, 5], velMin: 55, velMax: 100, gateMin: 35, gateMax: 90 },
+    Ambient: { density: 0.22, octaves: [4, 5], velMin: 35, velMax: 75, gateMin: 75, gateMax: 100 },
+    'Drum&Bass': { density: 0.55, octaves: [2, 4], velMin: 85, velMax: 127, gateMin: 30, gateMax: 50 },
+    Minimal: { density: 0.28, octaves: [3, 4], velMin: 70, velMax: 95, gateMin: 30, gateMax: 50 },
+    Latin: { density: 0.55, octaves: [3, 4], velMin: 75, velMax: 115, gateMin: 30, gateMax: 60, accentGrid: [1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0] },
+    Industrial: { density: 0.65, octaves: [1, 3], velMin: 100, velMax: 127, gateMin: 38, gateMax: 55 },
+    Reggae: { density: 0.40, octaves: [3, 4], velMin: 70, velMax: 105, gateMin: 35, gateMax: 65, accentGrid: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0] },
+    Pop: { density: 0.55, octaves: [3, 4], velMin: 80, velMax: 115, gateMin: 45, gateMax: 75, accentGrid: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0] },
+    Rock: { density: 0.60, octaves: [2, 4], velMin: 90, velMax: 127, gateMin: 35, gateMax: 65, accentGrid: [1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0] },
+    Electronic: { density: 0.50, octaves: [3, 4], velMin: 85, velMax: 115, gateMin: 30, gateMax: 60, accentGrid: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0] },
+    Trap: { density: 0.35, octaves: [3, 5], velMin: 80, velMax: 120, gateMin: 30, gateMax: 85, accentGrid: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0] },
+    EDM: { density: 0.60, octaves: [3, 5], velMin: 90, velMax: 122, gateMin: 40, gateMax: 70, accentGrid: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0] },
+    Urban: { density: 0.45, octaves: [3, 4], velMin: 70, velMax: 110, gateMin: 45, gateMax: 85, accentGrid: [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0] },
+    Arpeggio: { density: 1, octaves: [4, 5], velMin: 90, velMax: 110, gateMin: 60, gateMax: 80 },
+  };
+  const SEQ_SCALES = {
+    'Major': [0, 2, 4, 5, 7, 9, 11], 'Minor': [0, 2, 3, 5, 7, 8, 10], 'Harmonic Min': [0, 2, 3, 5, 7, 8, 11],
+    'Pentatonic Maj': [0, 2, 4, 7, 9], 'Pentatonic Min': [0, 3, 5, 7, 10], 'Blues': [0, 3, 5, 6, 7, 10],
+    'Dorian': [0, 2, 3, 5, 7, 9, 10], 'Phrygian': [0, 1, 3, 5, 7, 8, 10], 'Lydian': [0, 2, 4, 6, 7, 9, 11],
+    'Mixolydian': [0, 2, 4, 5, 7, 9, 10], 'Locrian': [0, 1, 3, 5, 6, 8, 10], 'Whole Tone': [0, 2, 4, 6, 8, 10],
+    'Hungarian Min': [0, 2, 3, 6, 7, 8, 11], 'Chromatic': [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+  };
+  const SEQ_PROGRESSIONS = {
+    House: [[0, 4, 7, 4, 0, 4, 7, 4], [0, 2, 4, 5, 7, 5, 4, 2], [0, 4, 5, 7, 5, 4, 0], [0, 3, 4, 3], [0, 5, 3, 4]],
+    Techno: [[0, 2, 4, 5, 7, 5, 4, 2], [0, 7, 0, 7, 0, 7, 0, 7], [0, 3, 7, 10, 7, 3, 0], [0, 6, 5, 6], [0, 3, 0, 3]],
+    HipHop: [[0, 3, 5, 6, 5, 3, 0], [0, 2, 3, 5, 7, 5, 3, 2], [0, 3, 5, 7, 8, 7, 5, 3], [0, 3, 4, 0], [1, 4, 0, 4]],
+    Acid: [[0, 1, 3, 4, 6, 4, 3, 1], [0, 2, 3, 5, 7, 5, 3, 2], [0, 1, 2, 3, 4, 3, 2, 1], [0, 6, 0, 6], [0, 3, 5, 3]],
+    Funk: [[0, 3, 0, 4], [1, 4, 0, 0]], Jazz: [[1, 4, 0, 5], [0, 5, 1, 4]], Ambient: [[0, 2, 3, 2], [0, 1, 3, 0]],
+    'Drum&Bass': [[0, 2, 4, 5, 7, 9, 5, 4], [0, 3, 5, 7, 8, 5, 3, 0], [0, 2, 3, 5, 7, 5, 3, 2], [0, 6, 5, 6], [0, 3, 0, 5]],
+    Minimal: [[0, 3, 0, 6], [0, 6, 0, 3]], Latin: [[0, 3, 4, 0], [0, 4, 3, 4]],
+    Industrial: [[0, 1, 6, 8, 6, 1, 0], [0, 2, 6, 8, 6, 2, 0], [0, 1, 4, 6, 8, 6, 4, 1], [0, 1, 0, 6], [0, 6, 5, 0]],
+    Reggae: [[0, 3, 4, 3], [0, 4, 3, 0]], Pop: [[0, 4, 5, 3], [0, 5, 3, 4]], Rock: [[0, 6, 3, 0], [0, 3, 4, 0]],
+    Electronic: [[0, 2, 3, 5, 7, 5, 3, 2], [0, 3, 5, 4], [0, 5, 3, 4]], Trap: [[0, 5, 3, 0], [0, 6, 5, 6], [0, 0, 5, 3]],
+    EDM: [[0, 4, 5, 3], [5, 3, 0, 4], [0, 5, 3, 4]], Urban: [[0, 3, 4, 3], [1, 4, 0, 5], [0, 5, 1, 4]],
+  };
+
+  function seqMetricWeights(steps, perBar = 16) {
+    return Array.from({ length: steps }, (_, i) => {
+      const p = i % perBar;
+      if (p === 0) return 5;
+      if (p % (perBar / 2) === 0) return 4;
+      if (p % (perBar / 4) === 0) return 3;
+      if (p % (perBar / 8) === 0) return 2;
+      return 1;
+    });
+  }
+  // Bjorklund: pulses spread as evenly as possible over steps
+  function seqEuclid(steps, pulses) {
+    const s = Math.max(1, Math.min(64, Math.round(steps)));
+    const p = Math.max(0, Math.min(s, Math.round(pulses)));
+    if (p === 0 || p === s) return Array(s).fill(p === s ? 1 : 0);
+    let first = Array.from({ length: p }, () => [1]);
+    let second = Array.from({ length: s - p }, () => [0]);
+    while (second.length > 1) {
+      const merged = [];
+      const minLen = Math.min(first.length, second.length);
+      for (let i = 0; i < minLen; i++) merged.push([...first[i], ...second[i]]);
+      if (first.length > minLen) { second = first.slice(minLen); first = merged; }
+      else if (second.length > minLen) { second = second.slice(minLen); first = merged; }
+      else { first = merged; second = []; }
+    }
+    return [...first.flat(), ...second.flat()];
+  }
+  function seqRotate(pattern, offset) {
+    const len = pattern.length;
+    if (!len) return pattern;
+    const r = ((Math.round(offset) % len) + len) % len;
+    return [...pattern.slice(r), ...pattern.slice(0, r)];
+  }
+  // Weighted: strong steps first, the style's accents weigh more, syncopation moves weight to weak steps
+  function seqPickOnsets(steps, count, styleGrid, sync) {
+    const n = Math.max(0, Math.round(steps));
+    const k = Math.max(0, Math.min(n, Math.round(count)));
+    const out = new Set();
+    if (!k) return out;
+    const sv = Math.max(0, Math.min(100, sync ?? 30)) / 100;
+    const raw = seqMetricWeights(n).map((m, i) => m + (styleGrid && styleGrid[i % styleGrid.length] ? 2 : 0));
+    const max = Math.max(...raw), min = Math.min(...raw);
+    const w = raw.map((v) => Math.exp(1.6 * ((1 - sv) * v + sv * (max + min - v))));
+    if (sv < 0.5 && k >= Math.ceil(n / 4)) out.add(0);
+    while (out.size < k) {
+      let total = 0;
+      for (let i = 0; i < n; i++) if (!out.has(i)) total += w[i];
+      let r = Math.random() * total;
+      let pick = -1;
+      for (let i = 0; i < n; i++) {
+        if (out.has(i)) continue;
+        pick = i;
+        r -= w[i];
+        if (r <= 0) break;
+      }
+      out.add(pick);
+    }
+    return out;
+  }
+  function seqEuclidOnsets(steps, pulses, rotation) {
+    const out = new Set();
+    seqRotate(seqEuclid(steps, pulses), rotation || 0).forEach((v, i) => { if (v) out.add(i); });
+    return out;
+  }
+  function seqRandomOnsets(steps, count) {
+    const idx = Array.from({ length: Math.max(0, Math.round(steps)) }, (_, i) => i);
+    for (let i = idx.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [idx[i], idx[j]] = [idx[j], idx[i]];
+    }
+    return new Set(idx.slice(0, Math.max(0, Math.min(idx.length, Math.round(count)))));
+  }
+  const seqMotifLength = (steps) => (steps >= 32 ? 16 : steps >= 16 ? 8 : steps);
+  function seqRepeatOnsets(block, blockLen, steps) {
+    const out = new Set();
+    for (let start = 0; start < steps; start += blockLen) for (const i of block) if (start + i < steps) out.add(start + i);
+    return out;
+  }
+  function seqTriadDegrees(scale) {
+    const near = (target) => {
+      let best = 0;
+      for (let i = 0; i < scale.length; i++) if (Math.abs(scale[i] - target) < Math.abs(scale[best] - target)) best = i;
+      return best;
+    };
+    const third = scale.includes(3) ? scale.indexOf(3) : scale.includes(4) ? scale.indexOf(4) : near(4);
+    return new Set([0, third, near(7)]);
+  }
+  function seqArpDegrees(scale, notes) {
+    if (notes === 'scale' || !scale.length) return scale.map((_, i) => i);
+    const deg = [...seqTriadDegrees(scale)];
+    if (notes === 'chord7') {
+      const i = scale.includes(10) ? scale.indexOf(10) : scale.includes(11) ? scale.indexOf(11) : -1;
+      if (i >= 0) deg.push(i);
+    }
+    return [...new Set(deg)].sort((a, b) => a - b);
+  }
+  const seqWeightedPick = (items, weights) => {
+    let total = 0;
+    for (const w of weights) total += w;
+    let r = Math.random() * total;
+    for (let i = 0; i < items.length; i++) { r -= weights[i]; if (r <= 0) return items[i]; }
+    return items[items.length - 1];
+  };
+  function seqDegreeOf(note, base, scale) {
+    const rel = note - base;
+    const oct = Math.floor(rel / 12);
+    const pc = ((rel % 12) + 12) % 12;
+    let d = 0;
+    for (let i = 0; i < scale.length; i++) if (scale[i] <= pc) d = i;
+    return oct * scale.length + d;
+  }
+  // A melodic walk on the scale (mostly steps, leaps filled back, triad on strong steps, ends on the tonic),
+  // the first block repeated as a motif with the last notes of later blocks varied
+  function seqMelodyLine(o) {
+    const scale = o.scale.length ? o.scale : [0, 2, 4, 5, 7, 9, 11];
+    const len = scale.length;
+    const lo = Math.max(0, Math.min(8, Math.min(o.octMin, o.octMax)));
+    const hi = Math.max(lo, Math.min(8, Math.max(o.octMin, o.octMax)));
+    const base = (lo + 1) * 12 + o.keyPc;
+    const span = (hi - lo + 1) * len + 1;
+    const midi = (d) => base + Math.floor(d / len) * 12 + scale[d % len];
+    const center = (span - 1) / 2;
+    const bass = hi <= 3;
+    const triad = seqTriadDegrees(scale);
+    const weights = seqMetricWeights(o.steps);
+    const motif = o.motifLen && o.motifLen < o.steps ? o.motifLen : o.steps;
+    const all = [...o.onsets].filter((i) => i >= 0 && i < o.steps).sort((a, b) => a - b);
+    const out = new Map();
+    const home = bass ? 0 : Math.round(center / len) * len;
+    const walk = (stepsIn, from, lastLeap, end) => {
+      let prev = from;
+      let leap = lastLeap;
+      stepsIn.forEach((st, k) => {
+        const strong = weights[st] >= 3;
+        const last = end && k === stepsIn.length - 1;
+        const cands = [];
+        const ws = [];
+        for (let d = 0; d < span; d++) {
+          let w = 1;
+          if (prev !== null) {
+            const iv = d - prev;
+            const a = Math.abs(iv);
+            if (bass && a === len) w *= 0.5;
+            else if (a > 7) continue;
+            else w *= a === 0 ? (bass ? 0.6 : 0.3) : a === 1 ? 1 : a === 2 ? 0.7 : a === 3 ? 0.3 : a === 4 ? 0.2 : 0.08;
+            if (Math.abs(leap) >= 3 && a > 0) w *= Math.sign(iv) === -Math.sign(leap) ? (a <= 2 ? 3 : 1.5) : 0.3;
+          } else {
+            w *= Math.exp(-Math.pow((d - home) / 2, 2));
+          }
+          const c = bass ? Math.min(center, len / 2) : center;
+          w *= Math.exp(-Math.pow((d - c) / Math.max(2, span / 2), 2));
+          const deg = d % len;
+          if (strong) w *= triad.has(deg) ? (bass && deg === 0 ? 5 : 3) : 0.4;
+          if (last) w *= deg === 0 ? 15 : triad.has(deg) ? 1.5 : 0.1;
+          cands.push(d);
+          ws.push(w);
+        }
+        if (!cands.length) return;
+        const d = seqWeightedPick(cands, ws);
+        if (prev !== null) leap = d - prev;
+        prev = d;
+        out.set(st, midi(d));
+      });
+    };
+    walk(all.filter((i) => i < motif), null, 0, motif >= o.steps);
+    const blocks = Math.ceil(o.steps / motif);
+    for (let b = 1; b < blocks; b++) {
+      const off = b * motif;
+      const here = all.filter((i) => i >= off && i < off + motif);
+      for (const st of here) if (out.has(st - off)) out.set(st, out.get(st - off));
+      const varied = b === blocks - 1 || b % 2 === 1;
+      if (varied && here.length) {
+        const n = Math.min(here.length, here.length > 3 ? 2 : 1);
+        const keep = here.slice(0, here.length - n);
+        const prevNote = keep.length ? out.get(keep[keep.length - 1]) : undefined;
+        const prevDeg = prevNote === undefined ? null : seqDegreeOf(prevNote, base, scale);
+        walk(here.slice(here.length - n), prevDeg, 0, b === blocks - 1);
+      }
+    }
+    return out;
+  }
+  function seqChordNotes(degree, scale, keyPc, octave, voices) {
+    const base = (octave + 1) * 12 + keyPc;
+    const len = scale.length;
+    const out = [];
+    for (let i = 0; i < Math.max(1, Math.min(4, Math.round(voices))); i++) {
+      const deg = degree + i * 2;
+      out.push(base + scale[deg % len] + Math.floor(deg / len) * 12);
+    }
+    return out.filter((n) => n >= 0 && n <= 127);
+  }
+  // the progression's chords over equal regions of the pattern; Alt: chord and single chord tone in turn
+  function seqChordSteps(o) {
+    const prog = o.progression.length ? o.progression : [0];
+    const len = o.scale.length;
+    const regLen = Math.max(4, Math.floor(o.steps / Math.max(1, prog.length)));
+    const out = new Map();
+    let region = -1;
+    let k = 0;
+    let lastNote = null;
+    for (const i of [...o.onsets].filter((i) => i >= 0 && i < o.steps).sort((a, b) => a - b)) {
+      const r = Math.floor(i / regLen);
+      const change = r !== region;
+      if (change) { region = r; k = 0; }
+      const degree = ((prog[r % prog.length] % len) + len) % len;
+      const chord = seqChordNotes(degree, o.scale, o.keyPc, o.octave, o.voices);
+      if (!o.alt || k % 2 === 0) {
+        out.set(i, { notes: chord, change });
+      } else {
+        const tones = seqChordNotes(degree, o.scale, o.keyPc, o.noteOctave, 3);
+        const pool = tones.length > 1 && lastNote !== null ? tones.filter((n) => n !== lastNote) : tones;
+        const n = pool[Math.floor(Math.random() * pool.length)] ?? tones[0];
+        lastNote = n;
+        out.set(i, { notes: [n], change });
+      }
+      k++;
+    }
+    return out;
+  }
+  function seqArpOrder(mode, count, len) {
+    const out = [];
+    if (mode === 'down') for (let i = 0; i < count; i++) out.push(len - 1 - (i % len));
+    else if (mode === 'updown') {
+      const cycle = len > 1 ? [...Array(len).keys(), ...Array.from({ length: len - 2 }, (_, i) => len - 2 - i)] : [0];
+      for (let i = 0; i < count; i++) out.push(cycle[i % cycle.length]);
+    } else if (mode === 'random') for (let i = 0; i < count; i++) out.push(Math.floor(Math.random() * len));
+    else for (let i = 0; i < count; i++) out.push(i % len);
+    return out;
+  }
+
+  /** Generate: the settings in, `numSteps` steps out (null when nothing can be made). */
+  function seqGeneratePattern(o) {
+    const numSteps = o.numSteps;
+    const styleCfg = SEQ_STYLES[o.style] ?? SEQ_STYLES.House;
+    const keyIdx = Math.max(0, SEQ_NOTE_NAMES.indexOf(o.key));
+    const scale = SEQ_SCALES[o.scale] ?? SEQ_SCALES.Major;
+    const octMin = Math.max(0, Math.min(8, o.octave));
+    const octMax = Math.max(0, Math.min(8, o.octave + (o.octaveRange || 0)));
+    const vel = () => styleCfg.velMin + Math.floor(Math.random() * (styleCfg.velMax - styleCfg.velMin + 1));
+    const gateOf = () => styleCfg.gateMin + Math.floor(Math.random() * (styleCfg.gateMax - styleCfg.gateMin + 1));
+    const mk = (active, notes, velocity, gate, extra = {}) => ({ ...seqDefaultStep(), active, notes, velocity: Math.max(1, Math.min(127, velocity)), gate: Math.max(1, Math.min(100, gate)), ...extra });
+
+    if (o.style === 'Arpeggio') {
+      const intervals = seqArpDegrees(scale, o.arpNotes).map((d) => scale[d]);
+      const all = [];
+      for (let oct = octMin; oct <= octMax; oct++) for (const iv of intervals) {
+        const n = (oct + 1) * 12 + keyIdx + iv;
+        if (n >= 0 && n <= 127) all.push(n);
+      }
+      if (!all.length) return null;
+      return seqArpOrder(o.arpMode, numSteps, all.length).map((ix) => mk(true, [all[ix]], vel(), 75));
+    }
+
+    const onsetsFor = (n, count) => (o.rhythmMode === 'euclid'
+      ? seqEuclidOnsets(n, count, o.euclidRotation)
+      : o.rhythmMode === 'random'
+        ? seqRandomOnsets(n, count)
+        : seqPickOnsets(n, count, styleCfg.accentGrid, o.syncopation));
+
+    if (o.chordsEnabled) {
+      const progs = SEQ_PROGRESSIONS[o.style] ?? [[0, 3, 4, 0]];
+      const progression = progs[Math.floor(Math.random() * progs.length)];
+      const onsets = onsetsFor(numSteps, Math.round(numSteps * (o.density / 100)));
+      const gen = seqChordSteps({
+        steps: numSteps, onsets, progression, keyPc: keyIdx, scale, octave: octMin,
+        noteOctave: Math.min(octMax, octMin + 1), voices: o.maxPolyphony, alt: o.chordAlt,
+      });
+      return Array.from({ length: numSteps }, (_, i) => {
+        const g = gen.get(i);
+        if (!g) return mk(false, [60], 100, 75);
+        let v = vel();
+        if (g.change) v = Math.floor(v * 1.1);
+        return mk(true, g.notes, v, gateOf());
+      });
+    }
+
+    const numActive = Math.round(numSteps * (o.density / 100));
+    const line = o.melodyMode !== 'classic';
+    const motifLen = line ? seqMotifLength(numSteps) : numSteps;
+    const active = motifLen < numSteps
+      ? seqRepeatOnsets(onsetsFor(motifLen, Math.round((numActive * motifLen) / numSteps)), motifLen, numSteps)
+      : onsetsFor(numSteps, numActive);
+    const lineNotes = line ? seqMelodyLine({ steps: numSteps, onsets: active, keyPc: keyIdx, scale, octMin, octMax, motifLen }) : null;
+    return Array.from({ length: numSteps }, (_, i) => {
+      const on = active.has(i);
+      if (!on) return mk(false, [(octMin + 1) * 12 + keyIdx], 100, 75);
+      const accentHit = styleCfg.accentGrid ? Boolean(styleCfg.accentGrid[i % styleCfg.accentGrid.length]) : false;
+      let note;
+      if (lineNotes && lineNotes.has(i)) note = lineNotes.get(i);
+      else {
+        const oct = octMin + Math.floor(Math.random() * (octMax - octMin + 1));
+        note = (oct + 1) * 12 + keyIdx + scale[Math.floor(Math.random() * scale.length)];
+      }
+      let v = vel();
+      if (accentHit) v = Math.floor(v * 1.15);
+      const tie = Boolean(styleCfg.slideProbability && Math.random() < styleCfg.slideProbability);
+      return mk(true, [Math.max(0, Math.min(127, note))], v, gateOf(), { tie, accent: accentHit });
+    });
+  }
+
   // ==================== PARAMETRIC Z-PLANE PRESET GENERATOR ====================
   const GEN_CATEGORIES = [
     'Pad', 'Lead', 'Bass', 'Keys', 'Electric Piano', 'Piano',
@@ -8562,6 +9431,7 @@ select:focus, input:focus { border-color: var(--amber); }
     initSelectorsAndEnvLfo();
     initViewParamKnobs();
     initPresetGenerator();
+    initSequencerView();
     wireEvents();
 
     if (IS_TAURI) {

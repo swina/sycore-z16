@@ -2,6 +2,16 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-15 · main — Step sequencer
+
+- Per-preset step sequencer (SEQ button on the main panel rail): up to 64 steps in pages
+  of 16, up to 4 notes per step, velocity, gate, probability, accent, tie; length, rate,
+  direction, swing, transpose. Saved with the preset.
+- Played sample-accurately in the audio engine; start / stop from the page or a learned
+  MIDI CC / note (MIDI LEARN, any or one MIDI channel).
+- Sequence generator ported from sycore-refactor seq-gen: styles, keys, scales, density,
+  Weighted / Euclid / Random rhythm, melodic line with motif, chords / alt, arpeggio.
+
 ## 2026-12-15 · main — Banks, presets and main panel
 
 - Main panel: FILTER (cutoff, resonance) and ENV 1 (attack, sustain) knobs plus all 16
