@@ -806,7 +806,9 @@ impl VoiceShard {
                 let (raw_l, raw_r) = if let Some(ref sample) = v.sample {
                     let (mut sl, mut sr) = sample.read_hermite(v.sample_pos);
 
-                    // Click-free crossfade loop
+                    // Click-free crossfade loop: fade the loop tail into the audio
+                    // leading up to loop_start, so at the wrap the output is already
+                    // exactly at loop_start and playback continues seamlessly.
                     if v.loop_enabled && v.loop_crossfade > 8 {
                         let xf = v.loop_crossfade as f64;
                         let loop_end_f = v.loop_end as f64;
@@ -814,7 +816,8 @@ impl VoiceShard {
                         if v.sample_pos >= loop_end_f - xf && v.sample_pos < loop_end_f {
                             let t = ((v.sample_pos - (loop_end_f - xf)) / xf).clamp(0.0, 1.0)
                                 as f32;
-                            let wrap_pos = loop_start_f + (v.sample_pos - (loop_end_f - xf));
+                            let wrap_pos =
+                                loop_start_f - xf + (v.sample_pos - (loop_end_f - xf));
                             let (wl, wr) = sample.read_hermite(wrap_pos);
                             sl = sl * (1.0 - t) + wl * t;
                             sr = sr * (1.0 - t) + wr * t;
@@ -1134,14 +1137,21 @@ impl VoicePool {
             let len = sample.len();
             let start_mod = (v.cached_mod.sample_start.clamp(0.0, 0.9) * (len as f32)) as usize;
             let start = (z.sample_start + start_mod).min(len.saturating_sub(1));
-            let loop_end = z.loop_end.min(len.saturating_sub(1));
-            let loop_start = z.loop_start.min(loop_end.saturating_sub(1));
+            // Zone loop_end is inclusive (SFZ / RIFF smpl convention); the voice
+            // stores the exclusive wrap point so the last loop frame is played.
+            let loop_end = (z.loop_end.min(len.saturating_sub(1)) + 1).min(len);
+            let loop_start = z.loop_start.min(loop_end.saturating_sub(2));
             v.sample = Some(sample);
             v.sample_pos = start as f64;
             v.loop_enabled = z.loop_enabled && loop_end > loop_start + 16;
             v.loop_start = loop_start;
             v.loop_end = loop_end;
-            v.loop_crossfade = z.loop_crossfade.min((loop_end - loop_start) / 2);
+            // The crossfade blends the loop tail with the audio just *before*
+            // loop_start, so it can't be longer than the pre-loop region.
+            v.loop_crossfade = z
+                .loop_crossfade
+                .min((loop_end - loop_start) / 2)
+                .min(loop_start);
             v.zone_root_key = z.root_key;
             v.zone_tune_semi = (z.tune_semitones as f32) + (z.fine_cents as f32) * 0.01;
             v.zone_volume = z.volume;
@@ -1244,36 +1254,72 @@ fn poly_blep(t: f32, dt: f32) -> f32 {
 
 // ==================== WAV LOADER, NOTE PARSER & SFZ IMPORTER ====================
 
+/// Loads a `.wav` or `.flac` sample (by extension). Kept for callers that don't need loop info.
 pub fn load_wav_file(path: &Path) -> Result<Arc<SampleBuffer>, String> {
-    let mut reader = hound::WavReader::open(path)
-        .map_err(|e| format!("Failed to open WAV '{}': {}", path.display(), e))?;
-    let spec = reader.spec();
-    let ch = spec.channels.max(1) as usize;
-    let sr = spec.sample_rate as f32;
+    load_sample_file(path).map(|(buf, _)| buf)
+}
 
-    let interleaved: Vec<f32> = match spec.sample_format {
-        hound::SampleFormat::Float => reader
-            .samples::<f32>()
-            .map(|s| s.unwrap_or(0.0).clamp(-1.0, 1.0))
-            .collect(),
-        hound::SampleFormat::Int => {
-            let max_val = match spec.bits_per_sample {
-                8 => 128.0f32,
-                16 => 32768.0f32,
-                24 => 8_388_608.0f32,
-                32 => 2_147_483_648.0f32,
-                b => (1u64 << b.saturating_sub(1).min(31)) as f32,
-            };
-            reader
-                .samples::<i32>()
-                .map(|s| ((s.unwrap_or(0) as f32) / max_val).clamp(-1.0, 1.0))
-                .collect()
+/// Returns true for sample file extensions the loader can decode.
+pub fn is_supported_sample_ext(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.eq_ignore_ascii_case("wav") || e.eq_ignore_ascii_case("flac"))
+        .unwrap_or(false)
+}
+
+/// Loads a `.wav` or `.flac` sample and the first loop (inclusive start/end frames)
+/// from its RIFF `smpl` chunk, if any. For FLAC the chunk is read from the
+/// `riff` APPLICATION metadata blocks written by `flac --keep-foreign-metadata`.
+pub fn load_sample_file(
+    path: &Path,
+) -> Result<(Arc<SampleBuffer>, Option<(usize, usize)>), String> {
+    let bytes = fs::read(path)
+        .map_err(|e| format!("Failed to read sample '{}': {}", path.display(), e))?;
+    let is_flac = bytes.starts_with(b"fLaC");
+
+    let (ch, sr, interleaved, smpl_loop) = if is_flac {
+        let mut reader = claxon::FlacReader::new(std::io::Cursor::new(&bytes))
+            .map_err(|e| format!("Failed to open FLAC '{}': {}", path.display(), e))?;
+        let info = reader.streaminfo();
+        let ch = (info.channels as usize).max(1);
+        let max_val = (1u64 << (info.bits_per_sample.clamp(1, 32) - 1)) as f32;
+        let mut interleaved: Vec<f32> =
+            Vec::with_capacity(info.samples.unwrap_or(0) as usize * ch);
+        for s in reader.samples() {
+            let s = s.map_err(|e| format!("FLAC decode error in '{}': {}", path.display(), e))?;
+            interleaved.push((s as f32 / max_val).clamp(-1.0, 1.0));
         }
+        (ch, info.sample_rate as f32, interleaved, flac_smpl_loop(&bytes))
+    } else {
+        let mut reader = hound::WavReader::new(std::io::Cursor::new(&bytes))
+            .map_err(|e| format!("Failed to open WAV '{}': {}", path.display(), e))?;
+        let spec = reader.spec();
+        let ch = spec.channels.max(1) as usize;
+        let interleaved: Vec<f32> = match spec.sample_format {
+            hound::SampleFormat::Float => reader
+                .samples::<f32>()
+                .map(|s| s.unwrap_or(0.0).clamp(-1.0, 1.0))
+                .collect(),
+            hound::SampleFormat::Int => {
+                let max_val = match spec.bits_per_sample {
+                    8 => 128.0f32,
+                    16 => 32768.0f32,
+                    24 => 8_388_608.0f32,
+                    32 => 2_147_483_648.0f32,
+                    b => (1u64 << b.saturating_sub(1).min(31)) as f32,
+                };
+                reader
+                    .samples::<i32>()
+                    .map(|s| ((s.unwrap_or(0) as f32) / max_val).clamp(-1.0, 1.0))
+                    .collect()
+            }
+        };
+        (ch, spec.sample_rate as f32, interleaved, wav_smpl_loop(&bytes))
     };
 
     let frames = interleaved.len() / ch;
     if frames == 0 {
-        return Err(format!("WAV file '{}' contains 0 frames", path.display()));
+        return Err(format!("Sample file '{}' contains 0 frames", path.display()));
     }
 
     let mut left = Vec::with_capacity(frames);
@@ -1282,7 +1328,6 @@ pub fn load_wav_file(path: &Path) -> Result<Arc<SampleBuffer>, String> {
     } else {
         Vec::new()
     };
-
     for i in 0..frames {
         left.push(interleaved[i * ch]);
         if ch >= 2 {
@@ -1296,13 +1341,66 @@ pub fn load_wav_file(path: &Path) -> Result<Arc<SampleBuffer>, String> {
         .unwrap_or("Sample")
         .to_string();
 
-    Ok(Arc::new(SampleBuffer::from_pcm(
-        name,
-        path.to_string_lossy().to_string(),
-        sr,
-        left,
-        right,
-    )))
+    let smpl_loop = smpl_loop.filter(|&(ls, le)| ls < le && le < frames);
+    Ok((
+        Arc::new(SampleBuffer::from_pcm(
+            name,
+            path.to_string_lossy().to_string(),
+            sr,
+            left,
+            right,
+        )),
+        smpl_loop,
+    ))
+}
+
+/// Parses the body of a RIFF `smpl` chunk and returns the first loop's (start, end).
+fn parse_smpl_body(body: &[u8]) -> Option<(usize, usize)> {
+    let u32_at = |o: usize| -> Option<u32> {
+        body.get(o..o + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    if u32_at(28)? == 0 {
+        return None;
+    }
+    // First loop record starts at 36: cue id, type, start, end, fraction, play count
+    let start = u32_at(36 + 8)? as usize;
+    let end = u32_at(36 + 12)? as usize;
+    Some((start, end))
+}
+
+/// Finds the `smpl` chunk in a RIFF/WAVE file.
+fn wav_smpl_loop(bytes: &[u8]) -> Option<(usize, usize)> {
+    if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+        return None;
+    }
+    let mut p = 12usize;
+    while p + 8 <= bytes.len() {
+        let id = &bytes[p..p + 4];
+        let size = u32::from_le_bytes([bytes[p + 4], bytes[p + 5], bytes[p + 6], bytes[p + 7]]) as usize;
+        let body = bytes.get(p + 8..(p + 8 + size).min(bytes.len()))?;
+        if id == b"smpl" {
+            return parse_smpl_body(body);
+        }
+        p += 8 + size + (size & 1);
+    }
+    None
+}
+
+/// Finds a `smpl` chunk stored in FLAC `riff` APPLICATION metadata blocks.
+fn flac_smpl_loop(bytes: &[u8]) -> Option<(usize, usize)> {
+    let mut p = 4usize; // skip "fLaC"
+    loop {
+        let hdr = *bytes.get(p)?;
+        let len = u32::from_be_bytes([0, *bytes.get(p + 1)?, *bytes.get(p + 2)?, *bytes.get(p + 3)?]) as usize;
+        let block = bytes.get(p + 4..p + 4 + len)?;
+        if hdr & 0x7f == 2 && block.len() >= 12 && &block[0..4] == b"riff" && &block[4..8] == b"smpl" {
+            return parse_smpl_body(&block[12..]);
+        }
+        if hdr & 0x80 != 0 {
+            return None;
+        }
+        p += 4 + len;
+    }
 }
 
 /// Parses MIDI note strings like `C3`, `F#4`, `Bb2`, `C-1`, or integer `0..=127`.
@@ -1394,16 +1492,14 @@ pub fn import_wav_folder(dir: &Path) -> Result<ChannelProgram, String> {
     for entry in entries.flatten() {
         let p = entry.path();
         if p.is_file() {
-            if let Some(ext) = p.extension().and_then(|e| e.to_str()) {
-                if ext.eq_ignore_ascii_case("wav") {
-                    wav_paths.push(p);
-                }
+            if is_supported_sample_ext(&p) {
+                wav_paths.push(p);
             }
         }
     }
     wav_paths.sort();
     if wav_paths.is_empty() {
-        return Err(format!("No .wav files found in '{}'", dir.display()));
+        return Err(format!("No .wav or .flac files found in '{}'", dir.display()));
     }
 
     let mut loaded: Vec<(u8, Arc<SampleBuffer>)> = Vec::new();
@@ -1416,7 +1512,7 @@ pub fn import_wav_folder(dir: &Path) -> Result<ChannelProgram, String> {
         }
     }
     if loaded.is_empty() {
-        return Err("None of the WAV files could be decoded".to_string());
+        return Err("None of the WAV/FLAC files could be decoded".to_string());
     }
 
     loaded.sort_by_key(|(root, _)| *root);
@@ -1619,6 +1715,8 @@ pub fn import_sfz_file(path: &Path) -> Result<ChannelProgram, String> {
     }
 
     let mut next_id = 1u32;
+    let mut failed = 0usize;
+    let mut first_error: Option<String> = None;
     for reg in regions {
         let Some(ref raw_sample) = reg.sample else {
             continue;
@@ -1631,8 +1729,15 @@ pub fn import_sfz_file(path: &Path) -> Result<ChannelProgram, String> {
             norm_rel
         };
         let sample_path = base_dir.join(&full_rel);
-        let Ok(sample_buf) = load_wav_file(&sample_path) else {
-            continue;
+        let (sample_buf, file_loop) = match load_sample_file(&sample_path) {
+            Ok(v) => v,
+            Err(e) => {
+                failed += 1;
+                if first_error.is_none() {
+                    first_error = Some(e);
+                }
+                continue;
+            }
         };
 
         // Pick first region's envelope overrides if global wasn't set
@@ -1673,6 +1778,15 @@ pub fn import_sfz_file(path: &Path) -> Result<ChannelProgram, String> {
             Some("loop_continuous") | Some("loop_sustain")
         ) || (reg.loop_start.is_some() && reg.loop_end.is_some());
         zone.loop_enabled = looped;
+        // SFZ loop points override the ones embedded in the sample file (smpl chunk)
+        let file_loop = if reg.loop_mode.as_deref() == Some("no_loop") { None } else { file_loop };
+        if let Some((ls, le)) = file_loop {
+            if !looped && reg.loop_mode.is_none() {
+                zone.loop_enabled = true;
+            }
+            zone.loop_start = ls;
+            zone.loop_end = le;
+        }
         if let Some(ls) = reg.loop_start {
             zone.loop_start = ls.min(frames.saturating_sub(1));
         }
@@ -1685,8 +1799,10 @@ pub fn import_sfz_file(path: &Path) -> Result<ChannelProgram, String> {
 
     if prog.zones.is_empty() {
         return Err(format!(
-            "SFZ '{}' parsed, but none of its referenced WAV samples could be loaded",
-            path.display()
+            "SFZ '{}' parsed, but none of its {} referenced samples could be loaded. First error: {}",
+            path.display(),
+            failed,
+            first_error.unwrap_or_else(|| "unknown".to_string())
         ));
     }
     Ok(prog)
@@ -1779,4 +1895,59 @@ fn find_next_opcode_start(s: &str) -> Option<usize> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod sfz_flac_local_test {
+    use super::*;
+
+    /// Needs the local jRhodes3c library; run with `cargo test -- --ignored`.
+    #[test]
+    #[ignore]
+    fn imports_jrhodes_flac_sfz() {
+        let p = Path::new("F:/SoundFont-SZF/jlearman.jRhodes3c/jRhodes3c-looped-flac-sfz/_jRhodes-stereo-looped.sfz");
+        let prog = import_sfz_file(p).expect("import");
+        println!("zones: {}", prog.zones.len());
+        let z = &prog.zones[0];
+        println!(
+            "zone0 keys {}-{} vel {}-{} root {} loop {} {}..{} frames {}",
+            z.low_key, z.high_key, z.low_vel, z.high_vel, z.root_key,
+            z.loop_enabled, z.loop_start, z.loop_end, z.sample.as_ref().map(|s| s.len()).unwrap_or(0)
+        );
+        assert!(z.loop_enabled && z.loop_start == 48450);
+    }
+
+    /// Max sample-to-sample jump while looping, old (post-loop) vs pre-loop crossfade.
+    #[test]
+    #[ignore]
+    fn loop_crossfade_discontinuity() {
+        let p = Path::new("F:/SoundFont-SZF/jlearman.jRhodes3c/jRhodes3c-looped-flac-sfz/As_029__F1_51-stereo.flac");
+        let (buf, lp) = load_sample_file(p).unwrap();
+        let (ls, le) = lp.unwrap();
+        let run = |pre: bool, end: usize| -> f32 {
+            let (start, endf, xf) = (ls as f64, end as f64, 256.0f64);
+            let mut pos = start;
+            let mut prev: Option<f32> = None;
+            let mut worst = 0.0f32;
+            for _ in 0..(3 * (end - ls)) {
+                let (mut s, _) = buf.read_hermite(pos);
+                if pos >= endf - xf && pos < endf {
+                    let t = ((pos - (endf - xf)) / xf) as f32;
+                    let base = if pre { start - xf } else { start };
+                    let (w, _) = buf.read_hermite(base + (pos - (endf - xf)));
+                    s = s * (1.0 - t) + w * t;
+                }
+                if let Some(pv) = prev { worst = worst.max((s - pv).abs()); }
+                prev = Some(s);
+                pos += 1.0;
+                if pos >= endf { pos = start + (pos - start) % (endf - start); }
+            }
+            worst
+        };
+        let mut natural = 0.0f32;
+        for i in ls + 1..=le { natural = natural.max((buf.left[i] - buf.left[i - 1]).abs()); }
+        println!("natural max step in loop: {natural:.5}");
+        println!("old  (post-loop xfade, end excl): {:.5}", run(false, le));
+        println!("new  (pre-loop xfade,  end incl): {:.5}", run(true, le + 1));
+    }
 }

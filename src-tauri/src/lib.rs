@@ -582,7 +582,7 @@ async fn channel_add_wav_zone_dialog(
         app_clone
             .dialog()
             .file()
-            .add_filter("WAV Audio", &["wav", "WAV"])
+            .add_filter("Audio Sample", &["wav", "WAV", "flac", "FLAC"])
             .blocking_pick_file()
     })
     .await
