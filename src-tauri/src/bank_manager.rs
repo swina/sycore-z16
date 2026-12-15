@@ -1,0 +1,1617 @@
+use crate::audio_engine::BusMatrixConfig;
+use crate::modulation_matrix::{
+    default_macros, EnvParams, LfoParams, LfoSyncDiv, LfoWave, MacroControl, ModDest,
+    ModMatrixSlot, ModSource, MOD_SLOTS,
+};
+use crate::voice_engine::{
+    load_wav_file, ChannelMix, ChannelProgram, ChannelRuntime, InsertFxSlot, InsertFxType,
+    OutputBus, PresetFxConfig, SynthConfig, SynthWaveform, NUM_CHANNELS,
+};
+use crate::zplane_filter::{FilterModel, ZPlaneParams};
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PresetSummary {
+    pub index: usize,
+    pub name: String,
+    pub category: String,
+    pub file_path: String,
+    pub is_factory: bool,
+    pub zone_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PresetBank {
+    pub id: String,
+    pub name: String,
+    pub presets: Vec<ChannelProgram>,
+}
+
+#[derive(Debug, Deserialize)]
+struct PresetMetaLite {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    category: String,
+    #[serde(default)]
+    zones: Vec<serde::de::IgnoredAny>,
+}
+
+#[derive(Debug, Deserialize)]
+struct PresetBankMetaLite {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    presets: Vec<PresetMetaLite>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BankInfo {
+    pub id: String,
+    pub name: String,
+    pub preset_count: usize,
+    pub file_path: String,
+    pub is_factory: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MultiChannelEntry {
+    pub program: ChannelProgram,
+    pub mix: ChannelMix,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MultiSetup {
+    pub name: String,
+    pub bpm: f32,
+    pub channels: Vec<MultiChannelEntry>,
+    pub bus_config: BusMatrixConfig,
+    pub macros: Vec<MacroControl>,
+}
+
+pub const FACTORY_BANK_ID: &str = "00_Factory_Bank";
+
+pub const DEFAULT_CATEGORIES: &[&str] = &[
+    "Pad",
+    "Lead",
+    "Bass",
+    "Keys",
+    "Electric Piano",
+    "Piano",
+    "Pluck",
+    "Drone",
+    "Arp/Seq",
+    "Brass",
+    "Choir",
+    "Strings",
+    "FX/Atmos",
+    "Metallic",
+    "Organ",
+    "Guitar",
+    "Drum/Perc",
+    "E4B",
+    "User",
+];
+
+pub fn normalize_display_path(p: PathBuf) -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        let s = p.to_string_lossy();
+        if let Some(stripped) = s.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{}", stripped));
+        }
+        if let Some(stripped) = s.strip_prefix(r"\\?\") {
+            return PathBuf::from(stripped);
+        }
+    }
+    p
+}
+
+pub struct BankManager {
+    pub base_dir: PathBuf,
+    pub presets_dir: PathBuf,
+    pub banks_dir: PathBuf,
+    pub multis_dir: PathBuf,
+    pub categories_path: PathBuf,
+    pub categories: Vec<String>,
+    pub active_bank_id: String,
+    pub factory_presets: Vec<ChannelProgram>,
+}
+
+impl BankManager {
+    pub fn new(base_dir: PathBuf) -> Self {
+        let base_dir = normalize_display_path(base_dir);
+        let _ = fs::create_dir_all(&base_dir);
+        let presets_dir = base_dir.join("presets");
+        let banks_dir = base_dir.join("banks");
+        let multis_dir = base_dir.join("multis");
+        let _ = fs::create_dir_all(&presets_dir);
+        let _ = fs::create_dir_all(&banks_dir);
+        let _ = fs::create_dir_all(&multis_dir);
+
+        let factory_presets = build_factory_presets();
+
+        // Keep legacy factory preset JSONs populated for single-preset browsing
+        for (idx, preset) in factory_presets.iter().enumerate() {
+            let fname = format!("{:02}_{}.json", idx + 1, sanitize_filename(&preset.name));
+            let p = presets_dir.join(fname);
+            if !p.exists() {
+                if let Ok(json) = serde_json::to_string_pretty(preset) {
+                    let _ = fs::write(&p, json);
+                }
+            }
+        }
+
+        // Ensure default Factory Bank exists in banks_dir
+        let factory_bank_path = banks_dir.join(format!("{}.x3bank.json", FACTORY_BANK_ID));
+        if !factory_bank_path.exists() {
+            let mut initial_presets = factory_presets.clone();
+            // Also migrate any extra user presets saved previously in presets_dir
+            if let Ok(entries) = fs::read_dir(&presets_dir) {
+                let mut legacy: Vec<PathBuf> = entries
+                    .flatten()
+                    .map(|e| e.path())
+                    .filter(|p| {
+                        p.is_file()
+                            && p.extension()
+                                .and_then(|e| e.to_str())
+                                .map(|e| e.eq_ignore_ascii_case("json"))
+                                .unwrap_or(false)
+                    })
+                    .collect();
+                legacy.sort();
+                for path in legacy {
+                    if let Ok(text) = fs::read_to_string(&path) {
+                        if let Ok(prog) = serde_json::from_str::<ChannelProgram>(&text) {
+                            if !initial_presets.iter().any(|p| p.name == prog.name) {
+                                initial_presets.push(prog);
+                            }
+                        }
+                    }
+                }
+            }
+            let bank = PresetBank {
+                id: FACTORY_BANK_ID.to_string(),
+                name: "Factory Bank".to_string(),
+                presets: initial_presets,
+            };
+            if let Ok(json) = serde_json::to_string_pretty(&bank) {
+                let _ = fs::write(&factory_bank_path, json);
+            }
+        }
+
+        let categories_path = base_dir.join("categories.json");
+        let mut categories: Vec<String> = fs::read_to_string(&categories_path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok())
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| DEFAULT_CATEGORIES.iter().map(|s| s.to_string()).collect());
+        if !categories.iter().any(|c| c.eq_ignore_ascii_case("User")) {
+            categories.push("User".to_string());
+        }
+        if !categories_path.exists() {
+            if let Ok(json) = serde_json::to_string_pretty(&categories) {
+                let _ = fs::write(&categories_path, json);
+            }
+        }
+
+        Self {
+            base_dir,
+            presets_dir,
+            banks_dir,
+            multis_dir,
+            categories_path,
+            categories,
+            active_bank_id: FACTORY_BANK_ID.to_string(),
+            factory_presets,
+        }
+    }
+
+    /// Prepares a new `BankManager` rooted at `new_base_dir` (optionally copying existing data)
+    /// completely off-lock so callers can run this inside `spawn_blocking` without ever blocking
+    /// or poisoning `state.bank`.
+    pub fn prepare_switched_manager(
+        old_base_dir: &Path,
+        prev_active_bank_id: &str,
+        new_base_dir: PathBuf,
+        copy_existing: bool,
+    ) -> Result<(Self, Vec<String>), String> {
+        let new_base_dir = normalize_display_path(new_base_dir);
+        if new_base_dir.as_os_str().is_empty() {
+            return Err("Storage directory path cannot be empty".to_string());
+        }
+        fs::create_dir_all(&new_base_dir).map_err(|e| {
+            format!(
+                "Failed to access storage folder '{}': {}",
+                new_base_dir.display(),
+                e
+            )
+        })?;
+        // Verify write access to banks subfolder before copying
+        fs::create_dir_all(new_base_dir.join("banks")).map_err(|e| {
+            format!(
+                "Storage folder '{}' is not writable: {}",
+                new_base_dir.display(),
+                e
+            )
+        })?;
+
+        let same = match (fs::canonicalize(old_base_dir), fs::canonicalize(&new_base_dir)) {
+            (Ok(a), Ok(b)) => a == b,
+            _ => old_base_dir == new_base_dir,
+        };
+
+        let mut warnings = Vec::new();
+        if !same && copy_existing {
+            let new_base_canon =
+                fs::canonicalize(&new_base_dir).unwrap_or_else(|_| new_base_dir.clone());
+            for sub in ["banks", "presets", "multis"] {
+                let src_sub = old_base_dir.join(sub);
+                if src_sub.is_dir() {
+                    let dst_sub = new_base_dir.join(sub);
+                    let sub_same = match (fs::canonicalize(&src_sub), fs::canonicalize(&dst_sub)) {
+                        (Ok(a), Ok(b)) => a == b,
+                        _ => src_sub == dst_sub,
+                    };
+                    if sub_same {
+                        continue;
+                    }
+                    if let Err(e) = fs::create_dir_all(&dst_sub) {
+                        warnings.push(format!("Could not create '{}': {}", dst_sub.display(), e));
+                        continue;
+                    }
+                    let dst_sub_canon =
+                        fs::canonicalize(&dst_sub).unwrap_or_else(|_| dst_sub.clone());
+                    let skip_dirs = vec![new_base_canon.clone(), dst_sub_canon];
+                    copy_dir_no_overwrite(&src_sub, &dst_sub, &skip_dirs, 0, &mut warnings);
+                }
+            }
+            let src_cats = old_base_dir.join("categories.json");
+            let dst_cats = new_base_dir.join("categories.json");
+            if src_cats.is_file() && !dst_cats.exists() {
+                if let Err(e) = fs::copy(&src_cats, &dst_cats) {
+                    warnings.push(format!("Could not copy categories.json: {}", e));
+                }
+            }
+        }
+
+        let mut next = BankManager::new(new_base_dir);
+        if !prev_active_bank_id.is_empty() && next.resolve_bank_path(prev_active_bank_id).is_some()
+        {
+            next.active_bank_id = prev_active_bank_id.to_string();
+        } else if let Some(first) = next.list_banks().into_iter().next() {
+            next.active_bank_id = first.id;
+        }
+        Ok((next, warnings))
+    }
+
+    fn bank_stem_from_path(path: &Path) -> Option<String> {
+        let fname = path.file_name()?.to_str()?;
+        let stem = fname.strip_suffix(".x3bank.json")?;
+        if stem.is_empty() {
+            None
+        } else {
+            Some(stem.to_string())
+        }
+    }
+
+    fn bank_file_path(&self, bank_id: &str) -> PathBuf {
+        let safe = sanitize_filename(bank_id);
+        self.banks_dir.join(format!("{}.x3bank.json", safe))
+    }
+
+    pub fn resolve_bank_path(&self, bank_id: &str) -> Option<PathBuf> {
+        let direct = self.bank_file_path(bank_id);
+        if direct.is_file() {
+            return Some(direct);
+        }
+        let raw_direct = self.banks_dir.join(format!("{}.x3bank.json", bank_id));
+        if raw_direct.is_file() {
+            return Some(raw_direct);
+        }
+        let want_safe = sanitize_filename(bank_id);
+        if let Ok(entries) = fs::read_dir(&self.banks_dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if !path.is_file() {
+                    continue;
+                }
+                let Some(stem) = Self::bank_stem_from_path(&path) else {
+                    continue;
+                };
+                if stem == bank_id || sanitize_filename(&stem) == want_safe {
+                    return Some(path);
+                }
+                if let Ok(text) = fs::read_to_string(&path) {
+                    if let Ok(meta) = serde_json::from_str::<PresetBankMetaLite>(&text) {
+                        if meta.id == bank_id {
+                            return Some(path);
+                        }
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    fn read_bank_meta_by_id(&self, bank_id: &str) -> Result<(PathBuf, PresetBankMetaLite), String> {
+        let path = self
+            .resolve_bank_path(bank_id)
+            .ok_or_else(|| format!("Bank '{}' not found in {}", bank_id, self.banks_dir.display()))?;
+        let text = fs::read_to_string(&path)
+            .map_err(|e| format!("Failed to read bank '{}': {}", bank_id, e))?;
+        let mut meta: PresetBankMetaLite =
+            serde_json::from_str(&text).map_err(|e| format!("Invalid bank JSON: {}", e))?;
+        if meta.id.trim().is_empty() {
+            meta.id = Self::bank_stem_from_path(&path).unwrap_or_else(|| sanitize_filename(bank_id));
+        }
+        if meta.name.trim().is_empty() {
+            meta.name = meta.id.clone();
+        }
+        Ok((path, meta))
+    }
+
+    fn read_bank_by_id(&self, bank_id: &str) -> Result<PresetBank, String> {
+        let path = self
+            .resolve_bank_path(bank_id)
+            .ok_or_else(|| format!("Bank '{}' not found in {}", bank_id, self.banks_dir.display()))?;
+        let text = fs::read_to_string(&path)
+            .map_err(|e| format!("Failed to read bank '{}': {}", bank_id, e))?;
+        let mut bank: PresetBank =
+            serde_json::from_str(&text).map_err(|e| format!("Invalid bank JSON: {}", e))?;
+        if bank.id.trim().is_empty() {
+            bank.id = Self::bank_stem_from_path(&path).unwrap_or_else(|| sanitize_filename(bank_id));
+        }
+        if bank.name.trim().is_empty() {
+            bank.name = bank.id.clone();
+        }
+        Ok(bank)
+    }
+
+    fn write_bank(&self, bank: &PresetBank) -> Result<PathBuf, String> {
+        let path = self
+            .resolve_bank_path(&bank.id)
+            .unwrap_or_else(|| self.bank_file_path(&bank.id));
+        let json = serde_json::to_string_pretty(bank)
+            .map_err(|e| format!("Failed to serialize bank: {}", e))?;
+        fs::write(&path, json).map_err(|e| format!("Failed to write bank: {}", e))?;
+        Ok(path)
+    }
+
+    /// Creates the default 16-channel Multi-Rack preloaded with the 4 ready-to-play factory synth presets on CH 01–04.
+    pub fn build_initial_channels(&self) -> [ChannelRuntime; NUM_CHANNELS] {
+        std::array::from_fn(|i| {
+            let mut ch = ChannelRuntime::default();
+            if i < self.factory_presets.len() {
+                ch.program = self.factory_presets[i].clone();
+            } else {
+                ch.program = self.factory_presets[i % self.factory_presets.len()].clone();
+                ch.program.name = format!("Init Ch {:02}", i + 1);
+                ch.program.category = "Init".to_string();
+            }
+            ch.mix.output_bus = OutputBus::Stereo1_2;
+            ch.mix.level = if i < 4 { 0.86 } else { 0.80 };
+            ch.mix.aux_a_send = ch.program.fx.master_fx1_send;
+            ch.mix.aux_b_send = ch.program.fx.master_fx2_send;
+            ch
+        })
+    }
+
+    pub fn list_banks(&self) -> Vec<BankInfo> {
+        let mut out = Vec::new();
+        let mut files: Vec<PathBuf> = fs::read_dir(&self.banks_dir)
+            .ok()
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.is_file()
+                    && p.file_name()
+                        .and_then(|n| n.to_str())
+                        .map(|n| n.ends_with(".x3bank.json"))
+                        .unwrap_or(false)
+            })
+            .collect();
+        files.sort();
+
+        for path in files {
+            if let Ok(text) = fs::read_to_string(&path) {
+                if let Ok(mut meta) = serde_json::from_str::<PresetBankMetaLite>(&text) {
+                    if meta.id.trim().is_empty() {
+                        meta.id = Self::bank_stem_from_path(&path)
+                            .unwrap_or_else(|| "User_Bank".to_string());
+                    }
+                    if meta.name.trim().is_empty() {
+                        meta.name = meta.id.clone();
+                    }
+                    out.push(BankInfo {
+                        is_factory: meta.id == FACTORY_BANK_ID,
+                        id: meta.id,
+                        name: meta.name,
+                        preset_count: meta.presets.len(),
+                        file_path: path.to_string_lossy().to_string(),
+                    });
+                }
+            }
+        }
+
+        if out.is_empty() {
+            out.push(BankInfo {
+                id: FACTORY_BANK_ID.to_string(),
+                name: "Factory Bank".to_string(),
+                preset_count: self.factory_presets.len(),
+                file_path: self
+                    .bank_file_path(FACTORY_BANK_ID)
+                    .to_string_lossy()
+                    .to_string(),
+                is_factory: true,
+            });
+        }
+        out
+    }
+
+    pub fn select_bank(&mut self, bank_id: &str) -> Result<(), String> {
+        let (_path, meta) = self.read_bank_meta_by_id(bank_id)?;
+        self.active_bank_id = meta.id;
+        Ok(())
+    }
+
+    pub fn create_bank(&mut self, name: &str) -> Result<BankInfo, String> {
+        let trimmed = name.trim();
+        let display_name = if trimmed.is_empty() {
+            "User Bank".to_string()
+        } else {
+            trimmed.to_string()
+        };
+        let base_id = sanitize_filename(&display_name);
+        let mut id = base_id.clone();
+        let mut n = 2usize;
+        while self.bank_file_path(&id).exists() {
+            id = format!("{}_{}", base_id, n);
+            n += 1;
+        }
+        let bank = PresetBank {
+            id: id.clone(),
+            name: display_name.clone(),
+            presets: Vec::new(),
+        };
+        let path = self.write_bank(&bank)?;
+        self.active_bank_id = id.clone();
+        Ok(BankInfo {
+            id,
+            name: display_name,
+            preset_count: 0,
+            file_path: path.to_string_lossy().to_string(),
+            is_factory: false,
+        })
+    }
+
+    pub fn delete_bank(&mut self, bank_id: &str) -> Result<(), String> {
+        if bank_id == FACTORY_BANK_ID {
+            return Err("Factory Bank cannot be deleted".to_string());
+        }
+        if let Some(path) = self.resolve_bank_path(bank_id) {
+            fs::remove_file(&path).map_err(|e| format!("Failed to delete bank: {}", e))?;
+        }
+        if self.active_bank_id == bank_id {
+            self.active_bank_id = FACTORY_BANK_ID.to_string();
+        }
+        Ok(())
+    }
+
+    pub fn save_preset_to_bank(
+        &mut self,
+        bank_id: &str,
+        program: &ChannelProgram,
+        collect_samples: bool,
+    ) -> Result<BankInfo, String> {
+        let mut bank = self.read_bank_by_id(bank_id)?;
+        let bank_path = self.bank_file_path(&bank.id);
+        let mut to_store = program.clone();
+        if collect_samples {
+            collect_zone_samples(&mut to_store, &bank_path)?;
+        }
+        if let Some(existing) = bank
+            .presets
+            .iter_mut()
+            .find(|p| p.name.eq_ignore_ascii_case(&to_store.name))
+        {
+            *existing = to_store;
+        } else {
+            bank.presets.push(to_store);
+        }
+        let path = self.write_bank(&bank)?;
+        self.active_bank_id = bank.id.clone();
+        Ok(BankInfo {
+            is_factory: bank.id == FACTORY_BANK_ID,
+            id: bank.id,
+            name: bank.name,
+            preset_count: bank.presets.len(),
+            file_path: path.to_string_lossy().to_string(),
+        })
+    }
+
+    pub fn remove_preset_from_bank(
+        &mut self,
+        bank_id: &str,
+        preset_index: usize,
+    ) -> Result<(), String> {
+        let mut bank = self.read_bank_by_id(bank_id)?;
+        if preset_index >= bank.presets.len() {
+            return Err("Preset index out of range".to_string());
+        }
+        bank.presets.remove(preset_index);
+        self.write_bank(&bank)?;
+        Ok(())
+    }
+
+    pub fn assign_category_to_presets(
+        &mut self,
+        bank_id: &str,
+        preset_indices: &[usize],
+        category: &str,
+    ) -> Result<usize, String> {
+        let trimmed = category.trim();
+        if trimmed.is_empty() {
+            return Err("Category cannot be empty".to_string());
+        }
+        let mut bank = self.read_bank_by_id(bank_id)?;
+        let mut updated = 0usize;
+        for &idx in preset_indices {
+            if let Some(preset) = bank.presets.get_mut(idx) {
+                preset.category = trimmed.to_string();
+                updated += 1;
+            }
+        }
+        if updated == 0 {
+            return Err("No valid presets selected".to_string());
+        }
+        self.write_bank(&bank)?;
+        if !self.categories.iter().any(|c| c.eq_ignore_ascii_case(trimmed)) {
+            self.categories.push(trimmed.to_string());
+            let _ = self.save_categories();
+        }
+        Ok(updated)
+    }
+
+    fn save_categories(&self) -> Result<(), String> {
+        let json = serde_json::to_string_pretty(&self.categories)
+            .map_err(|e| format!("Failed to serialize categories: {}", e))?;
+        fs::write(&self.categories_path, json)
+            .map_err(|e| format!("Failed to write categories: {}", e))?;
+        Ok(())
+    }
+
+    pub fn list_categories(&self) -> Vec<String> {
+        self.categories.clone()
+    }
+
+    pub fn add_category(&mut self, name: &str) -> Result<(), String> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return Err("Category name cannot be empty".to_string());
+        }
+        if self.categories.iter().any(|c| c.eq_ignore_ascii_case(trimmed)) {
+            return Err(format!("Category '{}' already exists", trimmed));
+        }
+        self.categories.push(trimmed.to_string());
+        self.save_categories()?;
+        Ok(())
+    }
+
+    fn rewrite_category_across_all_banks(&self, old_name: &str, new_name: &str) -> usize {
+        let mut touched = 0usize;
+        for info in self.list_banks() {
+            if let Ok(mut bank) = self.read_bank_by_id(&info.id) {
+                let mut changed = false;
+                for preset in &mut bank.presets {
+                    if preset.category.eq_ignore_ascii_case(old_name) {
+                        preset.category = new_name.to_string();
+                        touched += 1;
+                        changed = true;
+                    }
+                }
+                if changed {
+                    let _ = self.write_bank(&bank);
+                }
+            }
+        }
+        touched
+    }
+
+    pub fn rename_category(&mut self, old_name: &str, new_name: &str) -> Result<usize, String> {
+        let old_t = old_name.trim();
+        let new_t = new_name.trim();
+        if old_t.is_empty() || new_t.is_empty() {
+            return Err("Category name cannot be empty".to_string());
+        }
+        if old_t.eq_ignore_ascii_case("User") {
+            return Err("Default 'User' category cannot be renamed".to_string());
+        }
+        if !old_t.eq_ignore_ascii_case(new_t)
+            && self.categories.iter().any(|c| c.eq_ignore_ascii_case(new_t))
+        {
+            return Err(format!("Category '{}' already exists", new_t));
+        }
+        if let Some(slot) = self
+            .categories
+            .iter_mut()
+            .find(|c| c.eq_ignore_ascii_case(old_t))
+        {
+            *slot = new_t.to_string();
+        } else {
+            self.categories.push(new_t.to_string());
+        }
+        self.save_categories()?;
+        Ok(self.rewrite_category_across_all_banks(old_t, new_t))
+    }
+
+    pub fn delete_category(&mut self, name: &str) -> Result<usize, String> {
+        let trimmed = name.trim();
+        if trimmed.eq_ignore_ascii_case("User") {
+            return Err("Default 'User' category cannot be deleted".to_string());
+        }
+        let before = self.categories.len();
+        self.categories.retain(|c| !c.eq_ignore_ascii_case(trimmed));
+        if self.categories.len() == before {
+            return Err(format!("Category '{}' not found", trimmed));
+        }
+        self.save_categories()?;
+        Ok(self.rewrite_category_across_all_banks(trimmed, "User"))
+    }
+
+    /// Merges one or more ChannelPrograms (e.g., from an .E4B bank or another .x3bank.json) into `target_bank_id`.
+    pub fn merge_programs_into_bank(
+        &mut self,
+        target_bank_id: &str,
+        programs: &[ChannelProgram],
+        collect_samples: bool,
+    ) -> Result<(BankInfo, usize), String> {
+        let mut bank = self.read_bank_by_id(target_bank_id)?;
+        let bank_path = self.bank_file_path(&bank.id);
+        let mut added = 0usize;
+
+        for prog in programs {
+            let mut item = prog.clone();
+            if collect_samples {
+                collect_zone_samples(&mut item, &bank_path)?;
+            }
+            // Deduplicate identical names by appending numeric suffix so existing presets are never silently lost
+            let base_name = if item.name.trim().is_empty() {
+                format!("Imported {:03}", bank.presets.len() + 1)
+            } else {
+                item.name.trim().to_string()
+            };
+            let mut candidate = base_name.clone();
+            let mut suffix = 2usize;
+            while bank
+                .presets
+                .iter()
+                .any(|p| p.name.eq_ignore_ascii_case(&candidate))
+            {
+                candidate = format!("{} ({})", base_name, suffix);
+                suffix += 1;
+            }
+            item.name = candidate;
+            bank.presets.push(item);
+            added += 1;
+        }
+
+        let path = self.write_bank(&bank)?;
+        self.active_bank_id = bank.id.clone();
+        Ok((
+            BankInfo {
+                is_factory: bank.id == FACTORY_BANK_ID,
+                id: bank.id,
+                name: bank.name,
+                preset_count: bank.presets.len(),
+                file_path: path.to_string_lossy().to_string(),
+            },
+            added,
+        ))
+    }
+
+    pub fn export_bank_to_path(
+        &self,
+        bank_id: &str,
+        dest_path: &Path,
+        collect_samples: bool,
+    ) -> Result<String, String> {
+        let mut bank = self.read_bank_by_id(bank_id)?;
+        for prog in &mut bank.presets {
+            rehydrate_program_samples(prog, &self.banks_dir);
+            if collect_samples {
+                collect_zone_samples(prog, dest_path)?;
+            }
+        }
+        let json = serde_json::to_string_pretty(&bank)
+            .map_err(|e| format!("Failed to serialize bank export: {}", e))?;
+        fs::write(dest_path, json).map_err(|e| format!("Failed to write bank export: {}", e))?;
+        Ok(dest_path.to_string_lossy().to_string())
+    }
+
+    pub fn export_bank_compact_to_path(
+        &self,
+        bank_id: &str,
+        dest_path: &Path,
+    ) -> Result<String, String> {
+        #[derive(Serialize)]
+        struct CompactPresetEntry {
+            pc: usize,
+            name: String,
+            category: String,
+        }
+
+        let (_path, bank) = self.read_bank_meta_by_id(bank_id)?;
+        let entries: Vec<CompactPresetEntry> = bank
+            .presets
+            .iter()
+            .enumerate()
+            .map(|(idx, prog)| CompactPresetEntry {
+                pc: idx,
+                name: prog.name.clone(),
+                category: if prog.category.trim().is_empty() {
+                    "User".to_string()
+                } else {
+                    prog.category.clone()
+                },
+            })
+            .collect();
+        let json = serde_json::to_string_pretty(&entries)
+            .map_err(|e| format!("Failed to serialize compact bank export: {}", e))?;
+        fs::write(dest_path, json)
+            .map_err(|e| format!("Failed to write compact bank export: {}", e))?;
+        Ok(dest_path.to_string_lossy().to_string())
+    }
+
+    pub fn import_bank_from_path(
+        &mut self,
+        src_path: &Path,
+        merge_into_bank_id: Option<&str>,
+        collect_samples: bool,
+    ) -> Result<(BankInfo, usize), String> {
+        let text = fs::read_to_string(src_path)
+            .map_err(|e| format!("Failed to read bank file '{}': {}", src_path.display(), e))?;
+        let src_base_dir = src_path.parent().unwrap_or_else(|| Path::new("."));
+
+        // Accept either a full PresetBank (.x3bank.json) or a single ChannelProgram (.json)
+        let (import_name, mut programs) =
+            if let Ok(bank) = serde_json::from_str::<PresetBank>(&text) {
+                (bank.name, bank.presets)
+            } else if let Ok(single) = serde_json::from_str::<ChannelProgram>(&text) {
+                let n = single.name.clone();
+                (n, vec![single])
+            } else {
+                return Err("File is neither a valid SY.CORE Z-16 Bank (.x3bank.json) nor a Channel Preset (.json)".to_string());
+            };
+
+        for prog in &mut programs {
+            rehydrate_program_samples(prog, src_base_dir);
+        }
+
+        let target_id = if let Some(existing_id) = merge_into_bank_id {
+            existing_id.to_string()
+        } else {
+            let fallback_name = src_path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("Imported_Bank")
+                .trim_end_matches(".x3bank")
+                .to_string();
+            let chosen_name = if import_name.trim().is_empty() {
+                fallback_name
+            } else {
+                import_name
+            };
+            self.create_bank(&chosen_name)?.id
+        };
+
+        self.merge_programs_into_bank(&target_id, &programs, collect_samples)
+    }
+
+    pub fn list_presets(&self) -> Vec<PresetSummary> {
+        if let Ok((path, bank)) = self.read_bank_meta_by_id(&self.active_bank_id) {
+            let is_fact_bank = bank.id == FACTORY_BANK_ID;
+            let bank_path = path.to_string_lossy().to_string();
+            return bank
+                .presets
+                .iter()
+                .enumerate()
+                .map(|(idx, prog)| PresetSummary {
+                    index: idx,
+                    name: prog.name.clone(),
+                    category: prog.category.clone(),
+                    file_path: format!("{}#{}", bank_path, idx),
+                    is_factory: is_fact_bank && idx < self.factory_presets.len(),
+                    zone_count: prog.zones.len(),
+                })
+                .collect();
+        }
+
+        self.factory_presets
+            .iter()
+            .enumerate()
+            .map(|(idx, prog)| PresetSummary {
+                index: idx,
+                name: prog.name.clone(),
+                category: prog.category.clone(),
+                file_path: format!("factory://{}", idx),
+                is_factory: true,
+                zone_count: prog.zones.len(),
+            })
+            .collect()
+    }
+
+    pub fn load_preset_by_pc(
+        &self,
+        bank_select: usize,
+        pc: usize,
+    ) -> Result<(usize, ChannelProgram), String> {
+        if let Ok(bank) = self.read_bank_by_id(&self.active_bank_id) {
+            if !bank.presets.is_empty() {
+                let requested = bank_select.saturating_mul(128).saturating_add(pc);
+                let idx = if requested < bank.presets.len() {
+                    requested
+                } else {
+                    pc % bank.presets.len()
+                };
+                let mut prog = bank.presets[idx].clone();
+                rehydrate_program_samples(&mut prog, &self.banks_dir);
+                return Ok((idx, prog));
+            }
+        }
+        if self.factory_presets.is_empty() {
+            return Err("No presets available in active bank".to_string());
+        }
+        let idx = pc % self.factory_presets.len();
+        Ok((idx, self.factory_presets[idx].clone()))
+    }
+
+    pub fn load_preset_by_index(&self, pc_index: usize) -> Result<ChannelProgram, String> {
+        if let Ok(bank) = self.read_bank_by_id(&self.active_bank_id) {
+            if !bank.presets.is_empty() {
+                let mut prog = bank.presets[pc_index % bank.presets.len()].clone();
+                rehydrate_program_samples(&mut prog, &self.banks_dir);
+                return Ok(prog);
+            }
+        }
+        if self.factory_presets.is_empty() {
+            return Err("No presets available in active bank".to_string());
+        }
+        Ok(self.factory_presets[pc_index % self.factory_presets.len()].clone())
+    }
+
+    pub fn load_preset_from_path(&self, path: &Path) -> Result<ChannelProgram, String> {
+        load_channel_preset_from_path(path)
+    }
+
+    pub fn save_channel_preset(
+        &self,
+        path: &Path,
+        program: &ChannelProgram,
+        collect_samples: bool,
+    ) -> Result<String, String> {
+        let mut to_save = program.clone();
+        if collect_samples {
+            collect_zone_samples(&mut to_save, path)?;
+        }
+        let json = serde_json::to_string_pretty(&to_save)
+            .map_err(|e| format!("Failed to serialize preset: {}", e))?;
+        fs::write(path, json).map_err(|e| format!("Failed to write preset: {}", e))?;
+        Ok(path.to_string_lossy().to_string())
+    }
+
+    pub fn save_multi_setup(
+        &self,
+        path: &Path,
+        name: String,
+        bpm: f32,
+        channels: &[ChannelRuntime; NUM_CHANNELS],
+        bus_config: &BusMatrixConfig,
+        macro_ccs: &[u8; 16],
+        macro_vals: &[f32; 16],
+        collect_samples: bool,
+    ) -> Result<String, String> {
+        let mut entries = Vec::with_capacity(NUM_CHANNELS);
+        for ch in channels.iter() {
+            let mut prog = ch.program.clone();
+            if collect_samples {
+                collect_zone_samples(&mut prog, path)?;
+            }
+            entries.push(MultiChannelEntry {
+                program: prog,
+                mix: ch.mix,
+            });
+        }
+        let mut macros = default_macros();
+        for (i, m) in macros.iter_mut().enumerate() {
+            m.cc = macro_ccs[i];
+            m.value = macro_vals[i];
+        }
+        let setup = MultiSetup {
+            name,
+            bpm,
+            channels: entries,
+            bus_config: bus_config.clone(),
+            macros,
+        };
+        let json = serde_json::to_string_pretty(&setup)
+            .map_err(|e| format!("Failed to serialize Multi-Setup: {}", e))?;
+        fs::write(path, json).map_err(|e| format!("Failed to write Multi-Setup: {}", e))?;
+        Ok(path.to_string_lossy().to_string())
+    }
+
+    pub fn load_multi_setup(&self, path: &Path) -> Result<MultiSetup, String> {
+        let text = fs::read_to_string(path)
+            .map_err(|e| format!("Failed to read Multi-Setup '{}': {}", path.display(), e))?;
+        let mut setup: MultiSetup = serde_json::from_str(&text)
+            .map_err(|e| format!("Invalid Multi-Setup JSON: {}", e))?;
+        let base_dir = path.parent().unwrap_or_else(|| Path::new("."));
+        for entry in &mut setup.channels {
+            rehydrate_program_samples(&mut entry.program, base_dir);
+        }
+        Ok(setup)
+    }
+}
+
+fn load_channel_preset_from_path(path: &Path) -> Result<ChannelProgram, String> {
+    let text = fs::read_to_string(path)
+        .map_err(|e| format!("Failed to read preset '{}': {}", path.display(), e))?;
+    let mut prog: ChannelProgram =
+        serde_json::from_str(&text).map_err(|e| format!("Invalid preset JSON: {}", e))?;
+    let base_dir = path.parent().unwrap_or_else(|| Path::new("."));
+    rehydrate_program_samples(&mut prog, base_dir);
+    Ok(prog)
+}
+
+fn rehydrate_program_samples(prog: &mut ChannelProgram, base_dir: &Path) {
+    let mut e4b_cache: std::collections::HashMap<String, crate::e4b_importer::ParsedE4bBank> =
+        std::collections::HashMap::new();
+
+    for z in &mut prog.zones {
+        if z.sample.is_some() || z.sample_path.is_empty() {
+            continue;
+        }
+        // Direct E-MU .e4b sample reference (`<bank_path>#S<id>`)
+        if let Some((bank_str, sid_str)) = z.sample_path.rsplit_once("#S") {
+            if let Ok(sid) = sid_str.parse::<u16>() {
+                if !e4b_cache.contains_key(bank_str) {
+                    let p = Path::new(bank_str);
+                    let resolved = if p.is_absolute() && p.exists() {
+                        p.to_path_buf()
+                    } else {
+                        base_dir.join(bank_str)
+                    };
+                    if let Ok(parsed) = crate::e4b_importer::parse_e4b_bank(&resolved) {
+                        e4b_cache.insert(bank_str.to_string(), parsed);
+                    }
+                }
+                if let Some(parsed) = e4b_cache.get(bank_str) {
+                    if let Some(buf) = parsed.samples_by_id.get(&sid) {
+                        z.sample_frames = buf.len();
+                        z.sample_rate = buf.sample_rate as u32;
+                        z.preview_peaks = buf.preview_peaks.clone();
+                        z.sample = Some(std::sync::Arc::clone(buf));
+                    }
+                }
+            }
+            continue;
+        }
+        let p = Path::new(&z.sample_path);
+        let resolved = if p.is_absolute() && p.exists() {
+            p.to_path_buf()
+        } else {
+            base_dir.join(&z.sample_path)
+        };
+        if let Ok(buf) = load_wav_file(&resolved) {
+            z.sample_frames = buf.len();
+            z.sample_rate = buf.sample_rate as u32;
+            z.preview_peaks = buf.preview_peaks.clone();
+            z.sample = Some(buf);
+        }
+    }
+}
+
+fn collect_zone_samples(prog: &mut ChannelProgram, target_json: &Path) -> Result<(), String> {
+    if prog.zones.is_empty() {
+        return Ok(());
+    }
+    let parent = target_json.parent().unwrap_or_else(|| Path::new("."));
+    let raw_stem = target_json
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("samples")
+        .trim_end_matches(".x3bank");
+    let stem = sanitize_filename(raw_stem);
+    let samples_dir = parent.join(format!("{}_samples", stem));
+    fs::create_dir_all(&samples_dir)
+        .map_err(|e| format!("Failed to create sample collection folder: {}", e))?;
+
+    let prog_tag = sanitize_filename(&prog.name);
+
+    for (idx, z) in prog.zones.iter_mut().enumerate() {
+        let src = Path::new(&z.sample_path);
+        if src.exists() && src.is_file() {
+            let fname = src
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("sample.wav");
+            let dest = samples_dir.join(fname);
+            if dest != src {
+                let _ = fs::copy(src, &dest);
+            }
+            z.sample_path = format!("{}_samples/{}", stem, fname);
+        } else if let Some(ref buf) = z.sample {
+            // Export in-memory E4B extracted samples as clean 16-bit WAV when Collect Samples is enabled
+            let fname = format!("{}_{:02}_{}.wav", prog_tag, idx + 1, sanitize_filename(&buf.name));
+            let dest = samples_dir.join(&fname);
+            let channels = if buf.right.is_empty() { 1 } else { 2 };
+            let spec = hound::WavSpec {
+                channels,
+                sample_rate: (buf.sample_rate as u32).max(8000),
+                bits_per_sample: 16,
+                sample_format: hound::SampleFormat::Int,
+            };
+            if let Ok(mut w) = hound::WavWriter::create(&dest, spec) {
+                for i in 0..buf.left.len() {
+                    let _ = w.write_sample((buf.left[i].clamp(-1.0, 1.0) * 32767.0) as i16);
+                    if channels == 2 {
+                        let _ = w.write_sample((buf.right[i].clamp(-1.0, 1.0) * 32767.0) as i16);
+                    }
+                }
+                let _ = w.finalize();
+                z.sample_path = format!("{}_samples/{}", stem, fname);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn copy_dir_no_overwrite(
+    src: &Path,
+    dst: &Path,
+    skip_dirs: &[PathBuf],
+    depth: usize,
+    warnings: &mut Vec<String>,
+) {
+    if depth > 24 || !src.is_dir() {
+        return;
+    }
+    if let Ok(src_canon) = fs::canonicalize(src) {
+        if skip_dirs.iter().any(|s| s == &src_canon) {
+            return;
+        }
+    }
+    if let Err(e) = fs::create_dir_all(dst) {
+        warnings.push(format!("Failed to create '{}': {}", dst.display(), e));
+        return;
+    }
+    let entries = match fs::read_dir(src) {
+        Ok(e) => e,
+        Err(e) => {
+            warnings.push(format!("Failed to read '{}': {}", src.display(), e));
+            return;
+        }
+    };
+    for entry in entries.flatten() {
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        // Skip symlinks/junctions to prevent filesystem cycles
+        if ft.is_symlink() {
+            continue;
+        }
+        let src_path = entry.path();
+        if let Ok(canon) = fs::canonicalize(&src_path) {
+            if skip_dirs.iter().any(|s| s == &canon) {
+                continue;
+            }
+        }
+        let dst_path = dst.join(entry.file_name());
+        if ft.is_dir() {
+            copy_dir_no_overwrite(&src_path, &dst_path, skip_dirs, depth + 1, warnings);
+        } else if ft.is_file() && !dst_path.exists() {
+            if let Err(e) = fs::copy(&src_path, &dst_path) {
+                warnings.push(format!(
+                    "Skipped '{}' -> '{}': {}",
+                    src_path.display(),
+                    dst_path.display(),
+                    e
+                ));
+            }
+        }
+    }
+}
+
+fn sanitize_filename(name: &str) -> String {
+    let s: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if s.is_empty() {
+        "Preset".to_string()
+    } else {
+        s
+    }
+}
+
+// ==================== 4 FACTORY E-MU Z-PLANE SYNTH PRESETS ====================
+
+pub fn build_factory_presets() -> Vec<ChannelProgram> {
+    // 1. Z-Plane Acid Lead (demonstrates E-MU Cord-to-Cord modulation: MIDI A -> Coord 01)
+    let mut acid_slots = [ModMatrixSlot::default(); MOD_SLOTS];
+    acid_slots[0] = ModMatrixSlot {
+        source: ModSource::Lfo1,
+        amount: 0.12,
+        dest: ModDest::FilterCutoff,
+    };
+    acid_slots[1] = ModMatrixSlot {
+        source: ModSource::MidiA,
+        amount: 0.85,
+        dest: ModDest::Coord01,
+    };
+    acid_slots[2] = ModMatrixSlot {
+        source: ModSource::Env2,
+        amount: 0.65,
+        dest: ModDest::FilterCutoff,
+    };
+    acid_slots[3] = ModMatrixSlot {
+        source: ModSource::MidiB,
+        amount: 0.80,
+        dest: ModDest::FilterResonance,
+    };
+    acid_slots[4] = ModMatrixSlot {
+        source: ModSource::MidiC,
+        amount: 0.90,
+        dest: ModDest::FilterMorph,
+    };
+    acid_slots[5] = ModMatrixSlot {
+        source: ModSource::MidiD,
+        amount: 0.75,
+        dest: ModDest::FilterDrive,
+    };
+    acid_slots[6] = ModMatrixSlot {
+        source: ModSource::Velocity,
+        amount: 0.42,
+        dest: ModDest::FilterCutoff,
+    };
+    acid_slots[7] = ModMatrixSlot {
+        source: ModSource::ModWheel,
+        amount: 0.35,
+        dest: ModDest::Coord01,
+    };
+    acid_slots[8] = ModMatrixSlot {
+        source: ModSource::MidiK,
+        amount: 0.85,
+        dest: ModDest::AuxASend,
+    };
+    acid_slots[9] = ModMatrixSlot {
+        source: ModSource::MidiL,
+        amount: 0.85,
+        dest: ModDest::AuxBSend,
+    };
+
+    let acid_lead = ChannelProgram {
+        name: "Z-Plane Acid Lead".to_string(),
+        category: "Lead".to_string(),
+        synth: SynthConfig {
+            use_samples: false,
+            waveform: SynthWaveform::Saw,
+            sub_level: 0.32,
+            noise_level: 0.04,
+            detune_cents: 14.0,
+            fm_amount: 0.0,
+            fm_ratio: 2.0,
+        },
+        filter: ZPlaneParams {
+            enabled: true,
+            frame_a: FilterModel::Lp24Resonant,
+            frame_b: FilterModel::PhaserNotch,
+            morph: -0.55,
+            cutoff_hz: 920.0,
+            resonance: 0.62,
+            drive: 0.48,
+            poles: 12,
+        },
+        env1: EnvParams {
+            delay_ms: 0.0,
+            attack_ms: 2.0,
+            hold_ms: 0.0,
+            decay_ms: 280.0,
+            sustain: 0.78,
+            release_ms: 190.0,
+        },
+        env2: EnvParams {
+            delay_ms: 0.0,
+            attack_ms: 3.0,
+            hold_ms: 12.0,
+            decay_ms: 340.0,
+            sustain: 0.18,
+            release_ms: 220.0,
+        },
+        env3: EnvParams::default_aux(),
+        lfo1: LfoParams {
+            wave: LfoWave::Sine,
+            rate_hz: 1.8,
+            sync_to_clock: true,
+            sync_div: LfoSyncDiv::Div1_2,
+            delay_ms: 0.0,
+            key_sync: false,
+        },
+        lfo2: LfoParams {
+            wave: LfoWave::Triangle,
+            rate_hz: 5.5,
+            sync_to_clock: false,
+            sync_div: LfoSyncDiv::Div1_8,
+            delay_ms: 180.0,
+            key_sync: true,
+        },
+        mod_matrix: acid_slots,
+        fx: PresetFxConfig {
+            master_fx1_send: 0.18,
+            master_fx2_send: 0.14,
+            slot1: InsertFxSlot {
+                fx_type: InsertFxType::Drive,
+                enabled: true,
+                mix: 0.42,
+                param1: 0.54,
+                param2: 0.68,
+                param3: 0.55,
+            },
+            slot2: InsertFxSlot {
+                fx_type: InsertFxType::Delay,
+                enabled: true,
+                mix: 0.24,
+                param1: 0.36,
+                param2: 0.40,
+                param3: 0.62,
+            },
+        },
+        zones: Vec::new(),
+    };
+
+    // 2. Formant Choir Pad
+    let mut choir_slots = [ModMatrixSlot::default(); MOD_SLOTS];
+    choir_slots[0] = ModMatrixSlot {
+        source: ModSource::Lfo1,
+        amount: 0.78,
+        dest: ModDest::FilterMorph,
+    };
+    choir_slots[1] = ModMatrixSlot {
+        source: ModSource::Lfo2,
+        amount: 0.45,
+        dest: ModDest::Pan,
+    };
+    choir_slots[2] = ModMatrixSlot {
+        source: ModSource::Env2,
+        amount: 0.35,
+        dest: ModDest::FilterCutoff,
+    };
+    choir_slots[3] = ModMatrixSlot {
+        source: ModSource::Aftertouch,
+        amount: 0.55,
+        dest: ModDest::FilterMorph,
+    };
+    choir_slots[4] = ModMatrixSlot {
+        source: ModSource::MidiA,
+        amount: 0.90,
+        dest: ModDest::FilterMorph,
+    };
+    choir_slots[5] = ModMatrixSlot {
+        source: ModSource::MidiK,
+        amount: 0.85,
+        dest: ModDest::AuxASend,
+    };
+    choir_slots[6] = ModMatrixSlot {
+        source: ModSource::MidiL,
+        amount: 0.85,
+        dest: ModDest::AuxBSend,
+    };
+
+    let choir_pad = ChannelProgram {
+        name: "Formant Choir Pad".to_string(),
+        category: "Pad".to_string(),
+        synth: SynthConfig {
+            use_samples: false,
+            waveform: SynthWaveform::Saw,
+            sub_level: 0.18,
+            noise_level: 0.09,
+            detune_cents: 22.0,
+            fm_amount: 0.0,
+            fm_ratio: 2.0,
+        },
+        filter: ZPlaneParams {
+            enabled: true,
+            frame_a: FilterModel::FormantAh,
+            frame_b: FilterModel::FormantEe,
+            morph: 0.0,
+            cutoff_hz: 1650.0,
+            resonance: 0.48,
+            drive: 0.18,
+            poles: 12,
+        },
+        env1: EnvParams {
+            delay_ms: 0.0,
+            attack_ms: 480.0,
+            hold_ms: 60.0,
+            decay_ms: 1200.0,
+            sustain: 0.88,
+            release_ms: 1450.0,
+        },
+        env2: EnvParams {
+            delay_ms: 120.0,
+            attack_ms: 700.0,
+            hold_ms: 150.0,
+            decay_ms: 1800.0,
+            sustain: 0.55,
+            release_ms: 1200.0,
+        },
+        env3: EnvParams::default_aux(),
+        lfo1: LfoParams {
+            wave: LfoWave::Sine,
+            rate_hz: 0.24,
+            sync_to_clock: false,
+            sync_div: LfoSyncDiv::Div2_1,
+            delay_ms: 0.0,
+            key_sync: false,
+        },
+        lfo2: LfoParams {
+            wave: LfoWave::Triangle,
+            rate_hz: 0.16,
+            sync_to_clock: false,
+            sync_div: LfoSyncDiv::Div4_1,
+            delay_ms: 0.0,
+            key_sync: false,
+        },
+        mod_matrix: choir_slots,
+        fx: PresetFxConfig {
+            master_fx1_send: 0.22,
+            master_fx2_send: 0.42,
+            slot1: InsertFxSlot {
+                fx_type: InsertFxType::Chorus,
+                enabled: true,
+                mix: 0.48,
+                param1: 0.26,
+                param2: 0.62,
+                param3: 0.72,
+            },
+            slot2: InsertFxSlot {
+                fx_type: InsertFxType::Phaser,
+                enabled: true,
+                mix: 0.28,
+                param1: 0.18,
+                param2: 0.55,
+                param3: 0.42,
+            },
+        },
+        zones: Vec::new(),
+    };
+
+    // 3. Analog Sub Bass
+    let mut bass_slots = [ModMatrixSlot::default(); MOD_SLOTS];
+    bass_slots[0] = ModMatrixSlot {
+        source: ModSource::Env2,
+        amount: 0.58,
+        dest: ModDest::FilterCutoff,
+    };
+    bass_slots[1] = ModMatrixSlot {
+        source: ModSource::Velocity,
+        amount: 0.35,
+        dest: ModDest::FilterDrive,
+    };
+    bass_slots[2] = ModMatrixSlot {
+        source: ModSource::KeyTrack,
+        amount: 0.28,
+        dest: ModDest::FilterCutoff,
+    };
+    bass_slots[3] = ModMatrixSlot {
+        source: ModSource::MidiC,
+        amount: 0.80,
+        dest: ModDest::FilterDrive,
+    };
+    bass_slots[4] = ModMatrixSlot {
+        source: ModSource::MidiK,
+        amount: 0.75,
+        dest: ModDest::AuxASend,
+    };
+    bass_slots[5] = ModMatrixSlot {
+        source: ModSource::MidiL,
+        amount: 0.65,
+        dest: ModDest::AuxBSend,
+    };
+
+    let sub_bass = ChannelProgram {
+        name: "Analog Sub Bass".to_string(),
+        category: "Bass".to_string(),
+        synth: SynthConfig {
+            use_samples: false,
+            waveform: SynthWaveform::Sub,
+            sub_level: 0.72,
+            noise_level: 0.0,
+            detune_cents: 6.0,
+            fm_amount: 0.0,
+            fm_ratio: 1.0,
+        },
+        filter: ZPlaneParams {
+            enabled: true,
+            frame_a: FilterModel::Lp24Resonant,
+            frame_b: FilterModel::PeakTilt,
+            morph: -0.82,
+            cutoff_hz: 380.0,
+            resonance: 0.34,
+            drive: 0.55,
+            poles: 12,
+        },
+        env1: EnvParams {
+            delay_ms: 0.0,
+            attack_ms: 1.5,
+            hold_ms: 8.0,
+            decay_ms: 260.0,
+            sustain: 0.85,
+            release_ms: 140.0,
+        },
+        env2: EnvParams {
+            delay_ms: 0.0,
+            attack_ms: 1.5,
+            hold_ms: 6.0,
+            decay_ms: 210.0,
+            sustain: 0.14,
+            release_ms: 120.0,
+        },
+        env3: EnvParams::default_aux(),
+        lfo1: LfoParams {
+            wave: LfoWave::Sine,
+            rate_hz: 1.2,
+            sync_to_clock: true,
+            sync_div: LfoSyncDiv::Div1_4,
+            delay_ms: 0.0,
+            key_sync: true,
+        },
+        lfo2: LfoParams::default(),
+        mod_matrix: bass_slots,
+        fx: PresetFxConfig {
+            master_fx1_send: 0.0,
+            master_fx2_send: 0.05,
+            slot1: InsertFxSlot {
+                fx_type: InsertFxType::Drive,
+                enabled: true,
+                mix: 0.34,
+                param1: 0.45,
+                param2: 0.48,
+                param3: 0.58,
+            },
+            slot2: InsertFxSlot {
+                fx_type: InsertFxType::EqTilt,
+                enabled: true,
+                mix: 0.65,
+                param1: 0.68,
+                param2: 0.42,
+                param3: 0.54,
+            },
+        },
+        zones: Vec::new(),
+    };
+
+    // 4. Metallic FM Keys
+    let mut fm_slots = [ModMatrixSlot::default(); MOD_SLOTS];
+    fm_slots[0] = ModMatrixSlot {
+        source: ModSource::Env2,
+        amount: 0.62,
+        dest: ModDest::FilterMorph,
+    };
+    fm_slots[1] = ModMatrixSlot {
+        source: ModSource::Velocity,
+        amount: 0.52,
+        dest: ModDest::FilterCutoff,
+    };
+    fm_slots[2] = ModMatrixSlot {
+        source: ModSource::KeyTrack,
+        amount: 0.40,
+        dest: ModDest::FilterCutoff,
+    };
+    fm_slots[3] = ModMatrixSlot {
+        source: ModSource::Lfo1,
+        amount: 0.22,
+        dest: ModDest::Pan,
+    };
+    fm_slots[4] = ModMatrixSlot {
+        source: ModSource::MidiD,
+        amount: 0.75,
+        dest: ModDest::FilterResonance,
+    };
+    fm_slots[5] = ModMatrixSlot {
+        source: ModSource::MidiK,
+        amount: 0.85,
+        dest: ModDest::AuxASend,
+    };
+    fm_slots[6] = ModMatrixSlot {
+        source: ModSource::MidiL,
+        amount: 0.85,
+        dest: ModDest::AuxBSend,
+    };
+
+    let fm_keys = ChannelProgram {
+        name: "Metallic FM Keys".to_string(),
+        category: "Keys".to_string(),
+        synth: SynthConfig {
+            use_samples: false,
+            waveform: SynthWaveform::FmBell,
+            sub_level: 0.10,
+            noise_level: 0.02,
+            detune_cents: 8.0,
+            fm_amount: 0.58,
+            fm_ratio: 3.5,
+        },
+        filter: ZPlaneParams {
+            enabled: true,
+            frame_a: FilterModel::CombMetallic,
+            frame_b: FilterModel::Lp12Classic,
+            morph: -0.35,
+            cutoff_hz: 2800.0,
+            resonance: 0.42,
+            drive: 0.22,
+            poles: 12,
+        },
+        env1: EnvParams {
+            delay_ms: 0.0,
+            attack_ms: 2.0,
+            hold_ms: 0.0,
+            decay_ms: 1150.0,
+            sustain: 0.28,
+            release_ms: 680.0,
+        },
+        env2: EnvParams {
+            delay_ms: 0.0,
+            attack_ms: 1.5,
+            hold_ms: 0.0,
+            decay_ms: 640.0,
+            sustain: 0.12,
+            release_ms: 420.0,
+        },
+        env3: EnvParams::default_aux(),
+        lfo1: LfoParams {
+            wave: LfoWave::Sine,
+            rate_hz: 3.6,
+            sync_to_clock: false,
+            sync_div: LfoSyncDiv::Div1_8,
+            delay_ms: 120.0,
+            key_sync: false,
+        },
+        lfo2: LfoParams::default(),
+        mod_matrix: fm_slots,
+        fx: PresetFxConfig {
+            master_fx1_send: 0.24,
+            master_fx2_send: 0.30,
+            slot1: InsertFxSlot {
+                fx_type: InsertFxType::Chorus,
+                enabled: true,
+                mix: 0.36,
+                param1: 0.32,
+                param2: 0.48,
+                param3: 0.78,
+            },
+            slot2: InsertFxSlot {
+                fx_type: InsertFxType::Tremolo,
+                enabled: true,
+                mix: 0.45,
+                param1: 0.38,
+                param2: 0.55,
+                param3: 0.85,
+            },
+        },
+        zones: Vec::new(),
+    };
+
+    vec![acid_lead, choir_pad, sub_bass, fm_keys]
+}

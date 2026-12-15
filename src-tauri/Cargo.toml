@@ -1,0 +1,31 @@
+[package]
+name = "sycore-z16"
+version = "0.1.0"
+description = "SY.CORE Z-16 — 16-Channel Multitimbral Z-Plane Sampler & Synthesizer with Multi-Out Audio Routing and E4B/SFZ/WAV Import"
+authors = ["SY.CORE Audio Instruments"]
+edition = "2021"
+
+[lib]
+name = "sycore_z16_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+cpal = "0.15"
+midir = "0.10"
+crossbeam-channel = "0.5"
+hound = "3.5"
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+# Enable Steinberg ASIO on Windows: `npx @tauri-apps/cli@2 build --features asio`
+asio = ["cpal/asio"]
+# Enable JACK on Linux: `npx @tauri-apps/cli@2 build --features jack`
+jack = ["cpal/jack"]

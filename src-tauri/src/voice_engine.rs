@@ -1,0 +1,1782 @@
+use crate::modulation_matrix::{
+    evaluate_mod_matrix, DadsrEnvelope, EnvParams, LfoParams, LfoState, ModInputs, ModMatrixSlot,
+    ModTotals, MOD_SLOTS, NUM_MACROS,
+};
+use crate::zplane_filter::{ZPlaneFilter, ZPlaneParams};
+use crossbeam_channel::Sender;
+use serde::{Deserialize, Serialize};
+use std::f32::consts::TAU;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+pub const NUM_CHANNELS: usize = 16;
+pub const MAX_VOICES: usize = 128;
+pub const NUM_STEREO_BUSES: usize = 8; // OUT 1/2 .. OUT 15/16
+
+// ==================== OUTPUT BUS ROUTING ====================
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OutputBus {
+    Stereo1_2,
+    Stereo3_4,
+    Stereo5_6,
+    Stereo7_8,
+    Stereo9_10,
+    Stereo11_12,
+    Stereo13_14,
+    Stereo15_16,
+    Mono1,
+    Mono2,
+    Mono3,
+    Mono4,
+    Mono5,
+    Mono6,
+    Mono7,
+    Mono8,
+}
+
+impl Default for OutputBus {
+    fn default() -> Self {
+        Self::Stereo1_2
+    }
+}
+
+impl OutputBus {
+    /// Returns `(stereo_bus_index_0_to_7, mono_channel_option)`
+    /// Stereo buses route L/R to `(bus*2, bus*2+1)`.
+    /// Mono outputs sum L+R into a single channel within the first 4 stereo pairs (channels 0..7).
+    #[inline]
+    pub fn routing_info(self) -> (usize, Option<usize>) {
+        match self {
+            Self::Stereo1_2 => (0, None),
+            Self::Stereo3_4 => (1, None),
+            Self::Stereo5_6 => (2, None),
+            Self::Stereo7_8 => (3, None),
+            Self::Stereo9_10 => (4, None),
+            Self::Stereo11_12 => (5, None),
+            Self::Stereo13_14 => (6, None),
+            Self::Stereo15_16 => (7, None),
+            Self::Mono1 => (0, Some(0)),
+            Self::Mono2 => (0, Some(1)),
+            Self::Mono3 => (1, Some(0)),
+            Self::Mono4 => (1, Some(1)),
+            Self::Mono5 => (2, Some(0)),
+            Self::Mono6 => (2, Some(1)),
+            Self::Mono7 => (3, Some(0)),
+            Self::Mono8 => (3, Some(1)),
+        }
+    }
+}
+
+// ==================== SAMPLE BUFFER & HERMITE RESAMPLER ====================
+
+#[derive(Debug)]
+pub struct SampleBuffer {
+    pub name: String,
+    pub source_path: String,
+    pub sample_rate: f32,
+    pub left: Vec<f32>,
+    /// Empty for mono samples to cut memory footprint in half.
+    pub right: Vec<f32>,
+    /// 128 precomputed normalized peak values for UI waveform visualization.
+    pub preview_peaks: Vec<f32>,
+}
+
+impl SampleBuffer {
+    pub fn from_pcm(
+        name: String,
+        source_path: String,
+        sample_rate: f32,
+        left: Vec<f32>,
+        right: Vec<f32>,
+    ) -> Self {
+        let preview_peaks = compute_preview_peaks(&left, &right, 128);
+        Self {
+            name,
+            source_path,
+            sample_rate: sample_rate.max(4000.0),
+            left,
+            right,
+            preview_peaks,
+        }
+    }
+
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.left.len()
+    }
+
+    /// 4-point cubic Hermite interpolation for crystalline pitch shifting.
+    #[inline]
+    pub fn read_hermite(&self, pos: f64) -> (f32, f32) {
+        let len = self.left.len();
+        if len == 0 {
+            return (0.0, 0.0);
+        }
+        let idx = pos.floor() as isize;
+        let frac = (pos - (idx as f64)) as f32;
+
+        let i0 = (idx - 1).clamp(0, (len - 1) as isize) as usize;
+        let i1 = idx.clamp(0, (len - 1) as isize) as usize;
+        let i2 = (idx + 1).clamp(0, (len - 1) as isize) as usize;
+        let i3 = (idx + 2).clamp(0, (len - 1) as isize) as usize;
+
+        let l = hermite4(
+            self.left[i0],
+            self.left[i1],
+            self.left[i2],
+            self.left[i3],
+            frac,
+        );
+        if self.right.is_empty() {
+            (l, l)
+        } else {
+            let r = hermite4(
+                self.right[i0],
+                self.right[i1],
+                self.right[i2],
+                self.right[i3],
+                frac,
+            );
+            (l, r)
+        }
+    }
+}
+
+#[inline]
+fn hermite4(y0: f32, y1: f32, y2: f32, y3: f32, t: f32) -> f32 {
+    let c0 = y1;
+    let c1 = 0.5 * (y2 - y0);
+    let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+    let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+    ((c3 * t + c2) * t + c1) * t + c0
+}
+
+pub fn compute_preview_peaks(left: &[f32], right: &[f32], bins: usize) -> Vec<f32> {
+    if left.is_empty() || bins == 0 {
+        return vec![0.0; bins];
+    }
+    let mut out = vec![0.0f32; bins];
+    let step = (left.len() as f64) / (bins as f64);
+    for (b, slot) in out.iter_mut().enumerate() {
+        let start = ((b as f64) * step) as usize;
+        let end = (((b + 1) as f64) * step).ceil() as usize;
+        let end = end.min(left.len()).max(start + 1).min(left.len());
+        let mut peak = 0.0f32;
+        for i in start..end {
+            let v = left[i].abs();
+            if v > peak {
+                peak = v;
+            }
+            if !right.is_empty() {
+                let vr = right[i].abs();
+                if vr > peak {
+                    peak = vr;
+                }
+            }
+        }
+        *slot = peak.clamp(0.0, 1.0);
+    }
+    out
+}
+
+// ==================== KEYGROUPS, ZONES & SYNTH CONFIG ====================
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KeyZone {
+    pub id: u32,
+    pub name: String,
+    pub sample_path: String,
+    pub low_key: u8,
+    pub high_key: u8,
+    pub root_key: u8,
+    pub low_vel: u8,
+    pub high_vel: u8,
+    pub tune_semitones: i8,
+    pub fine_cents: i8,
+    pub volume: f32,
+    pub pan: f32,
+    pub sample_start: usize,
+    pub loop_enabled: bool,
+    pub loop_start: usize,
+    pub loop_end: usize,
+    pub loop_crossfade: usize,
+    pub sample_frames: usize,
+    pub sample_rate: u32,
+    #[serde(default)]
+    pub preview_peaks: Vec<f32>,
+    #[serde(skip)]
+    pub sample: Option<Arc<SampleBuffer>>,
+}
+
+impl KeyZone {
+    pub fn from_sample(
+        id: u32,
+        sample: Arc<SampleBuffer>,
+        low_key: u8,
+        high_key: u8,
+        root_key: u8,
+    ) -> Self {
+        let frames = sample.len();
+        let sr = sample.sample_rate as u32;
+        let name = sample.name.clone();
+        let path = sample.source_path.clone();
+        let peaks = sample.preview_peaks.clone();
+        Self {
+            id,
+            name,
+            sample_path: path,
+            low_key,
+            high_key,
+            root_key,
+            low_vel: 0,
+            high_vel: 127,
+            tune_semitones: 0,
+            fine_cents: 0,
+            volume: 1.0,
+            pan: 0.0,
+            sample_start: 0,
+            loop_enabled: false,
+            loop_start: 0,
+            loop_end: frames.saturating_sub(1),
+            loop_crossfade: 256,
+            sample_frames: frames,
+            sample_rate: sr,
+            preview_peaks: peaks,
+            sample: Some(sample),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SynthWaveform {
+    Saw,
+    Square,
+    Sine,
+    Sub,
+    Noise,
+    FmBell,
+}
+
+impl Default for SynthWaveform {
+    fn default() -> Self {
+        Self::Saw
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct SynthConfig {
+    pub use_samples: bool,
+    pub waveform: SynthWaveform,
+    pub sub_level: f32,
+    pub noise_level: f32,
+    pub detune_cents: f32,
+    pub fm_amount: f32,
+    pub fm_ratio: f32,
+}
+
+impl Default for SynthConfig {
+    fn default() -> Self {
+        Self {
+            use_samples: false,
+            waveform: SynthWaveform::Saw,
+            sub_level: 0.25,
+            noise_level: 0.0,
+            detune_cents: 10.0,
+            fm_amount: 0.0,
+            fm_ratio: 2.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct ChannelMix {
+    pub output_bus: OutputBus,
+    pub level: f32,
+    pub pan: f32,
+    pub transpose: i8,
+    pub fine_tune: i8,
+    pub mute: bool,
+    pub solo: bool,
+    pub aux_a_send: f32,
+    pub aux_b_send: f32,
+}
+
+impl Default for ChannelMix {
+    fn default() -> Self {
+        Self {
+            output_bus: OutputBus::Stereo1_2,
+            level: 0.85,
+            pan: 0.0,
+            transpose: 0,
+            fine_tune: 0,
+            mute: false,
+            solo: false,
+            aux_a_send: 0.12,
+            aux_b_send: 0.18,
+        }
+    }
+}
+
+// ==================== PER-PRESET INSERT FX & MASTER SENDS ====================
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum InsertFxType {
+    Off,
+    Chorus,
+    Phaser,
+    Flanger,
+    Delay,
+    Drive,
+    EqTilt,
+    Tremolo,
+    Bitcrush,
+}
+
+impl Default for InsertFxType {
+    fn default() -> Self {
+        Self::Off
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct InsertFxSlot {
+    pub fx_type: InsertFxType,
+    pub enabled: bool,
+    /// Wet/Dry mix in `0.0..=1.0`
+    pub mix: f32,
+    /// Primary parameter in `0.0..=1.0` (Rate / Time / Drive / Low / Bits)
+    pub param1: f32,
+    /// Secondary parameter in `0.0..=1.0` (Depth / Feedback / Tone / High / Downsample)
+    pub param2: f32,
+    /// Tertiary parameter in `0.0..=1.0` (Tone / Feedback / Trim / Mid / Spread)
+    pub param3: f32,
+}
+
+impl Default for InsertFxSlot {
+    fn default() -> Self {
+        Self {
+            fx_type: InsertFxType::Off,
+            enabled: false,
+            mix: 0.35,
+            param1: 0.45,
+            param2: 0.45,
+            param3: 0.50,
+        }
+    }
+}
+
+fn default_master_fx1_send() -> f32 {
+    0.12
+}
+
+fn default_master_fx2_send() -> f32 {
+    0.18
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct PresetFxConfig {
+    /// Master FX 1 (Aux A — Stereo Chorus / Delay) Send saved with preset
+    #[serde(default = "default_master_fx1_send")]
+    pub master_fx1_send: f32,
+    /// Master FX 2 (Aux B — Algorithmic Stereo Reverb) Send saved with preset
+    #[serde(default = "default_master_fx2_send")]
+    pub master_fx2_send: f32,
+    /// Per-preset Insert FX Slot 1 (processed before Slot 2)
+    #[serde(default)]
+    pub slot1: InsertFxSlot,
+    /// Per-preset Insert FX Slot 2 (processed in series after Slot 1)
+    #[serde(default)]
+    pub slot2: InsertFxSlot,
+}
+
+impl Default for PresetFxConfig {
+    fn default() -> Self {
+        Self {
+            master_fx1_send: default_master_fx1_send(),
+            master_fx2_send: default_master_fx2_send(),
+            slot1: InsertFxSlot::default(),
+            slot2: InsertFxSlot::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChannelProgram {
+    pub name: String,
+    pub category: String,
+    pub synth: SynthConfig,
+    pub filter: ZPlaneParams,
+    pub env1: EnvParams,
+    pub env2: EnvParams,
+    pub env3: EnvParams,
+    pub lfo1: LfoParams,
+    pub lfo2: LfoParams,
+    pub mod_matrix: [ModMatrixSlot; MOD_SLOTS],
+    #[serde(default)]
+    pub fx: PresetFxConfig,
+    pub zones: Vec<KeyZone>,
+}
+
+impl Default for ChannelProgram {
+    fn default() -> Self {
+        Self {
+            name: "Init Saw Patch".to_string(),
+            category: "Synth".to_string(),
+            synth: SynthConfig::default(),
+            filter: ZPlaneParams::default(),
+            env1: EnvParams::default_amp(),
+            env2: EnvParams::default_filter(),
+            env3: EnvParams::default_aux(),
+            lfo1: LfoParams::default(),
+            lfo2: LfoParams {
+                rate_hz: 0.45,
+                ..LfoParams::default()
+            },
+            mod_matrix: [ModMatrixSlot::default(); MOD_SLOTS],
+            fx: PresetFxConfig::default(),
+            zones: Vec::new(),
+        }
+    }
+}
+
+// ==================== CHANNEL RUNTIME STATE ====================
+
+#[derive(Debug, Clone)]
+pub struct ChannelRuntime {
+    pub program: ChannelProgram,
+    pub mix: ChannelMix,
+    pub pitch_bend: f32, // -1.0 .. +1.0 (+/- 2 semitones)
+    pub mod_wheel: f32,  // 0.0 .. 1.0
+    pub aftertouch: f32, // 0.0 .. 1.0
+    pub sustain: bool,
+}
+
+impl Default for ChannelRuntime {
+    fn default() -> Self {
+        Self {
+            program: ChannelProgram::default(),
+            mix: ChannelMix::default(),
+            pitch_bend: 0.0,
+            mod_wheel: 0.0,
+            aftertouch: 0.0,
+            sustain: false,
+        }
+    }
+}
+
+// ==================== POLYPHONIC VOICE (128 VOICES) ====================
+
+pub const MAX_CHUNK_FRAMES: usize = 1024;
+
+#[derive(Debug, Clone, Copy)]
+pub struct ChannelCtrl {
+    pub pitch_bend: f32,
+    pub mod_wheel: f32,
+    pub aftertouch: f32,
+    pub mix: ChannelMix,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct BlockRenderCtx {
+    pub frames: usize,
+    pub bpm: f32,
+    pub sample_rate: f32,
+    pub macros: [f32; NUM_MACROS],
+    pub ch_ctrl: [ChannelCtrl; NUM_CHANNELS],
+}
+
+#[derive(Debug)]
+struct Voice {
+    active: bool,
+    channel: usize,
+    note: u8,
+    velocity: f32,
+    age: u64,
+    released: bool,
+    sustained: bool,
+    // Sample playback state
+    sample: Option<Arc<SampleBuffer>>,
+    sample_pos: f64,
+    loop_enabled: bool,
+    loop_start: usize,
+    loop_end: usize,
+    loop_crossfade: usize,
+    zone_root_key: u8,
+    zone_tune_semi: f32,
+    zone_volume: f32,
+    zone_pan: f32,
+    // Synth oscillator state
+    phase_a: f32,
+    phase_b: f32,
+    phase_sub: f32,
+    phase_fm: f32,
+    noise_rng: u32,
+    // Modulation & Filter
+    env1: DadsrEnvelope,
+    env2: DadsrEnvelope,
+    env3: DadsrEnvelope,
+    lfo1: LfoState,
+    lfo2: LfoState,
+    /// Effective (mod-matrix modulated) envelope params: Env1 Amp, Env2 Filter, Env3 Pitch/Aux
+    env_p: [EnvParams; 3],
+    /// Effective (mod-matrix modulated) LFO params
+    lfo_p: [LfoParams; 2],
+    filter: ZPlaneFilter,
+    mod_counter: u8,
+    cached_mod: ModTotals,
+    cached_pl: f32,
+    cached_pr: f32,
+    steal_fade: f32,
+    is_stealing: bool,
+}
+
+impl Voice {
+    fn new(seed: u32) -> Self {
+        Self {
+            active: false,
+            channel: 0,
+            note: 60,
+            velocity: 0.0,
+            age: 0,
+            released: false,
+            sustained: false,
+            sample: None,
+            sample_pos: 0.0,
+            loop_enabled: false,
+            loop_start: 0,
+            loop_end: 0,
+            loop_crossfade: 256,
+            zone_root_key: 60,
+            zone_tune_semi: 0.0,
+            zone_volume: 1.0,
+            zone_pan: 0.0,
+            phase_a: 0.0,
+            phase_b: 0.0,
+            phase_sub: 0.0,
+            phase_fm: 0.0,
+            noise_rng: seed.max(1),
+            env1: DadsrEnvelope::new(),
+            env2: DadsrEnvelope::new(),
+            env3: DadsrEnvelope::new(),
+            lfo1: LfoState::new(seed ^ 0x55aa_1234),
+            lfo2: LfoState::new(seed ^ 0xa55a_4321),
+            env_p: [
+                EnvParams::default_amp(),
+                EnvParams::default_filter(),
+                EnvParams::default_aux(),
+            ],
+            lfo_p: [LfoParams::default(); 2],
+            filter: ZPlaneFilter::new(),
+            mod_counter: 0,
+            cached_mod: ModTotals::default(),
+            cached_pl: 1.0,
+            cached_pr: 1.0,
+            steal_fade: 1.0,
+            is_stealing: false,
+        }
+    }
+
+    #[inline]
+    fn update_pan_gains(&mut self) {
+        let pan = (self.zone_pan + self.cached_mod.pan).clamp(-1.0, 1.0);
+        let angle = (pan + 1.0) * 0.25 * std::f32::consts::PI;
+        self.cached_pl = angle.cos() * 1.4142;
+        self.cached_pr = angle.sin() * 1.4142;
+    }
+
+    /// Recomputes per-voice envelope / LFO params from the program plus cached mod-matrix offsets.
+    #[inline]
+    fn update_mod_params(&mut self, prog: &ChannelProgram) {
+        let m = &self.cached_mod;
+        self.env_p[0] = prog.env1.modulated(&m.env[0]);
+        self.env_p[1] = prog.env2.modulated(&m.env[1]);
+        self.env_p[2] = prog.env3.modulated(&m.env[2]);
+        self.lfo_p[0] = prog.lfo1;
+        self.lfo_p[0].delay_ms = (prog.lfo1.delay_ms + m.lfo1_delay_ms).clamp(0.0, 10_000.0);
+        self.lfo_p[1] = prog.lfo2;
+        self.lfo_p[1].delay_ms = (prog.lfo2.delay_ms + m.lfo2_delay_ms).clamp(0.0, 10_000.0);
+    }
+
+    #[inline]
+    fn next_noise(&mut self) -> f32 {
+        let mut x = self.noise_rng;
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        self.noise_rng = x;
+        ((x as f32) / (u32::MAX as f32)) * 2.0 - 1.0
+    }
+
+    #[inline]
+    fn clear_sample(&mut self, gc_tx: &Sender<Arc<SampleBuffer>>) {
+        if let Some(s) = self.sample.take() {
+            let _ = gc_tx.try_send(s);
+        }
+    }
+}
+
+pub struct VoiceShard {
+    voices: Vec<Voice>,
+    /// Pre-allocated per-channel stereo output buffer: `ch_buf[ch * MAX_CHUNK_FRAMES + frame]`
+    pub ch_buf: Vec<(f32, f32)>,
+    /// Bitmask of channels (bits 0..15) that received voice output during the last chunk
+    pub active_ch_mask: u16,
+    gc_tx: Sender<Arc<SampleBuffer>>,
+}
+
+impl VoiceShard {
+    fn new(voice_count: usize, seed_offset: usize, gc_tx: Sender<Arc<SampleBuffer>>) -> Self {
+        let mut voices = Vec::with_capacity(voice_count);
+        for i in 0..voice_count {
+            let idx = seed_offset + i;
+            voices.push(Voice::new(0x9e37_79b9u32.wrapping_mul((idx as u32) + 1)));
+        }
+        Self {
+            voices,
+            ch_buf: vec![(0.0, 0.0); NUM_CHANNELS * MAX_CHUNK_FRAMES],
+            active_ch_mask: 0,
+            gc_tx,
+        }
+    }
+
+    #[inline]
+    pub fn has_active_voices(&self) -> bool {
+        self.voices.iter().any(|v| v.active)
+    }
+
+    #[inline]
+    pub fn active_count(&self) -> u32 {
+        self.voices.iter().filter(|v| v.active).count() as u32
+    }
+
+    /// Renders a full audio chunk across all active voices in this shard (lock-free, zero allocations).
+    pub fn render_chunk(
+        &mut self,
+        programs: &[Arc<ChannelProgram>; NUM_CHANNELS],
+        ctx: &BlockRenderCtx,
+    ) {
+        let frames = ctx.frames.min(MAX_CHUNK_FRAMES);
+        self.active_ch_mask = 0;
+        if frames == 0 {
+            return;
+        }
+
+        let mut ch_mask: u16 = 0;
+        for v in &self.voices {
+            if v.active {
+                ch_mask |= 1u16 << v.channel;
+            }
+        }
+        if ch_mask == 0 {
+            return;
+        }
+
+        // Zero only channel slices that actually have active voices in this shard
+        for c in 0..NUM_CHANNELS {
+            if (ch_mask & (1u16 << c)) != 0 {
+                let base = c * MAX_CHUNK_FRAMES;
+                self.ch_buf[base..base + frames].fill((0.0, 0.0));
+            }
+        }
+        self.active_ch_mask = ch_mask;
+
+        let sample_rate = ctx.sample_rate;
+        let dt = 1.0 / sample_rate;
+        let dt_ctrl = dt * 32.0;
+        let bpm = ctx.bpm;
+
+        for v in self.voices.iter_mut() {
+            if !v.active {
+                continue;
+            }
+            let ch_idx = v.channel;
+            let prog = &programs[ch_idx];
+            let ctrl = &ctx.ch_ctrl[ch_idx];
+            let base = ch_idx * MAX_CHUNK_FRAMES;
+            let out_slice = &mut self.ch_buf[base..base + frames];
+
+            let key_track = ((v.note as f32) - 60.0) / 60.0;
+            let vel_gain = 0.22 + 0.78 * v.velocity;
+            let base_semi = (ctrl.mix.transpose as f32)
+                + (ctrl.mix.fine_tune as f32) * 0.01
+                + ctrl.pitch_bend * 2.0
+                + v.zone_tune_semi;
+            let detune_ratio = if prog.synth.detune_cents.abs() > 0.001 {
+                2.0f32.powf(prog.synth.detune_cents / 1200.0)
+            } else {
+                1.0
+            };
+
+            let mut total_semi = base_semi + v.cached_mod.pitch_semitones;
+            let mut amp_mod = (1.0 + v.cached_mod.amp_level).clamp(0.0, 2.0);
+            let mut inc_a = 0.0f32;
+            let mut inc_b = 0.0f32;
+            let mut inc_sub = 0.0f32;
+            let mut inc_fm = 0.0f32;
+            let mut sample_step = 0.0f64;
+
+            if let Some(ref sample) = v.sample {
+                let semitone_delta = ((v.note as f32) - (v.zone_root_key as f32)) + total_semi;
+                sample_step = 2.0f64.powf((semitone_delta as f64) / 12.0)
+                    * ((sample.sample_rate as f64) / (sample_rate as f64));
+            } else {
+                let freq = 440.0 * 2.0f32.powf((((v.note as f32) - 69.0) + total_semi) / 12.0);
+                inc_a = (freq * detune_ratio / sample_rate).clamp(0.0, 0.48);
+                inc_b = (freq / detune_ratio / sample_rate).clamp(0.0, 0.48);
+                inc_sub = (freq * 0.5 / sample_rate).clamp(0.0, 0.48);
+                inc_fm = (freq * prog.synth.fm_ratio / sample_rate).clamp(0.0, 0.48);
+            }
+
+            for frame_idx in 0..frames {
+                let e1 = v.env1.advance(&v.env_p[0], dt);
+                let e2 = v.env2.advance(&v.env_p[1], dt);
+                let e3 = v.env3.advance(&v.env_p[2], dt);
+
+                if v.env1.is_idle() {
+                    v.active = false;
+                    v.clear_sample(&self.gc_tx);
+                    break;
+                }
+
+                // Control-rate modulation + Z-Plane coefficient update every 32 samples
+                if v.mod_counter == 0 {
+                    let l1 = v.lfo1.advance(
+                        &v.lfo_p[0],
+                        v.cached_mod.lfo1_rate,
+                        v.cached_mod.lfo1_rate_mul(),
+                        bpm,
+                        dt_ctrl,
+                    );
+                    let l2 = v.lfo2.advance(
+                        &v.lfo_p[1],
+                        v.cached_mod.lfo2_rate,
+                        v.cached_mod.lfo2_rate_mul(),
+                        bpm,
+                        dt_ctrl,
+                    );
+                    let mod_in = ModInputs {
+                        velocity: v.velocity,
+                        key_track,
+                        mod_wheel: ctrl.mod_wheel,
+                        aftertouch: ctrl.aftertouch,
+                        env1: e1,
+                        env2: e2,
+                        env3: e3,
+                        lfo1: l1,
+                        lfo2: l2,
+                        macros: &ctx.macros,
+                    };
+                    v.cached_mod = evaluate_mod_matrix(&prog.mod_matrix, &mod_in);
+                    v.update_pan_gains();
+                    v.update_mod_params(prog);
+
+                    let cutoff = (prog.filter.cutoff_hz
+                        * 2.0f32.powf(v.cached_mod.filter_cutoff_oct))
+                    .clamp(20.0, 20000.0);
+                    v.filter.update(
+                        &prog.filter,
+                        cutoff,
+                        prog.filter.resonance + v.cached_mod.filter_res,
+                        prog.filter.morph + v.cached_mod.filter_morph,
+                        prog.filter.drive + v.cached_mod.filter_drive,
+                        sample_rate,
+                    );
+
+                    total_semi = base_semi + v.cached_mod.pitch_semitones;
+                    amp_mod = (1.0 + v.cached_mod.amp_level).clamp(0.0, 2.0);
+                    if let Some(ref sample) = v.sample {
+                        let semitone_delta =
+                            ((v.note as f32) - (v.zone_root_key as f32)) + total_semi;
+                        sample_step = 2.0f64.powf((semitone_delta as f64) / 12.0)
+                            * ((sample.sample_rate as f64) / (sample_rate as f64));
+                    } else {
+                        let freq =
+                            440.0 * 2.0f32.powf((((v.note as f32) - 69.0) + total_semi) / 12.0);
+                        inc_a = (freq * detune_ratio / sample_rate).clamp(0.0, 0.48);
+                        inc_b = (freq / detune_ratio / sample_rate).clamp(0.0, 0.48);
+                        inc_sub = (freq * 0.5 / sample_rate).clamp(0.0, 0.48);
+                        inc_fm = (freq * prog.synth.fm_ratio / sample_rate).clamp(0.0, 0.48);
+                    }
+                }
+                v.mod_counter = (v.mod_counter + 1) & 31;
+
+                // Source audio generation (Multisample OR Internal Synth)
+                let (raw_l, raw_r) = if let Some(ref sample) = v.sample {
+                    let (mut sl, mut sr) = sample.read_hermite(v.sample_pos);
+
+                    // Click-free crossfade loop
+                    if v.loop_enabled && v.loop_crossfade > 8 {
+                        let xf = v.loop_crossfade as f64;
+                        let loop_end_f = v.loop_end as f64;
+                        let loop_start_f = v.loop_start as f64;
+                        if v.sample_pos >= loop_end_f - xf && v.sample_pos < loop_end_f {
+                            let t = ((v.sample_pos - (loop_end_f - xf)) / xf).clamp(0.0, 1.0)
+                                as f32;
+                            let wrap_pos = loop_start_f + (v.sample_pos - (loop_end_f - xf));
+                            let (wl, wr) = sample.read_hermite(wrap_pos);
+                            sl = sl * (1.0 - t) + wl * t;
+                            sr = sr * (1.0 - t) + wr * t;
+                        }
+                    }
+
+                    v.sample_pos += sample_step;
+                    if v.loop_enabled && v.sample_pos >= (v.loop_end as f64) {
+                        let loop_len = (v.loop_end - v.loop_start).max(1) as f64;
+                        v.sample_pos = (v.loop_start as f64)
+                            + ((v.sample_pos - (v.loop_start as f64)) % loop_len);
+                    } else if v.sample_pos >= ((sample.len().saturating_sub(1)) as f64) {
+                        v.active = false;
+                        v.clear_sample(&self.gc_tx);
+                        break;
+                    }
+
+                    (sl * v.zone_volume, sr * v.zone_volume)
+                } else {
+                    v.phase_a = (v.phase_a + inc_a).fract();
+                    v.phase_b = (v.phase_b + inc_b).fract();
+                    v.phase_sub = (v.phase_sub + inc_sub).fract();
+
+                    let (osc_l, osc_r) = match prog.synth.waveform {
+                        SynthWaveform::Saw => {
+                            let a = 2.0 * v.phase_a - 1.0 - poly_blep(v.phase_a, inc_a);
+                            let b = 2.0 * v.phase_b - 1.0 - poly_blep(v.phase_b, inc_b);
+                            (a * 0.65 + b * 0.35, b * 0.65 + a * 0.35)
+                        }
+                        SynthWaveform::Square => {
+                            let sq_a = (if v.phase_a < 0.5 { 1.0 } else { -1.0 })
+                                + poly_blep(v.phase_a, inc_a)
+                                - poly_blep((v.phase_a + 0.5).fract(), inc_a);
+                            let sq_b = (if v.phase_b < 0.5 { 1.0 } else { -1.0 })
+                                + poly_blep(v.phase_b, inc_b)
+                                - poly_blep((v.phase_b + 0.5).fract(), inc_b);
+                            (sq_a * 0.55 + sq_b * 0.25, sq_b * 0.55 + sq_a * 0.25)
+                        }
+                        SynthWaveform::Sine => {
+                            let a = (v.phase_a * TAU).sin();
+                            let b = (v.phase_b * TAU).sin();
+                            (a * 0.7 + b * 0.3, b * 0.7 + a * 0.3)
+                        }
+                        SynthWaveform::Sub => {
+                            let a = (v.phase_sub * TAU).sin();
+                            let b = (2.0 * v.phase_a - 1.0 - poly_blep(v.phase_a, inc_a)) * 0.28;
+                            (a * 0.8 + b, a * 0.8 + b)
+                        }
+                        SynthWaveform::Noise => {
+                            let n1 = v.next_noise();
+                            let n2 = v.next_noise();
+                            (n1 * 0.65, n2 * 0.65)
+                        }
+                        SynthWaveform::FmBell => {
+                            v.phase_fm = (v.phase_fm + inc_fm).fract();
+                            let mod_idx = (1.0 + prog.synth.fm_amount * 7.5) * (0.25 + 0.75 * e2);
+                            let fm_mod = (v.phase_fm * TAU).sin() * mod_idx;
+                            let a = (v.phase_a * TAU + fm_mod).sin();
+                            let b = (v.phase_b * TAU + fm_mod * 0.85).sin();
+                            (a * 0.6 + b * 0.4, b * 0.6 + a * 0.4)
+                        }
+                    };
+
+                    let sub = if prog.synth.sub_level > 0.001 {
+                        (v.phase_sub * TAU).sin() * prog.synth.sub_level * 0.45
+                    } else {
+                        0.0
+                    };
+                    let n = if prog.synth.noise_level > 0.001 {
+                        v.next_noise() * prog.synth.noise_level * 0.35
+                    } else {
+                        0.0
+                    };
+                    ((osc_l + sub + n) * 0.42, (osc_r + sub + n) * 0.42)
+                };
+
+                // Z-Plane 6/12-pole morphable filter
+                let (fl, fr) = v.filter.process_stereo(raw_l, raw_r);
+
+                let amp = e1 * vel_gain * amp_mod * v.steal_fade;
+                if v.is_stealing {
+                    v.steal_fade *= 0.985;
+                }
+
+                let acc = &mut out_slice[frame_idx];
+                acc.0 += fl * amp * v.cached_pl;
+                acc.1 += fr * amp * v.cached_pr;
+            }
+        }
+    }
+}
+
+pub struct VoicePool {
+    shards: Vec<Option<Box<VoiceShard>>>,
+    age_counter: u64,
+    gc_tx: Sender<Arc<SampleBuffer>>,
+}
+
+impl VoicePool {
+    pub fn new(gc_tx: Sender<Arc<SampleBuffer>>, shard_count: usize) -> Self {
+        let count = shard_count.clamp(1, 16);
+        let base = MAX_VOICES / count;
+        let rem = MAX_VOICES % count;
+        let mut shards = Vec::with_capacity(count);
+        let mut offset = 0usize;
+        for s in 0..count {
+            let n = base + usize::from(s < rem);
+            shards.push(Some(Box::new(VoiceShard::new(n, offset, gc_tx.clone()))));
+            offset += n;
+        }
+        Self {
+            shards,
+            age_counter: 1,
+            gc_tx,
+        }
+    }
+
+    #[inline]
+    pub fn shard_count(&self) -> usize {
+        self.shards.len()
+    }
+
+    #[inline]
+    pub fn shard_has_active(&self, idx: usize) -> bool {
+        self.shards
+            .get(idx)
+            .and_then(|s| s.as_deref())
+            .map(|s| s.has_active_voices())
+            .unwrap_or(false)
+    }
+
+    #[inline]
+    pub fn shard_mut(&mut self, idx: usize) -> Option<&mut VoiceShard> {
+        self.shards.get_mut(idx).and_then(|s| s.as_deref_mut())
+    }
+
+    #[inline]
+    pub fn shard_ref(&self, idx: usize) -> Option<&VoiceShard> {
+        self.shards.get(idx).and_then(|s| s.as_deref())
+    }
+
+    #[inline]
+    pub fn take_shard(&mut self, idx: usize) -> Option<Box<VoiceShard>> {
+        self.shards.get_mut(idx).and_then(|s| s.take())
+    }
+
+    #[inline]
+    pub fn put_shard(&mut self, idx: usize, shard: Box<VoiceShard>) {
+        if let Some(slot) = self.shards.get_mut(idx) {
+            *slot = Some(shard);
+        }
+    }
+
+    pub fn active_count(&self) -> u32 {
+        self.shards
+            .iter()
+            .flatten()
+            .map(|s| s.active_count())
+            .sum()
+    }
+
+    pub fn note_on(
+        &mut self,
+        ch_idx: usize,
+        note: u8,
+        velocity_u7: u8,
+        prog: &ChannelProgram,
+        ctrl: &ChannelCtrl,
+        sustain: bool,
+        macros: &[f32; NUM_MACROS],
+        sample_rate: f32,
+    ) {
+        if velocity_u7 == 0 {
+            self.note_off(ch_idx, note, sustain);
+            return;
+        }
+        let vel = (velocity_u7 as f32) / 127.0;
+
+        // Collect matching sample zones (if use_samples and zones exist)
+        let mut matched_any_zone = false;
+        if prog.synth.use_samples && !prog.zones.is_empty() {
+            for z in &prog.zones {
+                if note >= z.low_key
+                    && note <= z.high_key
+                    && velocity_u7 >= z.low_vel
+                    && velocity_u7 <= z.high_vel
+                {
+                    if let Some(ref sample) = z.sample {
+                        matched_any_zone = true;
+                        self.allocate_and_trigger(
+                            ch_idx,
+                            note,
+                            vel,
+                            prog,
+                            ctrl,
+                            macros,
+                            sample_rate,
+                            Some((z, Arc::clone(sample))),
+                        );
+                    }
+                }
+            }
+        }
+
+        if !matched_any_zone {
+            self.allocate_and_trigger(ch_idx, note, vel, prog, ctrl, macros, sample_rate, None);
+        }
+    }
+
+    fn allocate_and_trigger(
+        &mut self,
+        ch_idx: usize,
+        note: u8,
+        vel: f32,
+        prog: &ChannelProgram,
+        ctrl: &ChannelCtrl,
+        macros: &[f32; NUM_MACROS],
+        sample_rate: f32,
+        zone_opt: Option<(&KeyZone, Arc<SampleBuffer>)>,
+    ) {
+        // 1. Load-balanced allocation: pick an inactive voice in the least-loaded shard
+        let mut chosen: Option<(usize, usize)> = None;
+        let mut min_active = u32::MAX;
+        for (si, shard_opt) in self.shards.iter().enumerate() {
+            let Some(shard) = shard_opt.as_deref() else {
+                continue;
+            };
+            if let Some(vi) = shard.voices.iter().position(|v| !v.active) {
+                let active_n = shard.active_count();
+                if active_n < min_active {
+                    min_active = active_n;
+                    chosen = Some((si, vi));
+                    if active_n == 0 {
+                        break;
+                    }
+                }
+            }
+        }
+
+        // 2. Otherwise steal oldest released voice with lowest envelope across all shards
+        if chosen.is_none() {
+            let mut best_score = f64::MAX;
+            let mut best_pair = (0usize, 0usize);
+            for (si, shard_opt) in self.shards.iter().enumerate() {
+                let Some(shard) = shard_opt.as_deref() else {
+                    continue;
+                };
+                for (vi, v) in shard.voices.iter().enumerate() {
+                    let rel_bias = if v.released { 0.0 } else { 10.0 };
+                    let score =
+                        rel_bias + (v.env1.current() as f64) * 2.0 + (v.age as f64) * 1e-12;
+                    if score < best_score {
+                        best_score = score;
+                        best_pair = (si, vi);
+                    }
+                }
+            }
+            chosen = Some(best_pair);
+        }
+
+        let (si, vi) = chosen.unwrap_or((0, 0));
+        self.age_counter = self.age_counter.wrapping_add(1);
+        let age = self.age_counter;
+        let Some(shard) = self.shards[si].as_deref_mut() else {
+            return;
+        };
+        let v = &mut shard.voices[vi];
+        v.clear_sample(&self.gc_tx);
+
+        v.active = true;
+        v.channel = ch_idx;
+        v.note = note;
+        v.velocity = vel;
+        v.age = age;
+        v.released = false;
+        v.sustained = false;
+        v.is_stealing = false;
+        v.steal_fade = 1.0;
+
+        v.phase_a = 0.0;
+        v.phase_b = 0.25;
+        v.phase_sub = 0.0;
+        v.phase_fm = 0.0;
+
+        v.env1.trigger(&prog.env1);
+        v.env2.trigger(&prog.env2);
+        v.env3.trigger(&prog.env3);
+        v.lfo1.on_note_on(&prog.lfo1);
+        v.lfo2.on_note_on(&prog.lfo2);
+        v.filter.reset();
+
+        // Evaluate initial mod matrix (for SampleStart offset + initial Z-Plane filter state)
+        let key_track = ((note as f32) - 60.0) / 60.0;
+        let mod_in = ModInputs {
+            velocity: vel,
+            key_track,
+            mod_wheel: ctrl.mod_wheel,
+            aftertouch: ctrl.aftertouch,
+            env1: v.env1.current(),
+            env2: v.env2.current(),
+            env3: v.env3.current(),
+            lfo1: v.lfo1.current(),
+            lfo2: v.lfo2.current(),
+            macros,
+        };
+        v.cached_mod = evaluate_mod_matrix(&prog.mod_matrix, &mod_in);
+        v.mod_counter = 0;
+
+        // Apply note-on modulation (e.g. Velocity -> Amp Attack) and re-arm envelopes/LFOs with
+        // the modulated delay/attack/hold so the first stage choice reflects it.
+        v.update_mod_params(prog);
+        v.env1.trigger(&v.env_p[0]);
+        v.env2.trigger(&v.env_p[1]);
+        v.env3.trigger(&v.env_p[2]);
+
+        if let Some((z, sample)) = zone_opt {
+            let len = sample.len();
+            let start_mod = (v.cached_mod.sample_start.clamp(0.0, 0.9) * (len as f32)) as usize;
+            let start = (z.sample_start + start_mod).min(len.saturating_sub(1));
+            let loop_end = z.loop_end.min(len.saturating_sub(1));
+            let loop_start = z.loop_start.min(loop_end.saturating_sub(1));
+            v.sample = Some(sample);
+            v.sample_pos = start as f64;
+            v.loop_enabled = z.loop_enabled && loop_end > loop_start + 16;
+            v.loop_start = loop_start;
+            v.loop_end = loop_end;
+            v.loop_crossfade = z.loop_crossfade.min((loop_end - loop_start) / 2);
+            v.zone_root_key = z.root_key;
+            v.zone_tune_semi = (z.tune_semitones as f32) + (z.fine_cents as f32) * 0.01;
+            v.zone_volume = z.volume;
+            v.zone_pan = z.pan;
+        } else {
+            v.sample = None;
+            v.zone_root_key = 60;
+            v.zone_tune_semi = 0.0;
+            v.zone_volume = 1.0;
+            v.zone_pan = 0.0;
+        }
+        v.update_pan_gains();
+
+        let cutoff = (prog.filter.cutoff_hz * 2.0f32.powf(v.cached_mod.filter_cutoff_oct))
+            .clamp(20.0, 20000.0);
+        v.filter.update(
+            &prog.filter,
+            cutoff,
+            prog.filter.resonance + v.cached_mod.filter_res,
+            prog.filter.morph + v.cached_mod.filter_morph,
+            prog.filter.drive + v.cached_mod.filter_drive,
+            sample_rate,
+        );
+    }
+
+    pub fn note_off(&mut self, ch_idx: usize, note: u8, sustain_held: bool) {
+        for shard in self.shards.iter_mut().flatten() {
+            for v in shard.voices.iter_mut() {
+                if v.active && v.channel == ch_idx && v.note == note && !v.released {
+                    if sustain_held {
+                        v.sustained = true;
+                    } else {
+                        v.released = true;
+                        v.env1.release();
+                        v.env2.release();
+                        v.env3.release();
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn release_sustain(&mut self, ch_idx: usize) {
+        for shard in self.shards.iter_mut().flatten() {
+            for v in shard.voices.iter_mut() {
+                if v.active && v.channel == ch_idx && v.sustained {
+                    v.sustained = false;
+                    v.released = true;
+                    v.env1.release();
+                    v.env2.release();
+                    v.env3.release();
+                }
+            }
+        }
+    }
+
+    pub fn all_notes_off_channel(&mut self, ch_idx: usize) {
+        for shard in self.shards.iter_mut().flatten() {
+            for v in shard.voices.iter_mut() {
+                if v.active && v.channel == ch_idx {
+                    v.sustained = false;
+                    v.released = true;
+                    v.env1.release();
+                    v.env2.release();
+                    v.env3.release();
+                }
+            }
+        }
+    }
+
+    pub fn panic_all(&mut self) {
+        for shard in self.shards.iter_mut().flatten() {
+            for v in shard.voices.iter_mut() {
+                if v.active {
+                    v.is_stealing = true;
+                    v.env1.quick_steal_release();
+                    v.clear_sample(&self.gc_tx);
+                    v.active = false;
+                }
+            }
+        }
+    }
+}
+
+#[inline]
+fn poly_blep(t: f32, dt: f32) -> f32 {
+    if dt <= 0.0 {
+        return 0.0;
+    }
+    if t < dt {
+        let x = t / dt;
+        x + x - x * x - 1.0
+    } else if t > 1.0 - dt {
+        let x = (t - 1.0) / dt;
+        x * x + x + x + 1.0
+    } else {
+        0.0
+    }
+}
+
+// ==================== WAV LOADER, NOTE PARSER & SFZ IMPORTER ====================
+
+pub fn load_wav_file(path: &Path) -> Result<Arc<SampleBuffer>, String> {
+    let mut reader = hound::WavReader::open(path)
+        .map_err(|e| format!("Failed to open WAV '{}': {}", path.display(), e))?;
+    let spec = reader.spec();
+    let ch = spec.channels.max(1) as usize;
+    let sr = spec.sample_rate as f32;
+
+    let interleaved: Vec<f32> = match spec.sample_format {
+        hound::SampleFormat::Float => reader
+            .samples::<f32>()
+            .map(|s| s.unwrap_or(0.0).clamp(-1.0, 1.0))
+            .collect(),
+        hound::SampleFormat::Int => {
+            let max_val = match spec.bits_per_sample {
+                8 => 128.0f32,
+                16 => 32768.0f32,
+                24 => 8_388_608.0f32,
+                32 => 2_147_483_648.0f32,
+                b => (1u64 << b.saturating_sub(1).min(31)) as f32,
+            };
+            reader
+                .samples::<i32>()
+                .map(|s| ((s.unwrap_or(0) as f32) / max_val).clamp(-1.0, 1.0))
+                .collect()
+        }
+    };
+
+    let frames = interleaved.len() / ch;
+    if frames == 0 {
+        return Err(format!("WAV file '{}' contains 0 frames", path.display()));
+    }
+
+    let mut left = Vec::with_capacity(frames);
+    let mut right = if ch >= 2 {
+        Vec::with_capacity(frames)
+    } else {
+        Vec::new()
+    };
+
+    for i in 0..frames {
+        left.push(interleaved[i * ch]);
+        if ch >= 2 {
+            right.push(interleaved[i * ch + 1]);
+        }
+    }
+
+    let name = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("Sample")
+        .to_string();
+
+    Ok(Arc::new(SampleBuffer::from_pcm(
+        name,
+        path.to_string_lossy().to_string(),
+        sr,
+        left,
+        right,
+    )))
+}
+
+/// Parses MIDI note strings like `C3`, `F#4`, `Bb2`, `C-1`, or integer `0..=127`.
+pub fn parse_midi_note_token(token: &str) -> Option<u8> {
+    let t = token.trim();
+    if let Ok(n) = t.parse::<u8>() {
+        if n <= 127 {
+            return Some(n);
+        }
+    }
+    let bytes = t.as_bytes();
+    if bytes.len() < 2 || bytes.len() > 4 {
+        return None;
+    }
+    let base = match (bytes[0] as char).to_ascii_uppercase() {
+        'C' => 0i32,
+        'D' => 2,
+        'E' => 4,
+        'F' => 5,
+        'G' => 7,
+        'A' => 9,
+        'B' => 11,
+        _ => return None,
+    };
+    let mut pos = 1usize;
+    let mut accidental = 0i32;
+    if pos < bytes.len() {
+        match bytes[pos] as char {
+            '#' | 's' | 'S' => {
+                accidental = 1;
+                pos += 1;
+            }
+            'b' => {
+                accidental = -1;
+                pos += 1;
+            }
+            _ => {}
+        }
+    }
+    let oct_str = &t[pos..];
+    let oct: i32 = oct_str.parse().ok()?;
+    if !(-2..=9).contains(&oct) {
+        return None;
+    }
+    // Standard MIDI: C-1 = 0, C3 = 48 (or C4 = 60 -> (oct + 1)*12)
+    let midi = (oct + 1) * 12 + base + accidental;
+    if (0..=127).contains(&midi) {
+        Some(midi as u8)
+    } else {
+        None
+    }
+}
+
+/// Extracts a MIDI note from a filename like `GrandPiano_C#3_v100.wav` or `Strings-F4.wav`.
+pub fn parse_note_from_filename(stem: &str) -> Option<u8> {
+    // Split on common separators and inspect tokens from right to left (note is usually near end)
+    let tokens: Vec<&str> = stem
+        .split(|c: char| matches!(c, '_' | '-' | ' ' | '.' | '(' | ')'))
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    // Handle negative octave like `C-1` split on `-`
+    for w in tokens.windows(2).rev() {
+        if w[1] == "1" || w[1] == "2" {
+            let combined = format!("{}-{}", w[0], w[1]);
+            if let Some(n) = parse_midi_note_token(&combined) {
+                return Some(n);
+            }
+        }
+    }
+
+    for tok in tokens.iter().rev() {
+        // Avoid matching bare integers unless prefixed with note letter
+        if tok.chars().next().map(|c| c.is_ascii_alphabetic()).unwrap_or(false) {
+            if let Some(n) = parse_midi_note_token(tok) {
+                return Some(n);
+            }
+        }
+    }
+    None
+}
+
+/// Loads all `.wav` files in a folder and auto-maps them across C-1..G9 by parsed filename note.
+pub fn import_wav_folder(dir: &Path) -> Result<ChannelProgram, String> {
+    let entries = fs::read_dir(dir)
+        .map_err(|e| format!("Failed to read WAV folder '{}': {}", dir.display(), e))?;
+
+    let mut wav_paths: Vec<PathBuf> = Vec::new();
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_file() {
+            if let Some(ext) = p.extension().and_then(|e| e.to_str()) {
+                if ext.eq_ignore_ascii_case("wav") {
+                    wav_paths.push(p);
+                }
+            }
+        }
+    }
+    wav_paths.sort();
+    if wav_paths.is_empty() {
+        return Err(format!("No .wav files found in '{}'", dir.display()));
+    }
+
+    let mut loaded: Vec<(u8, Arc<SampleBuffer>)> = Vec::new();
+    for (idx, path) in wav_paths.iter().enumerate() {
+        if let Ok(sample) = load_wav_file(path) {
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+            let root = parse_note_from_filename(stem)
+                .unwrap_or_else(|| (36 + (idx as u8).saturating_mul(2)).min(108));
+            loaded.push((root, sample));
+        }
+    }
+    if loaded.is_empty() {
+        return Err("None of the WAV files could be decoded".to_string());
+    }
+
+    loaded.sort_by_key(|(root, _)| *root);
+    let zones = build_auto_keyzones(&loaded);
+    let folder_name = dir
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("WAV Multisample")
+        .to_string();
+
+    let mut prog = ChannelProgram::default();
+    prog.name = folder_name;
+    prog.category = "WAV Multi".to_string();
+    prog.synth.use_samples = true;
+    prog.filter.cutoff_hz = 16000.0;
+    prog.filter.resonance = 0.08;
+    prog.filter.drive = 0.0;
+    prog.zones = zones;
+    Ok(prog)
+}
+
+/// Generates clean non-overlapping key zones spanning `0..=127` from `(root_key, sample)` pairs.
+pub fn build_auto_keyzones(samples: &[(u8, Arc<SampleBuffer>)]) -> Vec<KeyZone> {
+    if samples.is_empty() {
+        return Vec::new();
+    }
+    let mut zones = Vec::with_capacity(samples.len());
+    let n = samples.len();
+    for (i, (root, buf)) in samples.iter().enumerate() {
+        let low = if i == 0 {
+            0
+        } else {
+            let prev = samples[i - 1].0 as u16;
+            let curr = *root as u16;
+            ((prev + curr) / 2 + 1).min(curr) as u8
+        };
+        let high = if i + 1 == n {
+            127
+        } else {
+            let curr = *root as u16;
+            let next = samples[i + 1].0 as u16;
+            ((curr + next) / 2).max(curr) as u8
+        };
+        zones.push(KeyZone::from_sample(
+            (i as u32) + 1,
+            Arc::clone(buf),
+            low,
+            high,
+            *root,
+        ));
+    }
+    zones
+}
+
+#[derive(Default, Clone)]
+struct SfzBlock {
+    default_path: String,
+    sample: Option<String>,
+    lokey: Option<u8>,
+    hikey: Option<u8>,
+    pitch_keycenter: Option<u8>,
+    lovel: Option<u8>,
+    hivel: Option<u8>,
+    tune: i8,
+    transpose: i8,
+    volume_db: f32,
+    pan: f32,
+    offset: usize,
+    loop_mode: Option<String>,
+    loop_start: Option<usize>,
+    loop_end: Option<usize>,
+    ampeg_attack: Option<f32>,
+    ampeg_decay: Option<f32>,
+    ampeg_sustain: Option<f32>,
+    ampeg_release: Option<f32>,
+    cutoff: Option<f32>,
+    resonance: Option<f32>,
+}
+
+/// Native SFZ importer supporting `<global>`, `<group>`, `<region>` and standard sampler opcodes.
+pub fn import_sfz_file(path: &Path) -> Result<ChannelProgram, String> {
+    let text = fs::read_to_string(path)
+        .map_err(|e| format!("Failed to read SFZ '{}': {}", path.display(), e))?;
+    let base_dir = path.parent().unwrap_or_else(|| Path::new("."));
+
+    // Strip `//` comments
+    let mut cleaned = String::with_capacity(text.len());
+    for line in text.lines() {
+        let stripped = match line.find("//") {
+            Some(idx) => &line[..idx],
+            None => line,
+        };
+        cleaned.push_str(stripped);
+        cleaned.push('\n');
+    }
+
+    let mut global_blk = SfzBlock::default();
+    let mut group_blk = SfzBlock::default();
+    let mut regions: Vec<SfzBlock> = Vec::new();
+    let mut current_section = "";
+    let mut current_region: Option<SfzBlock> = None;
+
+    // Split on `<header>` tokens
+    let mut rest = cleaned.as_str();
+    while !rest.is_empty() {
+        if let Some(lt) = rest.find('<') {
+            let chunk = rest[..lt].trim();
+            if !chunk.is_empty() {
+                match current_section {
+                    "global" | "control" => apply_sfz_opcodes(&mut global_blk, chunk),
+                    "group" => apply_sfz_opcodes(&mut group_blk, chunk),
+                    "region" => {
+                        if let Some(ref mut r) = current_region {
+                            apply_sfz_opcodes(r, chunk);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let after_lt = &rest[lt + 1..];
+            if let Some(gt) = after_lt.find('>') {
+                let tag = after_lt[..gt].trim().to_ascii_lowercase();
+                if let Some(r) = current_region.take() {
+                    if r.sample.is_some() {
+                        regions.push(r);
+                    }
+                }
+                match tag.as_str() {
+                    "control" => current_section = "control",
+                    "global" => current_section = "global",
+                    "group" => {
+                        group_blk = global_blk.clone();
+                        current_section = "group";
+                    }
+                    "region" => {
+                        let base = if current_section == "group" || current_section == "region" {
+                            group_blk.clone()
+                        } else {
+                            global_blk.clone()
+                        };
+                        current_region = Some(base);
+                        current_section = "region";
+                    }
+                    _ => current_section = "",
+                }
+                rest = &after_lt[gt + 1..];
+            } else {
+                break;
+            }
+        } else {
+            let chunk = rest.trim();
+            if !chunk.is_empty() {
+                match current_section {
+                    "global" | "control" => apply_sfz_opcodes(&mut global_blk, chunk),
+                    "group" => apply_sfz_opcodes(&mut group_blk, chunk),
+                    "region" => {
+                        if let Some(ref mut r) = current_region {
+                            apply_sfz_opcodes(r, chunk);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            break;
+        }
+    }
+    if let Some(r) = current_region.take() {
+        if r.sample.is_some() {
+            regions.push(r);
+        }
+    }
+
+    if regions.is_empty() {
+        return Err(format!("No <region> entries found in SFZ '{}'", path.display()));
+    }
+
+    let mut prog = ChannelProgram::default();
+    prog.name = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("SFZ Program")
+        .to_string();
+    prog.category = "SFZ".to_string();
+    prog.synth.use_samples = true;
+    prog.filter.cutoff_hz = global_blk.cutoff.unwrap_or(16000.0).clamp(20.0, 20000.0);
+    prog.filter.resonance = global_blk.resonance.unwrap_or(0.08).clamp(0.0, 0.95);
+    prog.filter.drive = 0.0;
+
+    if let Some(a) = global_blk.ampeg_attack {
+        prog.env1.attack_ms = (a * 1000.0).clamp(0.5, 5000.0);
+    }
+    if let Some(d) = global_blk.ampeg_decay {
+        prog.env1.decay_ms = (d * 1000.0).clamp(1.0, 8000.0);
+    }
+    if let Some(s) = global_blk.ampeg_sustain {
+        prog.env1.sustain = (s * 0.01).clamp(0.0, 1.0);
+    }
+    if let Some(r) = global_blk.ampeg_release {
+        prog.env1.release_ms = (r * 1000.0).clamp(2.0, 10000.0);
+    }
+
+    let mut next_id = 1u32;
+    for reg in regions {
+        let Some(ref raw_sample) = reg.sample else {
+            continue;
+        };
+        let norm_rel = raw_sample.replace('\\', "/");
+        let full_rel = if !reg.default_path.is_empty() {
+            let dp = reg.default_path.replace('\\', "/");
+            format!("{}{}", dp, norm_rel)
+        } else {
+            norm_rel
+        };
+        let sample_path = base_dir.join(&full_rel);
+        let Ok(sample_buf) = load_wav_file(&sample_path) else {
+            continue;
+        };
+
+        // Pick first region's envelope overrides if global wasn't set
+        if next_id == 1 {
+            if let Some(a) = reg.ampeg_attack {
+                prog.env1.attack_ms = (a * 1000.0).clamp(0.5, 5000.0);
+            }
+            if let Some(d) = reg.ampeg_decay {
+                prog.env1.decay_ms = (d * 1000.0).clamp(1.0, 8000.0);
+            }
+            if let Some(s) = reg.ampeg_sustain {
+                prog.env1.sustain = (s * 0.01).clamp(0.0, 1.0);
+            }
+            if let Some(r) = reg.ampeg_release {
+                prog.env1.release_ms = (r * 1000.0).clamp(2.0, 10000.0);
+            }
+        }
+
+        let lo = reg.lokey.unwrap_or(0);
+        let hi = reg.hikey.unwrap_or(127).max(lo);
+        let root = reg
+            .pitch_keycenter
+            .or_else(|| parse_note_from_filename(&sample_buf.name))
+            .unwrap_or(lo);
+
+        let frames = sample_buf.len();
+        let mut zone = KeyZone::from_sample(next_id, sample_buf, lo, hi, root);
+        zone.low_vel = reg.lovel.unwrap_or(0);
+        zone.high_vel = reg.hivel.unwrap_or(127).max(zone.low_vel);
+        zone.tune_semitones = reg.transpose;
+        zone.fine_cents = reg.tune;
+        zone.volume = 10.0f32.powf(reg.volume_db / 20.0).clamp(0.05, 2.0);
+        zone.pan = (reg.pan / 100.0).clamp(-1.0, 1.0);
+        zone.sample_start = reg.offset.min(frames.saturating_sub(1));
+
+        let looped = matches!(
+            reg.loop_mode.as_deref(),
+            Some("loop_continuous") | Some("loop_sustain")
+        ) || (reg.loop_start.is_some() && reg.loop_end.is_some());
+        zone.loop_enabled = looped;
+        if let Some(ls) = reg.loop_start {
+            zone.loop_start = ls.min(frames.saturating_sub(1));
+        }
+        if let Some(le) = reg.loop_end {
+            zone.loop_end = le.min(frames.saturating_sub(1));
+        }
+        prog.zones.push(zone);
+        next_id += 1;
+    }
+
+    if prog.zones.is_empty() {
+        return Err(format!(
+            "SFZ '{}' parsed, but none of its referenced WAV samples could be loaded",
+            path.display()
+        ));
+    }
+    Ok(prog)
+}
+
+fn apply_sfz_opcodes(blk: &mut SfzBlock, text: &str) {
+    // Parse key=value pairs, handling spaces in `sample=` / `default_path=` values up to next opcode or newline
+    for line in text.lines() {
+        let mut s = line.trim();
+        while !s.is_empty() {
+            let Some(eq_pos) = s.find('=') else {
+                break;
+            };
+            let key = s[..eq_pos].trim().to_ascii_lowercase();
+            let after_eq = &s[eq_pos + 1..];
+
+            let (val, remainder) = if key == "sample" || key == "default_path" {
+                // Value runs until end of line or next ` word=` opcode
+                if let Some(next_op) = find_next_opcode_start(after_eq) {
+                    (after_eq[..next_op].trim(), after_eq[next_op..].trim())
+                } else {
+                    (after_eq.trim(), "")
+                }
+            } else {
+                match after_eq.find(char::is_whitespace) {
+                    Some(ws) => (after_eq[..ws].trim(), after_eq[ws..].trim()),
+                    None => (after_eq.trim(), ""),
+                }
+            };
+
+            match key.as_str() {
+                "default_path" => blk.default_path = val.to_string(),
+                "sample" => blk.sample = Some(val.to_string()),
+                "lokey" => blk.lokey = parse_midi_note_token(val),
+                "hikey" => blk.hikey = parse_midi_note_token(val),
+                "key" => {
+                    if let Some(k) = parse_midi_note_token(val) {
+                        blk.lokey = Some(k);
+                        blk.hikey = Some(k);
+                        blk.pitch_keycenter = Some(k);
+                    }
+                }
+                "pitch_keycenter" => blk.pitch_keycenter = parse_midi_note_token(val),
+                "lovel" => blk.lovel = val.parse::<u8>().ok().map(|v| v.min(127)),
+                "hivel" => blk.hivel = val.parse::<u8>().ok().map(|v| v.min(127)),
+                "tune" => blk.tune = val.parse::<i32>().unwrap_or(0).clamp(-100, 100) as i8,
+                "transpose" => blk.transpose = val.parse::<i32>().unwrap_or(0).clamp(-36, 36) as i8,
+                "volume" => blk.volume_db = val.parse::<f32>().unwrap_or(0.0).clamp(-48.0, 12.0),
+                "pan" => blk.pan = val.parse::<f32>().unwrap_or(0.0).clamp(-100.0, 100.0),
+                "offset" => blk.offset = val.parse::<usize>().unwrap_or(0),
+                "loop_mode" => blk.loop_mode = Some(val.to_ascii_lowercase()),
+                "loop_start" => blk.loop_start = val.parse::<usize>().ok(),
+                "loop_end" => blk.loop_end = val.parse::<usize>().ok(),
+                "ampeg_attack" => blk.ampeg_attack = val.parse::<f32>().ok(),
+                "ampeg_decay" => blk.ampeg_decay = val.parse::<f32>().ok(),
+                "ampeg_sustain" => blk.ampeg_sustain = val.parse::<f32>().ok(),
+                "ampeg_release" => blk.ampeg_release = val.parse::<f32>().ok(),
+                "cutoff" => blk.cutoff = val.parse::<f32>().ok(),
+                "resonance" => {
+                    if let Ok(r) = val.parse::<f32>() {
+                        blk.resonance = Some((r / 24.0).clamp(0.0, 0.95));
+                    }
+                }
+                _ => {}
+            }
+            s = remainder;
+        }
+    }
+}
+
+fn find_next_opcode_start(s: &str) -> Option<usize> {
+    let bytes = s.as_bytes();
+    for i in 1..bytes.len() {
+        if bytes[i] == b'=' {
+            // Walk back to preceding whitespace
+            let mut j = i;
+            while j > 0 && !bytes[j - 1].is_ascii_whitespace() {
+                j -= 1;
+            }
+            if j > 0 {
+                let candidate = &s[j..i];
+                if !candidate.is_empty()
+                    && candidate
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                {
+                    return Some(j);
+                }
+            }
+        }
+    }
+    None
+}

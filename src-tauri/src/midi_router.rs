@@ -1,0 +1,386 @@
+use crate::audio_engine::{AudioCommand, SharedTelemetry};
+use crate::modulation_matrix::NUM_MACROS;
+use crossbeam_channel::Sender;
+use midir::{Ignore, MidiInput, MidiInputConnection};
+use serde::{Deserialize, Serialize};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MidiDeviceList {
+    pub inputs: Vec<String>,
+    pub active_input: Option<String>,
+}
+
+struct MidiConnHolder {
+    _conn: Option<MidiInputConnection<()>>,
+    active_name: Option<String>,
+}
+
+pub struct MidiRouter {
+    conn: Mutex<MidiConnHolder>,
+    cmd_tx: Sender<AudioCommand>,
+    pc_tx: Sender<(usize, u16, u8)>,
+    telemetry: Arc<SharedTelemetry>,
+}
+
+fn format_midi_hex(msg: &[u8]) -> String {
+    msg.iter()
+        .take(8)
+        .map(|b| format!("{:02X}", b))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn midi_note_label(note: u8) -> String {
+    const NAMES: [&str; 12] = [
+        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+    ];
+    let oct = (note as i32 / 12) - 1;
+    format!("{}{}", NAMES[(note % 12) as usize], oct)
+}
+
+impl MidiRouter {
+    pub fn new(
+        cmd_tx: Sender<AudioCommand>,
+        pc_tx: Sender<(usize, u16, u8)>,
+        telemetry: Arc<SharedTelemetry>,
+    ) -> Self {
+        Self {
+            conn: Mutex::new(MidiConnHolder {
+                _conn: None,
+                active_name: None,
+            }),
+            cmd_tx,
+            pc_tx,
+            telemetry,
+        }
+    }
+
+    pub fn list_inputs(&self) -> MidiDeviceList {
+        let mut inputs = Vec::new();
+        if let Ok(mut midi_in) = MidiInput::new("SYCORE-Z16-Scan") {
+            midi_in.ignore(Ignore::None);
+            for p in midi_in.ports() {
+                if let Ok(name) = midi_in.port_name(&p) {
+                    inputs.push(name);
+                }
+            }
+        }
+        let active_input = self.conn.lock().unwrap().active_name.clone();
+        MidiDeviceList {
+            inputs,
+            active_input,
+        }
+    }
+
+    pub fn disconnect(&self) {
+        let mut h = self.conn.lock().unwrap();
+        h._conn = None;
+        h.active_name = None;
+    }
+
+    pub fn connect_input(&self, port_name: &str) -> Result<String, String> {
+        self.disconnect();
+        if port_name.is_empty() || port_name.eq_ignore_ascii_case("None") {
+            return Ok("Disconnected".to_string());
+        }
+
+        let mut midi_in =
+            MidiInput::new("SYCORE-Z16-IN").map_err(|e| format!("MIDI init error: {}", e))?;
+        midi_in.ignore(Ignore::None);
+
+        let target_port = midi_in
+            .ports()
+            .into_iter()
+            .find(|p| midi_in.port_name(p).map(|n| n == port_name).unwrap_or(false))
+            .ok_or_else(|| format!("MIDI IN port '{}' not found", port_name))?;
+
+        let cmd_tx = self.cmd_tx.clone();
+        let pc_tx = self.pc_tx.clone();
+        let telemetry = Arc::clone(&self.telemetry);
+
+        // Lock-free MIDI Clock 24-PPQN BPM estimator & Bank Select state local to MIDI callback thread
+        let mut last_clock: Option<Instant> = None;
+        let mut smoothed_bpm = 120.0f32;
+        let mut clock_ticks = 0u32;
+        let mut bank_msb = [0u8; 16];
+        let mut bank_lsb = [0u8; 16];
+
+        telemetry.push_midi_log(
+            0,
+            "SYS",
+            "--".to_string(),
+            format!("Connected MIDI IN: {}", port_name),
+        );
+
+        let conn = midi_in
+            .connect(
+                &target_port,
+                "sycore-z16-multitimbral-in",
+                move |_stamp, msg, _| {
+                    if msg.is_empty() {
+                        return;
+                    }
+                    let status = msg[0];
+
+                    // Real-time MIDI Clock (`0xF8`) for LFO tempo sync (kept out of log spam)
+                    if status == 0xF8 {
+                        let now = Instant::now();
+                        if let Some(prev) = last_clock {
+                            let dt = now.duration_since(prev).as_secs_f32();
+                            if dt > 0.004 && dt < 0.15 {
+                                let inst_bpm = (60.0 / (dt * 24.0)).clamp(30.0, 300.0);
+                                smoothed_bpm = smoothed_bpm * 0.90 + inst_bpm * 0.10;
+                                clock_ticks = clock_ticks.wrapping_add(1);
+                                if clock_ticks % 6 == 0 {
+                                    let _ = cmd_tx.try_send(AudioCommand::SetBpm(smoothed_bpm));
+                                }
+                            }
+                        }
+                        last_clock = Some(now);
+                        return;
+                    }
+
+                    // Ignore Active Sensing (0xFE) heartbeat spam
+                    if status == 0xFE {
+                        return;
+                    }
+
+                    let raw_hex = format_midi_hex(msg);
+
+                    if status >= 0xF0 {
+                        let label = match status {
+                            0xF0 => format!("SysEx ({} bytes)", msg.len()),
+                            0xFA => "Transport Start".to_string(),
+                            0xFB => "Transport Continue".to_string(),
+                            0xFC => "Transport Stop".to_string(),
+                            0xF2 => "Song Position Pointer".to_string(),
+                            0xF3 => "Song Select".to_string(),
+                            _ => format!("System 0x{:02X} ({} bytes)", status, msg.len()),
+                        };
+                        telemetry.push_midi_log(0, "SYS", raw_hex, label);
+                        return;
+                    }
+
+                    let msg_type = status & 0xF0;
+                    let channel = (status & 0x0F) as usize;
+                    let ch_num = (channel + 1) as u8;
+                    telemetry.ch_activity[channel].store(10000, Ordering::Relaxed);
+
+                    match msg_type {
+                        0x90 if msg.len() >= 3 => {
+                            let note = msg[1] & 0x7F;
+                            let vel = msg[2] & 0x7F;
+                            if vel > 0 {
+                                let _ = cmd_tx.try_send(AudioCommand::NoteOn {
+                                    channel,
+                                    note,
+                                    velocity: vel,
+                                });
+                                telemetry.push_midi_log(
+                                    ch_num,
+                                    "NOTE ON",
+                                    raw_hex,
+                                    format!("{} (#{:03}) Vel {}", midi_note_label(note), note, vel),
+                                );
+                            } else {
+                                let _ = cmd_tx.try_send(AudioCommand::NoteOff { channel, note });
+                                telemetry.push_midi_log(
+                                    ch_num,
+                                    "NOTE OFF",
+                                    raw_hex,
+                                    format!("{} (#{:03}) Vel 0", midi_note_label(note), note),
+                                );
+                            }
+                        }
+                        0x80 if msg.len() >= 3 => {
+                            let note = msg[1] & 0x7F;
+                            let _ = cmd_tx.try_send(AudioCommand::NoteOff { channel, note });
+                            telemetry.push_midi_log(
+                                ch_num,
+                                "NOTE OFF",
+                                raw_hex,
+                                format!("{} (#{:03})", midi_note_label(note), note),
+                            );
+                        }
+                        0xA0 if msg.len() >= 3 => {
+                            let note = msg[1] & 0x7F;
+                            let val = msg[2] & 0x7F;
+                            telemetry.push_midi_log(
+                                ch_num,
+                                "POLY AT",
+                                raw_hex,
+                                format!("{} Pressure {}", midi_note_label(note), val),
+                            );
+                        }
+                        0xE0 if msg.len() >= 3 => {
+                            let lsb = (msg[1] & 0x7F) as i32;
+                            let msb = (msg[2] & 0x7F) as i32;
+                            let raw14 = (msb << 7) | lsb;
+                            let norm = ((raw14 - 8192) as f32) / 8192.0;
+                            let _ = cmd_tx.try_send(AudioCommand::PitchBend {
+                                channel,
+                                value: norm,
+                            });
+                            telemetry.push_midi_log(
+                                ch_num,
+                                "PB",
+                                raw_hex,
+                                format!("Pitch Bend {:+} ({:+.0}%)", raw14 - 8192, norm * 100.0),
+                            );
+                        }
+                        0xD0 if msg.len() >= 2 => {
+                            let val = msg[1] & 0x7F;
+                            let pressure = (val as f32) / 127.0;
+                            let _ = cmd_tx.try_send(AudioCommand::Aftertouch {
+                                channel,
+                                value: pressure,
+                            });
+                            telemetry.push_midi_log(
+                                ch_num,
+                                "AT",
+                                raw_hex,
+                                format!("Channel Pressure {}", val),
+                            );
+                        }
+                        0xC0 if msg.len() >= 2 => {
+                            // Per-channel Program Change -> dispatched asynchronously to BankManager worker
+                            let pc = msg[1] & 0x7F;
+                            let msb = bank_msb[channel] as u16;
+                            let lsb = bank_lsb[channel] as u16;
+                            let bank_sel = if msb > 0 && lsb == 0 {
+                                msb
+                            } else if msb == 0 {
+                                lsb
+                            } else {
+                                (msb << 7) | lsb
+                            };
+                            telemetry.push_midi_log(
+                                ch_num,
+                                "PC",
+                                raw_hex,
+                                format!(
+                                    "Program Change {:03} (MSB {} / LSB {} -> Bank {})",
+                                    pc, msb, lsb, bank_sel
+                                ),
+                            );
+                            let _ = pc_tx.try_send((channel, bank_sel, pc));
+                        }
+                        0xB0 if msg.len() >= 3 => {
+                            let cc = msg[1] & 0x7F;
+                            let val_u7 = msg[2] & 0x7F;
+                            let norm = (val_u7 as f32) / 127.0;
+
+                            // Track MIDI Bank Select MSB (CC#0) & LSB (CC#32)
+                            if cc == 0 {
+                                bank_msb[channel] = val_u7;
+                                telemetry.push_midi_log(
+                                    ch_num,
+                                    "BANK",
+                                    raw_hex.clone(),
+                                    format!("Bank Select MSB (CC#00) = {}", val_u7),
+                                );
+                            } else if cc == 32 {
+                                bank_lsb[channel] = val_u7;
+                                telemetry.push_midi_log(
+                                    ch_num,
+                                    "BANK",
+                                    raw_hex.clone(),
+                                    format!("Bank Select LSB (CC#32) = {}", val_u7),
+                                );
+                            }
+
+                            // Check instant MIDI Learn for MIDI A..P macros first!
+                            let armed = telemetry.learn_armed_macro.load(Ordering::Relaxed);
+                            if (0..NUM_MACROS as i32).contains(&armed) && cc != 64 && cc < 120 {
+                                let idx = armed as usize;
+                                let letter = (b'A' + (idx as u8)) as char;
+                                telemetry.macro_ccs[idx].store(cc, Ordering::Relaxed);
+                                telemetry.learn_armed_macro.store(-1, Ordering::Relaxed);
+                                let _ = cmd_tx.try_send(AudioCommand::SetMacroValue {
+                                    index: idx,
+                                    value: norm,
+                                });
+                                telemetry.push_midi_log(
+                                    ch_num,
+                                    "LEARN",
+                                    raw_hex,
+                                    format!("MIDI {} learned -> CC#{:02} (val {})", letter, cc, val_u7),
+                                );
+                                return;
+                            }
+
+                            // Standard channel CCs
+                            let mut cc_note = String::new();
+                            match cc {
+                                1 => {
+                                    let _ = cmd_tx.try_send(AudioCommand::ModWheel {
+                                        channel,
+                                        value: norm,
+                                    });
+                                    cc_note = "ModWheel".to_string();
+                                }
+                                64 => {
+                                    let _ = cmd_tx.try_send(AudioCommand::Sustain {
+                                        channel,
+                                        held: val_u7 >= 64,
+                                    });
+                                    cc_note = if val_u7 >= 64 { "Sustain ON" } else { "Sustain OFF" }.to_string();
+                                }
+                                120 | 123 => {
+                                    let _ = cmd_tx.try_send(AudioCommand::AllNotesOff { channel });
+                                    cc_note = "All Notes/Sound Off".to_string();
+                                }
+                                _ => {}
+                            }
+
+                            // Route to any matching MIDI A..P macro controls
+                            let mut matched_macros = Vec::new();
+                            for m in 0..NUM_MACROS {
+                                if telemetry.macro_ccs[m].load(Ordering::Relaxed) == cc {
+                                    let _ = cmd_tx.try_send(AudioCommand::SetMacroValue {
+                                        index: m,
+                                        value: norm,
+                                    });
+                                    matched_macros.push(format!("MIDI {}", (b'A' + (m as u8)) as char));
+                                }
+                            }
+
+                            if cc != 0 && cc != 32 {
+                                let extra = if !matched_macros.is_empty() {
+                                    format!(" -> {}", matched_macros.join(", "))
+                                } else if !cc_note.is_empty() {
+                                    format!(" ({})", cc_note)
+                                } else {
+                                    String::new()
+                                };
+                                telemetry.push_midi_log(
+                                    ch_num,
+                                    "CC",
+                                    raw_hex,
+                                    format!("CC#{:02} = {}{}", cc, val_u7, extra),
+                                );
+                            }
+                        }
+                        _ => {
+                            telemetry.push_midi_log(
+                                ch_num,
+                                "RAW",
+                                raw_hex,
+                                format!("Status 0x{:02X} ({} bytes)", status, msg.len()),
+                            );
+                        }
+                    }
+                },
+                (),
+            )
+            .map_err(|e| format!("Failed to open MIDI IN '{}': {}", port_name, e))?;
+
+        let mut h = self.conn.lock().unwrap();
+        h._conn = Some(conn);
+        h.active_name = Some(port_name.to_string());
+        Ok(port_name.to_string())
+    }
+}
