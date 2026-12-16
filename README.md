@@ -13,6 +13,8 @@
 - **`modulation_matrix.rs`** — Per-channel 3 × 5-stage DADSR envelopes, 2 × multi-waveform LFOs (free-running or MIDI Clock synced), 16-slot modulation matrix, and 16 global `MIDI A`–`MIDI P` macros with instant MIDI Learn.
 - **`midi_router.rs`** — `midir` 16-channel multitimbral input (Notes, Velocity, Pitch Bend, ModWheel, Aftertouch, Sustain CC64, All Notes/Sound Off, per-channel Program Change, MIDI Clock BPM sync, MIDI Learn).
 - **`bank_manager.rs`** — JSON Channel Preset & Multi-Setup persistence (including multi-out bus routing, aux sends, and `MIDI A–P` CC maps) with 4 built-in factory presets (*Z-Plane Acid Lead*, *Formant Choir Pad*, *Analog Sub Bass*, *Metallic FM Keys*).
+- **`sequencer.rs`** - Per-channel step sequencer. `SeqPattern` is part of a `ChannelProgram`, so a sequence is saved and loaded with its preset. `SeqRuntime` is the playback state that lives in the audio thread (`RtDspState`): the clock is counted in samples, so steps land sample-accurately and never depend on the UI. Generation happens in the UI (port of the sycore-refactor seq-gen); the engine only plays what it is given.
+P1-P8 autogenerative parameters for each step
 
 ## Build & Run
 
