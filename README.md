@@ -1,6 +1,8 @@
 # SY.CORE Z-16
 
-**SY.CORE Z-16** (formerly `emu-x3-rust`) is a standalone Tauri v2 desktop 16-channel multitimbral polyphonic synthesizer & sampler inspired by the classic **E-MU Emulator X3 / E4 Ultra** architecture. It combines a zero-allocation, lock-free native Rust DSP engine (`cpal`, `midir`, `crossbeam-channel`, `hound`) with **flexible multi-out audio bus routing**, a **6/12-pole Z-Plane morphable filter bank**, a **16-slot modulation matrix** with `MIDI A`–`MIDI P` macro controls, and native **`.e4b` (E-MU E4 Bank)**, **`.sfz`**, and **`.wav` multisample folder** importers.
+<img src="web/z16-screenshot.png"/>
+
+**SY.CORE Z-16** is a standalone Tauri v2 desktop 16-channel multitimbral polyphonic synthesizer & sampler inspired by the classic **E-MU Emulator X3 / E4 Ultra** architecture. It combines a zero-allocation, lock-free native Rust DSP engine (`cpal`, `midir`, `crossbeam-channel`, `hound`) with **flexible multi-out audio bus routing**, a **6/12-pole Z-Plane morphable filter bank**, a **16-slot modulation matrix** with `MIDI A`–`MIDI P` macro controls, and native **`.e4b` (E-MU E4 Bank)**, **`.sfz`**, and **`.wav` multisample folder** importers.
 
 ## Architecture (`src-tauri/src/`)
 
