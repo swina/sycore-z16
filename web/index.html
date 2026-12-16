@@ -8,6 +8,17 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Orbitron:wght@600;700;800&display=swap" rel="stylesheet" />
 <style>
+/* Minimal dark scrollbars (all scrolling areas) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #262626 transparent;
+}
+*::-webkit-scrollbar { width: 4px; height: 4px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-corner { background: transparent; }
+*::-webkit-scrollbar-thumb { background: #262626; border-radius: 10px; }
+*::-webkit-scrollbar-thumb:hover { background: #404040; }
+
 :root {
   --chassis-0: #0a0c0f;
   --chassis-1: #14181e;
@@ -590,6 +601,18 @@ html, body {
   margin-top: 2px;
   min-width: 0;
 }
+.oled-layer {
+  margin: 1px 0 0 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--phosphor);
+  text-shadow: 0 0 8px rgba(20, 241, 178, 0.45);
+  white-space: nowrap;
+}
+.oled-layer .ly-cur { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
+.oled-layer .ly-in { color: var(--text-2); font-weight: 600; margin-left: 6px; }
 .oled-divider {
   height: 1px;
   background: linear-gradient(90deg, rgba(255,159,28,0.12) 0%, rgba(255,159,28,0.75) 100%);
@@ -1099,6 +1122,20 @@ html, body {
   text-transform: uppercase;
 }
 .rail-lbl.lit { color: var(--amber-bright); }
+.rail-lbl-link { cursor: pointer; text-decoration: underline dotted rgba(255,171,46,0.5); text-underline-offset: 3px; }
+.rail-lbl-link:hover { color: #fff3d6; }
+.hw-push.armed { border-color: #38bdf8; box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 3px 6px rgba(0,0,0,0.8), 0 0 6px rgba(56,189,248,0.55); }
+.top-bpm {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  min-width: 74px; padding: 3px 10px; background: #050709; border: 1px solid #2a2f37; border-radius: 3px;
+  box-shadow: inset 0 0 8px rgba(0,0,0,0.85);
+}
+.bpm-ext { color: #38bdf8; font-weight: 700; margin-left: 3px; }
+.bpm-ext[hidden] { display: none; }
+.top-bpm b { font-family: var(--font-mono); font-size: 18px; font-weight: 700; line-height: 1; color: var(--amber-bright); text-shadow: 0 0 8px rgba(255,159,28,0.55); }
+.latch-unit { display: flex; align-items: flex-end; gap: 8px; }
+.latch-unit .push-unit { gap: 6px; }
+.rail-sel { font-family: var(--font-mono); font-size: 10px; padding: 2px 3px; background: #0b0f14; color: var(--amber-bright); border: 1px solid #2c3746; border-radius: 3px; }
 
 /* ==================== SUB-PAGE SHARED HARDWARE PANELS ==================== */
 .panel-box {
@@ -1283,6 +1320,53 @@ select:focus, input:focus { border-color: var(--amber); }
   gap: 5px;
 }
 
+/* VOICE & FILTER, KNOBS mode: large encoders, name above, value below, packed in grids */
+#view-voice.ctrl-mode-knobs .mini-knob { width: 62px; height: 62px; }
+#view-voice.ctrl-mode-knobs .mini-knob .mini-knob-cap { width: 36px; height: 36px; }
+#view-voice.ctrl-mode-knobs .mini-knob.compact { width: 52px; height: 52px; }
+#view-voice.ctrl-mode-knobs .mini-knob.compact .mini-knob-cap { width: 30px; height: 30px; }
+#view-voice.ctrl-mode-knobs .mini-knob .mini-knob-cap::before { inset: 5px; }
+#view-voice.ctrl-mode-knobs .mini-knob .mini-knob-cap::after { top: 3px; width: 3px; height: 32%; }
+#view-voice.ctrl-mode-knobs .param-row.has-mini-knob {
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
+  padding: 2px 0 0;
+}
+#view-voice.ctrl-mode-knobs .param-row.has-mini-knob .param-label { display: contents; }
+#view-voice.ctrl-mode-knobs .param-row.has-mini-knob .param-label span {
+  order: 0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-0);
+  text-align: center;
+  white-space: nowrap;
+}
+#view-voice.ctrl-mode-knobs .param-row.has-mini-knob .mini-knob { order: 1; }
+#view-voice.ctrl-mode-knobs .param-row.has-mini-knob .param-label b {
+  order: 2;
+  min-width: 64px;
+  padding: 1px 6px;
+  font-size: 11px;
+  text-align: center;
+  background: #05080b;
+  border: 1px solid #1f2935;
+  border-radius: 2px;
+  white-space: nowrap;
+}
+/* FILTER: MORPH + CUTOFF / RESONANCE / DRIVE on one row of 4 */
+#view-voice.ctrl-mode-knobs .knob-zone.flt { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+/* OSC: SUB / NOISE / DETUNE / FM AMT / FM RATIO in 3 columns */
+#view-voice.ctrl-mode-knobs .knob-zone.osc { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+#view-voice.ctrl-mode-knobs .knob-zone > .param-grid-2,
+#view-voice.ctrl-mode-knobs .knob-zone > .param-grid-3 { display: contents; }
+.knob-zone { display: flex; flex-direction: column; gap: 8px; }
+/* ENV: 6 encoders in 3 columns x 2 rows; LFO: RATE + DELAY side by side */
+#view-voice.ctrl-mode-knobs #env-lfo-container .param-grid-3 { row-gap: 4px; }
+#view-voice.ctrl-mode-knobs .lfo-knobs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
 /* PART MIXER (16-ROW HARDWARE TABLE: MIDI CH | MUTE | SOLO | PRESET NAME | OPEN ^ | VOLUME | PAN | AUX | EDIT) */
 #mixer-table-shell {
   flex: 1;
@@ -1294,9 +1378,11 @@ select:focus, input:focus { border-color: var(--amber); }
   border-radius: 3px;
   overflow: hidden;
 }
+.mx-pc-cell { display: flex; justify-content: center; align-items: center; cursor: pointer; }
+.mx-pc-cell input { accent-color: var(--phosphor); width: 14px; height: 14px; cursor: pointer; }
 .mx-grid-cols {
   display: grid;
-  grid-template-columns: 78px 46px 46px minmax(170px, 1.55fr) 44px minmax(140px, 1.15fr) minmax(126px, 1fr) 168px 60px;
+  grid-template-columns: 78px 42px 30px 30px 34px minmax(170px, 1.55fr) 44px minmax(140px, 1.15fr) minmax(126px, 1fr) 168px 60px;
   align-items: center;
   gap: 8px;
   padding: 0 10px;
@@ -1421,6 +1507,15 @@ select:focus, input:focus { border-color: var(--amber); }
   color: var(--text-1);
   flex-shrink: 0;
 }
+.mx-in-sel {
+  width: 100%;
+  font-size: 10px;
+  padding: 3px 0;
+  text-align: center;
+  color: var(--text-1);
+}
+.mx-in-sel.routed { color: var(--cyan, #5fd3ff); }
+.mx-in-sel.layered { color: #0b0f14; background: var(--phosphor); border-color: var(--phosphor); font-weight: 700; }
 .mx-aux-sel {
   width: 100%;
   font-size: 10px;
@@ -1596,27 +1691,49 @@ select:focus, input:focus { border-color: var(--amber); }
 #btn-seq-play.playing { color: #38bdf8; border-color: #38bdf8; box-shadow: 0 0 8px rgba(56,189,248,0.45); }
 #btn-seq-learn.active { color: var(--phosphor); border-color: var(--phosphor); }
 .seq-trig-lbl { color: var(--phosphor); font-weight: 700; }
-.seq-grid { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 5px; }
-.seq-step {
-  position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px;
-  padding: 6px 3px 5px; min-height: 128px; cursor: pointer; user-select: none;
-  background: #0b1016; border: 1px solid #222c38; border-radius: 3px; font-family: var(--font-mono);
+.seq-fold { background: none; border: none; padding: 0 4px 0 0; cursor: pointer; color: var(--amber); font-size: 11px; font-family: var(--font-mono); }
+.seq-fold:hover { color: var(--amber-bright); }
+.seq-foldable.collapsed { display: none !important; }
+.seq-roll-wrap { display: flex; gap: 6px; align-items: stretch; }
+.seq-page-lbl { width: 14px; font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--amber); display: flex; align-items: center; }
+.seq-grid { flex: 1; display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 6px; }
+.seqc { display: flex; flex-direction: column; gap: 4px; font-family: var(--font-mono); user-select: none; }
+.seqc-roll {
+  position: relative; height: 112px; background: #17191d; border: 1px solid #262a31; border-radius: 3px; cursor: ns-resize;
 }
-.seq-step.beat { border-top: 2px solid #3a4656; }
-.seq-step.on { background: #1c1509; border-color: rgba(255,159,28,0.7); }
-.seq-step.sel { outline: 1px solid var(--phosphor); outline-offset: 1px; }
-.seq-step.playing { box-shadow: inset 0 0 0 2px #38bdf8, 0 0 10px rgba(56,189,248,0.45); }
-.seq-step.out { opacity: 0.28; }
-.seq-num { font-size: 9px; color: var(--text-2); }
-.seq-led { width: 14px; height: 6px; border-radius: 2px; background: #2b2011; }
-.seq-step.on .seq-led { background: var(--amber-bright); box-shadow: 0 0 6px rgba(255,159,28,0.85); }
-.seq-note { font-size: 11px; font-weight: 700; color: var(--text-0); white-space: nowrap; }
-.seq-step:not(.on) .seq-note { color: var(--text-2); }
-.seq-vel { width: 10px; height: 46px; background: #121922; border: 1px solid #1f2834; position: relative; }
-.seq-vel i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--phosphor); opacity: 0.75; }
-.seq-step:not(.on) .seq-vel i { background: #2a3442; }
-.seq-flags { font-size: 8px; color: var(--text-1); display: flex; gap: 3px; min-height: 10px; }
-.seq-flags .acc { color: #f87171; } .seq-flags .tie { color: #38bdf8; } .seq-flags .prob { color: var(--amber); }
+.seqc-roll i { position: absolute; left: 18%; right: 18%; height: 3px; margin-top: -1px; border-radius: 1px; background: #e0a21c; box-shadow: 0 0 5px rgba(224,162,28,0.55); }
+.seqc.muted .seqc-roll i { background: #4a4030; box-shadow: none; }
+.seqc.sel .seqc-roll { border-color: var(--phosphor); }
+.seqc.playing .seqc-roll { border-color: #38bdf8; box-shadow: 0 0 9px rgba(56,189,248,0.45); }
+.seqc.out { opacity: 0.25; }
+.seqc-note { text-align: center; font-size: 10px; font-weight: 700; color: var(--amber-bright); cursor: pointer; }
+.seqc.muted .seqc-note { color: var(--text-2); }
+.seqc-vel { height: 9px; background: #121417; border: 1px solid #262a31; border-radius: 2px; cursor: ew-resize; overflow: hidden; }
+.seqc-vel i { display: block; height: 100%; background: #f07818; }
+.seqc-vel i.acc { background: #ef2f3a; }
+.seqc.muted .seqc-vel i { background: #3a3f47; }
+.seqc-mute { height: 15px; padding: 0; font-size: 8px; font-family: var(--font-mono); color: var(--text-2); background: #121417; border: 1px solid #2a2e35; border-radius: 2px; cursor: pointer; }
+.seqc-mute.on { color: #111; background: var(--amber); border-color: var(--amber); }
+.seq-lane .seqc-roll { height: 56px; cursor: ns-resize; }
+.seq-lane .seqc-roll b { position: absolute; left: 22%; right: 22%; bottom: 0; background: rgba(56,189,248,0.75); border-radius: 1px 1px 0 0; }
+.seq-lane .seqc.muted .seqc-roll b { background: #2f3a46; }
+.seq-lane .seqc-note { color: #38bdf8; font-weight: 600; }
+.seq-param-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
+.seq-param-card { border: 1px solid #26303d; border-radius: 3px; padding: 6px; display: flex; flex-direction: column; gap: 4px; font-family: var(--font-mono); font-size: 10px; }
+.seq-param-card select, .seq-param-card input[type="number"] { font-size: 10px; width: 100%; }
+.seq-param-card label { display: flex; align-items: center; gap: 4px; color: var(--amber-bright); font-weight: 700; cursor: pointer; }
+.seq-sess-split { display: grid; grid-template-columns: 300px 1fr; gap: 12px; min-height: 360px; }
+.seq-sess-preview { display: flex; flex-direction: column; gap: 8px; border: 1px solid #222c38; border-radius: 3px; padding: 10px; }
+.seq-sess-preview svg { width: 100%; height: 190px; background: #0b0e12; border: 1px solid #1c232c; border-radius: 3px; }
+.seq-sess-meta { font-family: var(--font-mono); font-size: 10px; color: var(--text-1); line-height: 1.6; }
+.seq-sess-meta b { color: var(--amber-bright); font-weight: 600; }
+.seq-session-row.sel { background: rgba(255,159,28,0.12); }
+.seq-session-row { cursor: pointer; }
+.seq-session-list { max-height: 420px; overflow: auto; border: 1px solid #222c38; border-radius: 3px; }
+.seq-session-row { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid #18202a; font-family: var(--font-mono); font-size: 11px; }
+.seq-session-row:hover { background: #141a22; }
+.seq-session-row .nm { flex: 1; color: var(--text-0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seq-session-row .meta { color: var(--text-2); font-size: 9px; }
 .seq-editor { display: grid; grid-template-columns: auto repeat(4, minmax(70px, 1fr)) repeat(3, minmax(110px, 1.2fr)) auto; gap: 10px; align-items: end; }
 .seq-editor .param-row select { font-size: 11px; }
 .seq-gen-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px 12px; align-items: end; }
@@ -2290,6 +2407,11 @@ select:focus, input:focus { border-color: var(--amber); }
         <button id="btn-top-midilearn" class="hw-btn" title="Arm MIDI Learn, then click or turn any Knob A–P">MIDI<br/>LEARN</button>
       </div>
 
+      <div class="top-bpm" title="Current tempo (internal BPM or MIDI clock)">
+        <span class="silk-lbl">BPM <span id="top-bpm-ext" class="bpm-ext" hidden>EXT</span></span>
+        <b id="top-bpm">120.0</b>
+      </div>
+
       <div class="master-fader-wrap">
         <span class="silk-lbl">MASTER <span id="val-master-gain" style="color:var(--amber);">100%</span></span>
         <input id="rng-master-gain" class="master-fader" type="range" min="0" max="1.4" step="0.01" value="1" />
@@ -2363,6 +2485,7 @@ select:focus, input:focus { border-color: var(--amber); }
                 <div id="oled-cat-menu" class="oled-cat-menu" role="menu" aria-label="Filter presets by category"></div>
               </div>
             </div>
+            <div id="oled-layer" class="oled-layer" style="display:none"></div>
 
             <div class="oled-divider"></div>
 
@@ -2419,8 +2542,8 @@ select:focus, input:focus { border-color: var(--amber); }
               <span class="rail-lbl lit">MATRIX</span>
             </div>
             <div class="push-unit">
-              <button id="btn-rail-seq" class="hw-push" data-page="seq" title="Open the Step Sequencer of this preset (lit while it plays)"></button>
-              <span class="rail-lbl lit">SEQ</span>
+              <button id="btn-rail-seq" class="hw-push" title="SEQ: enable / disable this channel's sequencer (MANUAL: plays · TRANSPORT / KEY: armed). Lit while playing, outlined while armed."></button>
+              <span class="rail-lbl lit rail-lbl-link" data-page="seq" title="Open the Step Sequencer">SEQ &#9656;</span>
             </div>
           </div>
 
@@ -2447,6 +2570,26 @@ select:focus, input:focus { border-color: var(--amber); }
                 </button>
               </div>
               <span class="rail-lbl">FILTER</span>
+            </div>
+          </div>
+
+          <div class="rail-group latch-unit">
+            <div class="push-unit">
+              <button id="btn-latch" class="hw-push" title="LATCH: notes stay on after the keys are released (this MIDI CH)"></button>
+              <span id="lbl-latch" class="rail-lbl">LATCH</span>
+            </div>
+            <div class="push-unit">
+              <select id="sel-latch-hold" class="rail-sel" title="How many notes stay latched (1-6)">
+                <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+                <option value="4">4</option><option value="5">5</option><option value="6">6</option>
+              </select>
+              <span class="rail-lbl">HOLD</span>
+            </div>
+            <div class="push-unit">
+              <select id="sel-latch-mode" class="rail-sel" title="FIFO: a new note releases the oldest · BLOCK: new notes are ignored when HOLD notes are latched">
+                <option value="Fifo">FIFO</option><option value="Block">BLOCK</option>
+              </select>
+              <span class="rail-lbl">MODE</span>
             </div>
           </div>
 
@@ -2483,8 +2626,10 @@ select:focus, input:focus { border-color: var(--amber); }
         <div id="mixer-table-shell">
           <div class="mx-header mx-grid-cols">
             <span>MIDI CH</span>
-            <span style="text-align:center;">MUTE</span>
-            <span style="text-align:center;">SOLO</span>
+            <span style="text-align:center;" title="MIDI IN: the MIDI channel this part listens to. Parts on the same MIDI IN play together (layer).">IN</span>
+            <span style="text-align:center;" title="Mute">M</span>
+            <span style="text-align:center;" title="Solo">S</span>
+            <span style="text-align:center;" title="Accept MIDI Program Change on this channel">PC</span>
             <span>PRESET NAME</span>
             <span style="text-align:center;">OPEN</span>
             <span>VOLUME</span>
@@ -2531,14 +2676,16 @@ select:focus, input:focus { border-color: var(--amber); }
               <div class="param-row"><div class="param-label"><span>FRAME A</span></div><select id="sel-flt-a"></select></div>
               <div class="param-row"><div class="param-label"><span>FRAME B</span></div><select id="sel-flt-b"></select></div>
             </div>
+            <div class="knob-zone flt">
             <div class="param-row">
-              <div class="param-label"><span>Z-PLANE MORPH (A &harr; B)</span><b id="val-flt-morph">-55%</b></div>
+              <div class="param-label"><span>MORPH A&harr;B</span><b id="val-flt-morph">-55%</b></div>
               <input id="rng-flt-morph" class="param-slider" type="range" min="-1" max="1" step="0.01" value="-0.55" />
             </div>
             <div class="param-grid-3">
               <div class="param-row"><div class="param-label"><span>CUTOFF</span><b id="val-flt-cutoff">920 Hz</b></div><input id="rng-flt-cutoff" class="param-slider phosphor" type="range" min="0" max="1" step="0.002" value="0.55" /></div>
               <div class="param-row"><div class="param-label"><span>RESONANCE</span><b id="val-flt-res">62%</b></div><input id="rng-flt-res" class="param-slider cyan" type="range" min="0" max="0.96" step="0.01" value="0.62" /></div>
               <div class="param-row"><div class="param-label"><span>DRIVE</span><b id="val-flt-drive">48%</b></div><input id="rng-flt-drive" class="param-slider" type="range" min="0" max="1" step="0.01" value="0.48" /></div>
+            </div>
             </div>
           </div>
 
@@ -2558,6 +2705,7 @@ select:focus, input:focus { border-color: var(--amber); }
                 <option value="FmBell">Metallic FM Bell</option>
               </select>
             </div>
+            <div class="knob-zone osc">
             <div class="param-grid-2">
               <div class="param-row"><div class="param-label"><span>SUB</span><b id="val-synth-sub">32%</b></div><input id="rng-synth-sub" class="param-slider phosphor" type="range" min="0" max="1" step="0.01" value="0.32" /></div>
               <div class="param-row"><div class="param-label"><span>NOISE</span><b id="val-synth-noise">4%</b></div><input id="rng-synth-noise" class="param-slider phosphor" type="range" min="0" max="1" step="0.01" value="0.04" /></div>
@@ -2565,6 +2713,7 @@ select:focus, input:focus { border-color: var(--amber); }
               <div class="param-row"><div class="param-label"><span>FM AMT</span><b id="val-synth-fm">0%</b></div><input id="rng-synth-fm" class="param-slider" type="range" min="0" max="1" step="0.01" value="0" /></div>
             </div>
             <div class="param-row"><div class="param-label"><span>FM RATIO</span><b id="val-synth-fmratio">2.00x</b></div><input id="rng-synth-fmratio" class="param-slider" type="range" min="0.5" max="8" step="0.25" value="2" /></div>
+            </div>
           </div>
         </div>
 
@@ -2740,6 +2889,13 @@ select:focus, input:focus { border-color: var(--amber); }
             <label>DIRECTION <select id="sel-seq-dir"></select></label>
             <label>SWING <input id="rng-seq-swing" type="range" min="0" max="50" step="1" /> <b id="val-seq-swing">0%</b></label>
             <label>TRANSPOSE <input id="inp-seq-transpose" type="number" min="-48" max="48" /></label>
+            <label title="MANUAL: PLAY / learned trigger · TRANSPORT: MIDI Start/Stop · KEY: plays while a note is held">TRIGGER <select id="sel-seq-trigmode"><option value="Manual">MANUAL</option><option value="Transport">TRANSPORT</option><option value="Key">KEY</option></select></label>
+            <label title="STAY: fixed key · FOLLOW: the note received transposes the sequence from ROOT">KEY <select id="sel-seq-keymode"><option value="Stay">STAY</option><option value="Follow">FOLLOW</option></select></label>
+            <label>ROOT <select id="sel-seq-root"></select></label>
+            <label title="AUTO: the sequencers lock to incoming MIDI clock (24 PPQN) and run on the internal clock without it · INTERNAL: always the internal clock">SEQ CLOCK <select id="sel-seq-clock"><option value="Auto">AUTO (MIDI CLOCK)</option><option value="Internal">INTERNAL</option></select></label>
+            <label title="SEQ DENSITY (all sequencers, live): lower thins the weakest steps of the bar out; the pattern is not changed">SEQ DENSITY <input id="rng-seq-density" type="range" min="0" max="100" step="1" /> <b id="val-seq-density">100%</b></label>
+            <label title="MIDI CC that controls SEQ DENSITY">CC <input id="inp-seq-density-cc" type="number" min="0" max="127" placeholder="—" style="width:48px;" /></label>
+            <button id="btn-seq-density-learn" class="hw-btn" style="padding:3px 7px;" title="Move a controller to assign its CC to SEQ DENSITY">LEARN</button>
             <span style="flex:1;"></span>
             <span>PAGE</span>
             <span id="seq-pages" class="seq-pages"></span>
@@ -2748,13 +2904,16 @@ select:focus, input:focus { border-color: var(--amber); }
             <button id="btn-seq-double" class="hw-btn" title="Copy the steps after themselves and double the length (max 64)">DUPLICATE</button>
             <button id="btn-seq-clear" class="hw-btn danger">CLEAR</button>
           </div>
-          <div id="seq-grid" class="seq-grid" style="margin-top:10px;"></div>
-          <div class="mono" style="font-size:9px;color:var(--text-2);margin-top:6px;">Click a step to switch it on / off and edit it below &middot; mouse wheel on a step: note &plusmn;1 semitone (Shift: &plusmn;1 octave)</div>
+          <div class="seq-roll-wrap" style="margin-top:10px;">
+            <div id="seq-page-lbl" class="seq-page-lbl">A</div>
+            <div id="seq-grid" class="seq-grid"></div>
+          </div>
+          <div class="mono" style="font-size:9px;color:var(--text-2);margin-top:6px;">Drag a note up / down to change it (the range adapts to the notes) &middot; wheel: &plusmn;1 semitone (Shift &plusmn;1 octave) &middot; drag the velocity bar &middot; M mutes the step &middot; click the note name to edit the step below</div>
         </div>
 
         <div class="panel-box">
-          <div class="panel-head"><span class="panel-title">STEP <span id="seq-sel-lbl">01</span></span></div>
-          <div class="seq-editor" style="margin-top:8px;">
+          <div class="panel-head"><span class="panel-title"><button class="seq-fold" data-fold="seq-editor-body" title="Show / hide the step editor">&#9656;</button>STEP <span id="seq-sel-lbl">01</span></span></div>
+          <div id="seq-editor-body" class="seq-editor seq-foldable collapsed" style="margin-top:8px;">
             <label class="mono" style="font-size:10px;display:flex;align-items:center;gap:5px;cursor:pointer;"><input id="chk-seq-active" type="checkbox" /> ON</label>
             <div class="param-row"><div class="param-label"><span>NOTE 1</span></div><select id="sel-seq-note-0"></select></div>
             <div class="param-row"><div class="param-label"><span>NOTE 2</span></div><select id="sel-seq-note-1"></select></div>
@@ -2774,7 +2933,10 @@ select:focus, input:focus { border-color: var(--amber); }
         <div class="panel-box">
           <div class="panel-head">
             <span class="panel-title">SEQUENCE GENERATOR</span>
-            <button id="btn-seq-generate" class="hw-btn active" style="padding:3px 14px;">GENERATE</button>
+            <div class="seq-bar">
+              <button id="btn-seq-regen-vel" class="hw-btn phosphor" style="padding:3px 12px;" title="New velocities with the VELOCITY settings; notes unchanged">REGENERATE VELOCITY</button>
+              <button id="btn-seq-generate" class="hw-btn active" style="padding:3px 14px;">GENERATE</button>
+            </div>
           </div>
           <div class="seq-gen-grid" style="margin-top:8px;">
             <div class="param-row"><div class="param-label"><span>STYLE</span></div><select id="gen-seq-style"></select></div>
@@ -2791,6 +2953,36 @@ select:focus, input:focus { border-color: var(--amber); }
             <div class="param-row"><div class="param-label"><span>VOICES</span></div><select id="gen-seq-voices"></select></div>
             <div class="param-row"><div class="param-label"><span>ARP ORDER</span></div><select id="gen-seq-arpmode"></select></div>
             <div class="param-row"><div class="param-label"><span>ARP NOTES</span></div><select id="gen-seq-arpnotes"></select></div>
+            <div class="param-row"><div class="param-label"><span>VELOCITY</span></div><select id="gen-seq-velshape"></select></div>
+            <div class="param-row"><div class="param-label"><span>VEL MIN</span></div><input id="gen-seq-velmin" type="number" min="1" max="127" /></div>
+            <div class="param-row"><div class="param-label"><span>VEL MAX</span></div><input id="gen-seq-velmax" type="number" min="1" max="127" /></div>
+          </div>
+          <div class="seq-bar" style="margin-top:12px;">
+            <button class="seq-fold" data-fold="seq-lane-body" title="Show / hide the parameter lane">&#9656; PARAMETER LANE</button>
+            <select id="sel-seq-lane"></select>
+            <span class="mono" style="font-size:9px;color:var(--text-2);">Set where each P acts with DEST in STEP PARAMETERS (kept with the sequence); SEQ P1&ndash;P8 also exist as Modulation Matrix sources</span>
+          </div>
+          <div id="seq-lane-body" class="seq-roll-wrap seq-lane seq-foldable collapsed" style="margin-top:6px;">
+            <div id="seq-lane-lbl" class="seq-page-lbl">P1</div>
+            <div id="seq-lane" class="seq-grid"></div>
+          </div>
+          <div class="seq-bar" style="margin-top:12px;">
+            <span class="panel-title" style="font-size:10px;"><button class="seq-fold" data-fold="seq-param-grid" title="Show / hide the parameter generation">&#9656;</button>STEP PARAMETERS P1&ndash;P8</span>
+            <span class="mono" style="font-size:9px;color:var(--text-2);">GENERATE also makes the parameters switched on; REGENERATE PARAMETERS changes only them</span>
+            <span style="flex:1;"></span>
+            <button id="btn-seq-regen-params" class="hw-btn phosphor" style="padding:3px 12px;">REGENERATE PARAMETERS</button>
+          </div>
+          <div id="seq-param-grid" class="seq-param-grid seq-foldable collapsed"></div>
+        </div>
+
+        <div class="panel-box">
+          <div class="panel-head">
+            <span class="panel-title">SEQUENCE SESSION <b id="seq-session-count" style="color:var(--phosphor);margin-left:6px;">0</b></span>
+            <div class="seq-bar">
+              <span class="mono" style="font-size:9px;color:var(--text-2);">Every GENERATE is kept here; STORE keeps the sequence as edited</span>
+              <button id="btn-seq-store" class="hw-btn active" style="padding:3px 12px;">STORE CURRENT</button>
+              <button id="btn-seq-session-open" class="hw-btn phosphor" style="padding:3px 12px;" title="Preview, reload or delete the stored sequences">OPEN SESSION&hellip;</button>
+            </div>
           </div>
         </div>
       </section>
@@ -3316,6 +3508,29 @@ select:focus, input:focus { border-color: var(--amber); }
 </div>
 
 <!-- MODAL: SAVE PRESET / BANK / MULTI -->
+<div id="modal-seq-session" class="modal-backdrop">
+  <div class="modal-card" style="width:900px;max-width:94vw;">
+    <div class="modal-head">
+      <span class="modal-title">SEQUENCE SESSION <b id="seq-session-count2" style="color:var(--phosphor);margin-left:6px;">0</b></span>
+      <button id="btn-close-seq-session" class="hw-btn" style="padding:3px 9px;">CLOSE</button>
+    </div>
+    <div class="modal-body">
+      <div class="seq-sess-split">
+        <div id="seq-session-list" class="seq-session-list"></div>
+        <div class="seq-sess-preview">
+          <div id="seq-sess-title" class="panel-title">SELECT A SEQUENCE</div>
+          <svg id="seq-sess-svg" viewBox="0 0 640 190" preserveAspectRatio="none"></svg>
+          <div id="seq-sess-meta" class="seq-sess-meta"></div>
+          <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:auto;">
+            <button id="btn-seq-sess-delete" class="hw-btn danger" style="padding:3px 12px;" disabled>DELETE</button>
+            <button id="btn-seq-sess-reload" class="hw-btn active" style="padding:3px 14px;" disabled>RELOAD ON CH</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div id="modal-busy" class="modal-backdrop" aria-live="assertive" aria-busy="true">
   <div class="busy-box">
     <div class="busy-spinner"></div>
@@ -3494,6 +3709,7 @@ select:focus, input:focus { border-color: var(--amber); }
     ['Aftertouch', 'Aftertouch'], ['Env1', 'Env 1 (Amp)'], ['Env2', 'Env 2 (Filter)'], ['Env3', 'Env 3 (Aux)'],
     ['Lfo1', 'LFO 1'], ['Lfo2', 'LFO 2'],
     ...Array.from({ length: 16 }, (_, i) => [`Midi${String.fromCharCode(65 + i)}`, `MIDI ${String.fromCharCode(65 + i)}`]),
+    ...Array.from({ length: 8 }, (_, i) => [`SeqP${i + 1}`, `SEQ P${i + 1} (step param)`]),
   ];
 
   // Envelope stage destinations: Env1 = Amp, Env2 = Filter, Env3 = Pitch/Aux
@@ -3566,6 +3782,12 @@ select:focus, input:focus { border-color: var(--amber); }
           hits.push(`C${String(i + 1).padStart(2, '0')} ${modSourceLabel(sl.source)} ${pct > 0 ? '+' : ''}${pct}%`);
         }
       });
+      seqOf().p_routes.forEach((r, k) => {
+        if (r.dest !== 'Off' && Math.abs(r.amount) >= 0.01 && dests.includes(r.dest)) {
+          const pct = Math.round(r.amount * 100);
+          hits.push(`SEQ P${k + 1} (sequence) ${pct > 0 ? '+' : ''}${pct}%`);
+        }
+      });
       dot.classList.toggle('on', hits.length > 0);
       dot.title = hits.length ? `Modulated in Modulation Matrix:\n${hits.join('\n')}` : '';
     }
@@ -3600,6 +3822,7 @@ select:focus, input:focus { border-color: var(--amber); }
   const SHORT_SRC = {
     Lfo1: 'LFO1', Lfo2: 'LFO2', Env1: 'E1', Env2: 'E2', Env3: 'E3',
     Velocity: 'VEL', KeyTrack: 'KEY', ModWheel: 'MW', Aftertouch: 'AT',
+    ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`SeqP${i + 1}`, `SP${i + 1}`])),
   };
 
   const INSERT_FX_SPECS = {
@@ -4485,6 +4708,7 @@ select:focus, input:focus { border-color: var(--amber); }
     const pNum = String((activePresetIdx[selectedCh] || 0) + 1).padStart(2, '0');
     document.getElementById('oled-preset-title').textContent = `${pNum} ${presetDisplayName(selectedCh, p.name).toUpperCase()}`;
 
+    updateOledLayer();
     const filteredList = getMainFilteredPresets();
     const oledCatBtn = document.getElementById('oled-category');
     const oledCatLbl = document.getElementById('oled-category-label');
@@ -4530,6 +4754,11 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('lbl-tog-poles').textContent = is12dB ? '12dB (6P)' : '24dB (12P)';
 
     document.getElementById('btn-tog-drone').classList.toggle('down', droneActive);
+    const mx = ch.mix;
+    document.getElementById('btn-latch').classList.toggle('active', Boolean(mx.latch));
+    document.getElementById('lbl-latch').classList.toggle('lit', Boolean(mx.latch));
+    document.getElementById('sel-latch-hold').value = String(mx.latch_hold || 1);
+    document.getElementById('sel-latch-mode').value = mx.latch_mode || 'Fifo';
     document.getElementById('lbl-tog-drone').classList.toggle('lit', droneActive);
 
     updateMainVolumeFader();
@@ -4633,9 +4862,11 @@ select:focus, input:focus { border-color: var(--amber); }
           </label>
         </div>
         <div class="param-row"><div class="param-label"><span>SHAPE</span></div><select id="lfo-wave-${li}">${LFO_WAVES.map((w) => `<option value="${w}">${w}</option>`).join('')}</select></div>
-        <div class="param-row"><div class="param-label"><span>RATE</span><b id="lfo-rate-val-${li}">2.0 Hz</b></div><input id="lfo-rate-${li}" class="param-slider cyan" type="range" min="0.05" max="25" step="0.05" value="2" /></div>
         <div class="param-row"><div class="param-label"><span>CLOCK DIV</span></div><select id="lfo-div-${li}">${LFO_DIVS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
-        <div class="param-row"><div class="param-label"><span>DELAY</span><b id="lfo-dly-val-${li}">0ms</b></div><input id="lfo-dly-${li}" class="param-slider phosphor" type="range" min="0" max="2000" step="10" value="0" /></div>
+        <div class="lfo-knobs knob-zone">
+          <div class="param-row"><div class="param-label"><span>RATE</span><b id="lfo-rate-val-${li}">2.0 Hz</b></div><input id="lfo-rate-${li}" class="param-slider cyan" type="range" min="0.05" max="25" step="0.05" value="2" /></div>
+          <div class="param-row"><div class="param-label"><span>DELAY</span><b id="lfo-dly-val-${li}">0ms</b></div><input id="lfo-dly-${li}" class="param-slider phosphor" type="range" min="0" max="2000" step="10" value="0" /></div>
+        </div>
         <label class="mono" style="font-size:9px;display:flex;align-items:center;gap:4px;cursor:pointer;"><input id="lfo-ksync-${li}" type="checkbox" /> KEY SYNC</label>
       `;
       wrap.appendChild(box);
@@ -4786,8 +5017,7 @@ select:focus, input:focus { border-color: var(--amber); }
           : '#ff9f1c';
       const isCompact = Boolean(
         input.closest('#env-lfo-container') ||
-        input.closest('.fx-mod-row') ||
-        input.closest('#view-voice .param-grid-2')
+        input.closest('.fx-mod-row')
       );
 
       const knobEl = document.createElement('div');
@@ -5015,6 +5245,50 @@ select:focus, input:focus { border-color: var(--amber); }
     return bestId;
   }
 
+  // MIDI IN routing: the MIDI channel (0..15) part `idx` listens to (255 / missing = its own)
+  function midiInOf(idx) {
+    const v = rackState?.channels?.[idx]?.mix?.midi_in;
+    return Number.isInteger(v) && v >= 0 && v < 16 ? v : idx;
+  }
+
+  function midiInOptions(idx) {
+    const cur = midiInOf(idx);
+    return Array.from({ length: 16 }, (_, c) => `<option value="${c}"${c === cur ? ' selected' : ''}>${c + 1}</option>`).join('');
+  }
+
+  // Main panel: "LAYER > 1-2-3" under the category when the selected part shares its MIDI IN
+  function updateOledLayer() {
+    const el = document.getElementById('oled-layer');
+    if (!el || !rackState) return;
+    const src = midiInOf(selectedCh);
+    const layer = rackState.channels.map((_, p) => p).filter((p) => midiInOf(p) === src);
+    if (layer.length < 2) {
+      el.style.display = 'none';
+      return;
+    }
+    el.innerHTML = `LAYER &gt; ${layer.map((p) => (p === selectedCh ? `<span class="ly-cur">${p + 1}</span>` : `${p + 1}`)).join('-')}<span class="ly-in">MIDI IN ${src + 1}</span>`;
+    el.title = `CH ${selectedCh + 1} plays in a layer: ${layer.map((p) => `CH ${p + 1}`).join(' + ')} on MIDI IN ${src + 1}`;
+    el.style.display = '';
+  }
+
+  // Marks routed parts (cyan) and layers (parts sharing one MIDI IN, highlighted)
+  function refreshMidiInMarks() {
+    if (!rackState) return;
+    updateOledLayer();
+    const counts = new Array(16).fill(0);
+    rackState.channels.forEach((_, p) => { counts[midiInOf(p)]++; });
+    rackState.channels.forEach((_, p) => {
+      const el = document.getElementById(`ch-in-${p}`);
+      if (!el) return;
+      const src = midiInOf(p);
+      el.classList.toggle('layered', counts[src] > 1);
+      el.classList.toggle('routed', counts[src] <= 1 && src !== p);
+      el.title = counts[src] > 1
+        ? `Layer on MIDI IN ${src + 1}: ${rackState.channels.map((_, q) => q).filter((q) => midiInOf(q) === src).map((q) => `CH ${q + 1}`).join(' + ')}`
+        : `MIDI IN: MIDI channel CH ${p + 1} listens to. Same MIDI IN on several parts = layer.`;
+    });
+  }
+
   function renderMixerRack() {
     const rack = document.getElementById('mixer-rack');
     if (!rack || !rackState) return;
@@ -5042,8 +5316,10 @@ select:focus, input:focus { border-color: var(--amber); }
           </div>
           <div class="mx-meter-track"><div id="ch-meter-${idx}" class="mx-meter-fill"></div></div>
         </div>
+        <select id="ch-in-${idx}" class="mx-in-sel" title="MIDI IN: MIDI channel CH ${idx + 1} listens to. Same MIDI IN on several parts = layer.">${midiInOptions(idx)}</select>
         <button id="ch-m-${idx}" class="ch-btn${ch.mix.mute ? ' mute-on' : ''}" title="Mute MIDI CH ${idx + 1}">M</button>
         <button id="ch-s-${idx}" class="ch-btn${ch.mix.solo ? ' solo-on' : ''}" title="Solo MIDI CH ${idx + 1}">S</button>
+        <label class="mx-pc-cell" title="PC: accept MIDI Program Change on CH ${idx + 1} (off = ignore)"><input id="ch-pc-${idx}" type="checkbox" ${ch.mix.pc_enabled === false ? '' : 'checked'} /></label>
         <div id="ch-prog-${idx}" class="mx-preset-cell" title="${ch.program.name} — Click to select channel">
           <span class="mx-preset-name">${presetDisplayName(idx, ch.program.name)}</span>
           <span class="mx-preset-cat">${ch.program.category || 'SYNTH'}</span>
@@ -5076,6 +5352,21 @@ select:focus, input:focus { border-color: var(--amber); }
         ch.mix.solo = !ch.mix.solo;
         e.currentTarget.classList.toggle('solo-on', ch.mix.solo);
         pushMix();
+      });
+      row.querySelector(`#ch-in-${idx}`).addEventListener('change', (e) => {
+        const src = parseInt(e.currentTarget.value, 10);
+        ch.mix.midi_in = src === idx ? 255 : src;
+        pushMix();
+        refreshMidiInMarks();
+        const layer = rackState.channels.map((_, p) => p).filter((p) => midiInOf(p) === src);
+        showToast(layer.length > 1
+          ? `MIDI IN ${src + 1} -> layer: ${layer.map((p) => `CH ${p + 1}`).join(' + ')}`
+          : `CH ${idx + 1} listens to MIDI IN ${src + 1}`);
+      });
+      row.querySelector(`#ch-pc-${idx}`).addEventListener('change', (e) => {
+        ch.mix.pc_enabled = e.currentTarget.checked;
+        pushMix();
+        showToast(`CH ${idx + 1}: Program Change ${ch.mix.pc_enabled ? 'accepted' : 'ignored'}`);
       });
       row.querySelector(`#ch-prog-${idx}`).addEventListener('click', () => {
         selectChannel(idx);
@@ -5116,6 +5407,7 @@ select:focus, input:focus { border-color: var(--amber); }
         switchPage('main');
       });
     });
+    refreshMidiInMarks();
   }
 
   function selectChannel(idx) {
@@ -5197,7 +5489,7 @@ select:focus, input:focus { border-color: var(--amber); }
     updateModSourceUsage();
     updateVoiceModDots();
     if (activePage === 'seq') renderSeqView();
-    document.getElementById('btn-rail-seq').classList.toggle('active', seqPlayheads[selectedCh] !== SEQ_STOPPED);
+    updateRailSeq();
 
     drawZPlaneCanvas('zplane-canvas', true);
     syncPresetFxView();
@@ -6628,11 +6920,29 @@ select:focus, input:focus { border-color: var(--amber); }
     }
   }
 
+  let topBpmShown = '';
+  function setTopBpm(bpm) {
+    const txt = (Math.round(bpm * 10) / 10).toFixed(1);
+    if (txt === topBpmShown) return;
+    topBpmShown = txt;
+    document.getElementById('top-bpm').textContent = txt;
+  }
+
   function applyTelemetryFrame(f) {
     const cpuStr = `${f.cpu_percent.toFixed(1)}%`;
     const voxStr = `${f.active_voices}/${f.max_voices}`;
     document.getElementById('rail-cpu').textContent = cpuStr;
     document.getElementById('rail-voices').textContent = voxStr;
+    if (typeof f.bpm === 'number') setTopBpm(f.bpm);
+    if (typeof f.ext_clock_active === 'boolean') {
+      const ext = document.getElementById('top-bpm-ext');
+      if (ext.hidden === f.ext_clock_active) ext.hidden = !f.ext_clock_active;
+    }
+    if (typeof f.seq_clock_mode === 'number') {
+      const sel = document.getElementById('sel-seq-clock');
+      const v = f.seq_clock_mode === 1 ? 'Internal' : 'Auto';
+      if (sel.value !== v && document.activeElement !== sel) sel.value = v;
+    }
     document.getElementById('diag-cpu').textContent = cpuStr;
     document.getElementById('diag-voices').textContent = `${f.active_voices} / ${f.max_voices}`;
     const awakeEl = document.getElementById('diag-awake');
@@ -6849,6 +7159,17 @@ select:focus, input:focus { border-color: var(--amber); }
     mainFltCanvas.addEventListener('mousedown', (e) => { fltDrag = true; applyFltDrag(e); });
     window.addEventListener('mousemove', (e) => { if (fltDrag) applyFltDrag(e); });
     window.addEventListener('mouseup', () => { fltDrag = false; });
+
+    // LATCH (per MIDI CH, kept in the channel mix)
+    const pushLatch = (patch) => {
+      const ch = rackState.channels[selectedCh];
+      ch.mix = { ...ch.mix, latch_hold: ch.mix.latch_hold || 1, latch_mode: ch.mix.latch_mode || 'Fifo', ...patch };
+      if (IS_TAURI) invoke('channel_set_mix', { channel: selectedCh, mix: ch.mix });
+      syncMainPanel();
+    };
+    document.getElementById('btn-latch').addEventListener('click', () => pushLatch({ latch: !rackState.channels[selectedCh].mix.latch }));
+    document.getElementById('sel-latch-hold').addEventListener('change', (e) => pushLatch({ latch_hold: parseInt(e.target.value, 10) }));
+    document.getElementById('sel-latch-mode').addEventListener('change', (e) => pushLatch({ latch_mode: e.target.value }));
 
     // Bottom Rail Controls (Waveform, Filter, 24dB/12dB, Poly/Drone)
     window.addEventListener('resize', layoutKnobBank);
@@ -7161,6 +7482,7 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('inp-bpm').addEventListener('change', (e) => {
       const bpm = Math.max(30, Math.min(300, parseFloat(e.target.value) || 120));
       rackState.bpm = bpm;
+      setTopBpm(bpm);
       if (IS_TAURI) invoke('set_bpm', { bpm });
     });
     document.getElementById('btn-midi-panic').addEventListener('click', () => {
@@ -7819,7 +8141,14 @@ select:focus, input:focus { border-color: var(--amber); }
   // happens here and sends the result to the engine.
   const SEQ_MAX = 64;
   const SEQ_PAGE = 16;
-  const SEQ_RATES = [['Div1_4', '1/4'], ['Div1_8', '1/8'], ['Div1_8T', '1/8T'], ['Div1_16', '1/16'], ['Div1_16T', '1/16T'], ['Div1_32', '1/32']];
+  const SEQ_RATES = [
+    ['Div1_128', '1/128'], ['Div1_64T', '1/64T'], ['Div1_64', '1/64'], ['Div1_64D', '1/64.'],
+    ['Div1_32T', '1/32T'], ['Div1_32', '1/32'], ['Div1_32D', '1/32.'],
+    ['Div1_16', '1/16'], ['Div1_16T', '1/16T'], ['Div1_16D', '1/16.'],
+    ['Div1_8', '1/8'], ['Div1_8T', '1/8T'], ['Div1_8D', '1/8.'],
+    ['Div1_4', '1/4'], ['Div1_4T', '1/4T'], ['Div1_4D', '1/4.'],
+    ['Div1_2', '1/2'], ['Div1_2D', '1/2.'], ['Div1_1', '1/1'], ['Div2_1', '2/1'], ['Div3_1', '3/1'], ['Div4_1', '4/1'],
+  ];
   const SEQ_DIRS = [['Forward', 'FORWARD'], ['Reverse', 'REVERSE'], ['PingPong', 'PING-PONG'], ['Random', 'RANDOM']];
   const SEQ_NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   const seqNoteName = (n) => `${SEQ_NOTE_NAMES[((n % 12) + 12) % 12]}${Math.floor(n / 12) - 1}`;
@@ -7831,11 +8160,18 @@ select:focus, input:focus { border-color: var(--amber); }
   let seqLearnCh = null; // channel whose trigger MIDI Learn is armed from the UI
   const seqPushTimers = {};
 
-  const seqDefaultStep = () => ({ active: false, notes: [60], velocity: 100, gate: 75, tie: false, accent: false, probability: 100 });
+  const SEQ_NPARAMS = 8;
+  const seqDefaultStep = () => ({ active: false, notes: [60], velocity: 100, gate: 75, tie: false, accent: false, probability: 100, params: new Array(SEQ_NPARAMS).fill(64) });
+  const SEQ_PARAM_SHAPES = [['rnd', 'RANDOM'], ['up', 'RAMP UP'], ['down', 'RAMP DOWN'], ['tri', 'TRIANGLE'], ['sine', 'SINE']];
+  const seqDefaultParamGen = (i) => ({ on: i === 0, shape: 'rnd', base: 64, amount: 50 });
+  let seqLane = 0;
+  let seqSession = [];
   const seqDefaultGen = () => ({
     style: 'House', key: 'C', scale: 'Minor', octave: 3, octaveRange: 1, density: 50,
     melodyMode: 'line', rhythmMode: 'weighted', syncopation: 30, euclidRotation: 0,
     chords: 'off', voices: 3, arpMode: 'up', arpNotes: 'chord',
+    params: Array.from({ length: SEQ_NPARAMS }, (_, i) => seqDefaultParamGen(i)),
+    velShape: 'rnd', velMin: 80, velMax: 115,
   });
 
   /** The channel's sequence, completed with defaults (old presets have none). */
@@ -7852,9 +8188,17 @@ select:focus, input:focus { border-color: var(--amber); }
     if (q.trigger === undefined) q.trigger = null;
     if (!Array.isArray(q.steps)) q.steps = [];
     while (q.steps.length < SEQ_MAX) q.steps.push(seqDefaultStep());
-    q.steps = q.steps.map((st) => ({ ...seqDefaultStep(), ...st, notes: Array.isArray(st.notes) && st.notes.length ? st.notes.slice(0, 4) : [60] }));
+    q.steps = q.steps.map((st) => {
+      const params = Array.isArray(st.params) ? st.params.slice(0, SEQ_NPARAMS) : [];
+      while (params.length < SEQ_NPARAMS) params.push(64);
+      return { ...seqDefaultStep(), ...st, notes: Array.isArray(st.notes) && st.notes.length ? st.notes.slice(0, 4) : [60], params };
+    });
+    if (!Array.isArray(q.p_routes)) q.p_routes = [];
+    q.p_routes = Array.from({ length: SEQ_NPARAMS }, (_, i) => ({ dest: 'Off', amount: 0, ...(q.p_routes[i] || {}) }));
     if (!q.gen || typeof q.gen !== 'object') q.gen = seqDefaultGen();
     q.gen = { ...seqDefaultGen(), ...q.gen };
+    if (!Array.isArray(q.gen.params)) q.gen.params = [];
+    q.gen.params = Array.from({ length: SEQ_NPARAMS }, (_, i) => ({ ...seqDefaultParamGen(i), ...(q.gen.params[i] || {}) }));
     return q;
   }
 
@@ -7887,38 +8231,57 @@ select:focus, input:focus { border-color: var(--amber); }
     return n.length > 1 ? `${seqNoteName(n[0])}+${n.length - 1}` : seqNoteName(n[0]);
   }
 
+  /** Note range shown by the step columns: the notes of the active steps, at least an octave, a semitone of margin. */
+  function seqNoteRange(q) {
+    const inLen = q.steps.slice(0, q.length);
+    const onNotes = inLen.filter((st) => st.active).flatMap((st) => st.notes);
+    const notes = onNotes.length ? onNotes : inLen.flatMap((st) => st.notes);
+    let lo = Math.min(...notes);
+    let hi = Math.max(...notes);
+    if (hi - lo < 12) {
+      const mid = (hi + lo) / 2;
+      lo = Math.floor(mid - 6);
+      hi = Math.ceil(mid + 6);
+    }
+    return { lo: Math.max(0, lo - 1), hi: Math.min(127, hi + 1) };
+  }
+  let seqRangeFrozen = null; // kept while a note is dragged, so the scale doesn't move under the mouse
+  const seqNoteTop = (n, r) => Math.max(2, Math.min(98, 6 + ((r.hi - n) / Math.max(1, r.hi - r.lo)) * 88));
+
   function renderSeqGrid() {
     const q = seqOf();
-    const grid = document.getElementById('seq-grid');
+    const r = seqRangeFrozen || seqNoteRange(q);
     const base = seqPage * SEQ_PAGE;
     let html = '';
+    let lane = '';
     for (let k = 0; k < SEQ_PAGE; k++) {
       const i = base + k;
       const st = q.steps[i];
-      const cls = ['seq-step'];
-      if (st.active) cls.push('on');
+      const cls = ['seqc'];
+      if (!st.active) cls.push('muted');
       if (i === seqSel) cls.push('sel');
-      if (k % 4 === 0) cls.push('beat');
       if (i >= q.length) cls.push('out');
       if (seqPlayheads[selectedCh] === i) cls.push('playing');
-      const flags = [
-        st.accent ? '<span class="acc">ACC</span>' : '',
-        st.tie ? '<span class="tie">TIE</span>' : '',
-        st.probability < 100 ? `<span class="prob">${st.probability}%</span>` : '',
-      ].join('');
+      const bars = st.notes.map((n) => `<i style="top:${seqNoteTop(n, r).toFixed(1)}%"></i>`).join('');
       html += `<div class="${cls.join(' ')}" data-si="${i}" title="Step ${i + 1}">
-        <span class="seq-num">${String(i + 1).padStart(2, '0')}</span>
-        <span class="seq-led"></span>
-        <span class="seq-note">${seqStepNoteText(st)}</span>
-        <span class="seq-vel"><i style="height:${Math.round((st.velocity / 127) * 100)}%"></i></span>
-        <span class="seq-flags">${flags}</span>
+        <div class="seqc-roll" data-roll="${i}">${bars}</div>
+        <div class="seqc-note" data-pick="${i}">${seqStepNoteText(st)}</div>
+        <div class="seqc-vel" data-vel="${i}" title="Velocity ${st.velocity}${st.accent ? ' · accent' : ''}"><i class="${st.accent ? 'acc' : ''}" style="width:${Math.round((st.velocity / 127) * 100)}%"></i></div>
+        <button class="seqc-mute${st.active ? '' : ' on'}" data-mute="${i}" title="Mute step">M</button>
+      </div>`;
+      const pv = st.params[seqLane];
+      lane += `<div class="${cls.join(' ')}" data-si="${i}">
+        <div class="seqc-roll" data-lane="${i}" title="P${seqLane + 1} = ${pv}"><b style="height:${Math.round((pv / 127) * 100)}%"></b></div>
+        <div class="seqc-note">${pv}</div>
       </div>`;
     }
-    grid.innerHTML = html;
-    // page buttons: pages beyond the length dimmed
+    document.getElementById('seq-grid').innerHTML = html;
+    document.getElementById('seq-lane').innerHTML = lane;
+    document.getElementById('seq-page-lbl').textContent = 'ABCD'[seqPage];
+    document.getElementById('seq-lane-lbl').textContent = `P${seqLane + 1}`;
     const pages = document.getElementById('seq-pages');
     pages.innerHTML = [0, 1, 2, 3].map((pg) =>
-      `<button class="hw-btn${pg === seqPage ? ' active' : ''}${pg * SEQ_PAGE >= q.length ? ' empty' : ''}" data-seqpage="${pg}">${pg * 16 + 1}-${pg * 16 + 16}</button>`
+      `<button class="hw-btn${pg === seqPage ? ' active' : ''}${pg * SEQ_PAGE >= q.length ? ' empty' : ''}" data-seqpage="${pg}" title="Steps ${pg * 16 + 1}-${pg * 16 + 16}">${'ABCD'[pg]}</button>`
     ).join('');
   }
 
@@ -7950,6 +8313,9 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('rng-seq-swing').value = String(Math.round(q.swing * 100));
     document.getElementById('val-seq-swing').textContent = `${Math.round(q.swing * 100)}%`;
     document.getElementById('inp-seq-transpose').value = String(q.transpose);
+    document.getElementById('sel-seq-trigmode').value = q.trigger_mode || 'Manual';
+    document.getElementById('sel-seq-keymode').value = q.key_mode || 'Stay';
+    document.getElementById('sel-seq-root').value = String(q.root_note ?? 60);
     document.getElementById('seq-trig-lbl').textContent = seqTriggerText(q.trigger);
     document.getElementById('sel-seq-trig-ch').value = q.trigger ? String(Math.min(16, q.trigger.channel)) : '16';
     document.getElementById('sel-seq-trig-ch').disabled = !q.trigger;
@@ -7970,10 +8336,32 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('gen-seq-voices').value = String(g.voices);
     document.getElementById('gen-seq-arpmode').value = g.arpMode;
     document.getElementById('gen-seq-arpnotes').value = g.arpNotes;
+    document.getElementById('gen-seq-velshape').value = g.velShape;
+    document.getElementById('gen-seq-velmin').value = String(g.velMin);
+    document.getElementById('gen-seq-velmax').value = String(g.velMax);
     if (seqSel >= SEQ_MAX) seqSel = 0;
+    renderSeqParamCards();
+    seqRefreshLaneSelect();
+    renderSeqSession();
     renderSeqGrid();
     renderSeqEditor();
     updateSeqTransport();
+  }
+
+  /** SEQ rail button: lit while playing, outlined while enabled and waiting (TRANSPORT / KEY). */
+  function updateRailSeq() {
+    if (!rackState) return;
+    const playing = seqPlayheads[selectedCh] !== SEQ_STOPPED;
+    const enabled = Boolean(rackState.channels[selectedCh].mix.seq_enabled);
+    const btn = document.getElementById('btn-rail-seq');
+    btn.classList.toggle('active', playing);
+    btn.classList.toggle('armed', enabled && !playing);
+  }
+  function setSeqEnabled(chIdx, enabled) {
+    const ch = rackState.channels[chIdx];
+    ch.mix = { ...ch.mix, seq_enabled: enabled };
+    if (IS_TAURI) invoke('channel_set_mix', { channel: chIdx, mix: ch.mix });
+    updateRailSeq();
   }
 
   function updateSeqTransport() {
@@ -7981,7 +8369,7 @@ select:focus, input:focus { border-color: var(--amber); }
     const btn = document.getElementById('btn-seq-play');
     btn.innerHTML = playing ? '&#9632; STOP' : '&#9654; PLAY';
     btn.classList.toggle('playing', playing);
-    document.getElementById('btn-rail-seq').classList.toggle('active', playing);
+    updateRailSeq();
     const learn = document.getElementById('btn-seq-learn');
     learn.textContent = seqLearnCh === selectedCh ? 'WAITING MIDI…' : 'MIDI LEARN';
     learn.classList.toggle('active', seqLearnCh === selectedCh);
@@ -7989,13 +8377,37 @@ select:focus, input:focus { border-color: var(--amber); }
 
   function updateSeqPlayhead() {
     const head = seqPlayheads[selectedCh];
-    document.querySelectorAll('#seq-grid .seq-step').forEach((el) => {
+    document.querySelectorAll('#seq-grid .seqc, #seq-lane .seqc').forEach((el) => {
       el.classList.toggle('playing', Number(el.dataset.si) === head);
     });
   }
 
   /** Telemetry: playheads, the SEQ button, and a trigger learned in the engine. */
+  let seqDensityShown = null;
+  let seqDensityCcShown;
+  let seqDensityDragging = false;
+  function applySeqDensityTelemetry(f) {
+    if (typeof f.seq_density !== 'number') return;
+    const pct = Math.round(f.seq_density * 100);
+    if (pct !== seqDensityShown && !seqDensityDragging) {
+      seqDensityShown = pct;
+      document.getElementById('rng-seq-density').value = String(pct);
+      document.getElementById('val-seq-density').textContent = `${pct}%`;
+    }
+    const cc = f.seq_density_cc === null || f.seq_density_cc === undefined ? null : f.seq_density_cc;
+    const learn = document.getElementById('btn-seq-density-learn');
+    learn.textContent = f.seq_density_learn ? 'WAIT…' : 'LEARN';
+    learn.classList.toggle('active', Boolean(f.seq_density_learn));
+    if (cc !== seqDensityCcShown) {
+      // a CC learned in the engine: keep it (saved with the device settings)
+      if (seqDensityCcShown !== undefined && cc !== null && IS_TAURI) invoke('seq_set_density_cc', { cc, learn: false });
+      seqDensityCcShown = cc;
+      document.getElementById('inp-seq-density-cc').value = cc === null ? '' : String(cc);
+    }
+  }
+
   function applySeqTelemetry(f) {
+    applySeqDensityTelemetry(f);
     if (!Array.isArray(f.seq_steps)) return;
     const prevHead = seqPlayheads[selectedCh];
     const wasPlaying = prevHead !== SEQ_STOPPED;
@@ -8005,7 +8417,7 @@ select:focus, input:focus { border-color: var(--amber); }
       if (seqPlayheads[selectedCh] !== prevHead) updateSeqPlayhead();
       if (wasPlaying !== nowPlaying) updateSeqTransport();
     } else if (wasPlaying !== nowPlaying) {
-      document.getElementById('btn-rail-seq').classList.toggle('active', nowPlaying);
+      updateRailSeq();
     }
     // MIDI Learn done: copy the learned trigger into the sequence (saved with the preset)
     if (seqLearnCh !== null && (f.seq_learn_armed === null || f.seq_learn_armed === undefined)) {
@@ -8032,8 +8444,9 @@ select:focus, input:focus { border-color: var(--amber); }
   function seqAudition(st) {
     if (!IS_TAURI) return;
     const notes = st.notes.map((n) => Math.max(0, Math.min(127, n + (seqOf().transpose || 0))));
-    notes.forEach((note) => invoke('channel_trigger_note', { channel: selectedCh, note, velocity: st.velocity, noteOn: true }));
-    setTimeout(() => notes.forEach((note) => invoke('channel_trigger_note', { channel: selectedCh, note, velocity: 0, noteOn: false })), 280);
+    // direct: the note sounds even when the sequencer takes the channel's notes (KEY / FOLLOW)
+    notes.forEach((note) => invoke('channel_trigger_note', { channel: selectedCh, note, velocity: st.velocity, noteOn: true, direct: true }));
+    setTimeout(() => notes.forEach((note) => invoke('channel_trigger_note', { channel: selectedCh, note, velocity: 0, noteOn: false, direct: true })), 280);
   }
 
   function initSequencerView() {
@@ -8042,7 +8455,7 @@ select:focus, input:focus { border-color: var(--amber); }
     fillSelect('sel-seq-trig-ch', [...Array.from({ length: 16 }, (_, i) => [i, `MIDI CH ${i + 1}`]), [16, 'ANY CH']]);
     const noteOpts = Array.from({ length: 128 }, (_, n) => [n, `${seqNoteName(n)} (${n})`]);
     for (let n = 0; n < 4; n++) fillSelect(`sel-seq-note-${n}`, n === 0 ? noteOpts : [['', '—'], ...noteOpts]);
-    fillSelect('gen-seq-style', Object.keys(SEQ_STYLES).map((k) => [k, k]));
+    fillSelect('gen-seq-style', Object.keys(SEQ_STYLES).map((k) => [k, SEQ_BASS_STYLES.includes(k) ? `Bass · ${k}` : k]));
     fillSelect('gen-seq-key', SEQ_NOTE_NAMES.map((k) => [k, k]));
     fillSelect('gen-seq-scale', Object.keys(SEQ_SCALES).map((k) => [k, k]));
     fillSelect('gen-seq-octave', [1, 2, 3, 4, 5, 6].map((o) => [o, `C${o}`]));
@@ -8053,10 +8466,29 @@ select:focus, input:focus { border-color: var(--amber); }
     fillSelect('gen-seq-voices', [1, 2, 3, 4].map((v) => [v, String(v)]));
     fillSelect('gen-seq-arpmode', [['up', 'UP'], ['down', 'DOWN'], ['updown', 'UP-DOWN'], ['random', 'RANDOM']]);
     fillSelect('gen-seq-arpnotes', [['chord', 'TRIAD'], ['chord7', 'TRIAD + 7TH'], ['scale', 'SCALE']]);
+    fillSelect('gen-seq-velshape', SEQ_PARAM_SHAPES);
 
     // transport & trigger
+    document.getElementById('btn-rail-seq').addEventListener('click', () => {
+      const ch = rackState.channels[selectedCh];
+      const on = !ch.mix.seq_enabled;
+      setSeqEnabled(selectedCh, on);
+      const mode = seqOf().trigger_mode || 'Manual';
+      showToast(`SEQ CH ${selectedCh + 1} ${on ? (mode === 'Manual' ? 'ON · playing' : `ON · armed (${mode.toUpperCase()})`) : 'OFF'}`);
+    });
     document.getElementById('btn-seq-play').addEventListener('click', () => {
       const play = seqPlayheads[selectedCh] === SEQ_STOPPED;
+      if (play && !rackState.channels[selectedCh].mix.seq_enabled) {
+        // PLAY enables the sequencer too (MANUAL: enabling starts it)
+        const ch = rackState.channels[selectedCh];
+        ch.mix = { ...ch.mix, seq_enabled: true };
+        if (IS_TAURI) invoke('channel_set_mix', { channel: selectedCh, mix: ch.mix });
+        if ((seqOf().trigger_mode || 'Manual') === 'Manual') { updateRailSeq(); return; }
+      }
+      if (!play && (seqOf().trigger_mode || 'Manual') === 'Manual' && rackState.channels[selectedCh].mix.seq_enabled) {
+        setSeqEnabled(selectedCh, false); // MANUAL: STOP also disables (the engine stops it)
+        return;
+      }
       if (IS_TAURI) invoke('seq_play', { channel: selectedCh, play });
       else showToast('Sequencer playback runs in the desktop app');
     });
@@ -8092,6 +8524,29 @@ select:focus, input:focus { border-color: var(--amber); }
       renderSeqView();
     });
     document.getElementById('sel-seq-rate').addEventListener('change', (e) => { seqOf().rate = e.target.value; pushSeq(); });
+    fillSelect('sel-seq-root', Array.from({ length: 128 }, (_, n) => [n, `${seqNoteName(n)} (${n})`]));
+    document.getElementById('sel-seq-trigmode').addEventListener('change', (e) => { seqOf().trigger_mode = e.target.value; pushSeq(); });
+    document.getElementById('sel-seq-clock').addEventListener('change', (e) => {
+      if (IS_TAURI) invoke('seq_set_clock', { mode: e.target.value });
+    });
+    const dens = document.getElementById('rng-seq-density');
+    dens.value = '100';
+    dens.addEventListener('input', () => {
+      seqDensityDragging = true;
+      document.getElementById('val-seq-density').textContent = `${dens.value}%`;
+      if (IS_TAURI) invoke('seq_set_density', { value: parseInt(dens.value, 10) / 100 });
+    });
+    dens.addEventListener('change', () => { seqDensityDragging = false; });
+    document.getElementById('inp-seq-density-cc').addEventListener('change', (e) => {
+      const v = e.target.value === '' ? null : Math.max(0, Math.min(127, parseInt(e.target.value, 10) || 0));
+      if (IS_TAURI) invoke('seq_set_density_cc', { cc: v, learn: false });
+    });
+    document.getElementById('btn-seq-density-learn').addEventListener('click', () => {
+      if (IS_TAURI) invoke('seq_set_density_cc', { cc: null, learn: true });
+      showToast('Move a controller: its CC will control SEQ DENSITY');
+    });
+    document.getElementById('sel-seq-keymode').addEventListener('change', (e) => { seqOf().key_mode = e.target.value; pushSeq(); });
+    document.getElementById('sel-seq-root').addEventListener('change', (e) => { seqOf().root_note = parseInt(e.target.value, 10); pushSeq(); });
     document.getElementById('sel-seq-dir').addEventListener('change', (e) => { seqOf().direction = e.target.value; pushSeq(); });
     document.getElementById('rng-seq-swing').addEventListener('input', (e) => {
       seqOf().swing = (parseInt(e.target.value, 10) || 0) / 100;
@@ -8136,27 +8591,215 @@ select:focus, input:focus { border-color: var(--amber); }
       renderSeqView();
     });
 
-    // grid: click toggles + selects; wheel changes the note
+    // collapsible sections (collapsed by default)
+    const setFold = (btn, open) => {
+      const body = document.getElementById(btn.dataset.fold);
+      if (!body) return;
+      body.classList.toggle('collapsed', !open);
+      btn.innerHTML = btn.innerHTML.replace(/^(&#9656;|&#9662;|▸|▾)/, open ? '&#9662;' : '&#9656;');
+    };
+    document.getElementById('view-seq').addEventListener('click', (e) => {
+      const btn = e.target.closest('.seq-fold');
+      if (!btn) return;
+      setFold(btn, document.getElementById(btn.dataset.fold).classList.contains('collapsed'));
+    });
+    const openEditor = () => setFold(document.querySelector('.seq-fold[data-fold="seq-editor-body"]'), true);
+
+    // grid: drag notes / velocity / parameter values, M mutes, the note name selects the step
+    let drag = null;
     const grid = document.getElementById('seq-grid');
-    grid.addEventListener('click', (e) => {
-      const cell = e.target.closest('.seq-step');
+    const laneEl = document.getElementById('seq-lane');
+    grid.addEventListener('mousedown', (e) => {
+      const q = seqOf();
+      const roll = e.target.closest('[data-roll]');
+      const vel = e.target.closest('[data-vel]');
+      if (roll) {
+        const i = Number(roll.dataset.roll);
+        seqRangeFrozen = seqNoteRange(q);
+        const rect = roll.getBoundingClientRect();
+        drag = { kind: 'note', i, y0: e.clientY, notes0: q.steps[i].notes.slice(), pxPerSemi: (rect.height * 0.88) / Math.max(1, seqRangeFrozen.hi - seqRangeFrozen.lo), moved: false };
+        seqSel = i;
+        e.preventDefault();
+      } else if (vel) {
+        const i = Number(vel.dataset.vel);
+        drag = { kind: 'vel', i, el: vel };
+        setVel(e);
+        e.preventDefault();
+      }
+    });
+    const setVel = (e) => {
+      const rect = drag.el.getBoundingClientRect();
+      const v = Math.max(1, Math.min(127, Math.round(((e.clientX - rect.left) / rect.width) * 127)));
+      seqOf().steps[drag.i].velocity = v;
+      renderSeqGrid();
+      drag.el = document.querySelector(`#seq-grid [data-vel="${drag.i}"]`);
+    };
+    laneEl.addEventListener('mousedown', (e) => {
+      const cell = e.target.closest('[data-lane]');
       if (!cell) return;
-      const i = Number(cell.dataset.si);
-      const st = seqOf().steps[i];
-      seqSel = i;
-      seqSetStep(i, { active: !st.active });
-      if (!st.active) seqAudition(st);
+      drag = { kind: 'lane', i: Number(cell.dataset.lane) };
+      setLane(e, cell);
+      e.preventDefault();
+    });
+    const setLane = (e, cellEl) => {
+      const el = cellEl || document.querySelector(`#seq-lane [data-lane="${drag.i}"]`);
+      const rect = el.getBoundingClientRect();
+      const v = Math.max(0, Math.min(127, Math.round((1 - (e.clientY - rect.top) / rect.height) * 127)));
+      seqOf().steps[drag.i].params[seqLane] = v;
+      renderSeqGrid();
+    };
+    window.addEventListener('mousemove', (e) => {
+      if (!drag) return;
+      if (drag.kind === 'note') {
+        const d = Math.round((drag.y0 - e.clientY) / drag.pxPerSemi);
+        if (d !== 0) drag.moved = true;
+        const st = seqOf().steps[drag.i];
+        st.notes = drag.notes0.map((n) => Math.max(0, Math.min(127, n + d)));
+        renderSeqGrid();
+      } else if (drag.kind === 'vel') {
+        setVel(e);
+      } else if (drag.kind === 'lane') {
+        // move across columns while dragging: the column under the mouse takes the value
+        const over = document.elementFromPoint(e.clientX, e.clientY);
+        const cell = over && over.closest ? over.closest('#seq-lane [data-lane]') : null;
+        if (cell) drag.i = Number(cell.dataset.lane);
+        setLane(e, cell);
+      }
+    });
+    window.addEventListener('mouseup', () => {
+      if (!drag) return;
+      const d = drag;
+      drag = null;
+      seqRangeFrozen = null;
+      if (d.kind === 'note' && d.moved) seqAudition(seqOf().steps[d.i]);
+      pushSeq();
+      renderSeqGrid();
+      renderSeqEditor();
+    });
+    grid.addEventListener('click', (e) => {
+      const m = e.target.closest('[data-mute]');
+      if (m) {
+        const i = Number(m.dataset.mute);
+        seqSetStep(i, { active: !seqOf().steps[i].active });
+        return;
+      }
+      const pick = e.target.closest('[data-pick]');
+      if (pick) {
+        seqSel = Number(pick.dataset.pick);
+        renderSeqGrid();
+        renderSeqEditor();
+        openEditor();
+        seqAudition(seqOf().steps[seqSel]);
+      }
     });
     grid.addEventListener('wheel', (e) => {
-      const cell = e.target.closest('.seq-step');
+      const cell = e.target.closest('[data-roll]');
       if (!cell) return;
       e.preventDefault();
-      const i = Number(cell.dataset.si);
+      const i = Number(cell.dataset.roll);
       const st = seqOf().steps[i];
       const d = (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 12 : 1);
       seqSel = i;
       seqSetStep(i, { notes: st.notes.map((n) => Math.max(0, Math.min(127, n + d))) });
     }, { passive: false });
+    seqRefreshLaneSelect();
+    document.getElementById('sel-seq-lane').addEventListener('change', (e) => { seqLane = parseInt(e.target.value, 10) || 0; renderSeqGrid(); });
+
+    // step parameters generation (P1..P8)
+    document.getElementById('seq-param-grid').addEventListener('change', (e) => {
+      const pr = e.target.closest('[data-pr]');
+      if (pr) {
+        const [k, key] = pr.dataset.pr.split(':');
+        const r = seqOf().p_routes[Number(k)];
+        if (key === 'dest') {
+          r.dest = pr.value;
+          if (r.dest !== 'Off' && Math.abs(r.amount) < 0.01) r.amount = 0.5;
+        } else {
+          r.amount = Math.max(-100, Math.min(100, parseInt(pr.value, 10) || 0)) / 100;
+        }
+        pushSeq();
+        renderSeqParamCards();
+        seqRefreshLaneSelect();
+        updateVoiceModDots();
+        return;
+      }
+      const el = e.target.closest('[data-pg]');
+      if (!el) return;
+      const [k, key] = el.dataset.pg.split(':');
+      const pg = seqOf().gen.params[Number(k)];
+      pg[key] = el.type === 'checkbox' ? el.checked : key === 'shape' ? el.value : Math.max(0, Math.min(key === 'base' ? 127 : 100, parseInt(el.value, 10) || 0));
+      pushSeq();
+    });
+    document.getElementById('btn-seq-regen-vel').addEventListener('click', () => {
+      const q = seqOf();
+      seqApplyVelGen(q);
+      pushSeq();
+      renderSeqView();
+      const g = q.gen;
+      showToast(`Velocity ${SEQ_PARAM_SHAPES.find(([v]) => v === g.velShape)?.[1] || ''} ${Math.min(g.velMin, g.velMax)}–${Math.max(g.velMin, g.velMax)} on ${q.length} steps (notes unchanged)`);
+    });
+    document.getElementById('btn-seq-regen-params').addEventListener('click', () => {
+      const q = seqOf();
+      const n = seqApplyParamGen(q, q.steps);
+      if (!n) { showToast('Switch on at least one parameter (P1–P8)', true); return; }
+      pushSeq();
+      renderSeqView();
+      showToast(`Regenerated ${n} parameter${n === 1 ? '' : 's'} on ${q.length} steps (notes unchanged)`);
+    });
+
+    // sequence session
+    document.getElementById('btn-seq-store').addEventListener('click', () => {
+      const q = seqOf();
+      seqSessionAdd(`${rackState.channels[selectedCh].program.name} · CH ${selectedCh + 1}`, q);
+      showToast('Sequence stored in the session');
+    });
+    const sessModal = document.getElementById('modal-seq-session');
+    document.getElementById('btn-seq-session-open').addEventListener('click', () => {
+      if (!seqSession.some((x) => x.id === seqSessSel)) seqSessSel = seqSession.length ? seqSession[0].id : null;
+      seqSessDeleteArmed = false;
+      renderSeqSession();
+      sessModal.classList.add('open');
+    });
+    document.getElementById('btn-close-seq-session').addEventListener('click', () => sessModal.classList.remove('open'));
+    document.getElementById('seq-session-list').addEventListener('click', (e) => {
+      const row = e.target.closest('[data-ssel]');
+      if (!row) return;
+      seqSessSel = row.dataset.ssel;
+      seqSessDeleteArmed = false;
+      renderSeqSession();
+    });
+    document.getElementById('seq-session-list').addEventListener('dblclick', (e) => {
+      if (e.target.closest('[data-ssel]')) document.getElementById('btn-seq-sess-reload').click();
+    });
+    document.getElementById('btn-seq-sess-reload').addEventListener('click', () => {
+      const entry = seqSession.find((x) => x.id === seqSessSel);
+      if (!entry) return;
+      const q = seqOf();
+      const src = JSON.parse(JSON.stringify(entry.sequence));
+      // the pattern comes from the session; trigger, trigger / key modes stay the channel's
+      for (const key of ['length', 'rate', 'swing', 'direction', 'transpose', 'steps', 'gen', 'root_note', 'p_routes']) {
+        if (src[key] !== undefined) q[key] = src[key];
+      }
+      pushSeq();
+      sessModal.classList.remove('open');
+      renderSeqView();
+      showToast(`Reloaded "${entry.name}" on CH ${selectedCh + 1}`);
+    });
+    document.getElementById('btn-seq-sess-delete').addEventListener('click', () => {
+      if (!seqSessSel) return;
+      if (!seqSessDeleteArmed) {
+        seqSessDeleteArmed = true;
+        renderSeqSession();
+        return;
+      }
+      const idx = seqSession.findIndex((x) => x.id === seqSessSel);
+      seqSession = seqSession.filter((x) => x.id !== seqSessSel);
+      seqSessSel = seqSession.length ? seqSession[Math.min(idx, seqSession.length - 1)].id : null;
+      seqSessDeleteArmed = false;
+      seqSessionPersist();
+      renderSeqSession();
+    });
+    seqSessionLoad();
 
     // step editor
     document.getElementById('chk-seq-active').addEventListener('change', (e) => seqSetStep(seqSel, { active: e.target.checked }));
@@ -8188,6 +8831,9 @@ select:focus, input:focus { border-color: var(--amber); }
       ['gen-seq-melody', 'melodyMode', String], ['gen-seq-rhythm', 'rhythmMode', String], ['gen-seq-sync', 'syncopation', Number],
       ['gen-seq-rot', 'euclidRotation', Number], ['gen-seq-chords', 'chords', String], ['gen-seq-voices', 'voices', Number],
       ['gen-seq-arpmode', 'arpMode', String], ['gen-seq-arpnotes', 'arpNotes', String],
+      ['gen-seq-velshape', 'velShape', String],
+      ['gen-seq-velmin', 'velMin', (v) => Math.max(1, Math.min(127, parseInt(v, 10) || 1))],
+      ['gen-seq-velmax', 'velMax', (v) => Math.max(1, Math.min(127, parseInt(v, 10) || 127))],
     ];
     for (const [id, key, conv] of genFields) {
       const el = document.getElementById(id);
@@ -8210,11 +8856,179 @@ select:focus, input:focus { border-color: var(--amber); }
         arpMode: g.arpMode, arpNotes: g.arpNotes,
       });
       if (!steps) { showToast('Nothing to generate with these settings', true); return; }
-      steps.forEach((st, i) => { q.steps[i] = st; });
+      steps.forEach((st, i) => { st.params = q.steps[i].params.slice(); q.steps[i] = st; });
+      seqApplyParamGen(q, q.steps);
+      seqApplyVelGen(q);
+      q.root_note = (g.octave + 1) * 12 + Math.max(0, SEQ_NOTE_NAMES.indexOf(g.key));
       pushSeq();
       renderSeqView();
-      showToast(`Generated ${q.length} steps · ${g.style} · ${g.key} ${g.scale}`);
+      seqSessionAdd(`${g.style} · ${g.key} ${g.scale}${g.chords !== 'off' ? ' · chords' : ''}`, q);
+      showToast(`Generated ${q.length} steps · ${g.style} · ${g.key} ${g.scale} (kept in the session)`);
     });
+  }
+
+  // ---------- Step parameters P1..P8 ----------
+  function seqParamValue(pg, i, len) {
+    const a = (pg.amount / 100) * 63.5;
+    const t = len > 1 ? i / (len - 1) : 0;
+    let v;
+    if (pg.shape === 'up') v = pg.base - a + 2 * a * t;
+    else if (pg.shape === 'down') v = pg.base + a - 2 * a * t;
+    else if (pg.shape === 'tri') v = pg.base - a + 2 * a * (1 - Math.abs(2 * t - 1));
+    else if (pg.shape === 'sine') v = pg.base + a * Math.sin(2 * Math.PI * t);
+    else v = pg.base + (Math.random() * 2 - 1) * a;
+    return Math.max(0, Math.min(127, Math.round(v)));
+  }
+  /** PARAMETER LANE choices: "P1 → CUTOFF" when the sequence routes it. */
+  function seqRefreshLaneSelect() {
+    const sel = document.getElementById('sel-seq-lane');
+    const routes = rackState ? seqOf().p_routes : [];
+    sel.innerHTML = Array.from({ length: SEQ_NPARAMS }, (_, i) => {
+      const r = routes[i];
+      const to = r && r.dest !== 'Off' ? ` → ${seqRouteDestLabel(r.dest)} ${r.amount > 0 ? '+' : ''}${Math.round(r.amount * 100)}%` : '';
+      return `<option value="${i}">P${i + 1}${to}</option>`;
+    }).join('');
+    sel.value = String(seqLane);
+  }
+
+  /** A value between lo and hi for step i of len: random, ramp up / down, triangle, sine. */
+  function seqShapeValue(shape, lo, hi, i, len) {
+    const t = len > 1 ? i / (len - 1) : 0;
+    let v;
+    if (shape === 'up') v = lo + (hi - lo) * t;
+    else if (shape === 'down') v = hi - (hi - lo) * t;
+    else if (shape === 'tri') v = lo + (hi - lo) * (1 - Math.abs(2 * t - 1));
+    else if (shape === 'sine') v = (lo + hi) / 2 + ((hi - lo) / 2) * Math.sin(2 * Math.PI * t);
+    else v = lo + Math.random() * (hi - lo);
+    return Math.round(v);
+  }
+  /** Step velocities from the VELOCITY settings (accents are added when the step plays). */
+  function seqApplyVelGen(q) {
+    const g = q.gen;
+    const lo = Math.max(1, Math.min(127, Math.min(g.velMin, g.velMax)));
+    const hi = Math.max(1, Math.min(127, Math.max(g.velMin, g.velMax)));
+    for (let i = 0; i < q.length; i++) q.steps[i].velocity = seqShapeValue(g.velShape, lo, hi, i, q.length);
+  }
+
+  /** Makes the switched-on parameters over the pattern's length; returns how many. */
+  function seqApplyParamGen(q, steps) {
+    let n = 0;
+    q.gen.params.forEach((pg, k) => {
+      if (!pg.on) return;
+      n++;
+      for (let i = 0; i < q.length; i++) steps[i].params[k] = seqParamValue(pg, i, q.length);
+    });
+    return n;
+  }
+  const seqRouteDestLabel = (d) => (d === 'Off' ? '' : (SHORT_DEST[d] || d));
+  const seqRouteDests = () => MOD_DESTS.filter(([k]) => !k.startsWith('Coord'));
+  function renderSeqParamCards() {
+    const q = seqOf();
+    const ps = q.gen.params;
+    document.getElementById('seq-param-grid').innerHTML = ps.map((pg, k) => `
+      <div class="seq-param-card">
+        <label><input type="checkbox" data-pg="${k}:on" ${pg.on ? 'checked' : ''}/> P${k + 1}</label>
+        <span title="Where P${k + 1} acts (kept with the sequence, follows it across presets)">DEST <select data-pr="${k}:dest">${seqRouteDests().map(([v, l]) => `<option value="${v}"${v === q.p_routes[k].dest ? ' selected' : ''}>${l}</option>`).join('')}</select></span>
+        <span>DEPTH % <input type="number" min="-100" max="100" data-pr="${k}:amount" value="${Math.round(q.p_routes[k].amount * 100)}" /></span>
+        <select data-pg="${k}:shape">${SEQ_PARAM_SHAPES.map(([v, l]) => `<option value="${v}"${v === pg.shape ? ' selected' : ''}>${l}</option>`).join('')}</select>
+        <span>BASE <input type="number" min="0" max="127" data-pg="${k}:base" value="${pg.base}" /></span>
+        <span>AMOUNT % <input type="number" min="0" max="100" data-pg="${k}:amount" value="${pg.amount}" /></span>
+      </div>`).join('');
+  }
+
+  // ---------- Sequence session (stored / generated sequences, recallable) ----------
+  const SEQ_SESSION_MAX = 100;
+  const SEQ_SESSION_KEY = 'sycore_z16_seq_session';
+  async function seqSessionLoad() {
+    try {
+      seqSession = IS_TAURI ? await invoke('seq_session_load') : JSON.parse(localStorage.getItem(SEQ_SESSION_KEY) || '[]');
+    } catch (_) { seqSession = []; }
+    if (!Array.isArray(seqSession)) seqSession = [];
+    if (activePage === 'seq') renderSeqSession();
+  }
+  function seqSessionPersist() {
+    if (IS_TAURI) invoke('seq_session_save', { entries: seqSession }).catch((e) => showToast(String(e), true));
+    else try { localStorage.setItem(SEQ_SESSION_KEY, JSON.stringify(seqSession)); } catch (_) {}
+  }
+  function seqSessionAdd(name, q) {
+    const seqCopy = JSON.parse(JSON.stringify(q));
+    delete seqCopy.trigger;
+    seqSession.unshift({ id: `${Date.now()}-${Math.floor(Math.random() * 1e6)}`, name, created: new Date().toISOString(), sequence: seqCopy });
+    if (seqSession.length > SEQ_SESSION_MAX) seqSession.length = SEQ_SESSION_MAX;
+    seqSessionPersist();
+    renderSeqSession();
+  }
+  let seqSessSel = null;
+  let seqSessDeleteArmed = false;
+
+  function seqSessPreviewSvg(q) {
+    const len = Math.max(1, Math.min(64, q.length || 16));
+    const steps = (q.steps || []).slice(0, len);
+    const on = steps.filter((st) => st.active).flatMap((st) => st.notes || []);
+    const all = on.length ? on : steps.flatMap((st) => st.notes || [60]);
+    let lo = Math.min(...all);
+    let hi = Math.max(...all);
+    if (hi - lo < 12) { const mid = (hi + lo) / 2; lo = Math.floor(mid - 6); hi = Math.ceil(mid + 6); }
+    const W = 640, H = 190, top = 10, rollH = 140, colW = W / len;
+    let out = '';
+    for (let i = 0; i < len; i++) {
+      const st = steps[i] || {};
+      const x = i * colW;
+      if (i % 4 === 0) out += `<rect x="${x.toFixed(1)}" y="0" width="${colW.toFixed(1)}" height="${H}" fill="#11161c"/>`;
+      for (const n of st.notes || []) {
+        const y = top + ((hi - n) / Math.max(1, hi - lo)) * rollH;
+        out += `<rect x="${(x + colW * 0.15).toFixed(1)}" y="${(y - 1.5).toFixed(1)}" width="${(colW * 0.7).toFixed(1)}" height="3" rx="1" fill="${st.active ? '#e0a21c' : '#3a3428'}"/>`;
+      }
+      const vh = st.active ? ((st.velocity || 0) / 127) * 26 : 0;
+      out += `<rect x="${(x + colW * 0.2).toFixed(1)}" y="${(H - 4 - vh).toFixed(1)}" width="${(colW * 0.6).toFixed(1)}" height="${vh.toFixed(1)}" fill="${st.accent ? '#ef2f3a' : '#f07818'}" opacity="0.8"/>`;
+    }
+    return out;
+  }
+
+  function renderSeqSession() {
+    const n = String(seqSession.length);
+    document.getElementById('seq-session-count').textContent = n;
+    document.getElementById('seq-session-count2').textContent = n;
+    const list = document.getElementById('seq-session-list');
+    if (!seqSession.length) {
+      list.innerHTML = '<div class="seq-session-row" style="color:var(--text-2);justify-content:center;cursor:default;">No sequences yet: GENERATE or STORE CURRENT add them here</div>';
+    } else {
+      list.innerHTML = seqSession.map((x) => {
+        const q = x.sequence || {};
+        const onCount = (q.steps || []).slice(0, q.length || 16).filter((st) => st.active).length;
+        const when = new Date(x.created);
+        const t = Number.isNaN(when.getTime()) ? '' : `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`;
+        return `<div class="seq-session-row${x.id === seqSessSel ? ' sel' : ''}" data-ssel="${escapeHtml(x.id)}" title="Double-click to reload">
+          <span class="nm">${escapeHtml(x.name)}</span>
+          <span class="meta">${q.length || 16}·${onCount} ON · ${t}</span>
+        </div>`;
+      }).join('');
+    }
+    const entry = seqSession.find((x) => x.id === seqSessSel);
+    const reload = document.getElementById('btn-seq-sess-reload');
+    const del = document.getElementById('btn-seq-sess-delete');
+    reload.disabled = !entry;
+    del.disabled = !entry;
+    del.textContent = seqSessDeleteArmed ? 'CONFIRM DELETE' : 'DELETE';
+    reload.textContent = `RELOAD ON CH ${String(selectedCh + 1).padStart(2, '0')}`;
+    if (!entry) {
+      document.getElementById('seq-sess-title').textContent = 'SELECT A SEQUENCE';
+      document.getElementById('seq-sess-svg').innerHTML = '';
+      document.getElementById('seq-sess-meta').innerHTML = '';
+      return;
+    }
+    const q = entry.sequence || {};
+    const g = q.gen || {};
+    const rate = (SEQ_RATES.find(([v]) => v === q.rate) || [0, '1/16'])[1];
+    const dir = (SEQ_DIRS.find(([v]) => v === q.direction) || [0, 'FORWARD'])[1];
+    const onCount = (q.steps || []).slice(0, q.length || 16).filter((st) => st.active).length;
+    document.getElementById('seq-sess-title').textContent = entry.name.toUpperCase();
+    document.getElementById('seq-sess-svg').innerHTML = seqSessPreviewSvg(q);
+    document.getElementById('seq-sess-meta').innerHTML = [
+      `STEPS <b>${q.length || 16}</b> (${onCount} on) · RATE <b>${rate}</b> · ${dir} · SWING <b>${Math.round((q.swing || 0) * 100)}%</b> · TRANSPOSE <b>${q.transpose || 0}</b>`,
+      `STYLE <b>${escapeHtml(g.style || '—')}</b> · KEY <b>${escapeHtml(g.key || '—')} ${escapeHtml(g.scale || '')}</b> · ROOT <b>${seqNoteName(q.root_note ?? 60)}</b>`,
+      `SAVED ${escapeHtml(new Date(entry.created).toLocaleString())}`,
+    ].join('<br/>');
   }
 
   // ---------- Generator (ported from sycore-refactor src/lib/seq-gen) ----------
@@ -8238,7 +9052,15 @@ select:focus, input:focus { border-color: var(--amber); }
     EDM: { density: 0.60, octaves: [3, 5], velMin: 90, velMax: 122, gateMin: 40, gateMax: 70, accentGrid: [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0] },
     Urban: { density: 0.45, octaves: [3, 4], velMin: 70, velMax: 110, gateMin: 45, gateMax: 85, accentGrid: [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0] },
     Arpeggio: { density: 1, octaves: [4, 5], velMin: 90, velMax: 110, gateMin: 60, gateMax: 80 },
+    // every step, short notes, a root pedal under a repeated cell (seq-gen/berlin.ts)
+    'Berlin School': { density: 1, octaves: [2, 3], velMin: 88, velMax: 102, gateMin: 35, gateMax: 50 },
+    // bass lines (seq-gen/bass.ts): chord tones on the strong steps
+    'Root-5-Oct': { density: 1, octaves: [2, 2], velMin: 90, velMax: 116, gateMin: 50, gateMax: 70 },
+    Offbeat: { density: 1, octaves: [2, 2], velMin: 90, velMax: 116, gateMin: 35, gateMax: 45 },
+    'Acid Slide': { density: 1, octaves: [2, 2], velMin: 78, velMax: 127, gateMin: 50, gateMax: 60 },
+    Walking: { density: 1, octaves: [2, 2], velMin: 84, velMax: 112, gateMin: 80, gateMax: 90 },
   };
+  const SEQ_BASS_STYLES = ['Root-5-Oct', 'Offbeat', 'Acid Slide', 'Walking'];
   const SEQ_SCALES = {
     'Major': [0, 2, 4, 5, 7, 9, 11], 'Minor': [0, 2, 3, 5, 7, 8, 10], 'Harmonic Min': [0, 2, 3, 5, 7, 8, 11],
     'Pentatonic Maj': [0, 2, 4, 7, 9], 'Pentatonic Min': [0, 3, 5, 7, 10], 'Blues': [0, 3, 5, 6, 7, 10],
@@ -8490,6 +9312,86 @@ select:focus, input:focus { border-color: var(--amber); }
     return out;
   }
 
+  // ---------- Berlin School and bass lines (ported from seq-gen/berlin.ts, bass.ts) ----------
+  // cells in degrees of a 7-note scale (rescaled for others), pedal = degree 0; 3/5/6/7-step cells
+  // phase against the 16-step bar
+  const SEQ_BERLIN_CELLS = [
+    [0, 7, 0, 4, 0, 9, 0, 4], [0, 7, 4, 7, 2, 7, 4, 7], [0, 0, 7, 0, 0, 5, 0, 4], [0, 7, 6, 7, 4, 7, 2, 7],
+    [0, 4, 7], [0, 7, 4, 9, 7], [0, 2, 4, 7, 4, 2], [0, 7, 0, 4, 7, 9, 4],
+  ];
+  const seqRescaleDeg = (d, len) => (len === 7 ? d : Math.floor(d / 7) * len + Math.round(((d % 7) * len) / 7));
+  function seqDegreeNote(d, keyPc, scale, oct) {
+    const len = scale.length || 7;
+    const o = Math.floor(d / len);
+    const i = ((d % len) + len) % len;
+    return (oct + 1) * 12 + keyPc + o * 12 + (scale[i] ?? 0);
+  }
+  function seqBerlinLine(steps, keyPc, scale, octMin) {
+    const len = scale.length || 7;
+    const cell = SEQ_BERLIN_CELLS[Math.floor(Math.random() * SEQ_BERLIN_CELLS.length)].map((d) => seqRescaleDeg(d, len));
+    const oct = Math.max(0, Math.min(7, octMin));
+    return Array.from({ length: steps }, (_, i) => {
+      const d = cell[i % cell.length];
+      return { note: Math.max(0, Math.min(127, seqDegreeNote(d, keyPc, scale, oct))), pedal: d === 0 };
+    });
+  }
+  function seqChordDegrees(scale) {
+    const idx = (semis, fallback) => {
+      for (const x of semis) { const i = scale.indexOf(x); if (i >= 0) return i; }
+      return Math.min(fallback, scale.length - 1);
+    };
+    return { third: idx([3, 4], 2), fifth: idx([7, 6, 8], 4), seventh: idx([10, 11], 6), len: scale.length || 7 };
+  }
+  const SEQ_BASS_TEMPLATES = {
+    'Root-5-Oct': [
+      ['R', null, null, 'O', null, null, 'R', null, 'F', null, null, 'O', null, null, 'R', null],
+      ['R', null, 'R', null, 'F', null, 'O', null, 'R', null, 'R', null, 'F', null, 'O', null],
+      ['R', null, null, 'R', null, null, 'F', null, 'R', null, null, 'O', null, 'F', null, null],
+      ['R', null, 'O', null, 'R', null, 'F', null, 'R', null, 'O', null, 'L', null, 'F', null],
+    ],
+    Offbeat: [
+      [null, null, 'R', null, null, null, 'R', null, null, null, 'R', null, null, null, 'R', null],
+      [null, null, 'R', null, null, null, 'R', null, null, null, 'R', null, null, null, 'O', null],
+      [null, null, 'R', 'R', null, null, 'R', null, null, null, 'R', 'R', null, null, 'F', null],
+    ],
+  };
+  // Root-5-Oct: root on the beats, 5th and octave between · Offbeat: every "and", short ·
+  // Acid Slide: busy 1/16 line with accents and slides · Walking: quarter notes with an approach note
+  function seqBassLine(style, steps, keyPc, scale, octIn) {
+    const { third, fifth, seventh, len } = seqChordDegrees(scale);
+    const oct = Math.max(0, Math.min(7, octIn));
+    const deg = { R: 0, F: fifth, O: len, T: third, S: seventh, L: fifth - len };
+    const noteOf = (d) => Math.max(0, Math.min(127, seqDegreeNote(d, keyPc, scale, oct)));
+    const vel = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
+    const rest = () => ({ active: false, note: noteOf(0), velocity: 100, gate: 75, tie: false, accent: false });
+    const pick = (a) => a[Math.floor(Math.random() * a.length)];
+    const tile = (bar) => { const out = []; while (out.length < steps) out.push(...bar()); return out.slice(0, steps); };
+    if (style === 'Walking') {
+      return tile(() => {
+        const out = Array.from({ length: 16 }, rest);
+        const line = [0, pick([third, fifth, len]), pick([fifth, third, seventh]), pick([1, -1, fifth + 1])];
+        line.forEach((d, q) => { out[q * 4] = { active: true, note: noteOf(d), velocity: vel(q === 0 ? 100 : 84, q === 0 ? 112 : 98), gate: 85, tie: false, accent: q === 0 }; });
+        return out;
+      });
+    }
+    if (style === 'Acid Slide') {
+      const pool = [0, 0, 0, len, len, third, fifth, seventh];
+      const out = tile(() => Array.from({ length: 16 }, (_, i) => {
+        if (i % 4 !== 0 && Math.random() > 0.7) return rest();
+        const d = i === 0 ? 0 : pick(pool);
+        const accent = i % 4 === 0 ? Math.random() < 0.5 : Math.random() < 0.2;
+        return { active: true, note: noteOf(d), velocity: accent ? vel(112, 127) : vel(78, 96), gate: 55, tie: Math.random() < 0.25, accent };
+      }));
+      out.forEach((x, i) => { if (x.tie && !(out[(i + 1) % out.length] || {}).active) x.tie = false; }); // a slide needs a note after it
+      return out;
+    }
+    const tpl = pick(SEQ_BASS_TEMPLATES[style]);
+    const offbeat = style === 'Offbeat';
+    return tile(() => tpl.map((t, i) => (t === null
+      ? rest()
+      : { active: true, note: noteOf(deg[t]), velocity: i % 4 === 0 ? vel(104, 116) : vel(90, 104), gate: offbeat ? 40 : 60, tie: false, accent: !offbeat && i === 0 })));
+  }
+
   /** Generate: the settings in, `numSteps` steps out (null when nothing can be made). */
   function seqGeneratePattern(o) {
     const numSteps = o.numSteps;
@@ -8501,6 +9403,18 @@ select:focus, input:focus { border-color: var(--amber); }
     const vel = () => styleCfg.velMin + Math.floor(Math.random() * (styleCfg.velMax - styleCfg.velMin + 1));
     const gateOf = () => styleCfg.gateMin + Math.floor(Math.random() * (styleCfg.gateMax - styleCfg.gateMin + 1));
     const mk = (active, notes, velocity, gate, extra = {}) => ({ ...seqDefaultStep(), active, notes, velocity: Math.max(1, Math.min(127, velocity)), gate: Math.max(1, Math.min(100, gate)), ...extra });
+
+    if (o.style === 'Berlin School') {
+      return seqBerlinLine(numSteps, keyIdx, scale, octMin).map((b, i) => {
+        let v = vel();
+        if (i % 4 === 0) v = Math.min(127, v + 14); // downbeats a little harder
+        if (b.pedal) v = Math.max(1, v - 6); // the pedal a little softer
+        return mk(true, [b.note], v, gateOf());
+      });
+    }
+    if (SEQ_BASS_STYLES.includes(o.style)) {
+      return seqBassLine(o.style, numSteps, keyIdx, scale, octMin).map((b) => mk(b.active, [b.note], b.velocity, b.gate, { tie: b.tie, accent: b.accent }));
+    }
 
     if (o.style === 'Arpeggio') {
       const intervals = seqArpDegrees(scale, o.arpNotes).map((d) => scale[d]);
