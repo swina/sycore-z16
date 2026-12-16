@@ -466,6 +466,14 @@ pub enum ModSource {
     MidiN,
     MidiO,
     MidiP,
+    SeqP1,
+    SeqP2,
+    SeqP3,
+    SeqP4,
+    SeqP5,
+    SeqP6,
+    SeqP7,
+    SeqP8,
 }
 
 impl Default for ModSource {
@@ -605,6 +613,15 @@ impl Default for ModDest {
     }
 }
 
+/// A sequence parameter route: SEQ P<k> -> `dest` by `amount` (-1..=1). Kept in the sequence.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Default, PartialEq)]
+pub struct SeqPRoute {
+    #[serde(default)]
+    pub dest: ModDest,
+    #[serde(default)]
+    pub amount: f32,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct ModMatrixSlot {
     pub source: ModSource,
@@ -657,6 +674,10 @@ pub struct ModInputs<'a> {
     pub lfo1: f32,
     pub lfo2: f32,
     pub macros: &'a [f32; NUM_MACROS],
+    /// The channel sequencer's step parameters P1..P8 (0..1, held between steps).
+    pub seq: &'a [f32; 8],
+    /// The sequence's own routes for P1..P8.
+    pub seq_routes: &'a [SeqPRoute; 8],
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -702,6 +723,39 @@ impl ModTotals {
     }
 }
 
+/// Adds a modulation value `v` (source x amount) to the total of `dest`.
+#[inline]
+fn apply_mod_dest(out: &mut ModTotals, dest: ModDest, v: f32) {
+    match dest {
+        ModDest::Off => {}
+        ModDest::Pitch => out.pitch_semitones += v * 12.0,
+        ModDest::FilterCutoff => out.filter_cutoff_oct += v * 5.0,
+        ModDest::FilterResonance => out.filter_res += v * 0.85,
+        ModDest::FilterMorph => out.filter_morph += v * 2.0,
+        ModDest::FilterDrive => out.filter_drive += v * 0.9,
+        ModDest::AmpLevel => out.amp_level += v,
+        ModDest::Pan => out.pan += v,
+        ModDest::SampleStart => out.sample_start += v,
+        ModDest::Lfo1Rate => out.lfo1_rate += v * 2.0,
+        ModDest::Lfo2Rate => out.lfo2_rate += v * 2.0,
+        ModDest::AuxASend => out.aux_a_send += v,
+        ModDest::AuxBSend => out.aux_b_send += v,
+        ModDest::InsertFx1Mix => out.insert_fx1_mix += v,
+        ModDest::InsertFx1Param => out.insert_fx1_param += v,
+        ModDest::InsertFx2Mix => out.insert_fx2_mix += v,
+        ModDest::InsertFx2Param => out.insert_fx2_param += v,
+        ModDest::Lfo1Delay => out.lfo1_delay_ms += v * LFO_DELAY_MOD_RANGE_MS,
+        ModDest::Lfo2Delay => out.lfo2_delay_ms += v * LFO_DELAY_MOD_RANGE_MS,
+        ModDest::Lfo1RateScale => out.lfo1_rate_scale += v,
+        ModDest::Lfo2RateScale => out.lfo2_rate_scale += v,
+        d => {
+            if let Some((e, st)) = d.env_target() {
+                out.env[e].stage[st] += v * ENV_STAGE_MOD_RANGE[st];
+            }
+        }
+    }
+}
+
 #[inline]
 fn read_mod_source(source: ModSource, inp: &ModInputs<'_>) -> f32 {
     match source {
@@ -731,6 +785,14 @@ fn read_mod_source(source: ModSource, inp: &ModInputs<'_>) -> f32 {
         ModSource::MidiN => inp.macros[13],
         ModSource::MidiO => inp.macros[14],
         ModSource::MidiP => inp.macros[15],
+        ModSource::SeqP1 => inp.seq[0],
+        ModSource::SeqP2 => inp.seq[1],
+        ModSource::SeqP3 => inp.seq[2],
+        ModSource::SeqP4 => inp.seq[3],
+        ModSource::SeqP5 => inp.seq[4],
+        ModSource::SeqP6 => inp.seq[5],
+        ModSource::SeqP7 => inp.seq[6],
+        ModSource::SeqP8 => inp.seq[7],
     }
 }
 
@@ -758,6 +820,18 @@ pub fn evaluate_mod_matrix(slots: &[ModMatrixSlot; MOD_SLOTS], inp: &ModInputs<'
         }
     }
 
+    // Sequence routes aimed at a cord (Coord01..16) modulate that slot's amount too
+    for (k, r) in inp.seq_routes.iter().enumerate() {
+        if r.amount.abs() < 1e-4 {
+            continue;
+        }
+        if let Some(target_idx) = r.dest.coord_target_index() {
+            if target_idx < MOD_SLOTS {
+                eff_amounts[target_idx] = (eff_amounts[target_idx] + inp.seq[k] * r.amount).clamp(-1.5, 1.5);
+            }
+        }
+    }
+
     // Pass 2: Evaluate all parameter-destination cords using their modulated effective amounts
     let mut out = ModTotals::default();
     for (i, slot) in slots.iter().enumerate() {
@@ -780,34 +854,46 @@ pub fn evaluate_mod_matrix(slots: &[ModMatrixSlot; MOD_SLOTS], inp: &ModInputs<'
         }
         let src_val = read_mod_source(slot.source, inp);
         let v = src_val * amt;
-        match slot.dest {
-            ModDest::Off => {}
-            ModDest::Pitch => out.pitch_semitones += v * 12.0,
-            ModDest::FilterCutoff => out.filter_cutoff_oct += v * 5.0,
-            ModDest::FilterResonance => out.filter_res += v * 0.85,
-            ModDest::FilterMorph => out.filter_morph += v * 2.0,
-            ModDest::FilterDrive => out.filter_drive += v * 0.9,
-            ModDest::AmpLevel => out.amp_level += v,
-            ModDest::Pan => out.pan += v,
-            ModDest::SampleStart => out.sample_start += v,
-            ModDest::Lfo1Rate => out.lfo1_rate += v * 2.0,
-            ModDest::Lfo2Rate => out.lfo2_rate += v * 2.0,
-            ModDest::AuxASend => out.aux_a_send += v,
-            ModDest::AuxBSend => out.aux_b_send += v,
-            ModDest::InsertFx1Mix => out.insert_fx1_mix += v,
-            ModDest::InsertFx1Param => out.insert_fx1_param += v,
-            ModDest::InsertFx2Mix => out.insert_fx2_mix += v,
-            ModDest::InsertFx2Param => out.insert_fx2_param += v,
-            ModDest::Lfo1Delay => out.lfo1_delay_ms += v * LFO_DELAY_MOD_RANGE_MS,
-            ModDest::Lfo2Delay => out.lfo2_delay_ms += v * LFO_DELAY_MOD_RANGE_MS,
-            ModDest::Lfo1RateScale => out.lfo1_rate_scale += v,
-            ModDest::Lfo2RateScale => out.lfo2_rate_scale += v,
-            d => {
-                if let Some((e, st)) = d.env_target() {
-                    out.env[e].stage[st] += v * ENV_STAGE_MOD_RANGE[st];
-                }
-            }
+        apply_mod_dest(&mut out, slot.dest, v);
+    }
+
+    // The sequence's own P1..P8 routes (saved with the sequence, so they follow it across presets)
+    for (k, r) in inp.seq_routes.iter().enumerate() {
+        if r.dest == ModDest::Off || r.dest.coord_target_index().is_some() {
+            continue;
         }
+        match r.dest {
+            ModDest::Lfo1RateScale => out.lfo1_rate_scale_on = true,
+            ModDest::Lfo2RateScale => out.lfo2_rate_scale_on = true,
+            _ => {}
+        }
+        if r.amount.abs() < 1e-4 {
+            continue;
+        }
+        apply_mod_dest(&mut out, r.dest, inp.seq[k] * r.amount);
     }
     out
+}
+
+#[cfg(test)]
+mod seq_route_tests {
+    use super::*;
+
+    #[test]
+    fn sequence_routes_act_without_matrix_slots() {
+        let slots = [ModMatrixSlot::default(); MOD_SLOTS];
+        let macros = [0.0f32; NUM_MACROS];
+        let mut seq = [0.0f32; 8];
+        seq[0] = 1.0;
+        let mut routes = [SeqPRoute::default(); 8];
+        routes[0] = SeqPRoute { dest: ModDest::FilterCutoff, amount: 0.5 };
+        let inp = ModInputs {
+            velocity: 0.0, key_track: 0.0, mod_wheel: 0.0, aftertouch: 0.0,
+            env1: 0.0, env2: 0.0, env3: 0.0, lfo1: 0.0, lfo2: 0.0,
+            macros: &macros, seq: &seq, seq_routes: &routes,
+        };
+        let out = evaluate_mod_matrix(&slots, &inp);
+        assert!((out.filter_cutoff_oct - 2.5).abs() < 1e-6); // 1.0 x 0.5 x 5 octaves
+        assert_eq!(out.pan, 0.0);
+    }
 }

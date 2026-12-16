@@ -13,7 +13,9 @@ use cpal::{BufferSize, HostId, SampleFormat, SampleRate, Stream, StreamConfig};
 use crossbeam_channel::{bounded, Receiver, Sender};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
-use crate::sequencer::{SeqRuntime, SeqTrigger, SEQ_MAX_NOTES, SEQ_MAX_STEPS, SEQ_STEP_STOPPED};
+use crate::sequencer::{
+    SeqKeyMode, SeqRuntime, SeqTrigger, SeqTriggerMode, SEQ_MAX_NOTES, SEQ_MAX_STEPS, SEQ_STEP_STOPPED,
+};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU16, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -223,9 +225,20 @@ pub struct SharedTelemetry {
     pub seq_trigger: [AtomicU16; NUM_CHANNELS],
     /// Sequencer MIDI Learn: channel armed, or -1
     pub seq_learn_armed: AtomicI32,
+    /// SEQ DENSITY (global, live), 0..=1000 = 0..100 %
+    pub seq_density: AtomicU32,
+    /// MIDI CC controlling SEQ DENSITY (255 = none) and its MIDI Learn
+    pub seq_density_cc: AtomicU8,
+    pub seq_density_learn: AtomicBool,
+    /// SEQ CLOCK: 0 = AUTO (follow MIDI clock when it arrives), 1 = INTERNAL
+    pub seq_clock_mode: AtomicU8,
+    /// External MIDI clock is driving the sequencers now
+    pub ext_clock_active: AtomicBool,
     /// Live MIDI Monitor on/off (off at every launch): when off the MIDI callback
     /// skips formatting and queueing log entries.
     pub midi_monitor_on: AtomicBool,
+    /// MIDI IN routing: per MIDI channel, the mask of parts that listen to it (layers)
+    pub midi_in_parts: [AtomicU16; NUM_CHANNELS],
     pub midi_seq: AtomicU64,
     pub midi_log: Mutex<VecDeque<MidiLogEntry>>,
 }
@@ -250,11 +263,28 @@ impl SharedTelemetry {
             macro_ccs: std::array::from_fn(|i| AtomicU8::new(20 + (i as u8))),
             learn_armed_macro: AtomicI32::new(-1),
             midi_monitor_on: AtomicBool::new(false),
+            midi_in_parts: std::array::from_fn(|i| AtomicU16::new(1 << i)),
             seq_step: std::array::from_fn(|_| AtomicU8::new(SEQ_STEP_STOPPED)),
             seq_trigger: std::array::from_fn(|_| AtomicU16::new(crate::sequencer::SEQ_TRIGGER_NONE)),
             seq_learn_armed: AtomicI32::new(-1),
+            seq_density: AtomicU32::new(1000),
+            seq_density_cc: AtomicU8::new(255),
+            seq_density_learn: AtomicBool::new(false),
+            seq_clock_mode: AtomicU8::new(0),
+            ext_clock_active: AtomicBool::new(false),
             midi_seq: AtomicU64::new(0),
             midi_log: Mutex::new(VecDeque::with_capacity(64)),
+        }
+    }
+
+    /// Rebuilds the MIDI IN -> parts masks from each part's MIDI IN channel.
+    pub fn set_midi_in_routing(&self, midi_in: &[u8; NUM_CHANNELS]) {
+        let mut masks = [0u16; NUM_CHANNELS];
+        for (part, &src) in midi_in.iter().enumerate() {
+            masks[(src as usize).min(NUM_CHANNELS - 1)] |= 1 << part;
+        }
+        for (c, m) in masks.iter().enumerate() {
+            self.midi_in_parts[c].store(*m, Ordering::Relaxed);
         }
     }
 
@@ -335,6 +365,14 @@ impl SharedTelemetry {
             midi_events,
             seq_steps: std::array::from_fn(|c| self.seq_step[c].load(Ordering::Relaxed)),
             seq_triggers: std::array::from_fn(|c| self.seq_trigger[c].load(Ordering::Relaxed)),
+            seq_density: self.seq_density.load(Ordering::Relaxed) as f32 / 1000.0,
+            seq_density_cc: match self.seq_density_cc.load(Ordering::Relaxed) {
+                255 => None,
+                c => Some(c),
+            },
+            seq_density_learn: self.seq_density_learn.load(Ordering::Relaxed),
+            seq_clock_mode: self.seq_clock_mode.load(Ordering::Relaxed),
+            ext_clock_active: self.ext_clock_active.load(Ordering::Relaxed),
             seq_learn_armed: {
                 let a = self.seq_learn_armed.load(Ordering::Relaxed);
                 if (0..NUM_CHANNELS as i32).contains(&a) {
@@ -369,6 +407,11 @@ pub struct TelemetryFrame {
     pub seq_steps: [u8; NUM_CHANNELS],
     pub seq_triggers: [u16; NUM_CHANNELS],
     pub seq_learn_armed: Option<u8>,
+    pub seq_density: f32,
+    pub seq_density_cc: Option<u8>,
+    pub seq_density_learn: bool,
+    pub seq_clock_mode: u8,
+    pub ext_clock_active: bool,
 }
 
 // ==================== MULTI-BUS & AUX FX CONFIG ====================
@@ -445,6 +488,15 @@ pub enum AudioCommand {
     SeqPlay { channel: usize, play: bool },
     /// Start a stopped sequencer / stop a playing one (MIDI trigger).
     SeqToggle { channel: usize },
+    /// A note played straight on the channel, never taken by its sequencer (step audition).
+    AuditionOn { channel: usize, note: u8, velocity: u8 },
+    AuditionOff { channel: usize, note: u8 },
+    /// One MIDI clock pulse (0xF8, 24 per quarter note).
+    ClockTick,
+    /// MIDI Start (0xFA): the clock count starts again from the downbeat.
+    ClockReset,
+    /// MIDI transport Start / Continue (true) or Stop (false): sequencers in Transport mode.
+    SeqTransport { play: bool },
 }
 
 // ==================== PRE-ALLOCATED AUX FX PROCESSORS ====================
@@ -958,6 +1010,11 @@ struct RtDspState {
     prog_gc_tx: Sender<Arc<ChannelProgram>>,
     telemetry: Arc<SharedTelemetry>,
     seq: [SeqRuntime; NUM_CHANNELS],
+    /// Latched notes per channel, oldest first.
+    latched: [([u8; 6], usize); NUM_CHANNELS],
+    /// External MIDI clock: pulses since the last reset and samples since the last pulse.
+    clock_ticks: u64,
+    samples_since_tick: f64,
     hw_channels: usize,
     app_max_cores: usize,
     total_cores: usize,
@@ -990,6 +1047,7 @@ impl RtDspState {
                 mod_wheel: ch.mod_wheel,
                 aftertouch: ch.aftertouch,
                 mix: ch.mix,
+                seq_params: [0.0; 8],
             });
             ch_sustain_vec.push(ch.sustain);
             prog_vec.push(Arc::new(ch.program));
@@ -997,6 +1055,9 @@ impl RtDspState {
         let programs: [Arc<ChannelProgram>; NUM_CHANNELS] = prog_vec
             .try_into()
             .unwrap_or_else(|_| unreachable!("NUM_CHANNELS mismatch"));
+        let midi_in: [u8; NUM_CHANNELS] =
+            std::array::from_fn(|c| ch_ctrl_vec.get(c).map_or(c as u8, |x| x.mix.midi_in_channel(c)));
+        telemetry.set_midi_in_routing(&midi_in);
         for (c, p) in programs.iter().enumerate() {
             telemetry.seq_trigger[c].store(SeqTrigger::encode(p.sequence.trigger), Ordering::Relaxed);
             telemetry.seq_step[c].store(SEQ_STEP_STOPPED, Ordering::Relaxed);
@@ -1050,6 +1111,9 @@ impl RtDspState {
             prog_gc_tx,
             telemetry,
             seq: std::array::from_fn(|c| SeqRuntime::new(0x5EC0_0001 ^ ((c as u32 + 1) * 0x9E37_79B9))),
+            latched: [([0u8; 6], 0usize); NUM_CHANNELS],
+            clock_ticks: 0,
+            samples_since_tick: f64::MAX,
             hw_channels,
             app_max_cores,
             total_cores,
@@ -1102,11 +1166,19 @@ impl RtDspState {
                     velocity,
                 } => {
                     if channel < NUM_CHANNELS {
-                        self.rt_note_on(channel, note, velocity);
+                        self.latch_note_on(channel, note, velocity);
                     }
                 }
                 AudioCommand::NoteOff { channel, note } => {
-                    if channel < NUM_CHANNELS {
+                    if channel < NUM_CHANNELS && self.ch_ctrl[channel].mix.latch {
+                        // latched: the key release is ignored (released by FIFO / LATCH off)
+                        if !self.latched[channel].0[..self.latched[channel].1].contains(&note) {
+                            self.route_note_off(channel, note);
+                        }
+                    } else if channel < NUM_CHANNELS && self.seq[channel].keys & (1u128 << note.min(127)) != 0 {
+                        // its note on went to the sequencer
+                        self.seq_key_off(channel, note);
+                    } else if channel < NUM_CHANNELS {
                         let sus = self.ch_sustain[channel];
                         self.voice_pool.note_off(channel, note, sus);
                     }
@@ -1143,6 +1215,8 @@ impl RtDspState {
                 AudioCommand::Panic => {
                     for c in 0..NUM_CHANNELS {
                         self.seq_stop(c);
+                        self.seq[c].keys = 0;
+                        self.latched[c].1 = 0;
                     }
                     for s in &mut self.ch_sustain {
                         *s = false;
@@ -1181,7 +1255,33 @@ impl RtDspState {
                 }
                 AudioCommand::SetChannelMix { channel, mix } => {
                     if channel < NUM_CHANNELS {
+                        let was_enabled = self.ch_ctrl[channel].mix.seq_enabled;
+                        let routing_changed = self.ch_ctrl[channel].mix.midi_in != mix.midi_in;
                         self.ch_ctrl[channel].mix = mix;
+                        if routing_changed {
+                            let midi_in: [u8; NUM_CHANNELS] =
+                                std::array::from_fn(|c| self.ch_ctrl[c].mix.midi_in_channel(c));
+                            self.telemetry.set_midi_in_routing(&midi_in);
+                            // notes held through the old routing would never get their note off
+                            self.ch_sustain[channel] = false;
+                            self.voice_pool.all_notes_off_channel(channel);
+                        }
+                        if was_enabled && !mix.seq_enabled {
+                            // SEQ off: stop, forget held keys (their notes went to the sequencer)
+                            self.seq_stop(channel);
+                            self.seq[channel].keys = 0;
+                        } else if !was_enabled
+                            && mix.seq_enabled
+                            && self.programs[channel].sequence.trigger_mode == SeqTriggerMode::Manual
+                            && !self.seq[channel].playing
+                        {
+                            self.seq[channel].start();
+                        }
+                        if !mix.latch {
+                            self.latch_release(channel, 0);
+                        } else {
+                            self.latch_release(channel, mix.latch_hold.clamp(1, 6) as usize);
+                        }
                         if let Some(prog) = Arc::get_mut(&mut self.programs[channel]) {
                             prog.fx.master_fx1_send = mix.aux_a_send.clamp(0.0, 1.0);
                             prog.fx.master_fx2_send = mix.aux_b_send.clamp(0.0, 1.0);
@@ -1265,6 +1365,44 @@ impl RtDspState {
                         }
                     }
                 }
+                AudioCommand::ClockTick => {
+                    self.clock_ticks += 1;
+                    self.samples_since_tick = 0.0;
+                }
+                AudioCommand::ClockReset => {
+                    self.clock_ticks = 0;
+                    self.samples_since_tick = 0.0;
+                    for c in 0..NUM_CHANNELS {
+                        self.seq[c].start_tick = 0.0;
+                    }
+                }
+                AudioCommand::AuditionOn { channel, note, velocity } => {
+                    if channel < NUM_CHANNELS {
+                        self.rt_note_on(channel, note, velocity);
+                    }
+                }
+                AudioCommand::AuditionOff { channel, note } => {
+                    if channel < NUM_CHANNELS {
+                        let sus = self.ch_sustain[channel];
+                        self.voice_pool.note_off(channel, note, sus);
+                    }
+                }
+                AudioCommand::SeqTransport { play } => {
+                    for c in 0..NUM_CHANNELS {
+                        if self.programs[c].sequence.trigger_mode != SeqTriggerMode::Transport
+                            || !self.ch_ctrl[c].mix.seq_enabled
+                        {
+                            continue;
+                        }
+                        if play {
+                            if !self.seq[c].playing {
+                                self.seq[c].start();
+                            }
+                        } else {
+                            self.seq_stop(c);
+                        }
+                    }
+                }
                 AudioCommand::SeqToggle { channel } => {
                     if channel < NUM_CHANNELS {
                         if self.seq[channel].playing {
@@ -1296,6 +1434,21 @@ impl RtDspState {
 
     // ==================== STEP SEQUENCER (sample-accurate, audio thread) ====================
 
+    /// MIDI clock drives the sequencers: SEQ CLOCK on AUTO and pulses seen in the last 1/4 s.
+    fn ext_clock_on(&self) -> bool {
+        self.telemetry.seq_clock_mode.load(Ordering::Relaxed) == 0
+            && self.samples_since_tick < self.sample_rate as f64 * 0.25
+    }
+
+    fn samples_per_tick(&self) -> f64 {
+        60.0 / (self.bpm.clamp(20.0, 400.0) as f64 * 24.0) * self.sample_rate as f64
+    }
+
+    /// Clock position now, in ticks (the pulses counted plus the part of the next one elapsed).
+    fn clock_pos_ticks(&self) -> f64 {
+        self.clock_ticks as f64 + (self.samples_since_tick / self.samples_per_tick()).min(1.0)
+    }
+
     /// Ends the notes a channel's sequencer is holding.
     fn seq_release(&mut self, ch: usize) {
         let rt = self.seq[ch];
@@ -1311,6 +1464,99 @@ impl RtDspState {
         self.seq_release(ch);
         self.seq[ch].playing = false;
         self.telemetry.seq_step[ch].store(SEQ_STEP_STOPPED, Ordering::Relaxed);
+    }
+
+    /// Note on, through LATCH when it is on.
+    fn latch_note_on(&mut self, ch: usize, note: u8, velocity: u8) {
+        let mix = self.ch_ctrl[ch].mix;
+        if !mix.latch {
+            self.route_note_on(ch, note, velocity);
+            return;
+        }
+        let hold = mix.latch_hold.clamp(1, 6) as usize;
+        let (mut list, mut n) = self.latched[ch];
+        if let Some(pos) = list[..n].iter().position(|&x| x == note) {
+            // played again: retrigger, now the newest
+            list.copy_within(pos + 1..n, pos);
+            n -= 1;
+            self.route_note_off(ch, note);
+        } else if n >= hold {
+            if mix.latch_mode == crate::voice_engine::LatchMode::Block {
+                return;
+            }
+            let oldest = list[0];
+            list.copy_within(1..n, 0);
+            n -= 1;
+            self.route_note_off(ch, oldest);
+        }
+        list[n] = note;
+        n += 1;
+        self.latched[ch] = (list, n);
+        self.route_note_on(ch, note, velocity);
+    }
+
+    /// Releases latched notes, oldest first, until `keep` remain.
+    fn latch_release(&mut self, ch: usize, keep: usize) {
+        let (mut list, mut n) = self.latched[ch];
+        while n > keep {
+            let oldest = list[0];
+            list.copy_within(1..n, 0);
+            n -= 1;
+            self.route_note_off(ch, oldest);
+        }
+        self.latched[ch] = (list, n);
+    }
+
+    /// A note on / off as received: to the sequencer when it takes the notes, else to the voices.
+    fn route_note_on(&mut self, ch: usize, note: u8, velocity: u8) {
+        if self.seq_takes_notes(ch) {
+            self.seq_key_on(ch, note);
+        } else {
+            self.rt_note_on(ch, note, velocity);
+        }
+    }
+
+    fn route_note_off(&mut self, ch: usize, note: u8) {
+        if self.seq[ch].keys & (1u128 << note.min(127)) != 0 {
+            self.seq_key_off(ch, note);
+        } else {
+            let sus = self.ch_sustain[ch];
+            self.voice_pool.note_off(ch, note, sus);
+        }
+    }
+
+    /// Notes go to the sequencer (not to the voices) when: TRIGGER KEY and the sequencer is
+    /// enabled (SEQ button), or KEY FOLLOW while the sequence is playing. Otherwise they play.
+    fn seq_takes_notes(&self, ch: usize) -> bool {
+        let s = &self.programs[ch].sequence;
+        (s.trigger_mode == SeqTriggerMode::Key && self.ch_ctrl[ch].mix.seq_enabled)
+            || (s.key_mode == SeqKeyMode::Follow && self.seq[ch].playing)
+    }
+
+    /// A note received on a channel whose sequence takes notes (Key trigger / Follow).
+    fn seq_key_on(&mut self, ch: usize, note: u8) {
+        let note = note.min(127);
+        let (mode, key_mode, root) = {
+            let s = &self.programs[ch].sequence;
+            (s.trigger_mode, s.key_mode, s.root_note)
+        };
+        let rt = &mut self.seq[ch];
+        rt.keys |= 1u128 << note;
+        if key_mode == SeqKeyMode::Follow {
+            rt.key_transpose = note as i32 - root as i32;
+        }
+        if mode == SeqTriggerMode::Key && !rt.playing {
+            rt.start();
+        }
+    }
+
+    fn seq_key_off(&mut self, ch: usize, note: u8) {
+        let note = note.min(127);
+        let mode = self.programs[ch].sequence.trigger_mode;
+        self.seq[ch].keys &= !(1u128 << note);
+        if mode == SeqTriggerMode::Key && self.seq[ch].keys == 0 {
+            self.seq_stop(ch);
+        }
     }
 
     /// Frames until the next sequencer event (a step or a note end) on any playing channel.
@@ -1348,9 +1594,20 @@ impl RtDspState {
         let pat = &prog.sequence;
         let len = (pat.length as usize).clamp(1, SEQ_MAX_STEPS);
         let idx = self.seq[ch].advance(pat.direction, len);
-        let dur = pat.step_samples(self.bpm, self.sample_rate, self.seq[ch].count);
+        let mut dur = pat.step_samples(self.bpm, self.sample_rate, self.seq[ch].count);
+        if self.seq[ch].count == 0 {
+            self.seq[ch].start_tick = self.clock_pos_ticks();
+        }
         self.seq[ch].count += 1;
-        self.seq[ch].to_next += dur;
+        if self.ext_clock_on() {
+            // locked to MIDI clock: the next step starts where the clock grid puts it
+            let next_at = self.seq[ch].start_tick + pat.step_start_ticks(self.seq[ch].count);
+            let to_next = ((next_at - self.clock_pos_ticks()) * self.samples_per_tick()).max(1.0);
+            dur = to_next;
+            self.seq[ch].to_next = to_next;
+        } else {
+            self.seq[ch].to_next += dur;
+        }
         self.telemetry.seq_step[ch].store(idx as u8, Ordering::Relaxed);
 
         // Notes still held come from a tied step: the same pitch carries on, others end after
@@ -1360,18 +1617,28 @@ impl RtDspState {
         let mut held_n = 0usize;
         let mut off_in = -1.0;
         if let Some(step) = pat.steps.get(idx) {
+            let density = self.telemetry.seq_density.load(Ordering::Relaxed) as f32 / 1000.0;
             let plays = step.active
+                && pat.density_keeps(idx, density)
                 && (step.probability >= 100
                     || self.seq[ch].rand() * 100.0 < step.probability as f32);
             if plays {
+                for (k, v) in step.params.iter().enumerate() {
+                    self.ch_ctrl[ch].seq_params[k] = *v as f32 / 127.0;
+                }
                 let vel = if step.accent {
                     step.velocity.saturating_add(20).min(127)
                 } else {
                     step.velocity
                 }
                 .max(1);
+                let key_shift = if pat.key_mode == SeqKeyMode::Follow {
+                    self.seq[ch].key_transpose
+                } else {
+                    0
+                };
                 for &n in step.notes.iter().take(SEQ_MAX_NOTES) {
-                    let note = (n as i32 + pat.transpose as i32).clamp(0, 127) as u8;
+                    let note = (n as i32 + pat.transpose as i32 + key_shift).clamp(0, 127) as u8;
                     if held[..held_n].contains(&note) {
                         continue;
                     }
@@ -1403,6 +1670,9 @@ impl RtDspState {
     /// Moves every playing sequencer's clock forward by `frames`.
     fn seq_advance(&mut self, frames: usize) {
         let f = frames as f64;
+        if self.samples_since_tick < f64::MAX / 2.0 {
+            self.samples_since_tick += f;
+        }
         for rt in &mut self.seq {
             if !rt.playing {
                 continue;
@@ -1619,6 +1889,8 @@ impl RtDspState {
                             lfo1: lfo1_val,
                             lfo2: lfo2_val,
                             macros: &self.macros,
+                            seq: &self.ch_ctrl[c].seq_params,
+                            seq_routes: &self.programs[c].sequence.p_routes,
                         },
                     );
                 }
@@ -1920,6 +2192,7 @@ impl RtDspState {
         }
 
         // Lock-free telemetry publish
+        self.telemetry.ext_clock_active.store(self.ext_clock_on(), Ordering::Relaxed);
         let elapsed_us = t0.elapsed().as_micros() as f32;
         let budget_us = ((total_frames as f32) / self.sample_rate) * 1_000_000.0;
         let cpu_pct = ((elapsed_us / budget_us.max(1.0)) * 100.0).clamp(0.0, 100.0);

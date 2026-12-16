@@ -150,6 +150,7 @@ impl MidiRouter {
 
                     // Real-time MIDI Clock (`0xF8`) for LFO tempo sync (kept out of log spam)
                     if status == 0xF8 {
+                        let _ = cmd_tx.try_send(AudioCommand::ClockTick);
                         let now = Instant::now();
                         if let Some(prev) = last_clock {
                             let dt = now.duration_since(prev).as_secs_f32();
@@ -176,6 +177,21 @@ impl MidiRouter {
                     let raw_hex = if mon { format_midi_hex(msg) } else { String::new() };
 
                     if status >= 0xF0 {
+                        // MIDI transport drives the sequencers in Transport mode
+                        match status {
+                            0xFA => {
+                                // Start: count the clock from the downbeat, then start
+                                let _ = cmd_tx.try_send(AudioCommand::ClockReset);
+                                let _ = cmd_tx.try_send(AudioCommand::SeqTransport { play: true });
+                            }
+                            0xFB => {
+                                let _ = cmd_tx.try_send(AudioCommand::SeqTransport { play: true });
+                            }
+                            0xFC => {
+                                let _ = cmd_tx.try_send(AudioCommand::SeqTransport { play: false });
+                            }
+                            _ => {}
+                        }
                         let label = match status {
                             0xF0 => format!("SysEx ({} bytes)", msg.len()),
                             0xFA => "Transport Start".to_string(),
@@ -192,7 +208,9 @@ impl MidiRouter {
                     let msg_type = status & 0xF0;
                     let channel = (status & 0x0F) as usize;
                     let ch_num = (channel + 1) as u8;
-                    telemetry.ch_activity[channel].store(10000, Ordering::Relaxed);
+                    // MIDI IN routing: every part listening to this MIDI channel plays (layers)
+                    let parts = telemetry.midi_in_parts[channel].load(Ordering::Relaxed);
+                    each_part(parts, |p| telemetry.ch_activity[p].store(10000, Ordering::Relaxed));
 
                     match msg_type {
                         0x90 if msg.len() >= 3 => {
@@ -211,10 +229,12 @@ impl MidiRouter {
                                 return;
                             }
                             if vel > 0 {
-                                let _ = cmd_tx.try_send(AudioCommand::NoteOn {
-                                    channel,
-                                    note,
-                                    velocity: vel,
+                                each_part(parts, |p| {
+                                    let _ = cmd_tx.try_send(AudioCommand::NoteOn {
+                                        channel: p,
+                                        note,
+                                        velocity: vel,
+                                    });
                                 });
                                 mlog!(mon, telemetry,
                                     ch_num,
@@ -223,7 +243,9 @@ impl MidiRouter {
                                     format!("{} (#{:03}) Vel {}", midi_note_label(note), note, vel),
                                 );
                             } else {
-                                let _ = cmd_tx.try_send(AudioCommand::NoteOff { channel, note });
+                                each_part(parts, |p| {
+                                    let _ = cmd_tx.try_send(AudioCommand::NoteOff { channel: p, note });
+                                });
                                 mlog!(mon, telemetry,
                                     ch_num,
                                     "NOTE OFF",
@@ -237,7 +259,9 @@ impl MidiRouter {
                             if seq_trigger_mask(&telemetry, SeqTriggerKind::Note, note, channel) != 0 {
                                 return;
                             }
-                            let _ = cmd_tx.try_send(AudioCommand::NoteOff { channel, note });
+                            each_part(parts, |p| {
+                                    let _ = cmd_tx.try_send(AudioCommand::NoteOff { channel: p, note });
+                                });
                             mlog!(mon, telemetry,
                                 ch_num,
                                 "NOTE OFF",
@@ -260,9 +284,8 @@ impl MidiRouter {
                             let msb = (msg[2] & 0x7F) as i32;
                             let raw14 = (msb << 7) | lsb;
                             let norm = ((raw14 - 8192) as f32) / 8192.0;
-                            let _ = cmd_tx.try_send(AudioCommand::PitchBend {
-                                channel,
-                                value: norm,
+                            each_part(parts, |p| {
+                                let _ = cmd_tx.try_send(AudioCommand::PitchBend { channel: p, value: norm });
                             });
                             mlog!(mon, telemetry,
                                 ch_num,
@@ -274,9 +297,8 @@ impl MidiRouter {
                         0xD0 if msg.len() >= 2 => {
                             let val = msg[1] & 0x7F;
                             let pressure = (val as f32) / 127.0;
-                            let _ = cmd_tx.try_send(AudioCommand::Aftertouch {
-                                channel,
-                                value: pressure,
+                            each_part(parts, |p| {
+                                let _ = cmd_tx.try_send(AudioCommand::Aftertouch { channel: p, value: pressure });
                             });
                             mlog!(mon, telemetry,
                                 ch_num,
@@ -306,7 +328,10 @@ impl MidiRouter {
                                     pc, msb, lsb, bank_sel
                                 ),
                             );
-                            let _ = pc_tx.try_send((channel, bank_sel, pc));
+                            // each listening part (layer parts can untick PC in the MIXER)
+                            each_part(parts, |p| {
+                                let _ = pc_tx.try_send((p, bank_sel, pc));
+                            });
                         }
                         0xB0 if msg.len() >= 3 => {
                             let cc = msg[1] & 0x7F;
@@ -330,6 +355,18 @@ impl MidiRouter {
                                     raw_hex.clone(),
                                     format!("Bank Select LSB (CC#32) = {}", val_u7),
                                 );
+                            }
+
+                            // SEQ DENSITY: MIDI Learn of its CC, then the CC sets it (0..127 -> 0..100 %)
+                            if telemetry.seq_density_learn.swap(false, Ordering::Relaxed) {
+                                telemetry.seq_density_cc.store(cc, Ordering::Relaxed);
+                                telemetry.push_midi_log(ch_num, "LEARN", String::new(), format!("SEQ DENSITY learned -> CC#{:02}", cc));
+                                return;
+                            }
+                            if telemetry.seq_density_cc.load(Ordering::Relaxed) == cc {
+                                telemetry.seq_density.store((val_u7 as u32 * 1000) / 127, Ordering::Relaxed);
+                                mlog!(mon, telemetry, ch_num, "SEQ", raw_hex, format!("CC#{:02} = {} -> SEQ DENSITY {}%", cc, val_u7, (val_u7 as u32 * 100) / 127));
+                                return;
                             }
 
                             // Sequencer trigger: MIDI Learn first, then a learned CC starts / stops
@@ -379,21 +416,21 @@ impl MidiRouter {
                             let mut cc_note = String::new();
                             match cc {
                                 1 => {
-                                    let _ = cmd_tx.try_send(AudioCommand::ModWheel {
-                                        channel,
-                                        value: norm,
+                                    each_part(parts, |p| {
+                                        let _ = cmd_tx.try_send(AudioCommand::ModWheel { channel: p, value: norm });
                                     });
                                     cc_note = "ModWheel".to_string();
                                 }
                                 64 => {
-                                    let _ = cmd_tx.try_send(AudioCommand::Sustain {
-                                        channel,
-                                        held: val_u7 >= 64,
+                                    each_part(parts, |p| {
+                                        let _ = cmd_tx.try_send(AudioCommand::Sustain { channel: p, held: val_u7 >= 64 });
                                     });
                                     cc_note = if val_u7 >= 64 { "Sustain ON" } else { "Sustain OFF" }.to_string();
                                 }
                                 120 | 123 => {
-                                    let _ = cmd_tx.try_send(AudioCommand::AllNotesOff { channel });
+                                    each_part(parts, |p| {
+                                        let _ = cmd_tx.try_send(AudioCommand::AllNotesOff { channel: p });
+                                    });
                                     cc_note = "All Notes/Sound Off".to_string();
                                 }
                                 _ => {}
@@ -445,6 +482,17 @@ impl MidiRouter {
         h._conn = Some(conn);
         h.active_name = Some(port_name.to_string());
         Ok(port_name.to_string())
+    }
+}
+
+/// Calls `f` for every part set in `mask`.
+#[inline]
+fn each_part(mask: u16, mut f: impl FnMut(usize)) {
+    let mut m = mask;
+    while m != 0 {
+        let p = m.trailing_zeros() as usize;
+        f(p);
+        m &= m - 1;
     }
 }
 

@@ -70,6 +70,14 @@ struct DeviceConfig {
     buffer_size: Option<u32>,
     #[serde(default)]
     midi_in: Option<String>,
+    /// SEQ DENSITY 0.0..=1.0 and its MIDI CC
+    #[serde(default)]
+    seq_density: Option<f32>,
+    #[serde(default)]
+    seq_density_cc: Option<u8>,
+    /// SEQ CLOCK: "Auto" (follow MIDI clock) or "Internal"
+    #[serde(default)]
+    seq_clock: Option<String>,
 }
 
 fn load_device_config(default_dir: &Path) -> DeviceConfig {
@@ -227,7 +235,7 @@ fn apply_multi_setup(audio: &AudioEngine, setup: bank_manager::MultiSetup) {
     }
 
     for (ch_idx, entry) in setup.channels.into_iter().take(NUM_CHANNELS).enumerate() {
-        apply_channel_program(audio, ch_idx, entry.program);
+        let _ = apply_channel_program(audio, ch_idx, entry.program);
         lock_unpoisoned(&audio.shadow_channels)[ch_idx].mix = entry.mix;
         audio.send(AudioCommand::SetChannelMix {
             channel: ch_idx,
@@ -277,20 +285,27 @@ fn save_session_if_changed(audio: &AudioEngine, dir: &Path, last: &mut String) {
     }
 }
 
-fn apply_channel_program(audio: &AudioEngine, channel: usize, program: ChannelProgram) {
+/// Puts a program on a channel and returns it as applied. A program without any active
+/// sequencer step keeps the sequence the channel already has (a generated sequence stays
+/// available while presets are changed).
+fn apply_channel_program(audio: &AudioEngine, channel: usize, mut program: ChannelProgram) -> ChannelProgram {
     if channel >= NUM_CHANNELS {
-        return;
+        return program;
     }
     {
         let mut chs = lock_unpoisoned(&audio.shadow_channels);
+        if !program.sequence.steps.iter().any(|s| s.active) {
+            program.sequence = chs[channel].program.sequence.clone();
+        }
         chs[channel].mix.aux_a_send = program.fx.master_fx1_send.clamp(0.0, 1.0);
         chs[channel].mix.aux_b_send = program.fx.master_fx2_send.clamp(0.0, 1.0);
         chs[channel].program = program.clone();
     }
     audio.send(AudioCommand::SetChannelProgram {
         channel,
-        program: Arc::new(program),
+        program: Arc::new(program.clone()),
     });
+    program
 }
 
 // ==================== TAURI IPC COMMANDS ====================
@@ -410,6 +425,60 @@ fn channel_set_sequence(
         program: Arc::new(program),
     });
     Ok(())
+}
+
+/// Sequence session (stored and generated sequences that can be recalled), seq_session.json.
+#[tauri::command]
+fn seq_session_load(state: State<'_, AppState>) -> serde_json::Value {
+    std::fs::read_to_string(state.default_data_dir.join("seq_session.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_else(|| serde_json::json!([]))
+}
+
+#[tauri::command]
+fn seq_session_save(state: State<'_, AppState>, entries: serde_json::Value) -> Result<(), String> {
+    if !entries.is_array() {
+        return Err("Sequence session must be a list".to_string());
+    }
+    std::fs::create_dir_all(&state.default_data_dir)
+        .map_err(|e| format!("Failed to prepare data folder: {}", e))?;
+    let json = serde_json::to_string_pretty(&entries)
+        .map_err(|e| format!("Failed to serialize sequence session: {}", e))?;
+    std::fs::write(state.default_data_dir.join("seq_session.json"), json)
+        .map_err(|e| format!("Failed to save sequence session: {}", e))
+}
+
+/// SEQ DENSITY (global, applied live): value 0.0..=1.0.
+#[tauri::command]
+fn seq_set_density(state: State<'_, AppState>, value: f32) {
+    let v = if value.is_finite() { value.clamp(0.0, 1.0) } else { 1.0 };
+    state.audio.telemetry.seq_density.store((v * 1000.0).round() as u32, Ordering::Relaxed);
+    update_device_config(&state.default_data_dir, |c| c.seq_density = Some(v));
+}
+
+/// SEQ CLOCK: "Internal" ignores MIDI clock timing, anything else follows it when it arrives.
+#[tauri::command]
+fn seq_set_clock(state: State<'_, AppState>, mode: String) {
+    let internal = mode.eq_ignore_ascii_case("Internal");
+    state.audio.telemetry.seq_clock_mode.store(if internal { 1 } else { 0 }, Ordering::Relaxed);
+    update_device_config(&state.default_data_dir, |c| {
+        c.seq_clock = Some(if internal { "Internal".to_string() } else { "Auto".to_string() })
+    });
+}
+
+/// MIDI CC of SEQ DENSITY (None removes it); `learn` arms MIDI Learn instead.
+#[tauri::command]
+fn seq_set_density_cc(state: State<'_, AppState>, cc: Option<u8>, learn: bool) {
+    let tel = &state.audio.telemetry;
+    if learn {
+        tel.seq_density_learn.store(true, Ordering::Relaxed);
+        return;
+    }
+    tel.seq_density_learn.store(false, Ordering::Relaxed);
+    let cc = cc.filter(|c| *c < 128);
+    tel.seq_density_cc.store(cc.unwrap_or(255), Ordering::Relaxed);
+    update_device_config(&state.default_data_dir, |c| c.seq_density_cc = cc);
 }
 
 #[tauri::command]
@@ -604,7 +673,7 @@ fn channel_set_program(
     } else {
         program.zones.clear();
     }
-    apply_channel_program(&state.audio, channel, program);
+    let _ = apply_channel_program(&state.audio, channel, program);
     let chs = lock_unpoisoned(&state.audio.shadow_channels);
     Ok(ChannelSnapshot {
         index: channel,
@@ -620,8 +689,18 @@ fn channel_trigger_note(
     note: u8,
     velocity: u8,
     note_on: bool,
+    direct: Option<bool>,
 ) {
     if channel >= NUM_CHANNELS {
+        return;
+    }
+    // direct: sounds as is, even when the channel's sequencer takes notes (KEY / FOLLOW)
+    if direct.unwrap_or(false) {
+        state.audio.send(if note_on {
+            AudioCommand::AuditionOn { channel, note, velocity }
+        } else {
+            AudioCommand::AuditionOff { channel, note }
+        });
         return;
     }
     if note_on {
@@ -807,7 +886,7 @@ async fn channel_load_sfz_dialog(
         .into_path()
         .map_err(|e| format!("Invalid path: {}", e))?;
     let prog = import_sfz_file(&path_buf)?;
-    apply_channel_program(&state.audio, channel, prog.clone());
+    let prog = apply_channel_program(&state.audio, channel, prog);
     let mix = lock_unpoisoned(&state.audio.shadow_channels)[channel].mix;
     Ok(Some(ChannelSnapshot {
         index: channel,
@@ -839,7 +918,7 @@ async fn channel_load_wav_folder_dialog(
         .into_path()
         .map_err(|e| format!("Invalid folder path: {}", e))?;
     let prog = import_wav_folder(&path_buf)?;
-    apply_channel_program(&state.audio, channel, prog.clone());
+    let prog = apply_channel_program(&state.audio, channel, prog);
     let mix = lock_unpoisoned(&state.audio.shadow_channels)[channel].mix;
     Ok(Some(ChannelSnapshot {
         index: channel,
@@ -901,7 +980,7 @@ fn e4b_load_preset_to_channel(
             .cloned()
             .ok_or_else(|| "E4B preset index out of range".to_string())?
     };
-    apply_channel_program(&state.audio, channel, prog.clone());
+    let prog = apply_channel_program(&state.audio, channel, prog);
     let mix = lock_unpoisoned(&state.audio.shadow_channels)[channel].mix;
     Ok(ChannelSnapshot {
         index: channel,
@@ -920,7 +999,7 @@ async fn e4b_load_bank_to_multi(state: State<'_, AppState>) -> Result<FullRackSt
         bank.programs.clone()
     };
     for (ch, prog) in programs.into_iter().take(NUM_CHANNELS).enumerate() {
-        apply_channel_program(&state.audio, ch, prog);
+        let _ = apply_channel_program(&state.audio, ch, prog);
     }
     let audio = Arc::clone(&state.audio);
     let bank = Arc::clone(&state.bank);
@@ -1454,7 +1533,7 @@ async fn preset_load_to_channel(
     let bank = Arc::clone(&state.bank);
     tauri::async_runtime::spawn_blocking(move || -> Result<ChannelSnapshot, String> {
         let prog = lock_unpoisoned(&bank).load_preset_by_index(preset_index)?;
-        apply_channel_program(&audio, channel, prog.clone());
+        let prog = apply_channel_program(&audio, channel, prog);
         audio.telemetry.ch_preset_idx[channel].store(preset_index as u32, Ordering::Relaxed);
         let mix = lock_unpoisoned(&audio.shadow_channels)[channel].mix;
         Ok(ChannelSnapshot {
@@ -1497,7 +1576,7 @@ async fn preset_load_json_dialog(
     let bank = Arc::clone(&state.bank);
     let snap = tauri::async_runtime::spawn_blocking(move || -> Result<ChannelSnapshot, String> {
         let prog = lock_unpoisoned(&bank).load_preset_from_path(&path_buf)?;
-        apply_channel_program(&audio, channel, prog.clone());
+        let prog = apply_channel_program(&audio, channel, prog);
         let mix = lock_unpoisoned(&audio.shadow_channels)[channel].mix;
         Ok(ChannelSnapshot {
             index: channel,
@@ -1746,13 +1825,23 @@ pub fn run() {
             let bank_pc = Arc::clone(&bank);
             thread::spawn(move || {
                 while let Ok((channel, bank_sel, pc)) = pc_rx.recv() {
+                    // PC unticked in the MIXER: this channel ignores Program Change
+                    if !lock_unpoisoned(&audio_pc.shadow_channels)[channel].mix.pc_enabled {
+                        audio_pc.telemetry.push_midi_log(
+                            (channel + 1) as u8,
+                            "PC OFF",
+                            format!("C{:X} {:02X}", channel, pc),
+                            "Program Change ignored (PC off for this channel in the MIXER)".to_string(),
+                        );
+                        continue;
+                    }
                     match lock_unpoisoned(&bank_pc)
                         .load_preset_by_pc(bank_sel as usize, pc as usize)
                     {
                         Ok((resolved_idx, prog)) => {
                             let pname = prog.name.clone();
                             let pcat = prog.category.clone();
-                            apply_channel_program(&audio_pc, channel, prog);
+                            let _ = apply_channel_program(&audio_pc, channel, prog);
                             audio_pc.telemetry.ch_preset_idx[channel]
                                 .store(resolved_idx as u32, Ordering::Relaxed);
                             audio_pc
@@ -1796,6 +1885,15 @@ pub fn run() {
                 ) {
                     eprintln!("Could not restore audio device: {}", e);
                 }
+            }
+            if dev_cfg.seq_clock.as_deref() == Some("Internal") {
+                audio.telemetry.seq_clock_mode.store(1, Ordering::Relaxed);
+            }
+            if let Some(d) = dev_cfg.seq_density {
+                audio.telemetry.seq_density.store((d.clamp(0.0, 1.0) * 1000.0).round() as u32, Ordering::Relaxed);
+            }
+            if let Some(cc) = dev_cfg.seq_density_cc.filter(|c| *c < 128) {
+                audio.telemetry.seq_density_cc.store(cc, Ordering::Relaxed);
             }
             if let Some(ref name) = dev_cfg.midi_in {
                 if let Err(e) = midi.connect_input(name) {
@@ -1844,6 +1942,11 @@ pub fn run() {
             midi_set_monitor,
             channel_set_sequence,
             seq_play,
+            seq_set_density,
+            seq_set_clock,
+            seq_set_density_cc,
+            seq_session_load,
+            seq_session_save,
             seq_arm_learn,
             set_bpm,
             macro_set_value,

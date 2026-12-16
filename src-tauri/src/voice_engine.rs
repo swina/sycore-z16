@@ -290,6 +290,24 @@ impl Default for SynthConfig {
     }
 }
 
+/// LATCH: what happens when more notes than HOLD are played.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub enum LatchMode {
+    /// The oldest latched note is released for the new one.
+    #[default]
+    Fifo,
+    /// New notes are ignored while HOLD notes are latched.
+    Block,
+}
+
+fn default_latch_hold() -> u8 {
+    1
+}
+
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct ChannelMix {
     pub output_bus: OutputBus,
@@ -301,6 +319,36 @@ pub struct ChannelMix {
     pub solo: bool,
     pub aux_a_send: f32,
     pub aux_b_send: f32,
+    /// LATCH: notes stay on after the key is released (up to `latch_hold`, 1..=6).
+    #[serde(default)]
+    pub latch: bool,
+    #[serde(default = "default_latch_hold")]
+    pub latch_hold: u8,
+    #[serde(default)]
+    pub latch_mode: LatchMode,
+    /// PC: the channel accepts MIDI Program Change (false: ignored).
+    #[serde(default = "default_true")]
+    pub pc_enabled: bool,
+    /// SEQ button: the channel's sequencer is enabled (armed for TRANSPORT / KEY, playing in MANUAL).
+    #[serde(default)]
+    pub seq_enabled: bool,
+    /// MIDI IN: MIDI channel (0..15) this part listens to; MIDI_IN_OWN = its own channel.
+    /// Several parts on the same MIDI IN play together (layer).
+    #[serde(default = "default_midi_in")]
+    pub midi_in: u8,
+}
+
+pub const MIDI_IN_OWN: u8 = 255;
+
+fn default_midi_in() -> u8 {
+    MIDI_IN_OWN
+}
+
+impl ChannelMix {
+    /// MIDI channel (0..15) part `part` listens to.
+    pub fn midi_in_channel(&self, part: usize) -> u8 {
+        if self.midi_in < 16 { self.midi_in } else { part.min(15) as u8 }
+    }
 }
 
 impl Default for ChannelMix {
@@ -315,6 +363,12 @@ impl Default for ChannelMix {
             solo: false,
             aux_a_send: 0.12,
             aux_b_send: 0.18,
+            latch: false,
+            latch_hold: default_latch_hold(),
+            latch_mode: LatchMode::Fifo,
+            pc_enabled: true,
+            seq_enabled: false,
+            midi_in: MIDI_IN_OWN,
         }
     }
 }
@@ -480,6 +534,8 @@ pub struct ChannelCtrl {
     pub mod_wheel: f32,
     pub aftertouch: f32,
     pub mix: ChannelMix,
+    /// Sequencer step parameters P1..P8 (0..1) of the step playing.
+    pub seq_params: [f32; 8],
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -771,6 +827,8 @@ impl VoiceShard {
                         lfo1: l1,
                         lfo2: l2,
                         macros: &ctx.macros,
+                        seq: &ctrl.seq_params,
+                        seq_routes: &prog.sequence.p_routes,
                     };
                     v.cached_mod = evaluate_mod_matrix(&prog.mod_matrix, &mod_in);
                     v.update_pan_gains();
@@ -1126,6 +1184,8 @@ impl VoicePool {
             lfo1: v.lfo1.current(),
             lfo2: v.lfo2.current(),
             macros,
+            seq: &ctrl.seq_params,
+            seq_routes: &prog.sequence.p_routes,
         };
         v.cached_mod = evaluate_mod_matrix(&prog.mod_matrix, &mod_in);
         v.mod_counter = 0;
