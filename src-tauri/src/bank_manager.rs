@@ -578,6 +578,82 @@ impl BankManager {
         Ok(())
     }
 
+    /// Moves (or copies, `keep_in_source`) presets from one bank to another. A name already in
+    /// the target gets " (2)", " (3)"...; favorites follow the moved presets. Sample paths stay
+    /// valid (relative to the banks folder; made absolute if the banks are in different
+    /// folders). Returns how many presets were transferred.
+    pub fn transfer_presets(
+        &mut self,
+        src_bank_id: &str,
+        preset_indices: &[usize],
+        dst_bank_id: &str,
+        keep_in_source: bool,
+    ) -> Result<usize, String> {
+        if src_bank_id == dst_bank_id {
+            return Err("Source and target bank are the same".to_string());
+        }
+        let mut src = self.read_bank_by_id(src_bank_id)?;
+        let mut dst = self.read_bank_by_id(dst_bank_id)?;
+        let src_dir = self.resolve_bank_path(&src.id).and_then(|p| p.parent().map(|d| d.to_path_buf()));
+        let dst_dir = self.resolve_bank_path(&dst.id).and_then(|p| p.parent().map(|d| d.to_path_buf()));
+        let mut indices: Vec<usize> = preset_indices.iter().copied().filter(|&i| i < src.presets.len()).collect();
+        indices.sort_unstable();
+        indices.dedup();
+        if indices.is_empty() {
+            return Err("No valid presets selected".to_string());
+        }
+        let mut favs = self.load_favorites();
+        let src_favs: Vec<String> = favs.get(&src.id).cloned().unwrap_or_default();
+        let mut moved_favs: Vec<(String, String)> = Vec::new(); // (old name, new name)
+        for &i in &indices {
+            let mut prog = src.presets[i].clone();
+            if src_dir != dst_dir {
+                if let Some(ref dir) = src_dir {
+                    for z in &mut prog.zones {
+                        let p = Path::new(&z.sample_path);
+                        if !z.sample_path.is_empty() && p.is_relative() {
+                            z.sample_path = dir.join(p).to_string_lossy().to_string();
+                        }
+                    }
+                }
+            }
+            let old_name = prog.name.clone();
+            let mut name = old_name.clone();
+            let mut n = 2;
+            while dst.presets.iter().any(|p| p.name.eq_ignore_ascii_case(&name)) {
+                name = format!("{} ({})", old_name, n);
+                n += 1;
+            }
+            prog.name = name.clone();
+            if src_favs.iter().any(|f| f.eq_ignore_ascii_case(&old_name)) {
+                moved_favs.push((old_name, name));
+            }
+            dst.presets.push(prog);
+        }
+        self.write_bank(&dst)?;
+        if !keep_in_source {
+            for &i in indices.iter().rev() {
+                src.presets.remove(i);
+            }
+            self.write_bank(&src)?;
+        }
+        if !moved_favs.is_empty() {
+            for (old, new) in &moved_favs {
+                if !keep_in_source {
+                    if let Some(list) = favs.get_mut(&src.id) {
+                        list.retain(|f| !f.eq_ignore_ascii_case(old));
+                    }
+                }
+                favs.entry(dst.id.clone()).or_default().push(new.clone());
+            }
+            favs.retain(|_, v| !v.is_empty());
+            if let Ok(json) = serde_json::to_string_pretty(&favs) {
+                let _ = fs::write(self.favorites_path(), json);
+            }
+        }
+        Ok(indices.len())
+    }
+
     pub fn assign_category_to_presets(
         &mut self,
         bank_id: &str,
@@ -1100,7 +1176,7 @@ fn rehydrate_program_samples(prog: &mut ChannelProgram, base_dir: &Path) {
         if z.sample.is_some() || z.sample_path.is_empty() {
             continue;
         }
-        // Direct E-MU .e4b sample reference (`<bank_path>#S<id>`)
+        // Direct E-MU .e4b / SoundFont .sf2 sample reference (`<bank_path>#S<id>`)
         if let Some((bank_str, sid_str)) = z.sample_path.rsplit_once("#S") {
             if let Ok(sid) = sid_str.parse::<u16>() {
                 if !e4b_cache.contains_key(bank_str) {
@@ -1110,7 +1186,16 @@ fn rehydrate_program_samples(prog: &mut ChannelProgram, base_dir: &Path) {
                     } else {
                         base_dir.join(bank_str)
                     };
-                    if let Ok(parsed) = crate::e4b_importer::parse_e4b_bank(&resolved) {
+                    let is_sf2 = resolved
+                        .extension()
+                        .map(|e| e.eq_ignore_ascii_case("sf2"))
+                        .unwrap_or(false);
+                    let parsed = if is_sf2 {
+                        crate::sf2_importer::parse_sf2_bank(&resolved)
+                    } else {
+                        crate::e4b_importer::parse_e4b_bank(&resolved)
+                    };
+                    if let Ok(parsed) = parsed {
                         e4b_cache.insert(bank_str.to_string(), parsed);
                     }
                 }
@@ -1336,6 +1421,7 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
             detune_cents: 14.0,
             fm_amount: 0.0,
             fm_ratio: 2.0,
+            ..SynthConfig::default()
         },
         filter: ZPlaneParams {
             enabled: true,
@@ -1400,6 +1486,7 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
                 param2: 0.40,
                 param3: 0.62,
             },
+            ..PresetFxConfig::default()
         },
         zones: Vec::new(),
         sequence: Default::default(),
@@ -1454,6 +1541,7 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
             detune_cents: 22.0,
             fm_amount: 0.0,
             fm_ratio: 2.0,
+            ..SynthConfig::default()
         },
         filter: ZPlaneParams {
             enabled: true,
@@ -1518,6 +1606,7 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
                 param2: 0.55,
                 param3: 0.42,
             },
+            ..PresetFxConfig::default()
         },
         zones: Vec::new(),
         sequence: Default::default(),
@@ -1567,6 +1656,7 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
             detune_cents: 6.0,
             fm_amount: 0.0,
             fm_ratio: 1.0,
+            ..SynthConfig::default()
         },
         filter: ZPlaneParams {
             enabled: true,
@@ -1624,6 +1714,7 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
                 param2: 0.42,
                 param3: 0.54,
             },
+            ..PresetFxConfig::default()
         },
         zones: Vec::new(),
         sequence: Default::default(),
@@ -1678,6 +1769,7 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
             detune_cents: 8.0,
             fm_amount: 0.58,
             fm_ratio: 3.5,
+            ..SynthConfig::default()
         },
         filter: ZPlaneParams {
             enabled: true,
@@ -1735,10 +1827,55 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
                 param2: 0.55,
                 param3: 0.85,
             },
+            ..PresetFxConfig::default()
         },
         zones: Vec::new(),
         sequence: Default::default(),
     };
 
     vec![acid_lead, choir_pad, sub_bass, fm_keys]
+}
+
+#[cfg(test)]
+mod transfer_tests {
+    use super::*;
+
+    fn named(name: &str) -> ChannelProgram {
+        let mut p = ChannelProgram::default();
+        p.name = name.to_string();
+        p
+    }
+
+    #[test]
+    fn move_and_copy_presets_between_banks() {
+        let dir = std::env::temp_dir().join(format!("sycore_transfer_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let mut bm = BankManager::new(dir.clone());
+        let a = bm.create_bank("Bank A").unwrap().id;
+        let b = bm.create_bank("Bank B").unwrap().id;
+        for n in ["Pad", "Lead", "Bass"] {
+            bm.save_preset_to_bank(&a, &named(n), false).unwrap();
+        }
+        bm.save_preset_to_bank(&b, &named("Lead"), false).unwrap();
+        bm.toggle_favorite(&a, 1).unwrap(); // "Lead" in A is a favorite
+
+        // move Pad + Lead: Lead collides in B -> "Lead (2)", the favorite follows
+        let moved = bm.transfer_presets(&a, &[1, 0], &b, false).unwrap();
+        assert_eq!(moved, 2);
+        let ba = bm.read_bank_by_id(&a).unwrap();
+        let bb = bm.read_bank_by_id(&b).unwrap();
+        assert_eq!(ba.presets.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), vec!["Bass"]);
+        assert_eq!(bb.presets.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), vec!["Lead", "Pad", "Lead (2)"]);
+        let favs = bm.load_favorites();
+        assert!(favs.get(&a).map(|v| v.is_empty()).unwrap_or(true));
+        assert_eq!(favs.get(&b).unwrap(), &vec!["Lead (2)".to_string()]);
+
+        // copy Bass back and forth: the source keeps it
+        assert_eq!(bm.transfer_presets(&a, &[0], &b, true).unwrap(), 1);
+        assert_eq!(bm.read_bank_by_id(&a).unwrap().presets.len(), 1);
+        assert_eq!(bm.read_bank_by_id(&b).unwrap().presets.len(), 4);
+        assert!(bm.transfer_presets(&a, &[0], &a, false).is_err());
+        assert!(bm.transfer_presets(&a, &[9], &b, false).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

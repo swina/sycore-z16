@@ -1,9 +1,12 @@
+mod analyzer;
 mod audio_engine;
 mod bank_manager;
 mod e4b_importer;
 mod midi_router;
 mod modulation_matrix;
 mod sequencer;
+mod sf2_importer;
+mod zip_reader;
 mod voice_engine;
 mod zplane_filter;
 
@@ -546,6 +549,21 @@ fn midi_arm_macro_learn(state: State<'_, AppState>, index: Option<u8>) {
         .store(val, Ordering::Relaxed);
 }
 
+/// Spectrum & harmonics of the channel's program (one note rendered offline, before insert FX).
+#[tauri::command]
+async fn channel_analyze(
+    state: State<'_, AppState>,
+    channel: usize,
+    note: Option<u8>,
+    with_fx: Option<bool>,
+) -> Result<analyzer::SoundAnalysis, String> {
+    if channel >= NUM_CHANNELS {
+        return Err("Invalid channel".to_string());
+    }
+    let program = lock_unpoisoned(&state.audio.shadow_channels)[channel].program.clone();
+    Ok(analyzer::analyze_program_ex(&program, note.unwrap_or(48).min(108), with_fx.unwrap_or(true)))
+}
+
 #[tauri::command]
 fn channel_set_mix(state: State<'_, AppState>, channel: usize, mix: ChannelMix) {
     if channel < NUM_CHANNELS {
@@ -961,6 +979,202 @@ async fn e4b_open_bank_dialog(
     Ok(Some(summary))
 }
 
+/// SoundFont 2: parsed into the same bank model as .E4B, so the bank browser,
+/// load-to-channel and merge-to-bank commands work on it unchanged.
+#[tauri::command]
+async fn sf2_open_bank_dialog(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<E4bBankSummary>, String> {
+    let app_clone = app.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app_clone
+            .dialog()
+            .file()
+            .add_filter("SoundFont 2 (.sf2)", &["sf2", "SF2"])
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("Dialog error: {}", e))?;
+    let Some(file_path) = picked else {
+        return Ok(None);
+    };
+    let path_buf = file_path
+        .into_path()
+        .map_err(|e| format!("Invalid SF2 path: {}", e))?;
+    let parsed = tauri::async_runtime::spawn_blocking(move || sf2_importer::parse_sf2_bank(&path_buf))
+        .await
+        .map_err(|e| format!("SF2 worker error: {}", e))??;
+    let summary = parsed.summary.clone();
+    *lock_unpoisoned(&state.loaded_e4b) = Some(parsed);
+    Ok(Some(summary))
+}
+
+/// Picks several .sf2 and / or .zip files (batch import).
+#[tauri::command]
+async fn sf2_pick_files(app: AppHandle) -> Result<Vec<String>, String> {
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter("SoundFont 2 or zip (.sf2, .zip)", &["sf2", "SF2", "zip", "ZIP"])
+            .blocking_pick_files()
+    })
+    .await
+    .map_err(|e| format!("Dialog error: {}", e))?;
+    Ok(picked
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|f| f.into_path().ok())
+        .map(|p| p.to_string_lossy().to_string())
+        .collect())
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct Sf2BatchResult {
+    state: FullRackState,
+    /// .sf2 files imported
+    files: usize,
+    presets: usize,
+    banks: Vec<String>,
+    /// files or archive entries that failed, with the reason
+    errors: Vec<String>,
+    /// non-fatal notes (untranslated modulators, ...)
+    warnings: usize,
+}
+
+/// The .sf2 files to import: loose ones as they are, the ones inside zips extracted to `tmp`.
+fn sf2_collect_sources(paths: &[String], tmp: &std::path::Path, errors: &mut Vec<String>) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    for p in paths {
+        let path = std::path::Path::new(p);
+        let is_zip = path.extension().map(|e| e.eq_ignore_ascii_case("zip")).unwrap_or(false);
+        if !is_zip {
+            out.push(path.to_path_buf());
+            continue;
+        }
+        let zip = match zip_reader::ZipArchive::open(path) {
+            Ok(z) => z,
+            Err(e) => {
+                errors.push(format!("{}: {}", p, e));
+                continue;
+            }
+        };
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("zip");
+        let dir = tmp.join(sanitize_name(stem));
+        let mut found = 0;
+        for entry in &zip.entries {
+            let lower = entry.name.to_ascii_lowercase();
+            if !lower.ends_with(".sf2") || lower.starts_with("__macosx/") || lower.contains("/._") {
+                continue;
+            }
+            found += 1;
+            let base = entry.name.rsplit('/').next().unwrap_or("bank.sf2");
+            let dest = dir.join(sanitize_name(base));
+            match zip.read(entry).and_then(|bytes| {
+                std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                std::fs::write(&dest, bytes).map_err(|e| e.to_string())
+            }) {
+                Ok(()) => out.push(dest),
+                Err(e) => errors.push(format!("{} / {}: {}", stem, entry.name, e)),
+            }
+        }
+        if found == 0 {
+            errors.push(format!("{}: no .sf2 inside", p));
+        }
+    }
+    out
+}
+
+fn sanitize_name(s: &str) -> String {
+    s.chars()
+        .map(|c| if c.is_alphanumeric() || " ._-()".contains(c) { c } else { '_' })
+        .collect()
+}
+
+/// Imports several .sf2 (loose or inside zips) into banks: one bank per .sf2, or all into one
+/// new bank named `single_bank`. Samples are extracted to WAV (the banks don't need the
+/// .sf2 / .zip afterwards).
+#[tauri::command]
+async fn sf2_import_files(
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+    single_bank: Option<String>,
+    on_progress: Channel<ImportProgress>,
+) -> Result<Sf2BatchResult, String> {
+    if paths.is_empty() {
+        return Err("No files selected".to_string());
+    }
+    let audio = Arc::clone(&state.audio);
+    let bank = Arc::clone(&state.bank);
+    let default_data_dir = state.default_data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<Sf2BatchResult, String> {
+        let tmp = std::env::temp_dir().join(format!("sycore_sf2_import_{}", std::process::id()));
+        let mut errors = Vec::new();
+        let sources = sf2_collect_sources(&paths, &tmp, &mut errors);
+        let total = sources.len();
+        let mut banks = Vec::new();
+        let mut presets = 0usize;
+        let mut files = 0usize;
+        let mut warnings = 0usize;
+        let mut single_id: Option<String> = None;
+        for (i, src) in sources.iter().enumerate() {
+            let fname = src.file_name().and_then(|s| s.to_str()).unwrap_or("bank.sf2").to_string();
+            let _ = on_progress.send(ImportProgress { done: i, total, name: format!("{} — reading", fname) });
+            let parsed = match sf2_importer::parse_sf2_bank(src) {
+                Ok(p) => p,
+                Err(e) => {
+                    errors.push(format!("{}: {}", fname, e));
+                    continue;
+                }
+            };
+            warnings += parsed.summary.warnings.len();
+            let mut bm = lock_unpoisoned(&bank);
+            let bank_id = match (&single_bank, &single_id) {
+                (Some(_), Some(id)) => id.clone(),
+                (Some(name), None) => {
+                    let info = bm.create_bank(name)?;
+                    banks.push(info.name.clone());
+                    single_id = Some(info.id.clone());
+                    info.id
+                }
+                (None, _) => {
+                    let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("SF2");
+                    let name = if parsed.summary.bank_name.trim().is_empty() { stem } else { parsed.summary.bank_name.as_str() };
+                    let info = bm.create_bank(name)?;
+                    banks.push(info.name.clone());
+                    info.id
+                }
+            };
+            let merged = bm.merge_programs_into_bank_with_progress(&bank_id, &parsed.programs, true, |done, n, name| {
+                let _ = on_progress.send(ImportProgress {
+                    done: i,
+                    total,
+                    name: format!("{} — {} ({}/{})", fname, name, done, n),
+                });
+            });
+            match merged {
+                Ok(_) => {
+                    presets += parsed.programs.len();
+                    files += 1;
+                }
+                Err(e) => errors.push(format!("{}: {}", fname, e)),
+            }
+        }
+        let _ = std::fs::remove_dir_all(&tmp);
+        let _ = on_progress.send(ImportProgress { done: total, total, name: String::new() });
+        Ok(Sf2BatchResult {
+            state: snapshot_rack_parts(&audio, &bank, &default_data_dir),
+            files,
+            presets,
+            banks,
+            errors,
+            warnings,
+        })
+    })
+    .await
+    .map_err(|e| format!("SF2 import task failed: {}", e))?
+}
+
 #[tauri::command]
 fn e4b_load_preset_to_channel(
     state: State<'_, AppState>,
@@ -1224,6 +1438,26 @@ async fn bank_assign_category(
     })
     .await
     .map_err(|e| format!("Category assign task failed: {}", e))?
+}
+
+/// Moves or copies the selected presets of a bank into another bank.
+#[tauri::command]
+async fn bank_transfer_presets(
+    state: State<'_, AppState>,
+    src_bank_id: String,
+    preset_indices: Vec<usize>,
+    dst_bank_id: String,
+    copy: bool,
+) -> Result<FullRackState, String> {
+    let audio = Arc::clone(&state.audio);
+    let bank = Arc::clone(&state.bank);
+    let default_data_dir = state.default_data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<FullRackState, String> {
+        lock_unpoisoned(&bank).transfer_presets(&src_bank_id, &preset_indices, &dst_bank_id, copy)?;
+        Ok(snapshot_rack_parts(&audio, &bank, &default_data_dir))
+    })
+    .await
+    .map_err(|e| format!("Preset transfer task failed: {}", e))?
 }
 
 #[tauri::command]
@@ -1931,6 +2165,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             subscribe_telemetry,
+            channel_analyze,
             get_full_state,
             audio_get_info,
             audio_list_driver_devices,
@@ -1968,6 +2203,9 @@ pub fn run() {
             channel_load_sfz_dialog,
             channel_load_wav_folder_dialog,
             e4b_open_bank_dialog,
+            sf2_open_bank_dialog,
+            sf2_pick_files,
+            sf2_import_files,
             e4b_load_preset_to_channel,
             e4b_load_bank_to_multi,
             e4b_merge_to_bank,
@@ -1978,6 +2216,7 @@ pub fn run() {
             bank_remove_preset,
             bank_toggle_favorite,
             bank_assign_category,
+            bank_transfer_presets,
             bank_category_add,
             bank_category_rename,
             bank_category_delete,
@@ -2002,4 +2241,37 @@ pub fn run() {
                 save_session_if_changed(&state.audio, &state.default_data_dir, &mut last);
             }
         });
+}
+
+#[cfg(test)]
+mod sf2_batch_tests {
+    use super::*;
+
+    /// A zip holding the choir .sf2 twice (deflated, in a folder) plus junk: both .sf2 are
+    /// extracted and parse; macOS resource forks and other files are skipped.
+    #[test]
+    fn zip_of_soundfonts_is_extracted_and_parsed() {
+        let sf2 = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/554-Flobakks Choir  Aahs 736KB.sf2");
+        let Ok(bytes) = std::fs::read(&sf2) else { return };
+        let zip = crate::zip_reader::tests::build_zip(&[
+            ("Choirs/Choir A.sf2", &bytes, true),
+            ("Choirs/Choir B.SF2", &bytes, false),
+            ("__MACOSX/Choirs/._Choir A.sf2", b"junk", false),
+            ("readme.txt", b"hello", true),
+        ]);
+        let base = std::env::temp_dir().join("sycore_sf2_batch_test");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let zip_path = base.join("choirs.zip");
+        std::fs::write(&zip_path, zip).unwrap();
+        let mut errors = Vec::new();
+        let sources = sf2_collect_sources(&[zip_path.to_string_lossy().to_string()], &base.join("x"), &mut errors);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(sources.len(), 2);
+        for s in &sources {
+            let bank = sf2_importer::parse_sf2_bank(s).expect("parse extracted sf2");
+            assert_eq!(bank.programs[0].zones.len(), 8);
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

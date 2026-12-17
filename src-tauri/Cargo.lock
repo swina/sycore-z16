@@ -3045,6 +3045,7 @@ dependencies = [
  "claxon",
  "cpal",
  "crossbeam-channel",
+ "flate2",
  "hound",
  "midir",
  "serde",
