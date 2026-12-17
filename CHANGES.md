@@ -2,6 +2,177 @@
 
 Every change, newest first, with date and branch.
 
+
+## 2026-12-17 · main — Added Modulation Generation
+- Preset Gen: added to generation `virus_hypersaw, virus_acid, emu_vocal, emu_comb` in `index.html`
+
+## 2026-12-17 · main — Move / copy presets to another bank
+
+- Bank & Preset Manager: target bank selector + MOVE / COPY for the selected presets
+  (multi-selection as for ASSIGN CAT). Name clashes in the target get " (2)", " (3)"...;
+  favorites follow moved presets; sample paths stay valid (relative to the banks folder,
+  made absolute if the two banks are in different folders). Works in the browser preview
+  too.
+- `BankManager::transfer_presets`, command `bank_transfer_presets`; unit test (move with a
+  name clash and a favorite, copy, same-bank and out-of-range errors).
+
+## 2026-12-17 · main — Batch import of .sf2 and .zip
+
+- BATCH .SF2 / .ZIP (KEYMAP & ZONES, Bank & Preset Manager): several .sf2 and / or .zip
+  files at once; every .sf2 inside the zips is extracted to a temp folder (removed
+  afterwards). One bank per .sf2 or all into one new bank; all presets merged with samples
+  extracted to WAV; progress per file / preset; summary with presets, banks, failures.
+- `zip_reader.rs`: minimal zip reader (stored + deflate via flate2, already in the
+  dependency tree; ZIP64 / encrypted reported as errors). Commands `sf2_pick_files`,
+  `sf2_import_files`.
+- Tests: zip round trip (stored + deflated), and a zip holding the choir .sf2 twice plus
+  junk: both extracted and parsed, junk skipped.
+
+## 2026-12-17 · main — SoundFont 2 (.sf2) import
+
+- IMPORT .SF2 (KEYMAP & ZONES, Bank & Preset Manager): `sf2_importer.rs` parses RIFF sfbk
+  (INFO, smpl, pdta hydra) into the same bank model as .E4B, so the bank browser,
+  load-to-channel and MERGE TO BANK (WAV extraction) work unchanged; samples referenced as
+  `<file>.sf2#S<id>` are reloaded from the .sf2 like E4B ones.
+- Zones: instrument generators layered with the preset's (additive), key / velocity ranges
+  intersected, root key / overriding root, coarse / fine tune + pitch correction,
+  attenuation, pan, sample start and loop offsets, sample modes; linked L/R samples merged
+  into one stereo buffer.
+- Articulation from the zone playing middle C: volume env -> ENV 1, mod env -> ENV 2 / ENV 3,
+  filter -> LP12 CLSC (cutoff / Q), mod LFO -> LFO 1, vibrato LFO -> LFO 2 with their pitch /
+  filter / volume routings, chorus / reverb sends. SF2 default modulators: velocity ->
+  cutoff (a file's own velocity -> cutoff modulator replaces it; amount 0 switches it off),
+  mod wheel and pressure -> vibrato (cord-to-cord). Simple custom modulators translated, the
+  rest reported as warnings.
+- Test on docs/554-Flobakks Choir Aahs: 8 zones with loops, rendered in the engine on 5 keys:
+  audible and in tune (each key fits its own harmonic series better than a semitone off).
+
+## 2026-12-17 · main — LP24 resonance without the metallic peak; analyzer fixes
+
+- Z-Plane LP24 RES: three resonances at 0.96x / 1x / 1.03x of the cutoff stacked into a
+  narrow double peak, up to ~+22 dB over the fundamental at resonance 0.6 (a ringing,
+  metallic tone in the 500-2000 Hz region where the cutoff usually sits). Now one resonant
+  pole pair, a flat one and a gentle peak, all at the cutoff (ladder-like): at resonance 0.8
+  the harmonic at the cutoff is -5 dB under the fundamental instead of +21 dB over.
+  Presets using LP24 RES with high resonance sound less whistling.
+- Analyzer: the whole preset is analysed (insert FX, AMP, LIMITER included); left and right
+  are analysed apart and their power added (the mono sum showed the beating of detuned
+  oscillators as false notches); the SUB oscillator no longer counts as inharmonic; amber
+  ticks mark the note's harmonics on the spectrum; ODD/EVEN turns red above +15 dB (hollow).
+- Generator: Brass and Strings use Saw only (Square gave odd-only, hollow / nasal tones).
+- `report_brass_case` (ignored test) prints the measurements.
+
+## 2026-12-16 · main — DETUNE fixed; SAVE on PRESET GEN
+
+- DETUNE 0: the two oscillators started a quarter cycle apart, cancelling harmonics 2, 6,
+  10... in mono. They now start in phase (a saw has all its harmonics again: h2 -6 dB).
+- DETUNE > 0: osc A and osc B were mixed 65/35 in both channels, so their beating was an
+  LFO-like tremolo of 6-8 dB on each side even at 2 cents. Now A is mostly left and B mostly
+  right (90/10): ~2 dB per side, the detune is heard as width / movement. Levels unchanged.
+  Measured offline (analyzer render): unit test + `report_detune_wobble` (ignored) report.
+- PRESET GEN: the SAVE JSON button is now SAVE (bank with category, .json or 16-CH multi,
+  same as SAVE on the main panel).
+
+## 2026-12-16 · main — Preset AMP and LIMITER
+
+- PRESET FX: new PRESET AMP & LIMITER panel, saved with the preset (PresetFxConfig):
+  AMP GAIN -24..+12 dB after the insert FX (not CC 7), LIMITER on by default with CEILING
+  -24..0 dBFS (default -1). Old presets load with 0 dB and the limiter on.
+- Look-ahead peak limiter per channel (64 samples, stereo-linked, 120 ms release) plus a
+  final clamp: the ceiling is never exceeded; NaN / infinite samples are muted. A channel
+  that skipped a chunk restarts with a clean delay line (no stale audio).
+- GAIN REDUCTION meter (telemetry `channel_gr_db`), AMP / LIM in the FX chain banner.
+- Unit tests: loud input never exceeds the ceiling, quiet input passes unchanged.
+
+## 2026-12-16 · main — Preset generator: analog character, spectrum & harmonics
+
+- SPECTRUM & HARMONICS on PRESET GEN: one note (C2–C5) of the CH program is rendered offline
+  in the engine (oscillator / samples + Z-Plane filter + envelopes, before insert FX) and
+  analysed in its sustained part: spectrum (log, 20 Hz–20 kHz), harmonics 1–32 (odd amber /
+  even cyan), BRIGHTNESS (spectral centroid), HARMONICS within 40 dB, ODD/EVEN balance,
+  INHARMONIC % (noise / FM / comb partials). Runs after every generate / mutate, on ANALYZE
+  and when the page opens. New command `channel_analyze` (analyzer.rs, unit tests).
+- Generator more analog: FM Bell only for keys / EP / piano / metallic / FX (and Cyber keys,
+  plucks, leads), integer FM ratios outside metallic / FX; low-pass filter pairs by default
+  (comb / phaser / formant colours only for metallic, FX, choir and a few moods); resonance
+  and DRIVE lower (max ~0.8 / 0.6), detune 3–24 ct instead of up to 48; Velocity -> cutoff
+  ~1–1.5 octaves instead of up to 3.6, softer Env 2 sweep; no Bitcrush / Flanger outside FX
+  and metallic. MUTATE ranges tightened the same way.
+
+## 2026-12-16 · main — Fewer crackles while playing
+
+- Voices are packed into the first DSP shard (up to 24 voices) instead of spread over all
+  shards: with a few notes held every block was split across worker threads and the audio
+  callback had to wait for them each time; a worker waking late (UI / WebView busy) gave
+  sporadic crackles. Normal playing now renders on the audio thread alone; heavy load still
+  goes multi-core.
+- DSP worker threads run at time-critical priority on Windows, like the audio thread.
+- Unit test for the packed allocation.
+
+## 2026-12-16 · main — OSC / SAMPLER: compact encoders
+
+- KNOBS mode: the OSC / SAMPLER encoders are compact (52 px, like ENV / LFO); VOICE, SLIDE MODE
+  and CURVE selectors on one row, so VOICE & FILTER fits without scrolling.
+
+## 2026-12-16 · main — SLIDE: 5 s range, curve, MIDI CC 5 / 65
+
+- SLIDE up to 5 s on a knob that is fine at short times (~7 ms at 10/127, ~117 ms at 30,
+  ~440 ms at 50, ~1.5 s at 80); shown in ms / s.
+- SLIDE CURVE: EXPONENTIAL (TB-303 / Minimoog) or LINEAR (constant speed over SLIDE ms).
+- MIDI CC 5 Portamento Time sets the SLIDE time of the parts on that channel (same scale),
+  CC 65 Portamento On/Off turns it off / on; shown in the MIDI monitor.
+
+## 2026-12-16 · main — Sequencer TIE length in steps
+
+- Step editor: TIE is now a number of STEPS (0 = off). The notes are held through that many
+  steps (the covered steps don't play) and overlap the step after them (legato / slide).
+  Old presets: TIE on = 1 step.
+- Step columns: covered steps are dashed with the tied note continuing, the tied step shows
+  `~N`.
+
+## 2026-12-16 · main — VOICE POLY / MONO and SLIDE
+
+- OSC / SAMPLER panel: VOICE (POLY / MONO), SLIDE (portamento, OFF–2000 ms) and SLIDE MODE
+  (ALWAYS / LEGATO); saved with the preset (SynthConfig, old presets: POLY, no slide).
+- MONO: one voice per part, last-note priority; a note played while another is held moves
+  the voice without retriggering (legato), releasing it returns to the key still held; a new
+  phrase fades the previous voice out quickly. Works with samples too.
+- SLIDE: exponential glide (~95 % in the set time). LEGATO slides only overlapping notes,
+  so tied sequencer steps slide (acid lines).
+- Unit tests for mono legato, slide modes and poly.
+
+## 2026-12-16 · main — Sequence generator: CHORDS / ALT on every style
+
+- Arpeggio, Berlin School and the bass styles (Root-5-Oct, Offbeat, Acid Slide, Walking)
+  ignored CHORDS: they now turn each played note into the scale chord stacked in thirds on it
+  (VOICES notes); ALT does it on every other note. The other styles keep the progression
+  chords.
+
+## 2026-12-16 · main — SYNTH parameters in the Modulation Matrix
+
+- New destinations: Synth Sub Level, Synth Noise Level, Synth Detune (±50 ct), Synth FM Amount,
+  Synth FM Ratio (±7.5x). They add to the OSC knobs (also as sequence P1–P8 DEST); SUB,
+  NOISE, DETUNE, FM AMT and FM RATIO on VOICE & FILTER show the routed dot.
+
+## 2026-12-16 · main — Less aliasing in SYNTH mode
+
+- FM Bell: the modulation index is limited per note so the FM sidebands stay below
+  ~0.9 x Nyquist (Carson's rule); low and mid notes are unchanged, high notes / high FM RATIO
+  no longer fold back into inharmonic noise.
+- Z-Plane DRIVE: the inter-stage tanh saturation uses first-order antiderivative
+  anti-aliasing (ADAA), removing most of the aliasing heavy DRIVE produced.
+- Unit tests for both.
+
+## 2026-12-16 · main — MANUAL.md updated
+
+- New sections: Step Sequencer (trigger / key, clock & density, steps, generator, P1–P8,
+  session) and Layers (MIDI IN in the Mixer).
+- Updated: top bar (STATUS / PANIC, MON, MIDI LEARN, BPM + EXT), navigation order, main panel
+  (LAYER line, VOL, parameter + MIDI A–P knobs, rail with SAVE / COPY / MATRIX / SEQ / LATCH),
+  Mixer columns (IN, M, S, PC), KNOBS / SLIDERS, SEQ P1–P8 sources, MIDI chart (as
+  implemented: layers, Bank Select, PC, clock, Start / Stop), audio CPU settings, data files,
+  troubleshooting. Sections renumbered (6 → Step Sequencer).
+
 ## 2026-12-16 · main — Main panel shows the layer
 
 - Main panel: when the selected part shares its MIDI IN with other parts, "LAYER > 1-2-3"

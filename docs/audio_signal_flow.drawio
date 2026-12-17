@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="app.diagrams.net" modified="2026-12-17T08:30:00.000Z" agent="SY.CORE Architecture Generator" version="24.7.17" type="device">
+  <diagram id="audio-signal-path" name="Signal Flow Architecture">
+    <mxGraphModel dx="1420" dy="1100" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="1400" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Title -->
+        <mxCell id="title" value="Per-Channel Audio Signal Path (CH 01–16)" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=20;fontStyle=1;fontColor=#1a202c;" vertex="1" parent="1">
+          <mxGeometry x="300" y="20" width="560" height="35" as="geometry" />
+        </mxCell>
+
+        <!-- STAGE 1: Per-Channel Sound Source -->
+        <mxCell id="group_source" value="Per-Channel Sound Source (CH 01–16)" style="swimlane;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#94a3b8;fontStyle=1;fontSize=13;startSize=28;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="250" y="70" width="660" height="125" as="geometry" />
+        </mxCell>
+        <mxCell id="src_multi" value="&lt;b&gt;Multisample Zones&lt;/b&gt;&lt;br&gt;(.E4B / .SFZ / .WAV)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;fontSize=12;arcSize=12;" vertex="1" parent="group_source">
+          <mxGeometry x="30" y="42" width="270" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="src_or" value="OR" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=11;fontStyle=1;fontColor=#64748b;" vertex="1" parent="group_source">
+          <mxGeometry x="310" y="60" width="40" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="src_synth" value="&lt;b&gt;Internal Synth Engine&lt;/b&gt;&lt;br&gt;(Saw / Square / Sine / Sub / Noise / FM Bell)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;fontSize=12;arcSize=12;" vertex="1" parent="group_source">
+          <mxGeometry x="360" y="42" width="270" height="65" as="geometry" />
+        </mxCell>
+
+        <!-- STAGE 2: Stereo Z-Plane Filter -->
+        <mxCell id="zplane_filter" value="&lt;b&gt;Stereo Z-Plane Filter (6-Pole / 12-Pole)&lt;/b&gt;&lt;br&gt;Frame A ◄── MORPH (-100%..+100%) ──► Frame B&lt;br&gt;Cutoff (20 Hz–20 kHz) · Resonance · Nonlinear Drive" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e0e7ff;strokeColor=#4f46e5;fontSize=12;arcSize=10;" vertex="1" parent="1">
+          <mxGeometry x="330" y="235" width="500" height="80" as="geometry" />
+        </mxCell>
+
+        <!-- Edges Source -> Z-Plane -->
+        <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;" edge="1" parent="1" source="src_multi" target="zplane_filter">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="415" y="215" />
+              <mxPoint x="580" y="215" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.5;" edge="1" parent="1" source="src_synth" target="zplane_filter">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="745" y="215" />
+              <mxPoint x="580" y="215" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- STAGE 3: Per-Voice Amp Envelope & Channel Sum -->
+        <mxCell id="amp_env" value="&lt;b&gt;Per-Voice Amp Envelope (Env 1) &amp;amp; Pan&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f3e8ff;strokeColor=#9333ea;fontSize=12;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="290" y="355" width="280" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="sum_ch" value="&lt;b&gt;Summed per MIDI Channel&lt;/b&gt;&lt;br&gt;(CH 01–16 Stereo Bus)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f3e8ff;strokeColor=#9333ea;fontSize=12;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="620" y="355" width="240" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;" edge="1" parent="1" source="zplane_filter" target="amp_env">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="580" y="335" />
+              <mxPoint x="430" y="335" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e4" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;" edge="1" parent="1" source="amp_env" target="sum_ch">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- STAGE 4: Per-Preset Insert FX Chain -->
+        <mxCell id="group_inserts" value="Per-Preset Insert FX Chain (Chorus / Phaser / Flanger / Delay / Drive / Tilt EQ / Tremolo / Bitcrush)" style="swimlane;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#d97706;fontStyle=1;fontSize=12;startSize=28;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="250" y="455" width="660" height="105" as="geometry" />
+        </mxCell>
+        <mxCell id="ins_1" value="&lt;b&gt;Insert FX Slot 1&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=12;arcSize=12;" vertex="1" parent="group_inserts">
+          <mxGeometry x="50" y="42" width="230" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="ins_2" value="&lt;b&gt;Insert FX Slot 2&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontSize=12;arcSize=12;" vertex="1" parent="group_inserts">
+          <mxGeometry x="380" y="42" width="230" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="e_ins" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#b45309;strokeWidth=1.5;" edge="1" parent="group_inserts" source="ins_1" target="ins_2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e5" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;" edge="1" parent="1" source="sum_ch" target="ins_1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="740" y="435" />
+              <mxPoint x="415" y="435" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- STAGE 5: Parallel Routing (Dry Mix & Aux Sends) -->
+        <!-- Branch 1: Dry Channel Mix -->
+        <mxCell id="dry_mix" value="&lt;b&gt;Dry Channel Mix&lt;/b&gt;&lt;br&gt;(Volume / Pan / Mute / Solo)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#16a34a;fontSize=12;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="120" y="610" width="250" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="assigned_bus" value="&lt;b&gt;Assigned Output Bus&lt;/b&gt;&lt;br&gt;(OUT 1/2..15/16 or MONO 1..8)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#bbf7d0;strokeColor=#15803d;fontSize=12;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="120" y="720" width="250" height="65" as="geometry" />
+        </mxCell>
+
+        <!-- Branch 2: Master FX 1 (Aux A) -->
+        <mxCell id="aux_a_send" value="&lt;b&gt;Master FX 1 Send (Aux A)&lt;/b&gt;&lt;br&gt;Stereo Chorus / Delay" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffedd5;strokeColor=#ea580c;fontSize=12;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="455" y="610" width="250" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="aux_a_ret" value="&lt;b&gt;Selectable Return Bus&lt;/b&gt;&lt;br&gt;(Aux A Return)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fed7aa;strokeColor=#c2410c;fontSize=12;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="455" y="720" width="250" height="65" as="geometry" />
+        </mxCell>
+
+        <!-- Branch 3: Master FX 2 (Aux B) -->
+        <mxCell id="aux_b_send" value="&lt;b&gt;Master FX 2 Send (Aux B)&lt;/b&gt;&lt;br&gt;Algorithmic Reverb" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffedd5;strokeColor=#ea580c;fontSize=12;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="790" y="610" width="250" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="aux_b_ret" value="&lt;b&gt;Selectable Return Bus&lt;/b&gt;&lt;br&gt;(Aux B Return)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fed7aa;strokeColor=#c2410c;fontSize=12;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="790" y="720" width="250" height="65" as="geometry" />
+        </mxCell>
+
+        <!-- Edges from Insert Slot 2 to 3 Parallel Branches -->
+        <mxCell id="e6" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;" edge="1" parent="1" source="ins_2" target="dry_mix">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="745" y="580" />
+              <mxPoint x="245" y="580" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e7" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;" edge="1" parent="1" source="ins_2" target="aux_a_send">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="745" y="580" />
+              <mxPoint x="580" y="580" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e8" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;" edge="1" parent="1" source="ins_2" target="aux_b_send">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="745" y="580" />
+              <mxPoint x="915" y="580" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Edges within parallel branches -->
+        <mxCell id="e9" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#16a34a;strokeWidth=1.5;" edge="1" parent="1" source="dry_mix" target="assigned_bus">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#ea580c;strokeWidth=1.5;" edge="1" parent="1" source="aux_a_send" target="aux_a_ret">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#ea580c;strokeWidth=1.5;" edge="1" parent="1" source="aux_b_send" target="aux_b_ret">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- STAGE 6: Master Gain + Limiter -->
+        <mxCell id="master_gain" value="&lt;b&gt;Per-Bus Master Gain + Transparent Soft-Limiter&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fee2e2;strokeColor=#dc2626;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="330" y="845" width="500" height="60" as="geometry" />
+        </mxCell>
+
+        <!-- Edges converging into Master Gain -->
+        <mxCell id="e12" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;" edge="1" parent="1" source="assigned_bus" target="master_gain">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="245" y="815" />
+              <mxPoint x="580" y="815" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e13" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;" edge="1" parent="1" source="aux_a_ret" target="master_gain">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e14" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;" edge="1" parent="1" source="aux_b_ret" target="master_gain">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="915" y="815" />
+              <mxPoint x="580" y="815" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- STAGE 7: Hardware Audio Outputs -->
+        <mxCell id="hw_out" value="&lt;b&gt;Hardware Audio Outputs (2..16+ Channels)&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1e293b;strokeColor=#0f172a;fontColor=#ffffff;fontSize=13;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="330" y="945" width="500" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e15" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#475569;strokeWidth=1.5;" edge="1" parent="1" source="master_gain" target="hw_out">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
