@@ -1367,6 +1367,13 @@ select:focus, input:focus { border-color: var(--amber); }
 #view-voice.ctrl-mode-knobs .knob-zone > .param-grid-2,
 #view-voice.ctrl-mode-knobs .knob-zone > .param-grid-3 { display: contents; }
 .knob-zone { display: flex; flex-direction: column; gap: 8px; }
+.gen-analyzer { display: flex; flex-direction: column; gap: 4px; }
+#gen-spectrum-canvas { width: 100%; height: 168px; background: #020406; border: 1px solid #232d3a; border-radius: 3px; display: block; }
+.gen-an-readouts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; font-family: var(--font-mono); font-size: 9px; color: var(--text-1); }
+.gen-an-readouts b { color: var(--phosphor); font-weight: 600; }
+.gen-an-readouts b.warn { color: #f87171; }
+.osc-voice-row select { width: 100%; font-size: 10px; padding: 2px 3px; }
+#view-voice.ctrl-mode-knobs .knob-zone.osc { row-gap: 2px; }
 /* ENV: 6 encoders in 3 columns x 2 rows; LFO: RATE + DELAY side by side */
 #view-voice.ctrl-mode-knobs #env-lfo-container .param-grid-3 { row-gap: 4px; }
 #view-voice.ctrl-mode-knobs .lfo-knobs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -1710,6 +1717,9 @@ select:focus, input:focus { border-color: var(--amber); }
 .seqc.sel .seqc-roll { border-color: var(--phosphor); }
 .seqc.playing .seqc-roll { border-color: #38bdf8; box-shadow: 0 0 9px rgba(56,189,248,0.45); }
 .seqc.out { opacity: 0.25; }
+.seqc.tied .seqc-roll { background: #1b1a16; border-style: dashed; }
+.seqc-roll i.tie-bar { left: -4px; right: -4px; opacity: 0.55; border-radius: 0; }
+.seqc-tie { margin-left: 2px; color: #38bdf8; font-size: 9px; }
 .seqc-note { text-align: center; font-size: 10px; font-weight: 700; color: var(--amber-bright); cursor: pointer; }
 .seqc.muted .seqc-note { color: var(--text-2); }
 .seqc-vel { height: 9px; background: #121417; border: 1px solid #262a31; border-radius: 2px; cursor: ew-resize; overflow: hidden; }
@@ -1928,7 +1938,8 @@ select:focus, input:focus { border-color: var(--amber); }
 .fx-node.lit { border-color: var(--amber); color: var(--amber-bright); background: rgba(255,159,28,0.1); }
 .fx-node.lit-p { border-color: var(--phosphor-dim); color: var(--phosphor); background: rgba(20,241,178,0.08); }
 .fx-arrow { color: var(--text-2); font-size: 11px; }
-.fx-top-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fx-top-grid { display: grid; grid-template-columns: 1fr 1fr 0.85fr; gap: 10px; }
+.fx-send-meter-fill.gr { background: linear-gradient(90deg, #f59e0b, #ef4444); }
 .fx-slots-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: 1; min-height: 0; }
 .fx-send-meter-wrap { display: flex; flex-direction: column; gap: 3px; }
 .fx-send-meter-track {
@@ -2709,6 +2720,11 @@ select:focus, input:focus { border-color: var(--amber); }
                 <option value="FmBell">Metallic FM Bell</option>
               </select>
             </div>
+            <div class="param-grid-3 osc-voice-row">
+              <div class="param-row"><div class="param-label"><span>VOICE</span></div><select id="sel-synth-voice" title="POLY: chords · MONO: one note, last-note priority, legato on overlapping notes"><option value="Poly">POLY</option><option value="Mono">MONO</option></select></div>
+              <div class="param-row"><div class="param-label"><span>SLIDE MODE</span></div><select id="sel-synth-slidemode" title="ALWAYS: every note slides from the previous one · LEGATO: only overlapping notes (and tied sequencer steps)"><option value="Always">ALWAYS</option><option value="Legato">LEGATO</option></select></div>
+              <div class="param-row"><div class="param-label"><span>CURVE</span></div><select id="sel-synth-slidecurve" title="EXPONENTIAL: fast, then slowing into the note (TB-303 / Minimoog) · LINEAR: constant speed (808, modern FX)"><option value="Exponential">EXP</option><option value="Linear">LINEAR</option></select></div>
+            </div>
             <div class="knob-zone osc">
             <div class="param-grid-2">
               <div class="param-row"><div class="param-label"><span>SUB</span><b id="val-synth-sub">32%</b></div><input id="rng-synth-sub" class="param-slider phosphor" type="range" min="0" max="1" step="0.01" value="0.32" /></div>
@@ -2717,6 +2733,7 @@ select:focus, input:focus { border-color: var(--amber); }
               <div class="param-row"><div class="param-label"><span>FM AMT</span><b id="val-synth-fm">0%</b></div><input id="rng-synth-fm" class="param-slider" type="range" min="0" max="1" step="0.01" value="0" /></div>
             </div>
             <div class="param-row"><div class="param-label"><span>FM RATIO</span><b id="val-synth-fmratio">2.00x</b></div><input id="rng-synth-fmratio" class="param-slider" type="range" min="0.5" max="8" step="0.25" value="2" /></div>
+            <div class="param-row"><div class="param-label"><span>SLIDE</span><b id="val-synth-slide">OFF</b></div><input id="rng-synth-slide" class="param-slider cyan" type="range" min="0" max="1" step="0.001" value="0" title="SLIDE (portamento) time, OFF to 5 s (fine at short times; same scale as MIDI CC 5). Legato 20–60 ms · lead 80–180 · acid 100–200 · 808 250–500 · FX 1–5 s" /></div>
             </div>
           </div>
         </div>
@@ -2735,6 +2752,8 @@ select:focus, input:focus { border-color: var(--amber); }
             <span id="fx-chain-slot1" class="fx-node lit-p">FX 1: DRIVE</span>
             <span class="fx-arrow">&rarr;</span>
             <span id="fx-chain-slot2" class="fx-node lit-p">FX 2: DELAY</span>
+            <span class="fx-arrow">&rarr;</span>
+            <span id="fx-chain-amp" class="fx-node lit">AMP 0.0 dB · LIM -1</span>
             <span class="fx-arrow">&rarr;</span>
             <span id="fx-chain-sends" class="fx-node lit">MASTER FX1 18% / FX2 14%</span>
           </div>
@@ -2792,6 +2811,25 @@ select:focus, input:focus { border-color: var(--amber); }
               <select id="sel-fx-send2-ctrl" title="Assign MIDI A-P or Mod Source to Master FX 2 Send"></select>
               <input id="rng-fx-send2-amt" class="param-slider" type="range" min="-1" max="1" step="0.01" value="0.85" />
               <b id="val-fx-send2-amt" class="mono" style="font-size:10px;text-align:right;color:var(--amber-bright);">+85%</b>
+            </div>
+          </div>
+
+          <div class="panel-box">
+            <div class="panel-head">
+              <span class="panel-title">PRESET AMP &amp; LIMITER</span>
+              <button id="btn-fx-limiter" class="hw-btn active" style="padding:2px 8px;" title="LIMITER: keeps the preset's output under the CEILING (on by default; protects ears and speakers from loud imported samples)">LIMITER ON</button>
+            </div>
+            <div class="param-row">
+              <div class="param-label"><span title="Preset output gain after the insert FX (saved with the preset; not the MIDI CC 7 channel volume)">AMP GAIN</span><b id="val-fx-amp">0.0 dB</b></div>
+              <input id="rng-fx-amp" class="param-slider phosphor" type="range" min="-24" max="12" step="0.5" value="0" title="Double-click: 0 dB" />
+            </div>
+            <div class="param-row">
+              <div class="param-label"><span title="Highest level the preset can reach">CEILING</span><b id="val-fx-ceiling">-1.0 dBFS</b></div>
+              <input id="rng-fx-ceiling" class="param-slider cyan" type="range" min="-24" max="0" step="0.5" value="-1" />
+            </div>
+            <div class="fx-send-meter-wrap">
+              <div class="param-label"><span>GAIN REDUCTION</span><b id="val-fx-gr" style="color:var(--phosphor);">0.0 dB</b></div>
+              <div class="fx-send-meter-track"><div id="bar-fx-gr" class="fx-send-meter-fill gr" style="width:0%;"></div></div>
             </div>
           </div>
         </div>
@@ -2928,7 +2966,7 @@ select:focus, input:focus { border-color: var(--amber); }
             <div class="param-row"><div class="param-label"><span>PROBABILITY</span><b id="val-seq-prob">100%</b></div><input id="rng-seq-prob" class="param-slider" type="range" min="0" max="100" step="1" /></div>
             <div style="display:flex;gap:10px;align-items:center;">
               <label class="mono" style="font-size:10px;display:flex;align-items:center;gap:4px;cursor:pointer;"><input id="chk-seq-accent" type="checkbox" /> ACCENT</label>
-              <label class="mono" style="font-size:10px;display:flex;align-items:center;gap:4px;cursor:pointer;" title="Hold into the next step (legato)"><input id="chk-seq-tie" type="checkbox" /> TIE</label>
+              <label class="mono" style="font-size:10px;display:flex;align-items:center;gap:4px;" title="TIE: hold the notes for this many steps (0 = off); the covered steps don't play and the notes overlap the step after them (legato)">TIE <input id="inp-seq-tie" type="number" min="0" max="63" step="1" style="width:46px;" /> STEPS</label>
               <button id="btn-seq-audition" class="hw-btn" style="padding:3px 8px;">AUDITION</button>
             </div>
           </div>
@@ -3052,6 +3090,8 @@ select:focus, input:focus { border-color: var(--amber); }
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
           <div style="display:flex;gap:6px;">
             <button id="btn-km-e4b" class="hw-btn active">IMPORT .E4B BANK</button>
+            <button id="btn-km-sf2-batch" class="hw-btn active" title="Several .sf2 and / or .zip files at once, straight into banks">BATCH .SF2 / .ZIP</button>
+            <button id="btn-km-sf2" class="hw-btn active" title="SoundFont 2: presets, zones, loops, envelopes, filter, LFOs and the SF2 default modulators">IMPORT .SF2</button>
             <button id="btn-km-sfz" class="hw-btn phosphor">IMPORT .SFZ</button>
             <button id="btn-km-wavdir" class="hw-btn phosphor">LOAD .WAV FOLDER</button>
             <button id="btn-km-addwav" class="hw-btn">+ ADD .WAV ZONE</button>
@@ -3294,6 +3334,10 @@ select:focus, input:focus { border-color: var(--amber); }
                   <option value="acid">Acid Resonant &rarr; Phaser Notch</option>
                   <option value="metallic">Metallic Comb &rarr; Bandpass</option>
                   <option value="air">HP24 Air &rarr; Classic LP12</option>
+                  <option value="virus_hypersaw">Virus TI: Hypersaw + Cord Matrix</option>
+                  <option value="virus_acid">Virus TI: 303 Acid + Phaser Sweep</option>
+                  <option value="emu_vocal">E-MU X3: Vocal Formant Cord Morph</option>
+                  <option value="emu_comb">E-MU X3: Metallic Comb + S&H Matrix</option>
                 </select>
               </div>
               <div class="param-row">
@@ -3358,11 +3402,30 @@ select:focus, input:focus { border-color: var(--amber); }
               <canvas id="gen-filter-canvas" width="460" height="106" style="width:100%;height:106px;background:#020406;border:1px solid #232d3a;border-radius:3px;display:block;"></canvas>
             </div>
 
+            <div class="gen-analyzer">
+              <div class="param-label" style="align-items:center;">
+                <span title="One note rendered offline through the whole preset (oscillator / samples, Z-Plane filter, envelopes, insert FX, AMP, LIMITER), left and right analysed apart, in its sustained part. Amber ticks: the harmonics of the note (peaks on them are musical; strong peaks between them are inharmonic / metallic). Indicative, not a measuring instrument.">SPECTRUM &amp; HARMONICS <span id="gen-an-note" style="color:var(--text-2);"></span></span>
+                <span style="display:flex;gap:4px;align-items:center;">
+                  <select id="sel-gen-an-note" title="Note analysed">
+                    <option value="36">C2</option><option value="48" selected>C3</option><option value="60">C4</option><option value="72">C5</option>
+                  </select>
+                  <button id="btn-gen-analyze" class="hw-btn" style="padding:2px 8px;" title="Analyse the current CH program">ANALYZE</button>
+                </span>
+              </div>
+              <canvas id="gen-spectrum-canvas" width="460" height="168"></canvas>
+              <div class="gen-an-readouts">
+                <span title="Spectral centroid: where the energy sits on average (lower = darker / warmer)">BRIGHTNESS <b id="gen-an-centroid">—</b></span>
+                <span title="Harmonics within 40 dB of the loudest">HARMONICS <b id="gen-an-strong">—</b></span>
+                <span title="Odd vs even overtones: > 0 dB hollow / square-like, &lt; 0 even-rich">ODD/EVEN <b id="gen-an-oddeven">—</b></span>
+                <span title="Energy off the harmonic series: noise, detune beating, FM / comb partials (metallic)">INHARMONIC <b id="gen-an-inharm">—</b></span>
+              </div>
+            </div>
+
             <div style="display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:6px;">
               <button id="btn-gen-create" class="hw-btn active" style="padding:8px 6px;">GENERATE PATCH</button>
               <button id="btn-gen-mutate" class="hw-btn phosphor" style="padding:8px 6px;">MUTATE &plusmn;18%</button>
               <button id="btn-gen-audition" class="hw-btn" style="padding:8px 6px;">AUDITION</button>
-              <button id="btn-gen-save" class="hw-btn" style="padding:8px 6px;">SAVE JSON</button>
+              <button id="btn-gen-save" class="hw-btn active" style="padding:8px 6px;" title="Save the generated preset: into a bank (with category), as a .json file or in the 16-CH multi — same as SAVE on the main panel">SAVE</button>
             </div>
 
             <div class="param-label" style="margin-top:2px;"><span>RECENT GENERATED PATCHES (CLICK TO RECALL)</span><b id="gen-hist-count">0</b></div>
@@ -3435,8 +3498,10 @@ select:focus, input:focus { border-color: var(--amber); }
         </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;">
+      <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;">
         <button id="btn-ml-e4b" class="hw-btn active">IMPORT .E4B</button>
+        <button id="btn-ml-sf2" class="hw-btn active" title="SoundFont 2 (.sf2): browse one file's presets">IMPORT .SF2</button>
+        <button id="btn-ml-sf2-batch" class="hw-btn active" title="Several .sf2 and / or .zip files at once, straight into banks">BATCH .SF2 / .ZIP</button>
         <button id="btn-ml-sfz" class="hw-btn phosphor">IMPORT .SFZ</button>
         <button id="btn-ml-wavdir" class="hw-btn phosphor">WAV FOLDER</button>
         <button id="btn-ml-json" class="hw-btn">LOAD .JSON</button>
@@ -3455,6 +3520,9 @@ select:focus, input:focus { border-color: var(--amber); }
           <button id="btn-bank-sel-none" class="hw-btn" title="Deselect all presets" style="padding:3px 7px;">DESELECT ALL</button>
           <select id="sel-bank-assign-cat" title="Category to assign to selected presets"></select>
           <button id="btn-bank-assign-cat" class="hw-btn active" style="padding:3px 9px;" disabled>ASSIGN CAT</button>
+          <select id="sel-bank-move-target" title="Bank to move / copy the selected presets into"></select>
+          <button id="btn-bank-move" class="hw-btn phosphor" style="padding:3px 9px;" disabled title="Move the selected presets into the chosen bank (removed from this one)">MOVE</button>
+          <button id="btn-bank-copy" class="hw-btn" style="padding:3px 9px;" disabled title="Copy the selected presets into the chosen bank (kept here too)">COPY</button>
         </div>
       </div>
 
@@ -3492,7 +3560,7 @@ select:focus, input:focus { border-color: var(--amber); }
       <div id="modal-e4b-list" class="modal-list" style="max-height:230px;"></div>
 
       <div class="e4b-merge-panel">
-        <div class="silk-lbl" style="text-align:left;color:var(--phosphor);">MERGE TO BANK (SAVE SELECTED .E4B PRESETS INTO A SY.CORE Z-16 BANK)</div>
+        <div class="silk-lbl" style="text-align:left;color:var(--phosphor);">MERGE TO BANK (SAVE SELECTED .E4B / .SF2 PRESETS INTO A SY.CORE Z-16 BANK)</div>
         <div class="e4b-merge-row">
           <select id="sel-e4b-merge-bank"></select>
           <input id="inp-e4b-new-bank" type="text" placeholder="New bank name..." style="display:none;" />
@@ -3507,6 +3575,31 @@ select:focus, input:focus { border-color: var(--amber); }
     <div class="modal-foot">
       <button id="btn-e4b-load-multi" class="hw-btn active">LOAD PRESETS TO MULTI (CH 01–16)</button>
       <button id="btn-e4b-done" class="hw-btn">DONE</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: BATCH IMPORT .SF2 / .ZIP -->
+<div id="modal-sf2-batch" class="modal-backdrop">
+  <div class="modal-card" style="width:620px;">
+    <div class="modal-head">
+      <span class="modal-title">IMPORT .SF2 / .ZIP — BATCH</span>
+      <button id="btn-sf2b-close" class="hw-btn" style="padding:3px 9px;">CANCEL</button>
+    </div>
+    <div class="modal-body">
+      <div id="sf2b-meta" class="mono" style="font-size:10px;color:var(--phosphor);">—</div>
+      <div id="sf2b-list" class="modal-list" style="max-height:200px;"></div>
+      <label class="mono" style="font-size:10px;display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text-1);">
+        <input type="radio" name="sf2b-mode" value="per-file" checked /> ONE BANK PER .SF2 (named after the SoundFont)
+      </label>
+      <label class="mono" style="font-size:10px;display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text-1);">
+        <input type="radio" name="sf2b-mode" value="single" /> ALL INTO ONE NEW BANK:
+        <input id="inp-sf2b-bank" type="text" placeholder="Bank name..." style="flex:1;" />
+      </label>
+      <div class="mono" style="font-size:9px;color:var(--text-2);">Every preset of every .sf2 (zips: all .sf2 inside) is merged into the bank(s); samples are extracted to WAV, so the banks don't need the original files.</div>
+    </div>
+    <div class="modal-foot">
+      <button id="btn-sf2b-import" class="hw-btn active">IMPORT</button>
     </div>
   </div>
 </div>
@@ -3732,6 +3825,8 @@ select:focus, input:focus { border-color: var(--amber); }
     ['InsertFx2Mix', 'Preset FX 2 Mix'], ['InsertFx2Param', 'Preset FX 2 Param 1'],
     ...ENV_MOD_DESTS.map(([k, l]) => [k, l]),
     ['Lfo1Delay', 'LFO 1 Delay'], ['Lfo2Delay', 'LFO 2 Delay'],
+    ['SynthSub', 'Synth Sub Level'], ['SynthNoise', 'Synth Noise Level'], ['SynthDetune', 'Synth Detune (+/-50ct)'],
+    ['SynthFmAmount', 'Synth FM Amount'], ['SynthFmRatio', 'Synth FM Ratio (+/-7.5x)'],
     ...Array.from({ length: 16 }, (_, i) => [`Coord${String(i + 1).padStart(2, '0')}`, `Coord ${String(i + 1).padStart(2, '0')} Amt`]),
   ];
 
@@ -3744,6 +3839,7 @@ select:focus, input:focus { border-color: var(--amber); }
     InsertFx2Mix: 'PFX2 MIX', InsertFx2Param: 'PFX2 P1',
     Lfo1Delay: 'LFO1 DLY', Lfo2Delay: 'LFO2 DLY',
     Lfo1RateScale: 'LFO1 RT×', Lfo2RateScale: 'LFO2 RT×',
+    SynthSub: 'SUB', SynthNoise: 'NOISE', SynthDetune: 'DETUNE', SynthFmAmount: 'FM AMT', SynthFmRatio: 'FM RAT',
     ...Object.fromEntries(ENV_MOD_DESTS.map(([k, , short]) => [k, short])),
   };
   // VOICE & FILTER controls -> Modulation Matrix destinations they correspond to
@@ -3753,6 +3849,11 @@ select:focus, input:focus { border-color: var(--amber); }
     ['rng-flt-cutoff', ['FilterCutoff']],
     ['rng-flt-res', ['FilterResonance']],
     ['rng-flt-drive', ['FilterDrive']],
+    ['rng-synth-sub', ['SynthSub']],
+    ['rng-synth-noise', ['SynthNoise']],
+    ['rng-synth-detune', ['SynthDetune']],
+    ['rng-synth-fm', ['SynthFmAmount']],
+    ['rng-synth-fmratio', ['SynthFmRatio']],
     ...[0, 1, 2].flatMap((ei) => Object.entries(ENV_STAGE_KEYS).map(([k, st]) => [`er-${ei}-${k}`, [`Env${ei + 1}${st}`]])),
     ...[0, 1].flatMap((li) => [
       [`lfo-rate-${li}`, [`Lfo${li + 1}Rate`, `Lfo${li + 1}RateScale`]],
@@ -3901,6 +4002,9 @@ select:focus, input:focus { border-color: var(--amber); }
       master_fx2_send: 0.18,
       slot1: { fx_type: 'Off', enabled: false, mix: 0.35, param1: 0.5, param2: 0.5, param3: 0.5 },
       slot2: { fx_type: 'Off', enabled: false, mix: 0.30, param1: 0.5, param2: 0.5, param3: 0.5 },
+      amp_gain_db: 0,
+      limiter: true,
+      limiter_ceiling_db: -1,
     };
   }
 
@@ -3911,6 +4015,9 @@ select:focus, input:focus { border-color: var(--amber); }
     if (typeof prog.fx.master_fx2_send !== 'number') prog.fx.master_fx2_send = 0.18;
     if (!prog.fx.slot1) prog.fx.slot1 = defaultPresetFx().slot1;
     if (!prog.fx.slot2) prog.fx.slot2 = defaultPresetFx().slot2;
+    if (typeof prog.fx.amp_gain_db !== 'number') prog.fx.amp_gain_db = 0;
+    if (typeof prog.fx.limiter !== 'boolean') prog.fx.limiter = true;
+    if (typeof prog.fx.limiter_ceiling_db !== 'number') prog.fx.limiter_ceiling_db = -1;
     return prog.fx;
   }
 
@@ -4274,7 +4381,7 @@ select:focus, input:focus { border-color: var(--amber); }
     if (pageId === 'keymap') renderKeymapAndZones();
     if (pageId === 'routing') renderBusMatrix();
     if (pageId === 'midi') renderMidiMacroCards();
-    if (pageId === 'gen') syncGenView();
+    if (pageId === 'gen') { syncGenView(); genAnalyze(); }
     if (pageId === 'seq') renderSeqView();
   }
 
@@ -5021,7 +5128,8 @@ select:focus, input:focus { border-color: var(--amber); }
           : '#ff9f1c';
       const isCompact = Boolean(
         input.closest('#env-lfo-container') ||
-        input.closest('.fx-mod-row')
+        input.closest('.fx-mod-row') ||
+        input.closest('.knob-zone.osc')
       );
 
       const knobEl = document.createElement('div');
@@ -5293,6 +5401,13 @@ select:focus, input:focus { border-color: var(--amber); }
     });
   }
 
+  // SLIDE time <-> knob position (same scale as MIDI CC 5 in the engine): fine at short times, up to 5 s
+  const SLIDE_MAX_MS = 5000;
+  const SLIDE_POS_CURVE = 2.6;
+  const slideMsFromPos = (p) => SLIDE_MAX_MS * Math.pow(Math.max(0, Math.min(1, p)), SLIDE_POS_CURVE);
+  const slidePosFromMs = (ms) => Math.pow(Math.max(0, Math.min(SLIDE_MAX_MS, ms)) / SLIDE_MAX_MS, 1 / SLIDE_POS_CURVE);
+  const fmtSlideMs = (ms) => (ms < 0.5 ? 'OFF' : ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${Math.round(ms)} ms`);
+
   function renderMixerRack() {
     const rack = document.getElementById('mixer-rack');
     if (!rack || !rackState) return;
@@ -5460,6 +5575,12 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('val-synth-fm').textContent = `${Math.round(p.synth.fm_amount * 100)}%`;
     document.getElementById('rng-synth-fmratio').value = String(p.synth.fm_ratio);
     document.getElementById('val-synth-fmratio').textContent = `${p.synth.fm_ratio.toFixed(2)}x`;
+    const slideMs = Number(p.synth.slide_ms) || 0;
+    document.getElementById('sel-synth-voice').value = p.synth.voice_mode || 'Poly';
+    document.getElementById('sel-synth-slidemode').value = p.synth.slide_mode || 'Always';
+    document.getElementById('sel-synth-slidecurve').value = p.synth.slide_curve || 'Exponential';
+    document.getElementById('rng-synth-slide').value = String(slidePosFromMs(slideMs));
+    document.getElementById('val-synth-slide').textContent = fmtSlideMs(slideMs);
 
     [p.env1, p.env2, p.env3].forEach((env, ei) => {
       document.getElementById(`er-${ei}-dly`).value = String(env.delay_ms);
@@ -5641,6 +5762,18 @@ select:focus, input:focus { border-color: var(--amber); }
     n2.classList.toggle('lit-p', s2On);
     document.getElementById('fx-chain-sends').textContent =
       `MASTER FX1 ${Math.round(fx.master_fx1_send * 100)}% / FX2 ${Math.round(fx.master_fx2_send * 100)}%`;
+
+    // Preset AMP & LIMITER
+    const fmtDb = (d) => `${d > 0 ? '+' : ''}${d.toFixed(1)} dB`;
+    document.getElementById('rng-fx-amp').value = String(fx.amp_gain_db);
+    document.getElementById('val-fx-amp').textContent = fmtDb(fx.amp_gain_db);
+    document.getElementById('rng-fx-ceiling').value = String(fx.limiter_ceiling_db);
+    document.getElementById('val-fx-ceiling').textContent = `${fx.limiter_ceiling_db.toFixed(1)} dBFS`;
+    const limBtn = document.getElementById('btn-fx-limiter');
+    limBtn.textContent = fx.limiter ? 'LIMITER ON' : 'LIMITER OFF';
+    limBtn.classList.toggle('active', fx.limiter);
+    document.getElementById('rng-fx-ceiling').disabled = !fx.limiter;
+    document.getElementById('fx-chain-amp').textContent = `AMP ${fmtDb(fx.amp_gain_db)}${fx.limiter ? ` · LIM ${fx.limiter_ceiling_db}` : ''}`;
 
     // Master FX 1 & 2 Base Sends
     document.getElementById('rng-fx-send1').value = String(fx.master_fx1_send);
@@ -6299,6 +6432,14 @@ select:focus, input:focus { border-color: var(--amber); }
       btn.style.opacity = count === 0 ? '0.45' : '1';
       btn.textContent = count > 0 ? `ASSIGN CAT (${count})` : 'ASSIGN CAT';
     }
+    const hasTarget = Boolean(document.getElementById('sel-bank-move-target')?.value);
+    [['btn-bank-move', 'MOVE'], ['btn-bank-copy', 'COPY']].forEach(([id, lbl]) => {
+      const b = document.getElementById(id);
+      if (!b) return;
+      b.disabled = count === 0 || !hasTarget;
+      b.style.opacity = b.disabled ? '0.45' : '1';
+      b.textContent = count > 0 ? `${lbl} (${count})` : lbl;
+    });
   }
 
   function resetBankFilterAndSelection() {
@@ -6374,6 +6515,15 @@ select:focus, input:focus { border-color: var(--amber); }
       .map((c) => `<option value="${escapeHtml(c)}">Set: ${escapeHtml(c)}</option>`)
       .join('');
     if (prevAssign && managedCats.includes(prevAssign)) assignSel.value = prevAssign;
+
+    // Move / copy target: every bank but the active one
+    const moveSel = document.getElementById('sel-bank-move-target');
+    const prevMove = moveSel.value;
+    const targets = (rackState.banks || []).filter((b) => b.id !== rackState.active_bank_id);
+    moveSel.innerHTML = targets.length
+      ? targets.map((b) => `<option value="${escapeHtml(b.id)}">To: ${escapeHtml(b.name)} (${b.preset_count})</option>`).join('')
+      : '<option value="">No other bank</option>';
+    if (prevMove && targets.some((b) => b.id === prevMove)) moveSel.value = prevMove;
 
     if (document.getElementById('bank-cat-mgr-box').classList.contains('open')) {
       renderCategoryManager();
@@ -6681,9 +6831,65 @@ select:focus, input:focus { border-color: var(--amber); }
     newInp.style.display = sel.value === '__new__' ? 'block' : 'none';
   }
 
+  // SoundFont 2: parsed by the engine into the same bank model as .E4B (same browser)
+  async function triggerOpenSf2(targetCh) {
+    loaderTargetCh = targetCh;
+    if (!IS_TAURI) { showToast('SF2 import runs in the desktop app', true); return; }
+    try {
+      const summary = await invoke('sf2_open_bank_dialog');
+      if (summary) {
+        openE4bBrowserModal(summary);
+        if (summary.warnings && summary.warnings.length) showToast(summary.warnings[0]);
+      }
+    } catch (err) { showToast(String(err), true); }
+  }
+
+  // ---------- batch import: several .sf2 / .zip straight into banks ----------
+  let sf2BatchPaths = [];
+  async function triggerSf2Batch() {
+    if (!IS_TAURI) { showToast('SF2 import runs in the desktop app', true); return; }
+    try {
+      sf2BatchPaths = await invoke('sf2_pick_files');
+    } catch (err) { showToast(String(err), true); return; }
+    if (!sf2BatchPaths.length) return;
+    const zips = sf2BatchPaths.filter((p) => /\.zip$/i.test(p)).length;
+    document.getElementById('sf2b-meta').textContent =
+      `${sf2BatchPaths.length} FILE(S) · ${sf2BatchPaths.length - zips} .SF2 · ${zips} .ZIP`;
+    document.getElementById('sf2b-list').innerHTML = sf2BatchPaths
+      .map((p) => `<div class="modal-row"><span>${escapeHtml(p.split(/[\\/]/).pop())}</span><span style="color:var(--text-2);font-size:9px;">${escapeHtml(p)}</span></div>`)
+      .join('');
+    document.getElementById('modal-loader').classList.remove('open');
+    document.getElementById('modal-sf2-batch').classList.add('open');
+  }
+
+  async function runSf2Batch() {
+    const single = document.querySelector('input[name="sf2b-mode"]:checked').value === 'single';
+    const bankName = document.getElementById('inp-sf2b-bank').value.trim();
+    if (single && !bankName) { showToast('Name the bank', true); return; }
+    document.getElementById('modal-sf2-batch').classList.remove('open');
+    showBusy('IMPORTING SOUNDFONTS…');
+    setBusyProgress(0, 1, 'Reading files…');
+    const progress = new window.__TAURI__.core.Channel();
+    progress.onmessage = (m) => {
+      setBusyProgress(m.done, Math.max(1, m.total), m.done >= m.total ? 'Done' : `${m.done + 1} / ${m.total} · ${m.name}`);
+    };
+    try {
+      const r = await invoke('sf2_import_files', { paths: sf2BatchPaths, singleBank: single ? bankName : null, onProgress: progress });
+      rackState = r.state;
+      syncMainPanel();
+      const errs = r.errors.length ? ` · ${r.errors.length} error(s): ${r.errors[0]}` : '';
+      showToast(`Imported ${r.presets} preset(s) from ${r.files} .sf2 into ${r.banks.length} bank(s)${r.warnings ? ` · ${r.warnings} note(s)` : ''}${errs}`, r.errors.length > 0 && r.files === 0);
+    } catch (err) {
+      showToast(String(err), true);
+    } finally {
+      hideBusy();
+    }
+  }
+
   function openE4bBrowserModal(summary) {
     browserE4bBank = summary;
-    document.getElementById('modal-e4b-title').textContent = `E-MU .E4B BANK — ${summary.bank_name}`;
+    const isSf2 = /\.sf2$/i.test(summary.file_path || '');
+    document.getElementById('modal-e4b-title').textContent = isSf2 ? `SOUNDFONT .SF2 — ${summary.bank_name}` : `E-MU .E4B BANK — ${summary.bank_name}`;
     const chunksInfo = summary.detected_chunks ? `  |  CHUNKS: ${summary.detected_chunks}` : '';
     document.getElementById('modal-e4b-meta').textContent =
       `FILE: ${summary.file_path}  |  ${summary.presets.length} PRESETS  |  ${summary.sample_count} EXTRACTED PCM SAMPLES${chunksInfo}`;
@@ -6974,6 +7180,13 @@ select:focus, input:focus { border-color: var(--amber); }
     }
 
     // Main OLED Meter (tracks Bus 0 MAIN 1/2 OR selected channel peak)
+    if (activePage === 'fx' && f.channel_gr_db) {
+      const gr = f.channel_gr_db[selectedCh] || 0;
+      const grBar = document.getElementById('bar-fx-gr');
+      if (grBar) grBar.style.width = `${Math.min(100, Math.round((gr / 12) * 100))}%`;
+      const grVal = document.getElementById('val-fx-gr');
+      if (grVal) grVal.textContent = `${gr.toFixed(1)} dB`;
+    }
     const pkL = Math.max(f.bus_peaks_l[0] || 0, f.channel_peaks[selectedCh] || 0);
     const pkR = Math.max(f.bus_peaks_r[0] || 0, f.channel_peaks[selectedCh] || 0);
     updateOledMeters(pkL, pkR);
@@ -7250,6 +7463,10 @@ select:focus, input:focus { border-color: var(--amber); }
       s.detune_cents = parseFloat(document.getElementById('rng-synth-detune').value);
       s.fm_amount = parseFloat(document.getElementById('rng-synth-fm').value);
       s.fm_ratio = parseFloat(document.getElementById('rng-synth-fmratio').value);
+      s.voice_mode = document.getElementById('sel-synth-voice').value;
+      s.slide_ms = slideMsFromPos(parseFloat(document.getElementById('rng-synth-slide').value));
+      s.slide_mode = document.getElementById('sel-synth-slidemode').value;
+      s.slide_curve = document.getElementById('sel-synth-slidecurve').value;
       if (IS_TAURI) invoke('channel_set_synth', { channel: selectedCh, synth: s });
       syncAllViewsFromChannel();
     };
@@ -7258,9 +7475,31 @@ select:focus, input:focus { border-color: var(--amber); }
       pushSynth();
     });
     document.getElementById('sel-synth-wave').addEventListener('change', pushSynth);
-    ['rng-synth-sub', 'rng-synth-noise', 'rng-synth-detune', 'rng-synth-fm', 'rng-synth-fmratio'].forEach((id) =>
+    ['sel-synth-voice', 'sel-synth-slidemode', 'sel-synth-slidecurve'].forEach((id) => document.getElementById(id).addEventListener('change', pushSynth));
+    ['rng-synth-sub', 'rng-synth-noise', 'rng-synth-detune', 'rng-synth-fm', 'rng-synth-fmratio', 'rng-synth-slide'].forEach((id) =>
       document.getElementById(id).addEventListener('input', pushSynth)
     );
+
+    // Preset AMP & LIMITER
+    const ampEl = document.getElementById('rng-fx-amp');
+    ampEl.addEventListener('input', (e) => {
+      ensureProgramFx(rackState.channels[selectedCh].program).amp_gain_db = parseFloat(e.target.value);
+      pushChannelFx();
+    });
+    ampEl.addEventListener('dblclick', () => {
+      ensureProgramFx(rackState.channels[selectedCh].program).amp_gain_db = 0;
+      pushChannelFx();
+    });
+    document.getElementById('rng-fx-ceiling').addEventListener('input', (e) => {
+      ensureProgramFx(rackState.channels[selectedCh].program).limiter_ceiling_db = parseFloat(e.target.value);
+      pushChannelFx();
+    });
+    document.getElementById('btn-fx-limiter').addEventListener('click', () => {
+      const fx = ensureProgramFx(rackState.channels[selectedCh].program);
+      fx.limiter = !fx.limiter;
+      pushChannelFx();
+      if (!fx.limiter) showToast('LIMITER off: imported samples can play very loud', true);
+    });
 
     // Preset FX & Master FX Sends Controls
     document.getElementById('rng-fx-send1').addEventListener('input', (e) => {
@@ -7407,6 +7646,12 @@ select:focus, input:focus { border-color: var(--amber); }
       } catch (err) { showToast(String(err), true); }
     };
     document.getElementById('btn-km-e4b').addEventListener('click', () => triggerOpenE4b(selectedCh));
+    document.getElementById('btn-km-sf2').addEventListener('click', () => triggerOpenSf2(selectedCh));
+    document.getElementById('btn-km-sf2-batch').addEventListener('click', () => triggerSf2Batch());
+    document.getElementById('btn-ml-sf2-batch').addEventListener('click', () => triggerSf2Batch());
+    document.getElementById('btn-sf2b-close').addEventListener('click', () => document.getElementById('modal-sf2-batch').classList.remove('open'));
+    document.getElementById('btn-sf2b-import').addEventListener('click', () => runSf2Batch());
+    document.getElementById('inp-sf2b-bank').addEventListener('focus', () => { document.querySelector('input[name="sf2b-mode"][value="single"]').checked = true; });
     document.getElementById('btn-km-sfz').addEventListener('click', () => doLoadSfz(selectedCh));
     document.getElementById('btn-km-wavdir').addEventListener('click', () => doLoadWavDir(selectedCh));
     document.getElementById('btn-km-addwav').addEventListener('click', async () => {
@@ -7666,6 +7911,36 @@ select:focus, input:focus { border-color: var(--amber); }
       }
     });
 
+    // Move / copy the selected presets into another bank
+    const transferPresets = async (copy) => {
+      const indices = [...bankSelectedIndices].sort((a, b) => a - b);
+      const dst = document.getElementById('sel-bank-move-target').value;
+      const src = rackState.active_bank_id;
+      if (!indices.length || !dst) return;
+      const dstName = ((rackState.banks || []).find((b) => b.id === dst) || {}).name || dst;
+      if (IS_TAURI) {
+        try {
+          rackState = await invoke('bank_transfer_presets', { srcBankId: src, presetIndices: indices, dstBankId: dst, copy });
+        } catch (err) { showToast(String(err), true); return; }
+      } else if (previewBanks[src] && previewBanks[dst]) {
+        const moving = indices.map((i) => previewBanks[src].presets[i]).filter(Boolean);
+        moving.forEach((p) => {
+          let name = p.name; let n = 2;
+          while (previewBanks[dst].presets.some((q) => q.name.toLowerCase() === name.toLowerCase())) name = `${p.name} (${n++})`;
+          previewBanks[dst].presets.push({ ...JSON.parse(JSON.stringify(p)), name });
+        });
+        if (!copy) previewBanks[src].presets = previewBanks[src].presets.filter((_, i) => !indices.includes(i));
+        syncPreviewBanksToRackState(src);
+      }
+      bankSelectedIndices.clear();
+      renderBankManagerModal();
+      syncMainPanel();
+      showToast(`${copy ? 'Copied' : 'Moved'} ${indices.length} preset(s) to "${dstName}"`);
+    };
+    document.getElementById('btn-bank-move').addEventListener('click', () => transferPresets(false));
+    document.getElementById('btn-bank-copy').addEventListener('click', () => transferPresets(true));
+    document.getElementById('sel-bank-move-target').addEventListener('change', () => updateBankSelectionBar());
+
     document.getElementById('btn-bank-cat-mgr').addEventListener('click', (e) => {
       document.getElementById('bank-new-bar').classList.remove('open');
       document.getElementById('bank-del-confirm-bar').classList.remove('open');
@@ -7910,6 +8185,7 @@ select:focus, input:focus { border-color: var(--amber); }
     });
 
     document.getElementById('btn-ml-e4b').addEventListener('click', () => { document.getElementById('modal-loader').classList.remove('open'); triggerOpenE4b(loaderTargetCh); });
+    document.getElementById('btn-ml-sf2').addEventListener('click', () => { document.getElementById('modal-loader').classList.remove('open'); triggerOpenSf2(loaderTargetCh); });
     document.getElementById('btn-ml-sfz').addEventListener('click', () => { document.getElementById('modal-loader').classList.remove('open'); doLoadSfz(loaderTargetCh); });
     document.getElementById('btn-ml-wavdir').addEventListener('click', () => { document.getElementById('modal-loader').classList.remove('open'); doLoadWavDir(loaderTargetCh); });
     document.getElementById('btn-ml-json').addEventListener('click', async () => {
@@ -8165,7 +8441,7 @@ select:focus, input:focus { border-color: var(--amber); }
   const seqPushTimers = {};
 
   const SEQ_NPARAMS = 8;
-  const seqDefaultStep = () => ({ active: false, notes: [60], velocity: 100, gate: 75, tie: false, accent: false, probability: 100, params: new Array(SEQ_NPARAMS).fill(64) });
+  const seqDefaultStep = () => ({ active: false, notes: [60], velocity: 100, gate: 75, tie: false, tie_steps: 0, accent: false, probability: 100, params: new Array(SEQ_NPARAMS).fill(64) });
   const SEQ_PARAM_SHAPES = [['rnd', 'RANDOM'], ['up', 'RAMP UP'], ['down', 'RAMP DOWN'], ['tri', 'TRIANGLE'], ['sine', 'SINE']];
   const seqDefaultParamGen = (i) => ({ on: i === 0, shape: 'rnd', base: 64, amount: 50 });
   let seqLane = 0;
@@ -8252,8 +8528,23 @@ select:focus, input:focus { border-color: var(--amber); }
   let seqRangeFrozen = null; // kept while a note is dragged, so the scale doesn't move under the mouse
   const seqNoteTop = (n, r) => Math.max(2, Math.min(98, 6 + ((r.hi - n) / Math.max(1, r.hi - r.lo)) * 88));
 
+  /** Steps a step's notes are held for (0 = not tied). */
+  const seqTieLen = (st) => (st.tie_steps > 0 ? st.tie_steps : (st.tie ? 1 : 0));
+  /** Steps covered by an earlier tie (they don't play): index -> the tied step. */
+  function seqTieCover(q) {
+    const cover = new Map();
+    for (let i = 0; i < q.length; i++) {
+      const st = q.steps[i];
+      if (cover.has(i) || !st.active) continue;
+      const n = seqTieLen(st);
+      for (let k = 1; k < n && i + k < q.length; k++) cover.set(i + k, i);
+    }
+    return cover;
+  }
+
   function renderSeqGrid() {
     const q = seqOf();
+    const cover = seqTieCover(q);
     const r = seqRangeFrozen || seqNoteRange(q);
     const base = seqPage * SEQ_PAGE;
     let html = '';
@@ -8266,10 +8557,15 @@ select:focus, input:focus { border-color: var(--amber); }
       if (i === seqSel) cls.push('sel');
       if (i >= q.length) cls.push('out');
       if (seqPlayheads[selectedCh] === i) cls.push('playing');
-      const bars = st.notes.map((n) => `<i style="top:${seqNoteTop(n, r).toFixed(1)}%"></i>`).join('');
+      const tiedFrom = cover.get(i);
+      if (tiedFrom !== undefined) cls.push('tied');
+      const tl = st.active && tiedFrom === undefined ? seqTieLen(st) : 0;
+      const bars = tiedFrom !== undefined
+        ? q.steps[tiedFrom].notes.map((n) => `<i class="tie-bar" style="top:${seqNoteTop(n, r).toFixed(1)}%"></i>`).join('')
+        : st.notes.map((n) => `<i style="top:${seqNoteTop(n, r).toFixed(1)}%"></i>`).join('');
       html += `<div class="${cls.join(' ')}" data-si="${i}" title="Step ${i + 1}">
         <div class="seqc-roll" data-roll="${i}">${bars}</div>
-        <div class="seqc-note" data-pick="${i}">${seqStepNoteText(st)}</div>
+        <div class="seqc-note" data-pick="${i}" title="${tl ? `Tied for ${tl} step${tl > 1 ? 's' : ''}` : ''}">${tiedFrom !== undefined ? '&#8212;' : seqStepNoteText(st)}${tl ? `<span class="seqc-tie">~${tl}</span>` : ''}</div>
         <div class="seqc-vel" data-vel="${i}" title="Velocity ${st.velocity}${st.accent ? ' · accent' : ''}"><i class="${st.accent ? 'acc' : ''}" style="width:${Math.round((st.velocity / 127) * 100)}%"></i></div>
         <button class="seqc-mute${st.active ? '' : ' on'}" data-mute="${i}" title="Mute step">M</button>
       </div>`;
@@ -8303,7 +8599,7 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('rng-seq-prob').value = String(st.probability);
     document.getElementById('val-seq-prob').textContent = `${st.probability}%`;
     document.getElementById('chk-seq-accent').checked = st.accent;
-    document.getElementById('chk-seq-tie').checked = st.tie;
+    document.getElementById('inp-seq-tie').value = String(seqTieLen(st));
   }
 
   function renderSeqView() {
@@ -8825,7 +9121,11 @@ select:focus, input:focus { border-color: var(--amber); }
       });
     });
     document.getElementById('chk-seq-accent').addEventListener('change', (e) => seqSetStep(seqSel, { accent: e.target.checked }));
-    document.getElementById('chk-seq-tie').addEventListener('change', (e) => seqSetStep(seqSel, { tie: e.target.checked }));
+    document.getElementById('inp-seq-tie').addEventListener('change', (e) => {
+      const n = Math.max(0, Math.min(63, parseInt(e.target.value, 10) || 0));
+      e.target.value = String(n);
+      seqSetStep(seqSel, { tie: n > 0, tie_steps: n });
+    });
     document.getElementById('btn-seq-audition').addEventListener('click', () => seqAudition(seqOf().steps[seqSel]));
 
     // generator settings (kept in sequence.gen, saved with the preset)
@@ -9396,8 +9696,39 @@ select:focus, input:focus { border-color: var(--amber); }
       : { active: true, note: noteOf(deg[t]), velocity: i % 4 === 0 ? vel(104, 116) : vel(90, 104), gate: offbeat ? 40 : 60, tie: false, accent: !offbeat && i === 0 })));
   }
 
+  /** CHORDS / ALT for the styles that write a line (Arpeggio, Berlin School, bass lines):
+   *  each played note becomes the scale chord stacked in thirds on it (ALT: every other one). */
+  function seqChordify(steps, keyPc, scale, voices, alt) {
+    const len = scale.length;
+    const noteOfDeg = (d) => keyPc + scale[((d % len) + len) % len] + Math.floor(d / len) * 12;
+    const nv = Math.max(1, Math.min(4, Math.round(voices) || 3));
+    let k = 0;
+    return steps.map((st) => {
+      if (!st.active) return st;
+      const turn = k++;
+      if (alt && turn % 2 === 1) return st;
+      const n = st.notes[0];
+      const d = seqDegreeOf(n, keyPc, scale);
+      const notes = [];
+      for (let i = 0; i < nv; i++) {
+        const x = n + (noteOfDeg(d + i * 2) - noteOfDeg(d));
+        if (x >= 0 && x <= 127 && !notes.includes(x)) notes.push(x);
+      }
+      return { ...st, notes: notes.length ? notes : [n] };
+    });
+  }
+
   /** Generate: the settings in, `numSteps` steps out (null when nothing can be made). */
   function seqGeneratePattern(o) {
+    const steps = seqGeneratePatternRaw(o);
+    if (!steps || !o.chordsEnabled || !SEQ_LINE_STYLES(o.style)) return steps;
+    const keyIdx = Math.max(0, SEQ_NOTE_NAMES.indexOf(o.key));
+    return seqChordify(steps, keyIdx, SEQ_SCALES[o.scale] ?? SEQ_SCALES.Major, o.maxPolyphony, o.chordAlt);
+  }
+  // styles whose generator ignores the chord progression (CHORDS is applied on their line)
+  const SEQ_LINE_STYLES = (style) => style === 'Arpeggio' || style === 'Berlin School' || SEQ_BASS_STYLES.includes(style);
+
+  function seqGeneratePatternRaw(o) {
     const numSteps = o.numSteps;
     const styleCfg = SEQ_STYLES[o.style] ?? SEQ_STYLES.House;
     const keyIdx = Math.max(0, SEQ_NOTE_NAMES.indexOf(o.key));
@@ -9544,24 +9875,25 @@ select:focus, input:focus { border-color: var(--amber); }
 
     // 1. Waveform + Oscillator DNA
     const catWaves = {
-      Pad: ['Saw', 'Square', 'FmBell'],
-      Lead: ['Saw', 'Square', 'FmBell'],
+      // analog first: FM only where it belongs (keys, EP, metallic, FX)
+      Pad: ['Saw', 'Saw', 'Square'],
+      Lead: ['Saw', 'Square', 'Saw'],
       Bass: ['Sub', 'Saw', 'Square'],
-      Keys: ['FmBell', 'Square', 'Sine'],
+      Keys: ['Square', 'Saw', 'FmBell'],
       'Electric Piano': ['FmBell', 'FmBell', 'Sine', 'Sub'],
       Piano: ['FmBell', 'Saw', 'Sub', 'Square'],
-      Pluck: ['Saw', 'FmBell', 'Square'],
-      Drone: ['Saw', 'Sub', 'FmBell'],
-      'Arp/Seq': ['Saw', 'Square', 'FmBell'],
-      Brass: ['Saw', 'Square'],
+      Pluck: ['Saw', 'Square', 'Saw'],
+      Drone: ['Saw', 'Sub', 'Square'],
+      'Arp/Seq': ['Saw', 'Square', 'Saw'],
+      Brass: ['Saw'],
       Choir: ['Saw', 'Sine'],
-      Strings: ['Saw', 'Square'],
+      Strings: ['Saw'],
       'FX/Atmos': ['FmBell', 'Noise', 'Saw'],
       Metallic: ['FmBell', 'Square', 'Saw'],
     };
     let waveform = pick(catWaves[cat] || ['Saw']);
     if (mood === 'Acid' && (cat === 'Bass' || cat === 'Lead' || cat === 'Arp/Seq')) waveform = pick(['Saw', 'Square']);
-    if (mood === 'Cyber' && den > 0.55 && !isPiano) waveform = pick(['FmBell', 'Saw']);
+    if (mood === 'Cyber' && den > 0.7 && (cat === 'Keys' || cat === 'Pluck' || cat === 'Arp/Seq' || cat === 'Lead')) waveform = pick(['FmBell', 'Saw', 'Saw']);
     if (isEP && (mood === 'Bright' || mood === 'Ethereal' || mood === 'Cyber')) waveform = 'FmBell';
     if (isPiano && (mood === 'Dark' || mood === 'Warm')) waveform = pick(['FmBell', 'Sub']);
 
@@ -9588,8 +9920,9 @@ select:focus, input:focus { border-color: var(--amber); }
       : isPiano
       ? clamp(3.0 + den * 5.5 + (mood === 'Vintage' ? 6.0 : 0) + rand(-1.0, 1.8), 1.5, 16.0)
       : clamp(
-          (cat === 'Bass' ? 4 : cat === 'Pad' || cat === 'Strings' || cat === 'Choir' ? 18 : 10) + den * 22 + (mood === 'Vintage' ? 8 : 0) + rand(-3, 5),
-          0, 48
+          // analog drift / ensemble width, not chorus-wide detune
+          (cat === 'Bass' ? 3 : cat === 'Pad' || cat === 'Strings' || cat === 'Choir' ? 9 : 5) + den * 8 + (mood === 'Vintage' ? 4 : 0) + rand(-1.5, 2.5),
+          0, 24
         );
 
     const fm_amount = isEP
@@ -9597,15 +9930,16 @@ select:focus, input:focus { border-color: var(--amber); }
       : isPiano
       ? clamp((waveform === 'FmBell' ? 0.24 : 0.10) + bri * 0.18 + (mood === 'Bright' ? 0.10 : -0.04) + rand(-0.04, 0.04), 0.04, 0.46)
       : clamp(
-          (waveform === 'FmBell' ? 0.42 : cat === 'Metallic' || cat === 'FX/Atmos' ? 0.45 : 0.0) + (mood === 'Cyber' || mood === 'Aggressive' ? 0.22 * den : 0.08 * den),
-          0, 0.95
+          (waveform === 'FmBell' ? (cat === 'Metallic' || cat === 'FX/Atmos' ? 0.42 : 0.22) : 0.0) + (mood === 'Cyber' || mood === 'Aggressive' ? 0.16 * den : 0.06 * den),
+          0, 0.85
         );
 
     const fm_ratio = isEP
       ? pick(mood === 'Bright' || mood === 'Ethereal' ? [2.0, 3.0, 4.0, 7.0] : [1.0, 2.0, 3.0, 4.0])
       : isPiano
       ? pick([1.0, 2.0, 3.0])
-      : pick(cat === 'Keys' || cat === 'Pluck' ? [1.0, 2.0, 3.0, 3.5] : cat === 'Metallic' || cat === 'FX/Atmos' ? [1.41, 2.75, 3.5, 5.25, 7.0] : [1.0, 1.5, 2.0, 3.0]);
+      // integer ratios = harmonic spectra; inharmonic ratios only for metallic / FX
+      : pick(cat === 'Metallic' || cat === 'FX/Atmos' ? [1.41, 2.75, 3.5, 5.25, 7.0] : [1.0, 2.0, 2.0, 3.0]);
 
     // 2. Z-Plane Filter Frames A -> B
     let frame_a = 'Lp24Resonant';
@@ -9625,6 +9959,15 @@ select:focus, input:focus { border-color: var(--amber); }
     } else if (genState.zplane === 'air') {
       frame_a = pick(['Hp24Resonant', 'Bp12Vocal']);
       frame_b = 'Lp12Classic';
+    } else if (genState.zplane === 'virus_hypersaw' || genState.zplane === 'virus_acid') {
+      frame_a = 'Lp24Resonant';
+      frame_b = 'PhaserNotch';
+    } else if (genState.zplane === 'emu_vocal') {
+      frame_a = 'FormantAh';
+      frame_b = pick(['FormantEe', 'FormantOo']);
+    } else if (genState.zplane === 'emu_comb') {
+      frame_a = 'CombMetallic';
+      frame_b = 'Bp12Vocal';
     } else {
       // Auto selection by Category + Mood
       if (isEP) {
@@ -9636,11 +9979,13 @@ select:focus, input:focus { border-color: var(--amber); }
       } else if (cat === 'Choir') { frame_a = 'FormantAh'; frame_b = pick(['FormantEe', 'FormantOo']); }
       else if (cat === 'Metallic') { frame_a = 'CombMetallic'; frame_b = pick(['PhaserNotch', 'Lp12Classic']); }
       else if (cat === 'FX/Atmos') { frame_a = pick(['PhaserNotch', 'CombMetallic', 'Hp24Resonant']); frame_b = pick(['FormantEe', 'Bp12Vocal', 'CombMetallic']); }
-      else if (mood === 'Acid') { frame_a = 'Lp24Resonant'; frame_b = 'PhaserNotch'; }
-      else if (mood === 'Ethereal') { frame_a = pick(['FormantOo', 'Lp12Classic', 'Bp12Vocal']); frame_b = pick(['FormantEe', 'PhaserNotch']); }
-      else if (mood === 'Cyber' || mood === 'Aggressive') { frame_a = pick(['Lp24Resonant', 'CombMetallic']); frame_b = pick(['PhaserNotch', 'PeakTilt']); }
-      else if (mood === 'Dark' || cat === 'Bass') { frame_a = 'Lp24Resonant'; frame_b = pick(['PeakTilt', 'FormantOo']); }
-      else { frame_a = pick(['Lp24Resonant', 'Lp12Classic', 'FormantAh']); frame_b = pick(['PeakTilt', 'Bp12Vocal', 'PhaserNotch']); }
+      // analog: low-pass pairs; vocal / phaser colours only as the B side of a few moods
+      else if (mood === 'Acid') { frame_a = 'Lp24Resonant'; frame_b = pick(['Lp12Classic', 'PeakTilt']); }
+      else if (mood === 'Ethereal') { frame_a = pick(['Lp12Classic', 'Lp24Resonant']); frame_b = pick(['FormantOo', 'Bp12Vocal', 'Lp12Classic']); }
+      else if (mood === 'Cyber' || mood === 'Aggressive') { frame_a = 'Lp24Resonant'; frame_b = pick(['PeakTilt', 'Bp12Vocal', 'Lp12Classic']); }
+      else if (mood === 'Hypnotic') { frame_a = pick(['Lp24Resonant', 'Lp12Classic']); frame_b = pick(['PhaserNotch', 'Lp12Classic']); }
+      else if (mood === 'Dark' || cat === 'Bass') { frame_a = 'Lp24Resonant'; frame_b = pick(['Lp12Classic', 'FormantOo']); }
+      else { frame_a = pick(['Lp24Resonant', 'Lp12Classic']); frame_b = pick(['Lp12Classic', 'PeakTilt', 'Lp24Resonant']); }
     }
 
     const moodCutBias = { Dark: -0.22, Bright: 0.22, Warm: -0.06, Aggressive: 0.14, Ethereal: 0.08, Acid: -0.04, Vintage: -0.08, Cyber: 0.16, Hypnotic: 0.0 }[mood] || 0;
@@ -9655,12 +10000,12 @@ select:focus, input:focus { border-color: var(--amber); }
       ? clamp(0.05 + grit * 0.16 + rand(-0.02, 0.03), 0.04, 0.28)
       : isEP
       ? clamp(0.08 + grit * 0.24 + (mood === 'Acid' ? 0.16 : 0) + rand(-0.03, 0.04), 0.05, 0.46)
-      : clamp((mood === 'Acid' ? 0.52 : 0.16) + grit * 0.52 + rand(-0.06, 0.08), 0.06, 0.88);
+      : clamp((mood === 'Acid' ? 0.42 : 0.10) + grit * 0.32 + rand(-0.04, 0.05), 0.04, 0.80);
     const drive = isPiano
       ? clamp(0.06 + grit * 0.22 + (mood === 'Warm' || mood === 'Vintage' ? 0.08 : 0) + rand(-0.02, 0.03), 0.03, 0.38)
       : isEP
       ? clamp(0.14 + grit * 0.36 + (mood === 'Warm' || mood === 'Vintage' || mood === 'Aggressive' ? 0.12 : 0) + rand(-0.03, 0.05), 0.06, 0.68)
-      : clamp((mood === 'Aggressive' || mood === 'Acid' ? 0.35 : 0.12) + grit * 0.55 + (mood === 'Warm' ? 0.15 : 0) + rand(-0.05, 0.06), 0.04, 0.92);
+      : clamp((mood === 'Aggressive' || mood === 'Acid' ? 0.22 : 0.06) + grit * 0.30 + (mood === 'Warm' ? 0.08 : 0) + rand(-0.03, 0.04), 0.02, 0.60);
     const morph = isEP || isPiano ? clamp(rand(-0.55, 0.20), -0.85, 0.65) : clamp(rand(-0.75, 0.65), -0.95, 0.95);
     const poles = isPiano ? 6 : isEP ? (den > 0.55 ? 12 : 6) : ((den > 0.32 || cat === 'Bass' || mood === 'Acid') ? 12 : 6);
 
@@ -9791,6 +10136,59 @@ select:focus, input:focus { border-color: var(--amber); }
         mod_matrix[12] = { source: 'MidiK', amount: 0.80, dest: 'AuxASend' };
         mod_matrix[13] = { source: 'MidiL', amount: 0.90, dest: 'AuxBSend' };
       }
+    } else if (
+      genState.zplane === 'virus_hypersaw' ||
+      genState.zplane === 'virus_acid' ||
+      genState.zplane === 'emu_vocal' ||
+      genState.zplane === 'emu_comb'
+    ) {
+      const zp = genState.zplane;
+      // C01 + C02 (Cord-to-Cord): LFO1 -> FilterMorph scalato da MIDI A
+      mod_matrix[0] = {
+        source: 'Lfo1',
+        amount: Number(clamp(0.32 + evo * 0.52, 0.20, 0.85).toFixed(2)),
+        dest: 'FilterMorph',
+      };
+      if (autoCords) mod_matrix[1] = { source: 'MidiA', amount: 0.85, dest: 'Coord01' };
+
+      // C03 + C04 (Cord-to-Cord): Env2 -> Cutoff scalato dinamicamente dalla Velocity
+      mod_matrix[2] = {
+        source: 'Env2',
+        amount: Number(clamp((zp === 'virus_acid' ? 0.58 : 0.42) + bri * 0.28, 0.25, 0.85).toFixed(2)),
+        dest: 'FilterCutoff',
+      };
+      mod_matrix[3] = { source: 'Velocity', amount: 0.36, dest: 'Coord03' };
+
+      // C05 + C06 (Cord-to-Cord): Vibrato LFO2 -> Pitch attivato da ModWheel
+      mod_matrix[4] = { source: 'Lfo2', amount: 0.0, dest: 'Pitch' };
+      mod_matrix[5] = { source: 'ModWheel', amount: zp === 'emu_comb' ? 0.45 : 0.14, dest: zp === 'emu_comb' ? 'Coord01' : 'Coord05' };
+
+      // C07: Aftertouch intensifica il morphing Z-Plane (Coord01)
+      mod_matrix[6] = { source: 'Aftertouch', amount: 0.45, dest: 'Coord01' };
+
+      // C08: Env3 -> FM Amount (attacco metallico Virus TI) o FilterCutoff
+      mod_matrix[7] = {
+        source: 'Env3',
+        amount: Number(clamp(0.24 + grit * 0.32, 0.14, 0.65).toFixed(2)),
+        dest: zp.startsWith('virus') ? 'SynthFmAmount' : 'FilterCutoff',
+      };
+
+      // C09: LFO2 -> Pan (movimento stereo)
+      mod_matrix[8] = { source: 'Lfo2', amount: Number(clamp(0.18 + evo * 0.34, 0.12, 0.58).toFixed(2)), dest: 'Pan' };
+
+      // C10: KeyTrack -> FilterCutoff (indispensabile per CombMetallic e Acid)
+      mod_matrix[9] = { source: 'KeyTrack', amount: zp === 'emu_comb' ? 0.72 : 0.38, dest: 'FilterCutoff' };
+
+      // C11..C16: Macro hardware MIDI B–E + Mandate Master FX K/L
+      if (autoCords) {
+        mod_matrix[10] = { source: 'MidiB', amount: 0.90, dest: zp === 'emu_vocal' ? 'FilterMorph' : 'FilterCutoff' };
+        mod_matrix[11] = { source: 'MidiC', amount: 0.80, dest: 'FilterResonance' };
+        mod_matrix[12] = { source: 'MidiD', amount: 0.75, dest: 'FilterDrive' };
+        mod_matrix[13] = { source: 'MidiE', amount: 0.65, dest: 'Lfo1Rate' };
+        mod_matrix[14] = { source: 'MidiK', amount: 0.85, dest: 'AuxASend' };
+        mod_matrix[15] = { source: 'MidiL', amount: 0.85, dest: 'AuxBSend' };
+      }
+
     } else {
       // C01: LFO 1 -> Primary Z-Plane Target (base depth scaled by Evolving)
       mod_matrix[0] = { source: 'Lfo1', amount: Number(clamp(0.12 + evo * 0.62, 0.08, 0.85).toFixed(2)), dest: primaryTarget };
@@ -9799,9 +10197,9 @@ select:focus, input:focus { border-color: var(--amber); }
         mod_matrix[1] = { source: 'MidiA', amount: 0.85, dest: 'Coord01' };
       }
       // C03: Env 2 -> Filter Cutoff / Morph contour
-      mod_matrix[2] = { source: 'Env2', amount: Number(clamp((cat === 'Pluck' || cat === 'Bass' || cat === 'Brass' ? 0.58 : 0.36) + bri * 0.25, 0.15, 0.90).toFixed(2)), dest: 'FilterCutoff' };
-      // C04: Velocity -> Filter Cutoff
-      mod_matrix[3] = { source: 'Velocity', amount: Number(clamp(0.28 + bri * 0.35, 0.15, 0.72).toFixed(2)), dest: 'FilterCutoff' };
+      mod_matrix[2] = { source: 'Env2', amount: Number(clamp((cat === 'Pluck' || cat === 'Bass' || cat === 'Brass' ? 0.46 : 0.28) + bri * 0.20, 0.12, 0.72).toFixed(2)), dest: 'FilterCutoff' };
+      // C04: Velocity -> Filter Cutoff (moderate: ~1-1.5 octaves at full velocity)
+      mod_matrix[3] = { source: 'Velocity', amount: Number(clamp(0.12 + bri * 0.18, 0.08, 0.34).toFixed(2)), dest: 'FilterCutoff' };
       // C05: Evolving LFO 2 -> Secondary / Pan movement
       if (evo > 0.2) {
         mod_matrix[4] = { source: 'Lfo2', amount: Number(clamp(evo * 0.58, 0.12, 0.75).toFixed(2)), dest: cat === 'Bass' ? secondaryTarget : 'Pan' };
@@ -9828,18 +10226,18 @@ select:focus, input:focus { border-color: var(--amber); }
 
     // 6. Per-Preset Insert FX (max 2) & Master FX Sends tailored to Category + Mood
     const fxPools = {
-      Bass: [['Drive', 'EqTilt'], ['Bitcrush', 'EqTilt'], ['Drive', 'Chorus']],
-      Lead: [['Drive', 'Delay'], ['Phaser', 'Delay'], ['Flanger', 'Drive']],
+      Bass: [['Drive', 'EqTilt'], ['EqTilt', 'Chorus'], ['Drive', 'Chorus']],
+      Lead: [['Drive', 'Delay'], ['Phaser', 'Delay'], ['Chorus', 'Delay']],
       Pad: [['Chorus', 'Phaser'], ['Chorus', 'Delay'], ['Phaser', 'Tremolo']],
       Choir: [['Chorus', 'Delay'], ['Chorus', 'EqTilt']],
       Keys: [['Tremolo', 'Delay'], ['Chorus', 'Delay'], ['Phaser', 'EqTilt']],
       'Electric Piano': [['Tremolo', 'Chorus'], ['Phaser', 'Delay'], ['Drive', 'Tremolo'], ['Chorus', 'Delay']],
       Piano: [['EqTilt', 'Chorus'], ['EqTilt', 'Delay'], ['Drive', 'EqTilt']],
-      Pluck: [['Delay', 'Chorus'], ['Drive', 'Delay'], ['Bitcrush', 'Delay']],
+      Pluck: [['Delay', 'Chorus'], ['Drive', 'Delay'], ['EqTilt', 'Delay']],
       Brass: [['Drive', 'Chorus'], ['EqTilt', 'Delay']],
       Strings: [['Chorus', 'EqTilt'], ['Chorus', 'Delay']],
-      'Arp/Seq': [['Delay', 'Phaser'], ['Bitcrush', 'Delay'], ['Flanger', 'Delay']],
-      Drone: [['Phaser', 'Delay'], ['Flanger', 'Chorus'], ['Bitcrush', 'Phaser']],
+      'Arp/Seq': [['Delay', 'Phaser'], ['Chorus', 'Delay'], ['Drive', 'Delay']],
+      Drone: [['Phaser', 'Delay'], ['Chorus', 'Delay'], ['Chorus', 'Phaser']],
       'FX/Atmos': [['Phaser', 'Delay'], ['Flanger', 'Delay'], ['Bitcrush', 'Delay']],
       Metallic: [['Delay', 'Phaser'], ['Chorus', 'Delay'], ['Bitcrush', 'Delay']],
     };
@@ -9939,9 +10337,9 @@ select:focus, input:focus { border-color: var(--amber); }
 
     p.filter.cutoff_hz = Math.round(jit(p.filter.cutoff_hz, 0.24, 50, 17500));
     p.filter.morph = Number(jitAdd(p.filter.morph, 0.28, -0.98, 0.98).toFixed(3));
-    p.filter.resonance = Number(jitAdd(p.filter.resonance, 0.14, 0.04, 0.90).toFixed(3));
-    p.filter.drive = Number(jitAdd(p.filter.drive, 0.14, 0.0, 0.94).toFixed(3));
-    p.synth.detune_cents = Number(jitAdd(p.synth.detune_cents, 4.5, 0, 48).toFixed(1));
+    p.filter.resonance = Number(jitAdd(p.filter.resonance, 0.10, 0.04, 0.82).toFixed(3));
+    p.filter.drive = Number(jitAdd(p.filter.drive, 0.10, 0.0, 0.70).toFixed(3));
+    p.synth.detune_cents = Number(jitAdd(p.synth.detune_cents, 3.0, 0, 30).toFixed(1));
     p.synth.sub_level = Number(jitAdd(p.synth.sub_level, 0.12, 0, 1).toFixed(3));
     if (p.synth.fm_amount > 0.01) p.synth.fm_amount = Number(jitAdd(p.synth.fm_amount, 0.14, 0, 0.95).toFixed(3));
     p.env1.attack_ms = Number(jit(Math.max(1, p.env1.attack_ms), 0.2, 1, 2800).toFixed(1));
@@ -10001,10 +10399,109 @@ select:focus, input:focus { border-color: var(--amber); }
     syncAllViewsFromChannel();
     syncGenView();
     showToast(`Generated "${prog.name}" -> CH ${String(selectedCh + 1).padStart(2, '0')}`);
+    genAnalyze();
 
     if (document.getElementById('chk-gen-audition').checked) {
       auditionCurrentChannel();
     }
+  }
+
+  // ---------- SPECTRUM & HARMONICS (offline render of one note in the engine) ----------
+  let genAnalysis = null;
+  async function genAnalyze() {
+    if (!IS_TAURI || !rackState) { drawGenSpectrum(null); return; }
+    const note = parseInt(document.getElementById('sel-gen-an-note').value, 10) || 48;
+    try {
+      genAnalysis = await invoke('channel_analyze', { channel: selectedCh, note });
+    } catch (err) {
+      genAnalysis = null;
+      showToast(`Analysis failed: ${err}`, true);
+    }
+    drawGenSpectrum(genAnalysis);
+  }
+
+  function drawGenSpectrum(a) {
+    const cv = document.getElementById('gen-spectrum-canvas');
+    if (!cv) return;
+    const dpr = window.devicePixelRatio || 1;
+    const W = cv.clientWidth || 460;
+    const H = cv.clientHeight || 168;
+    if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    const g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    g.font = '9px monospace';
+    const specH = Math.round(H * 0.56);
+    const harmTop = specH + 14;
+    const harmH = H - harmTop - 12;
+    const set = (id, txt, warn = false) => { const el = document.getElementById(id); el.textContent = txt; el.classList.toggle('warn', warn); };
+    if (!a) {
+      g.fillStyle = '#5b6b80';
+      g.fillText(IS_TAURI ? 'Generate a patch or press ANALYZE' : 'Analysis runs in the desktop app', 10, specH / 2);
+      ['gen-an-centroid', 'gen-an-strong', 'gen-an-oddeven', 'gen-an-inharm'].forEach((id) => set(id, '—'));
+      document.getElementById('gen-an-note').textContent = '';
+      return;
+    }
+    // spectrum: log frequency, -72..0 dB
+    const fx = (f) => (Math.log(f / a.band_lo_hz) / Math.log(a.band_hi_hz / a.band_lo_hz)) * W;
+    const dbY = (d) => 4 + (Math.min(0, Math.max(-72, d)) / -72) * (specH - 8);
+    g.strokeStyle = '#141b24'; g.fillStyle = '#3b4859'; g.lineWidth = 1;
+    [50, 100, 200, 500, 1000, 2000, 5000, 10000].forEach((f) => {
+      const x = Math.round(fx(f)) + 0.5;
+      g.beginPath(); g.moveTo(x, 0); g.lineTo(x, specH); g.stroke();
+      g.fillText(f >= 1000 ? `${f / 1000}k` : String(f), x + 2, specH - 2);
+    });
+    [-24, -48].forEach((d) => { const y = Math.round(dbY(d)) + 0.5; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); g.fillText(`${d}`, 2, y - 2); });
+    const n = a.bands_db.length;
+    g.beginPath();
+    g.moveTo(0, specH);
+    a.bands_db.forEach((d, i) => g.lineTo(((i + 0.5) / n) * W, dbY(d)));
+    g.lineTo(W, specH);
+    g.closePath();
+    const grad = g.createLinearGradient(0, 0, 0, specH);
+    grad.addColorStop(0, 'rgba(20,241,178,0.55)'); grad.addColorStop(1, 'rgba(20,241,178,0.05)');
+    g.fillStyle = grad; g.fill();
+    g.strokeStyle = '#14f1b2'; g.beginPath();
+    a.bands_db.forEach((d, i) => { const x = ((i + 0.5) / n) * W; const y = dbY(d); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+    g.stroke();
+    // harmonic positions (k x f0): peaks on these ticks are the note's harmonics (musical);
+    // strong peaks between them are inharmonic (metallic / noisy)
+    g.strokeStyle = 'rgba(255,159,28,0.35)';
+    for (let h = 1; h <= 32; h++) {
+      const f = a.f0_hz * h;
+      if (f > a.band_hi_hz) break;
+      const x = Math.round(fx(f)) + 0.5;
+      g.beginPath(); g.moveTo(x, specH - (h === 1 ? 10 : 5)); g.lineTo(x, specH); g.stroke();
+    }
+    // fundamental + centroid markers
+    g.strokeStyle = '#ff9f1c'; g.setLineDash([3, 3]);
+    const xc = fx(Math.max(a.band_lo_hz, a.centroid_hz));
+    g.beginPath(); g.moveTo(xc, 0); g.lineTo(xc, specH); g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = '#ff9f1c'; g.fillText('centroid', Math.min(W - 44, xc + 3), 10);
+    // harmonics 1..32: bars, -60..0 dB, odd amber / even cyan
+    const hn = a.harmonics_db.length;
+    const bw = W / hn;
+    g.fillStyle = '#5b6b80';
+    g.fillText('HARMONICS 1–32 (dB)', 2, harmTop - 3);
+    for (let h = 0; h < hn; h++) {
+      const d = a.harmonics_db[h];
+      const v = Math.max(0, (d + 60) / 60);
+      const bh = v * harmH;
+      g.fillStyle = (h + 1) % 2 === 1 ? '#ff9f1c' : '#22d3ee';
+      g.globalAlpha = d > -40 ? 0.95 : 0.35;
+      g.fillRect(h * bw + 1, harmTop + harmH - bh, Math.max(1, bw - 2), bh);
+    }
+    g.globalAlpha = 1;
+    g.fillStyle = '#3b4859';
+    [1, 2, 4, 8, 16, 32].forEach((h) => { if (h <= hn) g.fillText(String(h), (h - 1) * bw + 1, H - 2); });
+    const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    document.getElementById('gen-an-note').textContent = `· ${names[a.note % 12]}${Math.floor(a.note / 12) - 1} ${a.f0_hz.toFixed(1)} Hz @ ${Math.round(a.at_ms)} ms`;
+    const c = a.centroid_hz;
+    set('gen-an-centroid', c >= 1000 ? `${(c / 1000).toFixed(2)} kHz` : `${Math.round(c)} Hz`, c > 3500);
+    set('gen-an-strong', `${a.strong_harmonics} / ${hn}`, a.strong_harmonics > 24);
+    set('gen-an-oddeven', `${a.odd_even_db >= 0 ? '+' : ''}${a.odd_even_db.toFixed(1)} dB`, a.odd_even_db > 15);
+    set('gen-an-inharm', `${a.inharmonic_pct.toFixed(0)}%`, a.inharmonic_pct > 35);
   }
 
   function auditionCurrentChannel() {
@@ -10140,6 +10637,8 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('btn-gen-create').addEventListener('click', () => applyGeneratedProgram(buildGeneratedProgram(), true));
     document.getElementById('btn-gen-mutate').addEventListener('click', () => applyGeneratedProgram(mutateCurrentProgram(), true));
     document.getElementById('btn-gen-audition').addEventListener('click', () => auditionCurrentChannel());
+    document.getElementById('btn-gen-analyze').addEventListener('click', () => genAnalyze());
+    document.getElementById('sel-gen-an-note').addEventListener('change', () => genAnalyze());
     document.getElementById('btn-gen-save').addEventListener('click', () => openSaveModal('bank'));
   }
 
@@ -10377,6 +10876,8 @@ select:focus, input:focus { border-color: var(--amber); }
 
   boot();
 })();
+
+
 </script>
 </body>
 </html>
