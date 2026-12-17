@@ -527,6 +527,12 @@ pub enum ModDest {
     /// from 0 Hz (frozen) to full rate. E.g. `MIDI C -> Lfo1RateScale` at +100%.
     Lfo1RateScale,
     Lfo2RateScale,
+    /// Internal synth (SYNTH mode): SUB / NOISE level, DETUNE, FM AMT, FM RATIO
+    SynthSub,
+    SynthNoise,
+    SynthDetune,
+    SynthFmAmount,
+    SynthFmRatio,
     /// E-MU Cord-to-Cord modulation: modulates the amount of Modulation Matrix Slot 01..16
     Coord01,
     Coord02,
@@ -707,6 +713,12 @@ pub struct ModTotals {
     pub lfo2_rate_scale: f32,
     pub lfo1_rate_scale_on: bool,
     pub lfo2_rate_scale_on: bool,
+    /// Internal synth offsets: levels 0..1, detune in cents, FM ratio (x)
+    pub synth_sub: f32,
+    pub synth_noise: f32,
+    pub synth_detune_cents: f32,
+    pub synth_fm_amount: f32,
+    pub synth_fm_ratio: f32,
 }
 
 impl ModTotals {
@@ -722,6 +734,11 @@ impl ModTotals {
         if self.lfo2_rate_scale_on { self.lfo2_rate_scale.clamp(0.0, 1.0) } else { 1.0 }
     }
 }
+
+/// SynthDetune at +/-100 % adds +/-50 cents (the DETUNE knob's full range)
+pub const SYNTH_DETUNE_MOD_RANGE_CENTS: f32 = 50.0;
+/// SynthFmRatio at +/-100 % adds +/-7.5 (the FM RATIO knob's full range, 0.5..8)
+pub const SYNTH_FM_RATIO_MOD_RANGE: f32 = 7.5;
 
 /// Adds a modulation value `v` (source x amount) to the total of `dest`.
 #[inline]
@@ -748,6 +765,11 @@ fn apply_mod_dest(out: &mut ModTotals, dest: ModDest, v: f32) {
         ModDest::Lfo2Delay => out.lfo2_delay_ms += v * LFO_DELAY_MOD_RANGE_MS,
         ModDest::Lfo1RateScale => out.lfo1_rate_scale += v,
         ModDest::Lfo2RateScale => out.lfo2_rate_scale += v,
+        ModDest::SynthSub => out.synth_sub += v,
+        ModDest::SynthNoise => out.synth_noise += v,
+        ModDest::SynthDetune => out.synth_detune_cents += v * SYNTH_DETUNE_MOD_RANGE_CENTS,
+        ModDest::SynthFmAmount => out.synth_fm_amount += v,
+        ModDest::SynthFmRatio => out.synth_fm_ratio += v * SYNTH_FM_RATIO_MOD_RANGE,
         d => {
             if let Some((e, st)) = d.env_target() {
                 out.env[e].stage[st] += v * ENV_STAGE_MOD_RANGE[st];

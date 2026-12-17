@@ -421,6 +421,18 @@ impl MidiRouter {
                                     });
                                     cc_note = "ModWheel".to_string();
                                 }
+                                5 => {
+                                    each_part(parts, |p| {
+                                        let _ = cmd_tx.try_send(AudioCommand::PortamentoTime { channel: p, value: norm });
+                                    });
+                                    cc_note = format!("Portamento Time {:.0} ms", crate::voice_engine::slide_ms_from_pos(norm));
+                                }
+                                65 => {
+                                    each_part(parts, |p| {
+                                        let _ = cmd_tx.try_send(AudioCommand::PortamentoSwitch { channel: p, on: val_u7 >= 64 });
+                                    });
+                                    cc_note = if val_u7 >= 64 { "Portamento ON" } else { "Portamento OFF" }.to_string();
+                                }
                                 64 => {
                                     each_part(parts, |p| {
                                         let _ = cmd_tx.try_send(AudioCommand::Sustain { channel: p, held: val_u7 >= 64 });

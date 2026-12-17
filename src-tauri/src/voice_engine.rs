@@ -274,7 +274,50 @@ pub struct SynthConfig {
     pub detune_cents: f32,
     pub fm_amount: f32,
     pub fm_ratio: f32,
+    /// POLY / MONO (one voice, last-note priority, legato on overlapping notes)
+    #[serde(default)]
+    pub voice_mode: VoiceMode,
+    /// SLIDE (portamento) time in ms, 0 = off
+    #[serde(default)]
+    pub slide_ms: f32,
+    /// SLIDE: ALWAYS from the previous note, or LEGATO only (overlapping notes / tied steps)
+    #[serde(default)]
+    pub slide_mode: SlideMode,
+    /// SLIDE curve: EXPONENTIAL (fast, then slowing down: TB-303 / Minimoog) or LINEAR
+    #[serde(default)]
+    pub slide_curve: SlideCurve,
 }
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub enum SlideCurve {
+    #[default]
+    Exponential,
+    Linear,
+}
+
+/// SLIDE time from a 0..1 position (knob / MIDI CC 5): fine at short times, up to 5 s.
+/// 10/127 = ~7 ms, 30 = ~117 ms, 50 = ~440 ms, 80 = ~1.5 s, 127 = 5 s.
+pub fn slide_ms_from_pos(pos: f32) -> f32 {
+    SLIDE_MAX_MS * pos.clamp(0.0, 1.0).powf(SLIDE_POS_CURVE)
+}
+const SLIDE_POS_CURVE: f32 = 2.6;
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub enum VoiceMode {
+    #[default]
+    Poly,
+    Mono,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub enum SlideMode {
+    #[default]
+    Always,
+    Legato,
+}
+
+/// Longest SLIDE time (ms)
+pub const SLIDE_MAX_MS: f32 = 5000.0;
 
 impl Default for SynthConfig {
     fn default() -> Self {
@@ -286,6 +329,10 @@ impl Default for SynthConfig {
             detune_cents: 10.0,
             fm_amount: 0.0,
             fm_ratio: 2.0,
+            voice_mode: VoiceMode::Poly,
+            slide_ms: 0.0,
+            slide_mode: SlideMode::Always,
+            slide_curve: SlideCurve::Exponential,
         }
     }
 }
@@ -443,6 +490,19 @@ pub struct PresetFxConfig {
     /// Per-preset Insert FX Slot 2 (processed in series after Slot 1)
     #[serde(default)]
     pub slot2: InsertFxSlot,
+    /// AMP: preset output gain in dB (-24..=+12), after the insert FX
+    #[serde(default)]
+    pub amp_gain_db: f32,
+    /// LIMITER after AMP (on by default: protects against loud imported samples)
+    #[serde(default = "default_true")]
+    pub limiter: bool,
+    /// LIMITER ceiling, dBFS (-24..=0)
+    #[serde(default = "default_limiter_ceiling_db")]
+    pub limiter_ceiling_db: f32,
+}
+
+fn default_limiter_ceiling_db() -> f32 {
+    -1.0
 }
 
 impl Default for PresetFxConfig {
@@ -452,8 +512,84 @@ impl Default for PresetFxConfig {
             master_fx2_send: default_master_fx2_send(),
             slot1: InsertFxSlot::default(),
             slot2: InsertFxSlot::default(),
+            amp_gain_db: 0.0,
+            limiter: true,
+            limiter_ceiling_db: default_limiter_ceiling_db(),
         }
     }
+}
+
+/// Look-ahead peak limiter of a preset (per channel, stereo-linked).
+pub const LIMITER_LOOKAHEAD: usize = 64;
+
+#[derive(Debug, Clone)]
+pub struct PresetLimiter {
+    buf: [(f32, f32); LIMITER_LOOKAHEAD],
+    pos: usize,
+    gain: f32,
+    attack: f32,
+    release: f32,
+    /// Lowest gain since the last `take_min_gain` (gain-reduction meter)
+    min_gain: f32,
+    /// Processed in the current chunk (a channel skipped for a chunk restarts clean)
+    pub running: bool,
+}
+
+impl PresetLimiter {
+    pub fn new(sample_rate: f32) -> Self {
+        let sr = sample_rate.max(8000.0);
+        Self {
+            buf: [(0.0, 0.0); LIMITER_LOOKAHEAD],
+            pos: 0,
+            gain: 1.0,
+            // reaches the needed gain within the look-ahead (~1.3 ms at 48 kHz)
+            attack: 1.0 - (-4.0 / LIMITER_LOOKAHEAD as f32).exp(),
+            release: 1.0 - (-1.0 / (0.12 * sr)).exp(),
+            min_gain: 1.0,
+            running: false,
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.buf = [(0.0, 0.0); LIMITER_LOOKAHEAD];
+        self.pos = 0;
+        self.gain = 1.0;
+    }
+
+    /// One stereo sample in, the sample `LIMITER_LOOKAHEAD` frames earlier out, limited to
+    /// `ceiling` (linear). Never exceeds the ceiling (final safety clamp).
+    #[inline]
+    pub fn process(&mut self, l: f32, r: f32, ceiling: f32) -> (f32, f32) {
+        let l = if l.is_finite() { l } else { 0.0 };
+        let r = if r.is_finite() { r } else { 0.0 };
+        let peak = l.abs().max(r.abs());
+        let target = if peak > ceiling { ceiling / peak } else { 1.0 };
+        if target < self.gain {
+            // reaches the target before this sample leaves the delay line
+            self.gain += (target - self.gain) * self.attack;
+        } else {
+            self.gain += (target - self.gain) * self.release;
+        }
+        let (dl, dr) = self.buf[self.pos];
+        self.buf[self.pos] = (l, r);
+        self.pos = (self.pos + 1) % LIMITER_LOOKAHEAD;
+        let g = self.gain;
+        if g < self.min_gain {
+            self.min_gain = g;
+        }
+        ((dl * g).clamp(-ceiling, ceiling), (dr * g).clamp(-ceiling, ceiling))
+    }
+
+    pub fn take_min_gain(&mut self) -> f32 {
+        let m = self.min_gain;
+        self.min_gain = 1.0;
+        m
+    }
+}
+
+#[inline]
+pub fn db_to_gain(db: f32) -> f32 {
+    10.0f32.powf(db / 20.0)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -536,6 +672,22 @@ pub struct ChannelCtrl {
     pub mix: ChannelMix,
     /// Sequencer step parameters P1..P8 (0..1) of the step playing.
     pub seq_params: [f32; 8],
+    /// MIDI CC 5 Portamento Time (ms) received on the part; < 0 = use the preset SLIDE
+    pub porta_ms: f32,
+    /// MIDI CC 65 Portamento On/Off; true until an Off is received
+    pub porta_on: bool,
+}
+
+impl ChannelCtrl {
+    /// SLIDE time in effect: the preset's, or CC 5's when received; 0 when CC 65 is off.
+    #[inline]
+    pub fn slide_ms(&self, synth: &SynthConfig) -> f32 {
+        if !self.porta_on {
+            return 0.0;
+        }
+        let ms = if self.porta_ms >= 0.0 { self.porta_ms } else { synth.slide_ms };
+        ms.clamp(0.0, SLIDE_MAX_MS)
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -590,6 +742,10 @@ struct Voice {
     cached_pr: f32,
     steal_fade: f32,
     is_stealing: bool,
+    /// SLIDE: pitch offset from `note` in semitones, gliding to 0
+    glide_semi: f32,
+    /// SLIDE: offset when the glide began (LINEAR curve speed)
+    glide_start: f32,
 }
 
 impl Voice {
@@ -635,6 +791,8 @@ impl Voice {
             cached_pr: 1.0,
             steal_fade: 1.0,
             is_stealing: false,
+            glide_semi: 0.0,
+            glide_start: 0.0,
         }
     }
 
@@ -763,13 +921,10 @@ impl VoiceShard {
                 + (ctrl.mix.fine_tune as f32) * 0.01
                 + ctrl.pitch_bend * 2.0
                 + v.zone_tune_semi;
-            let detune_ratio = if prog.synth.detune_cents.abs() > 0.001 {
-                2.0f32.powf(prog.synth.detune_cents / 1200.0)
-            } else {
-                1.0
-            };
+            let mut syn = SynthEffective::new(&prog.synth, &v.cached_mod);
+            let mut detune_ratio = syn.detune_ratio;
 
-            let mut total_semi = base_semi + v.cached_mod.pitch_semitones;
+            let mut total_semi = base_semi + v.cached_mod.pitch_semitones + v.glide_semi;
             let mut amp_mod = (1.0 + v.cached_mod.amp_level).clamp(0.0, 2.0);
             let mut inc_a = 0.0f32;
             let mut inc_b = 0.0f32;
@@ -786,7 +941,7 @@ impl VoiceShard {
                 inc_a = (freq * detune_ratio / sample_rate).clamp(0.0, 0.48);
                 inc_b = (freq / detune_ratio / sample_rate).clamp(0.0, 0.48);
                 inc_sub = (freq * 0.5 / sample_rate).clamp(0.0, 0.48);
-                inc_fm = (freq * prog.synth.fm_ratio / sample_rate).clamp(0.0, 0.48);
+                inc_fm = (freq * syn.fm_ratio / sample_rate).clamp(0.0, 0.48);
             }
 
             for frame_idx in 0..frames {
@@ -833,6 +988,8 @@ impl VoiceShard {
                     v.cached_mod = evaluate_mod_matrix(&prog.mod_matrix, &mod_in);
                     v.update_pan_gains();
                     v.update_mod_params(prog);
+                    syn = SynthEffective::new(&prog.synth, &v.cached_mod);
+                    detune_ratio = syn.detune_ratio;
 
                     let cutoff = (prog.filter.cutoff_hz
                         * 2.0f32.powf(v.cached_mod.filter_cutoff_oct))
@@ -846,7 +1003,26 @@ impl VoiceShard {
                         sample_rate,
                     );
 
-                    total_semi = base_semi + v.cached_mod.pitch_semitones;
+                    if v.glide_semi != 0.0 {
+                        let slide_ms = ctrl.slide_ms(&prog.synth);
+                        let time = slide_ms.max(1.0) * 0.001;
+                        if prog.synth.slide_curve == SlideCurve::Linear {
+                            // constant time: the whole distance in SLIDE ms
+                            let step = v.glide_start.abs() * dt_ctrl / time;
+                            v.glide_semi = if v.glide_semi > 0.0 {
+                                (v.glide_semi - step).max(0.0)
+                            } else {
+                                (v.glide_semi + step).min(0.0)
+                            };
+                        } else {
+                            // exponential: ~95 % of the way in SLIDE ms
+                            v.glide_semi *= (-dt_ctrl * 3.0 / time).exp();
+                        }
+                        if v.glide_semi.abs() < 0.002 || slide_ms < 0.5 {
+                            v.glide_semi = 0.0;
+                        }
+                    }
+                    total_semi = base_semi + v.cached_mod.pitch_semitones + v.glide_semi;
                     amp_mod = (1.0 + v.cached_mod.amp_level).clamp(0.0, 2.0);
                     if let Some(ref sample) = v.sample {
                         let semitone_delta =
@@ -859,7 +1035,7 @@ impl VoiceShard {
                         inc_a = (freq * detune_ratio / sample_rate).clamp(0.0, 0.48);
                         inc_b = (freq / detune_ratio / sample_rate).clamp(0.0, 0.48);
                         inc_sub = (freq * 0.5 / sample_rate).clamp(0.0, 0.48);
-                        inc_fm = (freq * prog.synth.fm_ratio / sample_rate).clamp(0.0, 0.48);
+                        inc_fm = (freq * syn.fm_ratio / sample_rate).clamp(0.0, 0.48);
                     }
                 }
                 v.mod_counter = (v.mod_counter + 1) & 31;
@@ -907,7 +1083,7 @@ impl VoiceShard {
                         SynthWaveform::Saw => {
                             let a = 2.0 * v.phase_a - 1.0 - poly_blep(v.phase_a, inc_a);
                             let b = 2.0 * v.phase_b - 1.0 - poly_blep(v.phase_b, inc_b);
-                            (a * 0.65 + b * 0.35, b * 0.65 + a * 0.35)
+                            (a * OSC_MAIN + b * OSC_CROSS, b * OSC_MAIN + a * OSC_CROSS)
                         }
                         SynthWaveform::Square => {
                             let sq_a = (if v.phase_a < 0.5 { 1.0 } else { -1.0 })
@@ -916,12 +1092,12 @@ impl VoiceShard {
                             let sq_b = (if v.phase_b < 0.5 { 1.0 } else { -1.0 })
                                 + poly_blep(v.phase_b, inc_b)
                                 - poly_blep((v.phase_b + 0.5).fract(), inc_b);
-                            (sq_a * 0.55 + sq_b * 0.25, sq_b * 0.55 + sq_a * 0.25)
+                            ((sq_a * OSC_MAIN + sq_b * OSC_CROSS) * 0.8, (sq_b * OSC_MAIN + sq_a * OSC_CROSS) * 0.8)
                         }
                         SynthWaveform::Sine => {
                             let a = (v.phase_a * TAU).sin();
                             let b = (v.phase_b * TAU).sin();
-                            (a * 0.7 + b * 0.3, b * 0.7 + a * 0.3)
+                            (a * OSC_MAIN + b * OSC_CROSS, b * OSC_MAIN + a * OSC_CROSS)
                         }
                         SynthWaveform::Sub => {
                             let a = (v.phase_sub * TAU).sin();
@@ -935,21 +1111,25 @@ impl VoiceShard {
                         }
                         SynthWaveform::FmBell => {
                             v.phase_fm = (v.phase_fm + inc_fm).fract();
-                            let mod_idx = (1.0 + prog.synth.fm_amount * 7.5) * (0.25 + 0.75 * e2);
+                            let mod_idx = fm_index_limited(
+                                (1.0 + syn.fm_amount * 7.5) * (0.25 + 0.75 * e2),
+                                inc_a.max(inc_b),
+                                inc_fm,
+                            );
                             let fm_mod = (v.phase_fm * TAU).sin() * mod_idx;
                             let a = (v.phase_a * TAU + fm_mod).sin();
                             let b = (v.phase_b * TAU + fm_mod * 0.85).sin();
-                            (a * 0.6 + b * 0.4, b * 0.6 + a * 0.4)
+                            (a * OSC_MAIN + b * OSC_CROSS, b * OSC_MAIN + a * OSC_CROSS)
                         }
                     };
 
-                    let sub = if prog.synth.sub_level > 0.001 {
-                        (v.phase_sub * TAU).sin() * prog.synth.sub_level * 0.45
+                    let sub = if syn.sub_level > 0.001 {
+                        (v.phase_sub * TAU).sin() * syn.sub_level * 0.45
                     } else {
                         0.0
                     };
-                    let n = if prog.synth.noise_level > 0.001 {
-                        v.next_noise() * prog.synth.noise_level * 0.35
+                    let n = if syn.noise_level > 0.001 {
+                        v.next_noise() * syn.noise_level * 0.35
                     } else {
                         0.0
                     };
@@ -976,7 +1156,19 @@ pub struct VoicePool {
     shards: Vec<Option<Box<VoiceShard>>>,
     age_counter: u64,
     gc_tx: Sender<Arc<SampleBuffer>>,
+    /// MONO: keys held per channel, oldest first (last = sounding note)
+    mono_keys: [[u8; MONO_STACK]; 16],
+    mono_n: [u8; 16],
+    /// MONO / SLIDE settings seen at the channel's last note on (used at note off)
+    mono_cfg: [(VoiceMode, f32, SlideMode); 16],
+    /// Pitch of the channel's last note (SLIDE ALWAYS starts from it)
+    last_pitch: [f32; 16],
 }
+
+const MONO_STACK: usize = 10;
+
+/// Voices a shard takes before the next shard is used (see `allocate_and_trigger`).
+const SHARD_FILL: u32 = 24;
 
 impl VoicePool {
     pub fn new(gc_tx: Sender<Arc<SampleBuffer>>, shard_count: usize) -> Self {
@@ -994,6 +1186,10 @@ impl VoicePool {
             shards,
             age_counter: 1,
             gc_tx,
+            mono_keys: [[0; MONO_STACK]; 16],
+            mono_n: [0; 16],
+            mono_cfg: [(VoiceMode::Poly, 0.0, SlideMode::Always); 16],
+            last_pitch: [f32::NAN; 16],
         }
     }
 
@@ -1057,6 +1253,34 @@ impl VoicePool {
             return;
         }
         let vel = (velocity_u7 as f32) / 127.0;
+        let ch = ch_idx.min(15);
+        let s = &prog.synth;
+        let slide_ms = ctrl.slide_ms(s);
+        self.mono_cfg[ch] = (s.voice_mode, slide_ms, s.slide_mode);
+        let slide = slide_ms >= 0.5;
+        let mut glide_from = f32::NAN;
+        if s.voice_mode == VoiceMode::Mono {
+            let held_before = self.mono_n[ch] > 0;
+            self.mono_push(ch, note);
+            if held_before && self.mono_retarget(ch, note, slide) {
+                // legato: the sounding voice moves to the new note, no retrigger
+                self.last_pitch[ch] = note as f32;
+                return;
+            }
+            // new phrase: the channel's previous voices fade out fast
+            self.mono_cut(ch);
+            if slide && s.slide_mode == SlideMode::Always {
+                glide_from = self.last_pitch[ch];
+            }
+        } else {
+            self.mono_n[ch] = 0;
+            if slide && s.slide_mode == SlideMode::Always {
+                glide_from = self.last_pitch[ch];
+            } else if slide && self.channel_has_held(ch) {
+                glide_from = self.last_pitch[ch];
+            }
+        }
+        let first_age = self.age_counter.wrapping_add(1);
 
         // Collect matching sample zones (if use_samples and zones exist)
         let mut matched_any_zone = false;
@@ -1087,6 +1311,80 @@ impl VoicePool {
         if !matched_any_zone {
             self.allocate_and_trigger(ch_idx, note, vel, prog, ctrl, macros, sample_rate, None);
         }
+        if glide_from.is_finite() {
+            let offset = (glide_from - note as f32).clamp(-48.0, 48.0);
+            for v in self.shards.iter_mut().flatten().flat_map(|sh| sh.voices.iter_mut()) {
+                if v.active && v.channel == ch_idx && v.note == note && v.age >= first_age {
+                    v.glide_semi = offset;
+                    v.glide_start = offset;
+                }
+            }
+        }
+        self.last_pitch[ch] = note as f32;
+    }
+
+    // ---------- MONO / SLIDE ----------
+
+    fn mono_push(&mut self, ch: usize, note: u8) {
+        self.mono_remove(ch, note);
+        let n = self.mono_n[ch] as usize;
+        if n >= MONO_STACK {
+            self.mono_keys[ch].copy_within(1..MONO_STACK, 0);
+            self.mono_keys[ch][MONO_STACK - 1] = note;
+        } else {
+            self.mono_keys[ch][n] = note;
+            self.mono_n[ch] += 1;
+        }
+    }
+
+    /// Removes `note` from the held keys; true when it was there.
+    fn mono_remove(&mut self, ch: usize, note: u8) -> bool {
+        let n = self.mono_n[ch] as usize;
+        if let Some(i) = self.mono_keys[ch][..n].iter().position(|&k| k == note) {
+            self.mono_keys[ch].copy_within(i + 1..n, i);
+            self.mono_n[ch] -= 1;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Moves the channel's sounding (not released) voices to `note`, gliding when `slide`.
+    /// False when nothing is sounding.
+    fn mono_retarget(&mut self, ch: usize, note: u8, slide: bool) -> bool {
+        let mut any = false;
+        for v in self.shards.iter_mut().flatten().flat_map(|sh| sh.voices.iter_mut()) {
+            if v.active && v.channel == ch && !v.released && !v.is_stealing {
+                let pitch = v.note as f32 + v.glide_semi;
+                v.glide_semi = if slide { (pitch - note as f32).clamp(-48.0, 48.0) } else { 0.0 };
+                v.glide_start = v.glide_semi;
+                v.note = note;
+                v.sustained = false;
+                any = true;
+            }
+        }
+        any
+    }
+
+    /// Fades out every voice of the channel quickly (MONO: a new phrase starts).
+    fn mono_cut(&mut self, ch: usize) {
+        for v in self.shards.iter_mut().flatten().flat_map(|sh| sh.voices.iter_mut()) {
+            if v.active && v.channel == ch {
+                v.released = true;
+                v.sustained = false;
+                v.env1.quick_steal_release();
+                v.env2.release();
+                v.env3.release();
+            }
+        }
+    }
+
+    fn channel_has_held(&self, ch: usize) -> bool {
+        self.shards
+            .iter()
+            .flatten()
+            .flat_map(|sh| sh.voices.iter())
+            .any(|v| v.active && v.channel == ch && !v.released)
     }
 
     fn allocate_and_trigger(
@@ -1100,8 +1398,11 @@ impl VoicePool {
         sample_rate: f32,
         zone_opt: Option<(&KeyZone, Arc<SampleBuffer>)>,
     ) {
-        // 1. Load-balanced allocation: pick an inactive voice in the least-loaded shard
+        // 1. Packed allocation: fill shard 0, then 1, ... up to SHARD_FILL voices each, so normal
+        //    playing renders on the audio thread alone (no per-block worker wake-ups, which can
+        //    come late and crackle); past that, the least-loaded shard (multi-core).
         let mut chosen: Option<(usize, usize)> = None;
+        let mut least: Option<(usize, usize)> = None;
         let mut min_active = u32::MAX;
         for (si, shard_opt) in self.shards.iter().enumerate() {
             let Some(shard) = shard_opt.as_deref() else {
@@ -1109,14 +1410,18 @@ impl VoicePool {
             };
             if let Some(vi) = shard.voices.iter().position(|v| !v.active) {
                 let active_n = shard.active_count();
+                if active_n < SHARD_FILL {
+                    chosen = Some((si, vi));
+                    break;
+                }
                 if active_n < min_active {
                     min_active = active_n;
-                    chosen = Some((si, vi));
-                    if active_n == 0 {
-                        break;
-                    }
+                    least = Some((si, vi));
                 }
             }
+        }
+        if chosen.is_none() {
+            chosen = least;
         }
 
         // 2. Otherwise steal oldest released voice with lowest envelope across all shards
@@ -1158,9 +1463,13 @@ impl VoicePool {
         v.sustained = false;
         v.is_stealing = false;
         v.steal_fade = 1.0;
+        v.glide_semi = 0.0;
+        v.glide_start = 0.0;
 
+        // both oscillators start in phase: at DETUNE 0 they add up (a quarter-cycle offset
+        // cancelled h2, h6, h10... in mono); detuned, they drift apart from a clean attack
         v.phase_a = 0.0;
-        v.phase_b = 0.25;
+        v.phase_b = 0.0;
         v.phase_sub = 0.0;
         v.phase_fm = 0.0;
 
@@ -1242,6 +1551,25 @@ impl VoicePool {
     }
 
     pub fn note_off(&mut self, ch_idx: usize, note: u8, sustain_held: bool) {
+        let ch = ch_idx.min(15);
+        if self.mono_cfg[ch].0 == VoiceMode::Mono && self.mono_n[ch] > 0 {
+            let n = self.mono_n[ch] as usize;
+            let was_top = self.mono_keys[ch][n - 1] == note;
+            if !self.mono_remove(ch, note) {
+                return;
+            }
+            if !was_top {
+                return; // a key under the sounding one
+            }
+            if self.mono_n[ch] > 0 {
+                // back to the last key still held (legato)
+                let back = self.mono_keys[ch][self.mono_n[ch] as usize - 1];
+                if self.mono_retarget(ch, back, self.mono_cfg[ch].1 >= 0.5) {
+                    self.last_pitch[ch] = back as f32;
+                    return;
+                }
+            }
+        }
         for shard in self.shards.iter_mut().flatten() {
             for v in shard.voices.iter_mut() {
                 if v.active && v.channel == ch_idx && v.note == note && !v.released {
@@ -1273,6 +1601,7 @@ impl VoicePool {
     }
 
     pub fn all_notes_off_channel(&mut self, ch_idx: usize) {
+        self.mono_n[ch_idx.min(15)] = 0;
         for shard in self.shards.iter_mut().flatten() {
             for v in shard.voices.iter_mut() {
                 if v.active && v.channel == ch_idx {
@@ -1287,6 +1616,7 @@ impl VoicePool {
     }
 
     pub fn panic_all(&mut self) {
+        self.mono_n = [0; 16];
         for shard in self.shards.iter_mut().flatten() {
             for v in shard.voices.iter_mut() {
                 if v.active {
@@ -1298,6 +1628,49 @@ impl VoicePool {
             }
         }
     }
+}
+
+/// Internal synth parameters after the Modulation Matrix (Synth* destinations).
+#[derive(Clone, Copy)]
+struct SynthEffective {
+    sub_level: f32,
+    noise_level: f32,
+    detune_ratio: f32,
+    fm_amount: f32,
+    fm_ratio: f32,
+}
+
+impl SynthEffective {
+    #[inline]
+    fn new(s: &SynthConfig, m: &ModTotals) -> Self {
+        let cents = (s.detune_cents + m.synth_detune_cents).clamp(-100.0, 100.0);
+        Self {
+            sub_level: (s.sub_level + m.synth_sub).clamp(0.0, 1.0),
+            noise_level: (s.noise_level + m.synth_noise).clamp(0.0, 1.0),
+            detune_ratio: if cents.abs() > 0.001 { 2.0f32.powf(cents / 1200.0) } else { 1.0 },
+            fm_amount: (s.fm_amount + m.synth_fm_amount).clamp(0.0, 1.0),
+            fm_ratio: (s.fm_ratio + m.synth_fm_ratio).clamp(0.25, 16.0),
+        }
+    }
+}
+
+/// Two-oscillator stereo split: osc A mostly left, osc B mostly right. Detuned oscillators
+/// beat; mixed equally in each channel that beating is an LFO-like tremolo (6-8 dB). Kept
+/// mostly apart, each side stays steady and the detune is heard as width / movement.
+const OSC_MAIN: f32 = 0.9;
+const OSC_CROSS: f32 = 0.1;
+
+/// Anti-aliasing for phase-modulation FM: limits the modulation index so the significant
+/// sidebands (Carson: carrier + (index + 1) x modulator) stay below ~0.9 x Nyquist.
+/// `inc_carrier` / `inc_mod` are frequencies normalised to the sample rate (Nyquist = 0.5).
+#[inline]
+fn fm_index_limited(index: f32, inc_carrier: f32, inc_mod: f32) -> f32 {
+    const BAND_LIMIT: f32 = 0.45;
+    if inc_mod <= 1e-6 {
+        return index;
+    }
+    let max_index = ((BAND_LIMIT - inc_carrier) / inc_mod - 1.0).max(0.0);
+    index.min(max_index)
 }
 
 #[inline]
@@ -2013,5 +2386,170 @@ mod sfz_flac_local_test {
         println!("natural max step in loop: {natural:.5}");
         println!("old  (post-loop xfade, end excl): {:.5}", run(false, le));
         println!("new  (pre-loop xfade,  end incl): {:.5}", run(true, le + 1));
+    }
+}
+
+#[cfg(test)]
+mod fm_alias_tests {
+    use super::fm_index_limited;
+
+    #[test]
+    fn low_notes_keep_full_index() {
+        // 110 Hz carrier, ratio 2, 48 kHz: plenty of headroom
+        let inc_c = 110.0 / 48000.0;
+        assert_eq!(fm_index_limited(8.5, inc_c, inc_c * 2.0), 8.5);
+    }
+
+    #[test]
+    fn high_notes_keep_sidebands_below_nyquist() {
+        let inc_c = 2093.0 / 48000.0; // C7
+        let inc_m = inc_c * 8.0;
+        let idx = fm_index_limited(8.5, inc_c, inc_m);
+        assert!(idx < 8.5);
+        assert!(inc_c + (idx + 1.0) * inc_m <= 0.45 + 1e-6);
+        // modulator beyond the band: pure carrier
+        assert_eq!(fm_index_limited(8.5, 0.1, 0.4), 0.0);
+    }
+}
+
+#[cfg(test)]
+mod mono_slide_tests {
+    use super::*;
+
+    fn setup(mode: VoiceMode, slide_ms: f32, slide_mode: SlideMode) -> (VoicePool, ChannelProgram, ChannelCtrl) {
+        let (tx, _rx) = crossbeam_channel::unbounded();
+        let pool = VoicePool::new(tx, 2);
+        let mut prog = ChannelProgram::default();
+        prog.synth.voice_mode = mode;
+        prog.synth.slide_ms = slide_ms;
+        prog.synth.slide_mode = slide_mode;
+        let ctrl = ChannelCtrl { pitch_bend: 0.0, mod_wheel: 0.0, aftertouch: 0.0, mix: ChannelMix::default(), seq_params: [0.0; 8], porta_ms: -1.0, porta_on: true };
+        (pool, prog, ctrl)
+    }
+
+    fn sounding(p: &VoicePool) -> Vec<(u8, f32)> {
+        p.shards.iter().flatten().flat_map(|s| s.voices.iter())
+            .filter(|v| v.active && !v.released)
+            .map(|v| (v.note, v.glide_semi))
+            .collect()
+    }
+
+    #[test]
+    fn mono_legato_glides_and_returns_to_held_key() {
+        let (mut p, prog, ctrl) = setup(VoiceMode::Mono, 200.0, SlideMode::Legato);
+        let m = [0.0; NUM_MACROS];
+        p.note_on(0, 60, 100, &prog, &ctrl, false, &m, 48000.0);
+        assert_eq!(sounding(&p), vec![(60, 0.0)]);
+        p.note_on(0, 64, 100, &prog, &ctrl, false, &m, 48000.0);
+        let s = sounding(&p);
+        assert_eq!(s.len(), 1);
+        assert_eq!(s[0].0, 64);
+        assert!((s[0].1 + 4.0).abs() < 1e-4); // starts 4 semitones below, glides up
+        p.note_off(0, 64, false);
+        let s = sounding(&p);
+        assert_eq!(s.len(), 1);
+        assert_eq!(s[0].0, 60);
+        p.note_off(0, 60, false);
+        assert!(sounding(&p).is_empty());
+    }
+
+    #[test]
+    fn mono_legato_mode_does_not_slide_detached_notes() {
+        let (mut p, prog, ctrl) = setup(VoiceMode::Mono, 200.0, SlideMode::Legato);
+        let m = [0.0; NUM_MACROS];
+        p.note_on(0, 60, 100, &prog, &ctrl, false, &m, 48000.0);
+        p.note_off(0, 60, false);
+        p.note_on(0, 67, 100, &prog, &ctrl, false, &m, 48000.0);
+        assert_eq!(sounding(&p), vec![(67, 0.0)]);
+    }
+
+    #[test]
+    fn slide_always_glides_from_previous_note_in_poly() {
+        let (mut p, prog, ctrl) = setup(VoiceMode::Poly, 150.0, SlideMode::Always);
+        let m = [0.0; NUM_MACROS];
+        p.note_on(0, 60, 100, &prog, &ctrl, false, &m, 48000.0);
+        p.note_off(0, 60, false);
+        p.note_on(0, 72, 100, &prog, &ctrl, false, &m, 48000.0);
+        let s = sounding(&p);
+        assert_eq!(s.len(), 1);
+        assert!((s[0].1 + 12.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn slide_scale_and_midi_overrides() {
+        assert_eq!(slide_ms_from_pos(0.0), 0.0);
+        assert!((slide_ms_from_pos(1.0) - 5000.0).abs() < 1e-3);
+        let acid = slide_ms_from_pos(30.0 / 127.0);
+        assert!(acid > 80.0 && acid < 200.0, "CC5 = 30 -> {acid} ms");
+        let (_, mut prog, mut ctrl) = setup(VoiceMode::Mono, 150.0, SlideMode::Legato);
+        assert_eq!(ctrl.slide_ms(&prog.synth), 150.0);
+        ctrl.porta_ms = 400.0; // CC 5 received
+        assert_eq!(ctrl.slide_ms(&prog.synth), 400.0);
+        ctrl.porta_on = false; // CC 65 off
+        assert_eq!(ctrl.slide_ms(&prog.synth), 0.0);
+        prog.synth.slide_curve = SlideCurve::Linear;
+        assert_eq!(prog.synth.slide_curve, SlideCurve::Linear);
+    }
+
+    #[test]
+    fn normal_playing_stays_on_one_shard() {
+        let (tx, _rx) = crossbeam_channel::unbounded();
+        let mut p = VoicePool::new(tx, 4); // 4 shards of 32 voices
+        let (_, prog, ctrl) = setup(VoiceMode::Poly, 0.0, SlideMode::Always);
+        let m = [0.0; NUM_MACROS];
+        for n in 0..20u8 {
+            p.note_on(0, 40 + n, 100, &prog, &ctrl, false, &m, 48000.0);
+        }
+        assert!(p.shard_has_active(0));
+        assert!(!p.shard_has_active(1), "20 voices must not wake a worker shard");
+        for n in 0..10u8 {
+            p.note_on(1, 40 + n, 100, &prog, &ctrl, false, &m, 48000.0);
+        }
+        assert!(p.shard_has_active(1), "past SHARD_FILL the load spreads");
+    }
+
+    #[test]
+    fn poly_without_slide_keeps_all_notes() {
+        let (mut p, prog, ctrl) = setup(VoiceMode::Poly, 0.0, SlideMode::Always);
+        let m = [0.0; NUM_MACROS];
+        for n in [60, 64, 67] {
+            p.note_on(0, n, 100, &prog, &ctrl, false, &m, 48000.0);
+        }
+        assert_eq!(sounding(&p).len(), 3);
+        assert!(sounding(&p).iter().all(|&(_, g)| g == 0.0));
+    }
+}
+
+#[cfg(test)]
+mod limiter_tests {
+    use super::*;
+
+    #[test]
+    fn loud_input_never_exceeds_ceiling() {
+        let mut lim = PresetLimiter::new(48000.0);
+        let ceiling = db_to_gain(-1.0);
+        let mut max_out = 0.0f32;
+        let mut tail_max = 0.0f32;
+        for n in 0..48000 {
+            let x = 4.0 * (n as f32 * 0.05).sin(); // +12 dBFS
+            let (l, r) = lim.process(x, -x, ceiling);
+            max_out = max_out.max(l.abs()).max(r.abs());
+            if n > 24000 { tail_max = tail_max.max(l.abs()); }
+        }
+        assert!(max_out <= ceiling + 1e-6);
+        assert!(tail_max > ceiling * 0.9, "limited, not muted: {tail_max}");
+        assert!(lim.take_min_gain() < 0.3);
+    }
+
+    #[test]
+    fn quiet_input_passes_unchanged_after_lookahead() {
+        let mut lim = PresetLimiter::new(48000.0);
+        let ceiling = db_to_gain(-1.0);
+        let input: Vec<f32> = (0..1000).map(|n| 0.3 * (n as f32 * 0.03).sin()).collect();
+        let out: Vec<f32> = input.iter().map(|&x| lim.process(x, x, ceiling).0).collect();
+        for n in LIMITER_LOOKAHEAD..1000 {
+            assert!((out[n] - input[n - LIMITER_LOOKAHEAD]).abs() < 1e-6);
+        }
+        assert!(lim.process(f32::NAN, f32::INFINITY, ceiling).0.is_finite());
     }
 }

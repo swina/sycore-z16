@@ -218,9 +218,12 @@ fn build_frame(model: FilterModel, cutoff: f32, res: f32, sr: f32) -> [BiquadCoe
 
     match model {
         FilterModel::Lp24Resonant => {
+            // One resonance, ladder-like: a single resonant pole pair, a flat second pole pair
+            // and a gentle peak at the same frequency. (Three resonances at 0.96x / 1x / 1.03x
+            // stacked up to ~+22 dB in a double hump: a ringing, metallic peak.)
             s[0] = BiquadCoeffs::lowpass(cutoff, q_main, sr);
-            s[1] = BiquadCoeffs::lowpass(cutoff * 1.03, 0.72 + res * 1.8, sr);
-            s[2] = BiquadCoeffs::peaking(cutoff * 0.96, 1.8 + res * 4.0, res * 7.5, sr);
+            s[1] = BiquadCoeffs::lowpass(cutoff, 0.707, sr);
+            s[2] = BiquadCoeffs::peaking(cutoff, 1.2 + res * 2.0, res * 3.0, sr);
             s[3] = BiquadCoeffs::lowpass((cutoff * 1.35).min(sr * 0.44), 0.707, sr);
             s[4] = BiquadCoeffs::lowshelf(140.0, res * 2.5, sr);
             s[5] = BiquadCoeffs::bypass();
@@ -316,6 +319,9 @@ struct StageState {
     z2_l: f32,
     z1_r: f32,
     z2_r: f32,
+    /// ADAA saturation: previous driven input (x * gain), per side
+    sat_u_l: f32,
+    sat_u_r: f32,
 }
 
 #[derive(Debug, Clone)]
@@ -382,14 +388,20 @@ impl ZPlaneFilter {
         }
     }
 
+    /// tanh saturation with first-order antiderivative anti-aliasing (ADAA):
+    /// the output is the mean of tanh over the segment between the previous and the
+    /// current driven input, which removes most of the aliasing a plain tanh folds back.
     #[inline]
-    fn soft_saturate(x: f32, gain: f32) -> f32 {
-        if gain <= 1.02 {
-            x
+    fn soft_saturate_adaa(x: f32, gain: f32, u_prev: &mut f32) -> f32 {
+        let u = x * gain;
+        let d = u - *u_prev;
+        let y = if d.abs() < 1e-3 {
+            (0.5 * (u + *u_prev)).tanh()
         } else {
-            let y = (x * gain).tanh();
-            y / (gain.sqrt())
-        }
+            (ln_cosh(u) - ln_cosh(*u_prev)) / d
+        };
+        *u_prev = u;
+        y / gain.sqrt()
     }
 
     /// Processes one stereo sample pair lock-free with optional inter-stage Z-Plane saturation.
@@ -420,13 +432,60 @@ impl ZPlaneFilter {
 
             // Inter-stage nonlinear saturation on stages 0 and 2 (classic E-MU Z-Plane warmth)
             if drive > 1.02 && (i == 0 || i == 2) {
-                l = Self::soft_saturate(out_l, drive);
-                r = Self::soft_saturate(out_r, drive);
+                l = Self::soft_saturate_adaa(out_l, drive, &mut st.sat_u_l);
+                r = Self::soft_saturate_adaa(out_r, drive, &mut st.sat_u_r);
             } else {
+                // keep the ADAA history current, so engaging DRIVE doesn't click
+                st.sat_u_l = out_l * drive;
+                st.sat_u_r = out_r * drive;
                 l = out_l;
                 r = out_r;
             }
         }
         (l.clamp(-4.0, 4.0), r.clamp(-4.0, 4.0))
+    }
+}
+
+/// ln(cosh(x)), the antiderivative of tanh, without overflow for large |x|.
+#[inline]
+fn ln_cosh(x: f32) -> f32 {
+    let a = x.abs();
+    a + (-2.0 * a).exp().ln_1p() - std::f32::consts::LN_2
+}
+
+#[cfg(test)]
+mod adaa_tests {
+    use super::*;
+
+    #[test]
+    fn ln_cosh_matches_reference() {
+        for &x in &[-12.0f32, -3.0, -0.5, 0.0, 0.25, 2.0, 15.0] {
+            let reference = (x as f64).cosh().ln() as f32;
+            assert!((ln_cosh(x) - reference).abs() < 1e-4, "x = {x}");
+        }
+    }
+
+    #[test]
+    fn adaa_follows_tanh_on_slow_signals() {
+        let gain = 4.0;
+        let mut u_prev = 0.0;
+        let mut last = (0.0, 0.0);
+        for n in 1..=400 {
+            let x = (n as f32 / 400.0) * 0.8;
+            let y = ZPlaneFilter::soft_saturate_adaa(x, gain, &mut u_prev);
+            last = (y, (x * gain).tanh() / gain.sqrt());
+        }
+        assert!((last.0 - last.1).abs() < 0.01);
+    }
+
+    #[test]
+    fn adaa_output_is_finite_and_bounded() {
+        let gain = 5.5;
+        let mut u_prev = 0.0;
+        for n in 0..2000 {
+            let x = if n % 2 == 0 { 3.0 } else { -3.0 }; // worst case: Nyquist square
+            let y = ZPlaneFilter::soft_saturate_adaa(x, gain, &mut u_prev);
+            assert!(y.is_finite() && y.abs() <= 1.0 / gain.sqrt() + 1e-4);
+        }
     }
 }

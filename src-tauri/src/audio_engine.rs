@@ -90,6 +90,18 @@ mod os_affinity {
             lp_system_affinity_mask: *mut usize,
         ) -> i32;
         fn SetProcessAffinityMask(h_process: isize, dw_process_affinity_mask: usize) -> i32;
+        fn GetCurrentThread() -> isize;
+        fn SetThreadPriority(h_thread: isize, n_priority: i32) -> i32;
+    }
+
+    const THREAD_PRIORITY_TIME_CRITICAL: i32 = 15;
+
+    /// DSP workers run at the audio thread's priority: a normal-priority worker can wake late
+    /// (UI / WebView busy) and the audio callback waits for it, causing crackles.
+    pub fn boost_current_thread() {
+        unsafe {
+            let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+        }
     }
 
     pub fn apply_process(max_cores: usize) -> Result<String, String> {
@@ -166,6 +178,8 @@ mod os_affinity {
         }
     }
 
+    pub fn boost_current_thread() {}
+
     pub fn apply_process(max_cores: usize) -> Result<String, String> {
         let total = super::logical_cpu_cores() as usize;
         apply_current_thread(max_cores, total);
@@ -189,6 +203,8 @@ mod os_affinity {
     }
 
     pub fn apply_current_thread(_max_cores: usize, _total_cores: usize) {}
+
+    pub fn boost_current_thread() {}
 }
 
 // ==================== SHARED LOCK-FREE TELEMETRY & MIDI MAP ====================
@@ -210,6 +226,8 @@ pub struct SharedTelemetry {
     pub bpm_hundredths: AtomicU32,
     pub active_hw_channels: AtomicU16,
     pub ch_peaks: [AtomicU32; NUM_CHANNELS],
+    /// Preset LIMITER gain reduction per channel, hundredths of a dB
+    pub ch_gr: [AtomicU32; NUM_CHANNELS],
     pub ch_activity: [AtomicU32; NUM_CHANNELS],
     pub ch_preset_idx: [AtomicU32; NUM_CHANNELS],
     pub pc_revision: AtomicU64,
@@ -253,6 +271,7 @@ impl SharedTelemetry {
             bpm_hundredths: AtomicU32::new(12000),
             active_hw_channels: AtomicU16::new(2),
             ch_peaks: std::array::from_fn(|_| AtomicU32::new(0)),
+            ch_gr: std::array::from_fn(|_| AtomicU32::new(0)),
             ch_activity: std::array::from_fn(|_| AtomicU32::new(0)),
             ch_preset_idx: std::array::from_fn(|i| AtomicU32::new(i as u32)),
             pc_revision: AtomicU64::new(0),
@@ -349,6 +368,7 @@ impl SharedTelemetry {
             bpm: (self.bpm_hundredths.load(Ordering::Relaxed) as f32) / 100.0,
             active_channels: self.active_hw_channels.load(Ordering::Relaxed),
             channel_peaks,
+            channel_gr_db: std::array::from_fn(|i| self.ch_gr[i].load(Ordering::Relaxed) as f32 / 100.0),
             channel_activity,
             channel_preset_indices,
             pc_revision: self.pc_revision.load(Ordering::Relaxed),
@@ -394,6 +414,8 @@ pub struct TelemetryFrame {
     pub bpm: f32,
     pub active_channels: u16,
     pub channel_peaks: [f32; NUM_CHANNELS],
+    /// Preset LIMITER gain reduction, dB (>= 0)
+    pub channel_gr_db: [f32; NUM_CHANNELS],
     pub channel_activity: [f32; NUM_CHANNELS],
     pub channel_preset_indices: [u32; NUM_CHANNELS],
     pub pc_revision: u64,
@@ -469,6 +491,10 @@ pub enum AudioCommand {
     NoteOff { channel: usize, note: u8 },
     PitchBend { channel: usize, value: f32 },
     ModWheel { channel: usize, value: f32 },
+    /// MIDI CC 5 Portamento Time, 0..1
+    PortamentoTime { channel: usize, value: f32 },
+    /// MIDI CC 65 Portamento On/Off
+    PortamentoSwitch { channel: usize, on: bool },
     Aftertouch { channel: usize, value: f32 },
     Sustain { channel: usize, held: bool },
     AllNotesOff { channel: usize },
@@ -686,7 +712,7 @@ impl AuxReverb {
 
 // ==================== PER-PRESET INSERT FX PROCESSOR (ZERO RT ALLOC) ====================
 
-struct InsertFxProcessor {
+pub(crate) struct InsertFxProcessor {
     buf_l: Vec<f32>,
     buf_r: Vec<f32>,
     write_pos: usize,
@@ -705,7 +731,7 @@ struct InsertFxProcessor {
 }
 
 impl InsertFxProcessor {
-    fn new(sample_rate: f32) -> Self {
+    pub(crate) fn new(sample_rate: f32) -> Self {
         let max_samples = ((sample_rate * 0.85) as usize).max(4096);
         Self {
             buf_l: vec![0.0; max_samples],
@@ -752,7 +778,7 @@ impl InsertFxProcessor {
     }
 
     #[inline]
-    fn process(
+    pub(crate) fn process(
         &mut self,
         in_l: f32,
         in_r: f32,
@@ -943,6 +969,7 @@ impl DspWorkerHandle {
             .name(format!("sycore-dsp-w{}", worker_idx + 1))
             .spawn(move || {
                 os_affinity::apply_current_thread(app_max_cores, total_cores);
+                os_affinity::boost_current_thread();
                 while let Ok(job) = req_rx.recv() {
                     let WorkerJob {
                         mut shard,
@@ -998,6 +1025,8 @@ struct RtDspState {
     aux_b_in_buf: Vec<(f32, f32)>,
     insert_fx1: Vec<InsertFxProcessor>,
     insert_fx2: Vec<InsertFxProcessor>,
+    /// Preset AMP + LIMITER per channel (after the insert FX)
+    limiters: Vec<crate::voice_engine::PresetLimiter>,
     ch_lfo1: [LfoState; NUM_CHANNELS],
     ch_lfo2: [LfoState; NUM_CHANNELS],
     aux_a: AuxDelayChorus,
@@ -1048,6 +1077,8 @@ impl RtDspState {
                 aftertouch: ch.aftertouch,
                 mix: ch.mix,
                 seq_params: [0.0; 8],
+                porta_ms: -1.0,
+                porta_on: true,
             });
             ch_sustain_vec.push(ch.sustain);
             prog_vec.push(Arc::new(ch.program));
@@ -1098,6 +1129,9 @@ impl RtDspState {
                 .collect(),
             insert_fx2: (0..NUM_CHANNELS)
                 .map(|_| InsertFxProcessor::new(sample_rate))
+                .collect(),
+            limiters: (0..NUM_CHANNELS)
+                .map(|_| crate::voice_engine::PresetLimiter::new(sample_rate))
                 .collect(),
             ch_lfo1: std::array::from_fn(|i| LfoState::new(0x1337_0001 + (i as u32) * 17)),
             ch_lfo2: std::array::from_fn(|i| LfoState::new(0x55AA_0003 + (i as u32) * 29)),
@@ -1186,6 +1220,16 @@ impl RtDspState {
                 AudioCommand::PitchBend { channel, value } => {
                     if channel < NUM_CHANNELS {
                         self.ch_ctrl[channel].pitch_bend = value.clamp(-1.0, 1.0);
+                    }
+                }
+                AudioCommand::PortamentoTime { channel, value } => {
+                    if channel < NUM_CHANNELS {
+                        self.ch_ctrl[channel].porta_ms = crate::voice_engine::slide_ms_from_pos(value);
+                    }
+                }
+                AudioCommand::PortamentoSwitch { channel, on } => {
+                    if channel < NUM_CHANNELS {
+                        self.ch_ctrl[channel].porta_on = on;
                     }
                 }
                 AudioCommand::ModWheel { channel, value } => {
@@ -1458,6 +1502,7 @@ impl RtDspState {
         }
         self.seq[ch].held_n = 0;
         self.seq[ch].off_in = -1.0;
+        self.seq[ch].tie_left = 0;
     }
 
     fn seq_stop(&mut self, ch: usize) {
@@ -1610,12 +1655,19 @@ impl RtDspState {
         }
         self.telemetry.seq_step[ch].store(idx as u8, Ordering::Relaxed);
 
+        // A step covered by a tie: the tied notes go on, this step doesn't play
+        if self.seq[ch].tie_left > 0 {
+            self.seq[ch].tie_left -= 1;
+            return;
+        }
+
         // Notes still held come from a tied step: the same pitch carries on, others end after
         // the new notes start (legato).
         let prev = self.seq[ch];
         let mut held = [0u8; SEQ_MAX_NOTES];
         let mut held_n = 0usize;
         let mut off_in = -1.0;
+        let mut tie_left = 0u8;
         if let Some(step) = pat.steps.get(idx) {
             let density = self.telemetry.seq_density.load(Ordering::Relaxed) as f32 / 1000.0;
             let plays = step.active
@@ -1648,7 +1700,9 @@ impl RtDspState {
                     held[held_n] = note;
                     held_n += 1;
                 }
-                off_in = if step.tie {
+                let tie_len = step.tie_len();
+                tie_left = tie_len.saturating_sub(1);
+                off_in = if tie_len > 0 {
                     -1.0
                 } else {
                     (dur * step.gate.clamp(1, 100) as f64 / 100.0)
@@ -1665,6 +1719,7 @@ impl RtDspState {
         self.seq[ch].held = held;
         self.seq[ch].held_n = held_n;
         self.seq[ch].off_in = off_in;
+        self.seq[ch].tie_left = tie_left;
     }
 
     /// Moves every playing sequencer's clock forward by `frames`.
@@ -1818,6 +1873,7 @@ impl RtDspState {
                 self.ch_asleep[c] = false;
                 self.ch_silent_samples[c] = 0;
             }
+            let lim_was_running = std::mem::replace(&mut self.limiters[c].running, false);
 
             let mix = self.ch_ctrl[c].mix;
             if mix.mute || (any_solo && !mix.solo) {
@@ -1839,6 +1895,15 @@ impl RtDspState {
             }
 
             awake_ch_count += 1;
+
+            // Preset AMP + LIMITER (a channel that skipped a chunk starts with a clean delay line)
+            let amp_gain = crate::voice_engine::db_to_gain(fx_cfg.amp_gain_db.clamp(-24.0, 12.0));
+            let lim_on = fx_cfg.limiter;
+            let lim_ceiling = crate::voice_engine::db_to_gain(fx_cfg.limiter_ceiling_db.clamp(-24.0, 0.0));
+            if !lim_was_running {
+                self.limiters[c].reset();
+            }
+            self.limiters[c].running = true;
 
             // Precompute equal-power pan ONCE per chunk
             let angle = (mix.pan.clamp(-1.0, 1.0) + 1.0) * 0.25 * std::f32::consts::PI;
@@ -1922,6 +1987,12 @@ impl RtDspState {
                         ch_mod.insert_fx2_param,
                         sr,
                     );
+                }
+
+                fx_l *= amp_gain;
+                fx_r *= amp_gain;
+                if lim_on {
+                    (fx_l, fx_r) = self.limiters[c].process(fx_l, fx_r, lim_ceiling);
                 }
 
                 let l = fx_l * pl;
@@ -2207,6 +2278,10 @@ impl RtDspState {
             .store(max_awake_ch, Ordering::Relaxed);
 
         for c in 0..NUM_CHANNELS {
+            // limiter gain reduction: fast up, slow fall (readable meter)
+            let gr_now = (-20.0 * self.limiters[c].take_min_gain().max(1e-6).log10() * 100.0) as u32;
+            let gr_prev = self.telemetry.ch_gr[c].load(Ordering::Relaxed);
+            self.telemetry.ch_gr[c].store(gr_now.max((gr_prev * 8) / 10), Ordering::Relaxed);
             let prev = self.telemetry.ch_peaks[c].load(Ordering::Relaxed);
             let cur = (ch_peaks[c].min(1.0) * 10000.0) as u32;
             let smoothed = cur.max((prev * 7) / 10);

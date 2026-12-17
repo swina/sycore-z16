@@ -57,6 +57,10 @@ pub struct SeqStep {
     /// Held into the next step (legato: the next notes start before these end).
     #[serde(default)]
     pub tie: bool,
+    /// TIE length in steps: the notes are held through this many steps and overlap the step
+    /// after them (legato). 0 = `tie` alone decides (1 step).
+    #[serde(default)]
+    pub tie_steps: u8,
     #[serde(default)]
     pub accent: bool,
     /// Chance the step plays, % (0..=100).
@@ -67,6 +71,17 @@ pub struct SeqStep {
     pub params: [u8; SEQ_PARAMS],
 }
 
+impl SeqStep {
+    /// Steps the notes are held for (0 = not tied).
+    pub fn tie_len(&self) -> u8 {
+        if self.tie_steps > 0 {
+            self.tie_steps
+        } else {
+            u8::from(self.tie)
+        }
+    }
+}
+
 impl Default for SeqStep {
     fn default() -> Self {
         Self {
@@ -75,6 +90,7 @@ impl Default for SeqStep {
             velocity: d_velocity(),
             gate: d_gate(),
             tie: false,
+            tie_steps: 0,
             accent: false,
             probability: d_probability(),
             params: d_params(),
@@ -307,6 +323,7 @@ impl SeqPattern {
             if s.notes.is_empty() {
                 s.notes.push(60);
             }
+            s.tie_steps = s.tie_steps.min((SEQ_MAX_STEPS - 1) as u8);
             s.velocity = s.velocity.clamp(1, 127);
             s.gate = s.gate.clamp(1, 100);
             s.probability = s.probability.min(100);
@@ -406,6 +423,8 @@ pub struct SeqRuntime {
     pub key_transpose: i32,
     /// External clock position (in ticks, fractional) when this sequence started.
     pub start_tick: f64,
+    /// Steps still covered by a tie (they don't play; the tied notes go on).
+    pub tie_left: u8,
     rng: u32,
 }
 
@@ -423,6 +442,7 @@ impl SeqRuntime {
             keys: 0,
             key_transpose: 0,
             start_tick: 0.0,
+            tie_left: 0,
             rng: seed | 1,
         }
     }
@@ -435,6 +455,7 @@ impl SeqRuntime {
         self.count = 0;
         self.to_next = 0.0;
         self.off_in = -1.0;
+        self.tie_left = 0;
     }
 
     /// xorshift32, 0.0..1.0
@@ -487,6 +508,18 @@ impl SeqRuntime {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tie_length_from_old_and_new_fields() {
+        let mut st = SeqStep::default();
+        assert_eq!(st.tie_len(), 0);
+        st.tie = true; // presets saved before TIE STEPS
+        assert_eq!(st.tie_len(), 1);
+        st.tie_steps = 3;
+        assert_eq!(st.tie_len(), 3);
+        let old: SeqStep = serde_json::from_str(r#"{"active":true,"notes":[60],"tie":true}"#).unwrap();
+        assert_eq!(old.tie_len(), 1);
+    }
 
     #[test]
     fn step_length_and_swing() {
