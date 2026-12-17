@@ -452,6 +452,55 @@ fn seq_session_save(state: State<'_, AppState>, entries: serde_json::Value) -> R
         .map_err(|e| format!("Failed to save sequence session: {}", e))
 }
 
+/// Exports the whole sequence session to a .json file chosen by the user.
+/// Returns the path written, or None when the dialog is cancelled.
+#[tauri::command]
+async fn seq_session_export(app: AppHandle, entries: serde_json::Value) -> Result<Option<String>, String> {
+    if !entries.is_array() {
+        return Err("Sequence session must be a list".to_string());
+    }
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter("SY.CORE sequence session (.json)", &["json"])
+            .set_file_name("sycore-z16-seq-session.json")
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|e| format!("Dialog error: {}", e))?;
+    let Some(fp) = picked else { return Ok(None) };
+    let path = fp.into_path().map_err(|e| format!("Invalid path: {}", e))?;
+    let doc = serde_json::json!({ "format": "sycore-z16-seq-session", "version": 1, "entries": entries });
+    let json = serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?;
+    std::fs::write(&path, json).map_err(|e| format!("Failed to write '{}': {}", path.display(), e))?;
+    Ok(Some(path.to_string_lossy().to_string()))
+}
+
+/// Reads a sequence session .json (an exported file, or a plain list of entries).
+/// Returns the entries, or None when the dialog is cancelled.
+#[tauri::command]
+async fn seq_session_import(app: AppHandle) -> Result<Option<serde_json::Value>, String> {
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter("SY.CORE sequence session (.json)", &["json"])
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("Dialog error: {}", e))?;
+    let Some(fp) = picked else { return Ok(None) };
+    let path = fp.into_path().map_err(|e| format!("Invalid path: {}", e))?;
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("Failed to read '{}': {}", path.display(), e))?;
+    let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("Invalid JSON: {}", e))?;
+    let entries = match v {
+        serde_json::Value::Array(_) => v,
+        serde_json::Value::Object(mut o) => o.remove("entries").filter(|e| e.is_array())
+            .ok_or_else(|| "Not a sequence session file (no 'entries' list)".to_string())?,
+        _ => return Err("Not a sequence session file".to_string()),
+    };
+    Ok(Some(entries))
+}
+
 /// SEQ DENSITY (global, applied live): value 0.0..=1.0.
 #[tauri::command]
 fn seq_set_density(state: State<'_, AppState>, value: f32) {
@@ -2182,6 +2231,8 @@ pub fn run() {
             seq_set_density_cc,
             seq_session_load,
             seq_session_save,
+            seq_session_export,
+            seq_session_import,
             seq_arm_learn,
             set_bpm,
             macro_set_value,

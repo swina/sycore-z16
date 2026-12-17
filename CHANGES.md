@@ -2,6 +2,18 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-17 · main — Sequencer: clickable headers, P1–P8 window, session navigation
+
+- STEP editor and PARAMETER LANE open / close by clicking anywhere on their header (bigger
+  arrow, hover highlight); the header's own controls (lane selector) keep working.
+- STEP PARAMETERS P1–P8 in a window (bar click or SET P1–P8…), 4 x 2 cards; REGEN Pn
+  regenerates one parameter alone (ticked or not) and shows it in the lane; REGENERATE
+  TICKED for all ticked; the closed bar summarises the active Ps and their destinations.
+- SEQUENCE SESSION: ◀ / ▶ load the previous / next sequence of the session on the part, with
+  position and name; EXPORT / IMPORT of the whole session (.json; duplicates skipped on
+  import; commands `seq_session_export`, `seq_session_import`); session limit 100 -> 500.
+  OPEN SESSION… unchanged.
+
 
 ## 2026-12-17 · main — Added Modulation Generation
 - Preset Gen: added to generation `virus_hypersaw, virus_acid, emu_vocal, emu_comb` in `index.html`

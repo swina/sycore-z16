@@ -1702,7 +1702,16 @@ select:focus, input:focus { border-color: var(--amber); }
 #btn-seq-play.playing { color: #38bdf8; border-color: #38bdf8; box-shadow: 0 0 8px rgba(56,189,248,0.45); }
 #btn-seq-learn.active { color: var(--phosphor); border-color: var(--phosphor); }
 .seq-trig-lbl { color: var(--phosphor); font-weight: 700; }
-.seq-fold { background: none; border: none; padding: 0 4px 0 0; cursor: pointer; color: var(--amber); font-size: 11px; font-family: var(--font-mono); }
+.seq-fold { background: none; border: none; padding: 0 6px 0 0; cursor: pointer; color: var(--amber); font-size: 15px; line-height: 1; font-family: var(--font-mono); }
+.seq-fold-head { cursor: pointer; user-select: none; border-radius: 3px; transition: background 0.12s; }
+.seq-fold-head:hover { background: rgba(255, 159, 28, 0.07); }
+.seq-fold-head:hover .seq-fold { color: var(--amber-bright); }
+.seq-sess-nav { padding: 3px 9px; font-size: 11px; }
+.seq-sess-pos { font-family: var(--font-mono); font-size: 10px; color: var(--phosphor); min-width: 150px; max-width: 260px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#modal-seq-params .seq-param-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+#modal-seq-params .seq-param-card { padding: 8px; gap: 6px; font-size: 11px; }
+#modal-seq-params .seq-p-regen { margin-top: 2px; padding: 3px 6px; font-size: 10px; }
+#modal-seq-params .seq-param-card select, #modal-seq-params .seq-param-card input[type="number"] { font-size: 11px; }
 .seq-fold:hover { color: var(--amber-bright); }
 .seq-foldable.collapsed { display: none !important; }
 .seq-roll-wrap { display: flex; gap: 6px; align-items: stretch; }
@@ -2954,7 +2963,7 @@ select:focus, input:focus { border-color: var(--amber); }
         </div>
 
         <div class="panel-box">
-          <div class="panel-head"><span class="panel-title"><button class="seq-fold" data-fold="seq-editor-body" title="Show / hide the step editor">&#9656;</button>STEP <span id="seq-sel-lbl">01</span></span></div>
+          <div class="panel-head seq-fold-head" data-fold-head title="Click to show / hide the step editor"><span class="panel-title"><button class="seq-fold" data-fold="seq-editor-body" title="Show / hide the step editor">&#9656;</button>STEP <span id="seq-sel-lbl">01</span></span></div>
           <div id="seq-editor-body" class="seq-editor seq-foldable collapsed" style="margin-top:8px;">
             <label class="mono" style="font-size:10px;display:flex;align-items:center;gap:5px;cursor:pointer;"><input id="chk-seq-active" type="checkbox" /> ON</label>
             <div class="param-row"><div class="param-label"><span>NOTE 1</span></div><select id="sel-seq-note-0"></select></div>
@@ -2999,7 +3008,7 @@ select:focus, input:focus { border-color: var(--amber); }
             <div class="param-row"><div class="param-label"><span>VEL MIN</span></div><input id="gen-seq-velmin" type="number" min="1" max="127" /></div>
             <div class="param-row"><div class="param-label"><span>VEL MAX</span></div><input id="gen-seq-velmax" type="number" min="1" max="127" /></div>
           </div>
-          <div class="seq-bar" style="margin-top:12px;">
+          <div class="seq-bar seq-fold-head" data-fold-head style="margin-top:12px;" title="Click to show / hide the parameter lane">
             <button class="seq-fold" data-fold="seq-lane-body" title="Show / hide the parameter lane">&#9656; PARAMETER LANE</button>
             <select id="sel-seq-lane"></select>
             <span class="mono" style="font-size:9px;color:var(--text-2);">Set where each P acts with DEST in STEP PARAMETERS (kept with the sequence); SEQ P1&ndash;P8 also exist as Modulation Matrix sources</span>
@@ -3008,21 +3017,26 @@ select:focus, input:focus { border-color: var(--amber); }
             <div id="seq-lane-lbl" class="seq-page-lbl">P1</div>
             <div id="seq-lane" class="seq-grid"></div>
           </div>
-          <div class="seq-bar" style="margin-top:12px;">
-            <span class="panel-title" style="font-size:10px;"><button class="seq-fold" data-fold="seq-param-grid" title="Show / hide the parameter generation">&#9656;</button>STEP PARAMETERS P1&ndash;P8</span>
-            <span class="mono" style="font-size:9px;color:var(--text-2);">GENERATE also makes the parameters switched on; REGENERATE PARAMETERS changes only them</span>
+          <div id="seq-params-head" class="seq-bar seq-fold-head" style="margin-top:12px;" title="Click to set the step parameters P1–P8">
+            <span class="panel-title" style="font-size:10px;"><span class="seq-fold">&#9656;</span>STEP PARAMETERS P1&ndash;P8</span>
+            <span id="seq-params-summary" class="mono" style="font-size:9px;color:var(--text-2);"></span>
             <span style="flex:1;"></span>
-            <button id="btn-seq-regen-params" class="hw-btn phosphor" style="padding:3px 12px;">REGENERATE PARAMETERS</button>
+            <button id="btn-seq-params-open" class="hw-btn" style="padding:3px 12px;">SET P1&ndash;P8&hellip;</button>
+            <button id="btn-seq-regen-params2" class="hw-btn phosphor" style="padding:3px 12px;" title="New values for the parameters switched on; notes unchanged">REGENERATE PARAMETERS</button>
           </div>
-          <div id="seq-param-grid" class="seq-param-grid seq-foldable collapsed"></div>
         </div>
 
         <div class="panel-box">
           <div class="panel-head">
             <span class="panel-title">SEQUENCE SESSION <b id="seq-session-count" style="color:var(--phosphor);margin-left:6px;">0</b></span>
             <div class="seq-bar">
-              <span class="mono" style="font-size:9px;color:var(--text-2);">Every GENERATE is kept here; STORE keeps the sequence as edited</span>
+              <!-- <span class="mono" style="font-size:9px;color:var(--text-2);">Every GENERATE is kept here; STORE keeps the sequence as edited</span> -->
+              <button id="btn-seq-sess-prev" class="hw-btn seq-sess-nav" title="Previous sequence of the session: loads it on the channel">&#9664;</button>
+              <span id="seq-sess-pos" class="seq-sess-pos" title="Sequence loaded from the session">—</span>
+              <button id="btn-seq-sess-next" class="hw-btn seq-sess-nav" title="Next sequence of the session: loads it on the channel">&#9654;</button>
               <button id="btn-seq-store" class="hw-btn active" style="padding:3px 12px;">STORE CURRENT</button>
+              <button id="btn-seq-sess-export" class="hw-btn" style="padding:3px 10px;" title="Save the whole session to a .json file">EXPORT</button>
+              <button id="btn-seq-sess-import" class="hw-btn" style="padding:3px 10px;" title="Add the sequences of a session .json file (duplicates skipped)">IMPORT</button>
               <button id="btn-seq-session-open" class="hw-btn phosphor" style="padding:3px 12px;" title="Preview, reload or delete the stored sequences">OPEN SESSION&hellip;</button>
             </div>
           </div>
@@ -3624,6 +3638,23 @@ select:focus, input:focus { border-color: var(--amber); }
           </div>
         </div>
       </div>
+    </div>
+  </div>
+</div>
+
+<div id="modal-seq-params" class="modal-backdrop">
+  <div class="modal-card" style="width:980px;max-width:96vw;">
+    <div class="modal-head">
+      <span class="modal-title">STEP PARAMETERS P1&ndash;P8 <span id="seq-params-ch" style="color:var(--phosphor);margin-left:6px;"></span></span>
+      <button id="btn-close-seq-params" class="hw-btn" style="padding:3px 9px;">CLOSE</button>
+    </div>
+    <div class="modal-body">
+      <div class="mono" style="font-size:10px;color:var(--text-2);">Tick a P to have it generated. DEST and DEPTH: where it acts (kept with the sequence, follows it across presets). SHAPE, BASE and AMOUNT: how GENERATE / REGENERATE PARAMETERS draw it over the steps. SEQ P1&ndash;P8 are also Modulation Matrix sources.</div>
+      <div id="seq-param-grid" class="seq-param-grid"></div>
+    </div>
+    <div class="modal-foot">
+      <button id="btn-seq-regen-params" class="hw-btn phosphor" title="New values for every P that is ticked">REGENERATE TICKED</button>
+      <button id="btn-seq-params-done" class="hw-btn active">DONE</button>
     </div>
   </div>
 </div>
@@ -8898,11 +8929,32 @@ select:focus, input:focus { border-color: var(--amber); }
       body.classList.toggle('collapsed', !open);
       btn.innerHTML = btn.innerHTML.replace(/^(&#9656;|&#9662;|▸|▾)/, open ? '&#9662;' : '&#9656;');
     };
+    // the whole header toggles (not only the small arrow); its own controls keep working
     document.getElementById('view-seq').addEventListener('click', (e) => {
-      const btn = e.target.closest('.seq-fold');
-      if (!btn) return;
+      let btn = e.target.closest('button.seq-fold');
+      if (!btn) {
+        const head = e.target.closest('[data-fold-head]');
+        if (!head || e.target.closest('select, input, label, button, a')) return;
+        btn = head.querySelector('button.seq-fold');
+        if (!btn) return;
+      }
       setFold(btn, document.getElementById(btn.dataset.fold).classList.contains('collapsed'));
     });
+    // STEP PARAMETERS P1-P8: a modal
+    const paramsModal = document.getElementById('modal-seq-params');
+    const openParams = () => {
+      renderSeqParamCards();
+      document.getElementById('seq-params-ch').textContent = `CH ${String(selectedCh + 1).padStart(2, '0')}`;
+      paramsModal.classList.add('open');
+    };
+    const closeParams = () => { paramsModal.classList.remove('open'); renderSeqView(); };
+    document.getElementById('seq-params-head').addEventListener('click', (e) => {
+      if (e.target.closest('#btn-seq-regen-params2')) return;
+      openParams();
+    });
+    document.getElementById('btn-close-seq-params').addEventListener('click', closeParams);
+    document.getElementById('btn-seq-params-done').addEventListener('click', closeParams);
+    document.getElementById('btn-seq-regen-params2').addEventListener('click', () => document.getElementById('btn-seq-regen-params').click());
     const openEditor = () => setFold(document.querySelector('.seq-fold[data-fold="seq-editor-body"]'), true);
 
     // grid: drag notes / velocity / parameter values, M mutes, the note name selects the step
@@ -9006,6 +9058,19 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('sel-seq-lane').addEventListener('change', (e) => { seqLane = parseInt(e.target.value, 10) || 0; renderSeqGrid(); });
 
     // step parameters generation (P1..P8)
+    // REGEN Pn: regenerates that parameter alone (ticked or not)
+    document.getElementById('seq-param-grid').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pregen]');
+      if (!b) return;
+      const k = Number(b.dataset.pregen);
+      const q = seqOf();
+      const pg = q.gen.params[k];
+      for (let i = 0; i < q.length; i++) q.steps[i].params[k] = seqParamValue(pg, i, q.length);
+      pushSeq();
+      seqLane = k;
+      renderSeqView();
+      showToast(`Regenerated P${k + 1} on ${q.length} steps (${(SEQ_PARAM_SHAPES.find(([v]) => v === pg.shape) || [0, pg.shape])[1]})`);
+    });
     document.getElementById('seq-param-grid').addEventListener('change', (e) => {
       const pr = e.target.closest('[data-pr]');
       if (pr) {
@@ -9074,16 +9139,50 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('btn-seq-sess-reload').addEventListener('click', () => {
       const entry = seqSession.find((x) => x.id === seqSessSel);
       if (!entry) return;
-      const q = seqOf();
-      const src = JSON.parse(JSON.stringify(entry.sequence));
-      // the pattern comes from the session; trigger, trigger / key modes stay the channel's
-      for (const key of ['length', 'rate', 'swing', 'direction', 'transpose', 'steps', 'gen', 'root_note', 'p_routes']) {
-        if (src[key] !== undefined) q[key] = src[key];
-      }
-      pushSeq();
+      seqSessReloadEntry(entry);
       sessModal.classList.remove('open');
-      renderSeqView();
-      showToast(`Reloaded "${entry.name}" on CH ${selectedCh + 1}`);
+    });
+    // < > walk the session, loading each sequence on the channel
+    const sessStep = (dir) => {
+      if (!seqSession.length) { showToast('The session is empty', true); return; }
+      const cur = seqSession.findIndex((x) => x.id === seqSessSel);
+      const next = cur < 0 ? (dir > 0 ? 0 : seqSession.length - 1) : (cur + dir + seqSession.length) % seqSession.length;
+      seqSessSel = seqSession[next].id;
+      seqSessReloadEntry(seqSession[next]);
+    };
+    document.getElementById('btn-seq-sess-prev').addEventListener('click', () => sessStep(-1));
+    document.getElementById('btn-seq-sess-next').addEventListener('click', () => sessStep(1));
+    document.getElementById('btn-seq-sess-export').addEventListener('click', async () => {
+      if (!seqSession.length) { showToast('The session is empty', true); return; }
+      if (IS_TAURI) {
+        try {
+          const path = await invoke('seq_session_export', { entries: seqSession });
+          if (path) showToast(`Exported ${seqSession.length} sequence(s) to ${path}`);
+        } catch (err) { showToast(String(err), true); }
+      } else {
+        const blob = new Blob([JSON.stringify({ format: 'sycore-z16-seq-session', version: 1, entries: seqSession }, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'sycore-z16-seq-session.json';
+        a.click();
+        URL.revokeObjectURL(a.href);
+      }
+    });
+    document.getElementById('btn-seq-sess-import').addEventListener('click', async () => {
+      if (!IS_TAURI) { showToast('Session import runs in the desktop app', true); return; }
+      let entries;
+      try { entries = await invoke('seq_session_import'); } catch (err) { showToast(String(err), true); return; }
+      if (!entries) return;
+      const have = new Set(seqSession.map((x) => x.id));
+      const valid = entries.filter((x) => x && typeof x === 'object' && x.sequence && typeof x.sequence === 'object');
+      const added = valid
+        .filter((x) => !have.has(x.id))
+        .map((x) => ({ ...x, id: x.id || `${Date.now()}-${Math.floor(Math.random() * 1e6)}`, name: x.name || 'Imported sequence' }));
+      seqSession = [...seqSession, ...added].slice(0, SEQ_SESSION_MAX);
+      seqSessionPersist();
+      renderSeqSession();
+      const skipped = valid.length - added.length;
+      showToast(`Imported ${added.length} sequence(s)${skipped ? ` · ${skipped} already in the session` : ''}`);
     });
     document.getElementById('btn-seq-sess-delete').addEventListener('click', () => {
       if (!seqSessSel) return;
@@ -9229,6 +9328,16 @@ select:focus, input:focus { border-color: var(--amber); }
   function renderSeqParamCards() {
     const q = seqOf();
     const ps = q.gen.params;
+    // summary on the (closed) STEP PARAMETERS bar: what is generated and where each P acts
+    const sum = document.getElementById('seq-params-summary');
+    if (sum) {
+      const parts = ps.map((pg, k) => {
+        const r = q.p_routes[k];
+        const dest = r && r.dest !== 'Off' ? ` → ${seqRouteDestLabel(r.dest)} ${Math.round(r.amount * 100)}%` : '';
+        return pg.on || dest ? `P${k + 1}${pg.on ? '' : ' (off)'}${dest}` : '';
+      }).filter(Boolean);
+      sum.textContent = parts.length ? parts.join(' · ') : 'No parameter on — click to set them';
+    }
     document.getElementById('seq-param-grid').innerHTML = ps.map((pg, k) => `
       <div class="seq-param-card">
         <label><input type="checkbox" data-pg="${k}:on" ${pg.on ? 'checked' : ''}/> P${k + 1}</label>
@@ -9237,11 +9346,12 @@ select:focus, input:focus { border-color: var(--amber); }
         <select data-pg="${k}:shape">${SEQ_PARAM_SHAPES.map(([v, l]) => `<option value="${v}"${v === pg.shape ? ' selected' : ''}>${l}</option>`).join('')}</select>
         <span>BASE <input type="number" min="0" max="127" data-pg="${k}:base" value="${pg.base}" /></span>
         <span>AMOUNT % <input type="number" min="0" max="100" data-pg="${k}:amount" value="${pg.amount}" /></span>
+        <button type="button" class="hw-btn phosphor seq-p-regen" data-pregen="${k}" title="New values for P${k + 1} only (with its SHAPE / BASE / AMOUNT); notes and the other Ps unchanged">REGEN P${k + 1}</button>
       </div>`).join('');
   }
 
   // ---------- Sequence session (stored / generated sequences, recallable) ----------
-  const SEQ_SESSION_MAX = 100;
+  const SEQ_SESSION_MAX = 500;
   const SEQ_SESSION_KEY = 'sycore_z16_seq_session';
   async function seqSessionLoad() {
     try {
@@ -9264,6 +9374,19 @@ select:focus, input:focus { border-color: var(--amber); }
   }
   let seqSessSel = null;
   let seqSessDeleteArmed = false;
+
+  /** Loads a session entry's pattern on the current channel (trigger / key modes stay the channel's). */
+  function seqSessReloadEntry(entry) {
+    const q = seqOf();
+    const src = JSON.parse(JSON.stringify(entry.sequence));
+    for (const key of ['length', 'rate', 'swing', 'direction', 'transpose', 'steps', 'gen', 'root_note', 'p_routes']) {
+      if (src[key] !== undefined) q[key] = src[key];
+    }
+    pushSeq();
+    renderSeqView();
+    renderSeqSession();
+    showToast(`Loaded "${entry.name}" on CH ${selectedCh + 1}`);
+  }
 
   function seqSessPreviewSvg(q) {
     const len = Math.max(1, Math.min(64, q.length || 16));
@@ -9309,6 +9432,12 @@ select:focus, input:focus { border-color: var(--amber); }
       }).join('');
     }
     const entry = seqSession.find((x) => x.id === seqSessSel);
+    const pos = document.getElementById('seq-sess-pos');
+    if (pos) {
+      const i = seqSession.findIndex((x) => x.id === seqSessSel);
+      pos.textContent = !seqSession.length ? 'EMPTY' : i < 0 ? `— / ${seqSession.length}` : `${i + 1} / ${seqSession.length} · ${entry.name}`;
+      pos.title = entry ? entry.name : 'Sequence loaded from the session';
+    }
     const reload = document.getElementById('btn-seq-sess-reload');
     const del = document.getElementById('btn-seq-sess-delete');
     reload.disabled = !entry;
