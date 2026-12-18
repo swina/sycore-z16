@@ -560,6 +560,23 @@ html, body {
   text-shadow: 0 0 8px rgba(255, 159, 28, 0.7);
 }
 .oled-step-btn:hover { background: rgba(255, 159, 28, 0.14); color: var(--amber-bright); }
+.oled-fav-btn {
+  align-self: center;
+  flex-shrink: 0;
+  background: transparent;
+  border: 1px solid rgba(255, 159, 28, 0.25);
+  border-radius: 2px;
+  color: var(--amber);
+  font-size: 18px;
+  line-height: 1;
+  width: 30px;
+  height: 30px;
+  cursor: pointer;
+  text-shadow: 0 0 6px rgba(255, 159, 28, 0.45);
+}
+.oled-fav-btn:hover:not(:disabled) { background: rgba(255, 159, 28, 0.14); color: var(--amber-bright); }
+.oled-fav-btn.on { color: #ffd25a; border-color: rgba(255, 210, 90, 0.7); text-shadow: 0 0 10px rgba(255, 190, 60, 0.95); }
+.oled-fav-btn:disabled { opacity: 0.3; cursor: default; }
 
 .oled-title-btn {
   background: transparent;
@@ -611,6 +628,12 @@ html, body {
   text-shadow: 0 0 8px rgba(20, 241, 178, 0.45);
   white-space: nowrap;
 }
+.oled-seq { display: none; align-self: flex-start; align-items: center; gap: 5px; margin: 1px 0 0 4px; font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.1em; color: var(--phosphor); text-shadow: 0 0 8px rgba(20, 241, 178, 0.45); white-space: nowrap; }
+.oled-seq.on { display: inline-flex; }
+.oled-seq svg { fill: currentColor; }
+.oled-seq b { color: var(--amber); font-weight: 700; }
+.oled-seq-arm { display: none; padding: 0 4px; border: 1px solid #38bdf8; border-radius: 3px; color: #7dd3fc; font-size: 8px; text-shadow: none; }
+.oled-seq-arm.on { display: inline-block; }
 .oled-layer .ly-cur { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
 .oled-layer .ly-in { color: var(--text-2); font-weight: 600; margin-left: 6px; }
 .oled-divider {
@@ -1673,14 +1696,19 @@ select:focus, input:focus { border-color: var(--amber); }
 .env-canvas { width: 100%; height: 50px; background: #030507; border: 1px solid #222c38; display: block; }
 
 /* MODULATION MATRIX PAGE */
-.mod-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1; }
-.mod-table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 12px; }
+.mod-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; flex: 1; }
+.mod-table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 12px; table-layout: fixed; }
+.mod-table th.mod-c { width: 34px; }
+.mod-table th.mod-a { width: 92px; }
+#view-mod .mod-amt-cell input.param-slider { display: none; }
+#view-mod .mod-amt-cell .mini-knob { display: inline-flex; }
+#view-mod .mod-amt-cell { justify-content: flex-start; gap: 4px; }
 .mod-table th { text-align: left; color: var(--text-2); font-size: 10px; padding: 6px 5px; border-bottom: 1px solid #2a3442; text-transform: uppercase; }
-.mod-table td { padding: 5px 4px; border-bottom: 1px solid #1b232e; vertical-align: middle; }
-.mod-table select { width: 100%; font-size: 12px; padding: 2px 3px; }
+.mod-table td { padding: 5px 4px; border-bottom: 1px solid #1b232e; vertical-align: middle; font-size:1.1rem;}
+.mod-table select { width: 100%; font-size: 12px; padding: 2px 3px; background: #2a2f37; border-radius: 5px;}
 .mod-table select.src-shared { color: var(--amber-bright); }
 .mod-amt-cell { display: flex; align-items: center; gap: 5px; }
-.mod-amt-val { width: 48px; text-align: right; color: var(--amber-bright); font-size: 12px; }
+.mod-amt-val { width: 44px; text-align: right; color: var(--amber-bright); font-size: 11px; }
 /* Dot next to a VOICE & FILTER parameter that is a Modulation Matrix destination */
 .mod-dot {
   display: none; width: 6px; height: 6px; border-radius: 50%; margin-left: 5px; vertical-align: middle;
@@ -1702,7 +1730,15 @@ select:focus, input:focus { border-color: var(--amber); }
 #btn-seq-play.playing { color: #38bdf8; border-color: #38bdf8; box-shadow: 0 0 8px rgba(56,189,248,0.45); }
 #btn-seq-learn.active { color: var(--phosphor); border-color: var(--phosphor); }
 .seq-trig-lbl { color: var(--phosphor); font-weight: 700; }
+/* Preset saved with SEQ armed (recalled on load) */
+.seq-preset-arm { display: none; margin-left: 6px; padding: 0 4px; border: 1px solid #38bdf8; border-radius: 3px; color: #7dd3fc; background: rgba(56,189,248,0.12); font-size: 8px; font-weight: 700; letter-spacing: 0.06em; text-decoration: none; vertical-align: middle; }
+.seq-preset-arm.on { display: inline-block; }
 .seq-fold { background: none; border: none; padding: 0 6px 0 0; cursor: pointer; color: var(--amber); font-size: 15px; line-height: 1; font-family: var(--font-mono); }
+.tpl-row { cursor: pointer; display: flex; gap: 10px; align-items: center; }
+.tpl-row.sel { background: rgba(255, 159, 28, 0.12); }
+.tpl-row .nm { flex: 0 0 auto; min-width: 160px; color: var(--amber-bright); font-weight: 700; }
+.tpl-row .sum { flex: 1; color: var(--text-1); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tpl-row .dt { color: var(--text-2); font-size: 9px; }
 .seq-fold-head { cursor: pointer; user-select: none; border-radius: 3px; transition: background 0.12s; }
 .seq-fold-head:hover { background: rgba(255, 159, 28, 0.07); }
 .seq-fold-head:hover .seq-fold { color: var(--amber-bright); }
@@ -2456,9 +2492,9 @@ select:focus, input:focus { border-color: var(--amber); }
         <button class="nav-btn active" data-page="main">MAIN PANEL</button>
         <button class="nav-btn" data-page="voice">VOICE &amp; FILTER</button>
         <button class="nav-btn" data-page="fx">PRESET FX</button>
-        <button class="nav-btn" data-page="mod">MODULATION MATRIX</button>
+        <button class="nav-btn" data-page="matrix">MOD MATRIX</button>
         <button class="nav-btn" data-page="gen">PRESET GEN</button>
-        <button id="btn-nav-banks" class="nav-btn" title="Banks &amp; Presets: load a preset into the current MIDI CH">BANKS &amp; PRESETS</button>
+        <button id="btn-nav-banks" class="nav-btn" data-page="banks" title="Banks &amp; Presets: load a preset into the current MIDI CH">BANKS &amp; PRESETS</button>
         <button id="btn-part-mixer" class="nav-btn" data-page="mixer">MIXER</button>
         <button class="nav-btn" data-page="keymap">KEYMAP &amp; ZONES</button>
         <button class="nav-btn" data-page="routing">OUTPUT &amp; BUS MATRIX</button>
@@ -2486,6 +2522,7 @@ select:focus, input:focus { border-color: var(--amber); }
                 <button id="btn-preset-prev" class="oled-step-btn" title="Previous Preset">&#9650;</button>
                 <button id="btn-preset-next" class="oled-step-btn" title="Next Preset">&#9660;</button>
               </div>
+              <button id="btn-oled-fav" class="oled-fav-btn" title="Add to favorites">&#9734;</button>
               <button id="btn-oled-open-loader" class="oled-title-btn" title="Click to browse Presets, .E4B Banks, .SFZ, or .WAV folders">
                 <div id="oled-preset-title" class="oled-title">01 Z-PLANE ACID LEAD</div>
                 <div class="oled-subline">
@@ -2509,17 +2546,22 @@ select:focus, input:focus { border-color: var(--amber); }
                 <div id="oled-cat-menu" class="oled-cat-menu" role="menu" aria-label="Filter presets by category"></div>
               </div>
             </div>
+            <div id="oled-seq" class="oled-seq" title="This preset has a step sequence">
+              <svg viewBox="0 0 16 10" width="16" height="10" aria-hidden="true"><rect x="0" y="5" width="2" height="5"/><rect x="3.5" y="2" width="2" height="8"/><rect x="7" y="6" width="2" height="4"/><rect x="10.5" y="0" width="2" height="10"/><rect x="14" y="4" width="2" height="6"/></svg>
+              <span>SEQ</span><b id="oled-seq-len"></b><span id="oled-seq-arm" class="oled-seq-arm">ARM</span>
+            </div>
             <div id="oled-layer" class="oled-layer" style="display:none"></div>
 
             <div class="oled-divider"></div>
 
             <div class="oled-bottom-row">
               <div class="oled-quick-actions">
-                <button id="btn-oled-audition" class="oled-chip-btn">AUDITION C3</button>
+                <button id="btn-top-save-display" class="oled-chip-btn" title="Save the current MIDI CH preset (bank, .json export or 16-CH multi)">Save</button>
+                <button id="btn-oled-loader" class="oled-chip-btn">BANKS &amp; PRESETS</button>
                 <button id="btn-oled-fx" class="oled-chip-btn" data-page="fx">PRESET FX</button>
                 <button id="btn-oled-gen" class="oled-chip-btn" data-page="gen">PRESET GEN</button>
-                <button id="btn-oled-e4b" class="oled-chip-btn">IMPORT .E4B</button>
-                <button id="btn-oled-loader" class="oled-chip-btn">BANKS &amp; PRESETS</button>
+                <button id="btn-oled-audition" class="oled-chip-btn">AUDITION C3</button>
+                <button id="btn-oled-e4b" class="oled-chip-btn" style="display:none">IMPORT .E4B</button>
               </div>
             </div>
           </div>
@@ -2562,12 +2604,12 @@ select:focus, input:focus { border-color: var(--amber); }
               <span class="rail-lbl lit">COPY</span>
             </div>
             <div class="push-unit">
-              <button id="btn-rail-matrix" class="hw-push" data-page="mod" title="Open the Modulation Matrix"></button>
+              <button id="btn-rail-matrix" class="hw-push" data-page="matrix" title="Open the Modulation Matrix"></button>
               <span class="rail-lbl lit">MATRIX</span>
             </div>
             <div class="push-unit">
               <button id="btn-rail-seq" class="hw-push" title="SEQ: enable / disable this channel's sequencer (MANUAL: plays · TRANSPORT / KEY: armed). Lit while playing, outlined while armed."></button>
-              <span class="rail-lbl lit rail-lbl-link" data-page="seq" title="Open the Step Sequencer">SEQ &#9656;</span>
+              <span class="rail-lbl lit rail-lbl-link" data-page="seq" title="Open the Step Sequencer">SEQ &#9656;<span id="rail-seq-preset-arm" class="seq-preset-arm" title="This preset was saved with SEQ armed: loading it arms the sequencer">ARM</span></span>
             </div>
           </div>
 
@@ -2772,7 +2814,8 @@ select:focus, input:focus { border-color: var(--amber); }
               <button type="button" class="ctrl-style-btn" data-ctrl-mode="knobs">KNOBS</button>
               <button type="button" class="ctrl-style-btn active" data-ctrl-mode="sliders">SLIDERS</button>
             </div>
-            <button id="btn-fx-goto-mod" class="hw-btn" data-page="mod" style="padding:2px 8px;">OPEN MOD MATRIX</button>
+            <button id="btn-fx-templates" class="hw-btn active" style="padding:2px 8px;" title="Save these PRESET FX settings (with their controllers) as a named template, or apply one to this preset">TEMPLATES&hellip;</button>
+            <button id="btn-fx-goto-mod" class="hw-btn" data-page="matrix" style="padding:2px 8px;">OPEN MOD MATRIX</button>
           </div>
         </div>
 
@@ -2787,7 +2830,7 @@ select:focus, input:focus { border-color: var(--amber); }
               <input id="rng-fx-send1" class="param-slider phosphor" type="range" min="0" max="1" step="0.01" value="0.18" />
             </div>
             <div class="fx-send-meter-wrap">
-              <div class="param-label"><span>LIVE EFFECTIVE SEND (BASE + CONTROLLER)</span><b id="val-fx-send1-eff" style="color:var(--phosphor);">18%</b></div>
+              <div class="param-label"><span>LIVE EFFECTIVE SEND (BASE × CONTROLLER)</span><b id="val-fx-send1-eff" style="color:var(--phosphor);">18%</b></div>
               <div class="fx-send-meter-track">
                 <div id="bar-fx-send1" class="fx-send-meter-fill" style="width:18%;"></div>
                 <div id="mark-fx-send1" class="fx-send-base-mark" style="left:18%;"></div>
@@ -2795,7 +2838,7 @@ select:focus, input:focus { border-color: var(--amber); }
             </div>
             <div class="fx-mod-row">
               <select id="sel-fx-send1-ctrl" title="Assign MIDI A-P or Mod Source to Master FX 1 Send"></select>
-              <input id="rng-fx-send1-amt" class="param-slider" type="range" min="-1" max="1" step="0.01" value="0.85" />
+              <input id="rng-fx-send1-amt" class="param-slider" type="range" min="-1" max="1" step="0.01" title="Controller range: +100% = controller at 0 -> no effect, at max -> the BASE level; +50% = at 0 half the BASE; negative = inverted (controller max -> less effect)" value="0.85" />
               <b id="val-fx-send1-amt" class="mono" style="font-size:10px;text-align:right;color:var(--amber-bright);">+85%</b>
             </div>
           </div>
@@ -2810,7 +2853,7 @@ select:focus, input:focus { border-color: var(--amber); }
               <input id="rng-fx-send2" class="param-slider cyan" type="range" min="0" max="1" step="0.01" value="0.14" />
             </div>
             <div class="fx-send-meter-wrap">
-              <div class="param-label"><span>LIVE EFFECTIVE SEND (BASE + CONTROLLER)</span><b id="val-fx-send2-eff" style="color:var(--cyan);">14%</b></div>
+              <div class="param-label"><span>LIVE EFFECTIVE SEND (BASE × CONTROLLER)</span><b id="val-fx-send2-eff" style="color:var(--cyan);">14%</b></div>
               <div class="fx-send-meter-track">
                 <div id="bar-fx-send2" class="fx-send-meter-fill" style="width:14%;"></div>
                 <div id="mark-fx-send2" class="fx-send-base-mark" style="left:14%;"></div>
@@ -2818,7 +2861,7 @@ select:focus, input:focus { border-color: var(--amber); }
             </div>
             <div class="fx-mod-row">
               <select id="sel-fx-send2-ctrl" title="Assign MIDI A-P or Mod Source to Master FX 2 Send"></select>
-              <input id="rng-fx-send2-amt" class="param-slider" type="range" min="-1" max="1" step="0.01" value="0.85" />
+              <input id="rng-fx-send2-amt" class="param-slider" type="range" min="-1" max="1" step="0.01" title="Controller range: +100% = controller at 0 -> no effect, at max -> the BASE level; +50% = at 0 half the BASE; negative = inverted (controller max -> less effect)" value="0.85" />
               <b id="val-fx-send2-amt" class="mono" style="font-size:10px;text-align:right;color:var(--amber-bright);">+85%</b>
             </div>
           </div>
@@ -2862,7 +2905,7 @@ select:focus, input:focus { border-color: var(--amber); }
               <div class="param-label"><span>FX 1 MIX CONTROLLER (MIDI A&ndash;P)</span><span id="badge-ifx-cord-0" class="fx-cord-badge">UNASSIGNED</span></div>
               <div class="fx-mod-row">
                 <select id="sel-ifx-ctrl-0" title="Assign MIDI A-P controller to Preset FX 1 Mix"></select>
-                <input id="rng-ifx-camt-0" class="param-slider" type="range" min="-1" max="1" step="0.01" value="0" />
+                <input id="rng-ifx-camt-0" class="param-slider" type="range" min="-1" max="1" step="0.01" title="Controller range: +100% = controller at 0 -> no effect, at max -> the BASE level; +50% = at 0 half the BASE; negative = inverted (controller max -> less effect)" value="0" />
                 <b id="val-ifx-camt-0" class="mono" style="font-size:10px;text-align:right;color:var(--amber-bright);">0%</b>
               </div>
             </div>
@@ -2886,7 +2929,7 @@ select:focus, input:focus { border-color: var(--amber); }
               <div class="param-label"><span>FX 2 MIX CONTROLLER (MIDI A&ndash;P)</span><span id="badge-ifx-cord-1" class="fx-cord-badge">UNASSIGNED</span></div>
               <div class="fx-mod-row">
                 <select id="sel-ifx-ctrl-1" title="Assign MIDI A-P controller to Preset FX 2 Mix"></select>
-                <input id="rng-ifx-camt-1" class="param-slider" type="range" min="-1" max="1" step="0.01" value="0" />
+                <input id="rng-ifx-camt-1" class="param-slider" type="range" min="-1" max="1" step="0.01" title="Controller range: +100% = controller at 0 -> no effect, at max -> the BASE level; +50% = at 0 half the BASE; negative = inverted (controller max -> less effect)" value="0" />
                 <b id="val-ifx-camt-1" class="mono" style="font-size:10px;text-align:right;color:var(--amber-bright);">0%</b>
               </div>
             </div>
@@ -2899,33 +2942,56 @@ select:focus, input:focus { border-color: var(--amber); }
         <div class="panel-box" style="flex:1;min-height:0;">
           <div class="panel-head">
             <div>
-              <span class="panel-title">16-SLOT PATCHCORD MODULATION MATRIX — SUPPORTS CORD-TO-CORD (COORD 01..16)</span>
+              <span class="panel-title">24-SLOT PATCHCORD MODULATION MATRIX — SUPPORTS CORD-TO-CORD (COORD 01..24)</span>
               <span class="mono" style="font-size:9px;color:var(--text-1);margin-left:10px;">Example: 01 LFO 1 &rarr; Filter Cutoff &nbsp;|&nbsp; 02 MIDI A &rarr; Coord 01</span>
             </div>
             <div style="display:flex;gap:6px;">
+              <button id="btn-mod-patchbay" class="hw-btn" data-page="matrix" style="padding:3px 9px;" title="Back to the patch-bay view">&#9664; PATCH BAY</button>
+              <button id="btn-mod-templates" class="hw-btn active" style="padding:3px 9px;" title="Save the 24 cords as a named template, or apply one to this preset">TEMPLATES&hellip;</button>
               <button id="btn-mod-example" class="hw-btn active" style="padding:3px 9px;">PATCH: LFO&gt;CUT + MIDI A&gt;COORD 01</button>
               <button id="btn-mod-clear" class="hw-btn danger" style="padding:3px 9px;">CLEAR MATRIX</button>
             </div>
           </div>
           <div class="mod-grid">
             <table class="mod-table">
-              <thead><tr><th style="width:44px;">CORD</th><th style="width:28%;">SOURCE</th><th>AMOUNT (-100% .. +100%)</th><th style="width:32%;">DESTINATION</th></tr></thead>
-              <tbody id="mod-tbody-left"></tbody>
+              <thead><tr><th class="mod-c">CORD</th><th>SOURCE</th><th class="mod-a">AMOUNT</th><th>DESTINATION</th></tr></thead>
+              <tbody id="mod-tbody-0"></tbody>
             </table>
             <table class="mod-table">
-              <thead><tr><th style="width:44px;">CORD</th><th style="width:28%;">SOURCE</th><th>AMOUNT (-100% .. +100%)</th><th style="width:32%;">DESTINATION</th></tr></thead>
-              <tbody id="mod-tbody-right"></tbody>
+              <thead><tr><th class="mod-c">CORD</th><th>SOURCE</th><th class="mod-a">AMOUNT</th><th>DESTINATION</th></tr></thead>
+              <tbody id="mod-tbody-1" style="background-color:#212121;"></tbody>
+            </table>
+            <table class="mod-table">
+              <thead><tr><th class="mod-c">CORD</th><th>SOURCE</th><th class="mod-a">AMOUNT</th><th>DESTINATION</th></tr></thead>
+              <tbody id="mod-tbody-2"></tbody>
             </table>
           </div>
         </div>
       </section>
+
+      <!-- ==================== VIEW 4B: MODULATION MATRIX =================== -->
+      <div id="view-matrix" class="page-view" style="width: 100%;">
+        <div class="panel-head">
+            <div>
+              <span class="panel-title">24-SLOT PATCHCORD MODULATION MATRIX — SUPPORTS CORD-TO-CORD (COORD 01..24)</span>
+              <span class="mono" style="font-size:9px;color:var(--text-1);margin-left:10px;">Example: 01 LFO 1 &rarr; Filter Cutoff &nbsp;|&nbsp; 02 MIDI A &rarr; Coord 01</span>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button id="btn-mod-classic" class="hw-btn" data-page="mod" style="padding:3px 9px;" title="Classic table view of the 24 cords">CLASSIC</button>
+              <button id="btn-mod-templates-bay" class="hw-btn active" style="padding:3px 9px;" title="Save the 24 cords as a named template, or apply one to this preset">TEMPLATES&hellip;</button>
+              <button id="btn-mod-example-bay" class="hw-btn active" style="padding:3px 9px;">PATCH: LFO&gt;CUT + MIDI A&gt;COORD 01</button>
+              <button id="btn-mod-clear-bay" class="hw-btn danger" style="padding:3px 9px;">CLEAR MATRIX</button>
+            </div>
+          </div>
+        <div id="visual-patch-bay" style="width: 100%; margin-bottom: 14px;"></div>
+      </div>
 
       <!-- ==================== VIEW 5: OUTPUT & BUS MATRIX ==================== -->
       <!-- ==================== STEP SEQUENCER (per preset, up to 64 steps) ==================== -->
       <section id="view-seq" class="page-view">
         <div class="panel-box">
           <div class="panel-head">
-            <span class="panel-title">STEP SEQUENCER — <span id="seq-ch-lbl">CH 01</span></span>
+            <span class="panel-title">STEP SEQUENCER — <span id="seq-ch-lbl">CH 01</span><span id="seq-preset-arm" class="seq-preset-arm" title="This preset was saved with SEQ armed: loading it arms the sequencer">PRESET SEQ ARMED</span></span>
             <div class="seq-bar">
               <button id="btn-seq-play" class="hw-btn phosphor" style="padding:3px 12px;">&#9654; PLAY</button>
               <span>TRIGGER <span id="seq-trig-lbl" class="seq-trig-lbl">NONE</span></span>
@@ -3318,6 +3384,104 @@ select:focus, input:focus { border-color: var(--amber); }
         </div>
       </section>
 
+      <!-- ==================== VIEW: BANK & PRESET MANAGER / IMPORTER ==================== -->
+      <section id="view-banks" class="page-view">
+        <div class="panel-box" style="flex:1;min-height:0;display:flex;flex-direction:column;">
+          <div class="panel-head">
+            <span id="modal-loader-title" class="panel-title">BANK &amp; PRESET MANAGER — CH 01</span>
+            <button id="btn-close-loader" class="hw-btn" style="padding:3px 9px;">BACK</button>
+          </div>
+        <div class="modal-body" style="padding:10px 12px;">
+          <div class="bank-bar">
+            <div class="silk-lbl" style="text-align:left;">ACTIVE PRESET BANK (MIDI PROGRAM CHANGE MAP)</div>
+            <div class="bank-bar-top">
+              <select id="sel-active-bank"></select>
+              <button id="btn-bank-new" class="hw-btn phosphor">+ NEW BANK</button>
+              <button id="btn-bank-cat-mgr" class="hw-btn">CATEGORIES</button>
+              <button id="btn-bank-import" class="hw-btn">IMPORT BANK</button>
+              <button id="btn-bank-merge-json" class="hw-btn">MERGE .JSON</button>
+              <button id="btn-bank-export" class="hw-btn active">EXPORT BANK</button>
+              <button id="btn-bank-export-compact" class="hw-btn" title="Export the Program Change list as JSON [{ category, no, name, msb, lsb, bank, program }]">EXPORT LIST</button>
+              <button id="btn-bank-delete" class="hw-btn danger">DEL BANK</button>
+            </div>
+            <div id="bank-new-bar" class="bank-inline-box">
+              <input id="inp-new-bank-name" type="text" placeholder="Enter new bank name (e.g. Vintage E4B Pads)..." />
+              <button id="btn-bank-new-ok" class="hw-btn phosphor">CREATE</button>
+              <button id="btn-bank-new-cancel" class="hw-btn">CANCEL</button>
+            </div>
+            <div id="bank-del-confirm-bar" class="bank-inline-box">
+              <span id="lbl-bank-del-confirm" class="mono" style="font-size:10px;color:#fca5a5;flex:1;">Delete selected bank?</span>
+              <button id="btn-bank-del-ok" class="hw-btn danger">CONFIRM DELETE</button>
+              <button id="btn-bank-del-cancel" class="hw-btn">CANCEL</button>
+            </div>
+            <div id="bank-cat-mgr-box" class="cat-mgr-box">
+              <div class="cat-mgr-add-row">
+                <span class="silk-lbl" style="text-align:left;white-space:nowrap;">CATEGORY MANAGER</span>
+                <input id="inp-cat-new" type="text" placeholder="New category name (e.g. Synthwave, Ethnic, Vox)..." autocomplete="off" />
+                <button id="btn-cat-add" class="hw-btn phosphor" style="padding:3px 9px;">+ ADD</button>
+                <button id="btn-cat-mgr-close" class="hw-btn" style="padding:3px 8px;">DONE</button>
+              </div>
+              <div id="bank-cat-mgr-list" class="cat-mgr-grid"></div>
+            </div>
+            <label class="mono" style="font-size:10px;display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text-1);">
+              <input id="chk-bank-collect" type="checkbox" checked />
+              <span>COLLECT / EXTRACT WAV SAMPLES INTO PORTABLE SUBFOLDER ON BANK EXPORT &amp; IMPORT</span>
+            </label>
+            <div class="bank-storage-row">
+              <span class="silk-lbl" style="text-align:left;white-space:nowrap;">DATA FOLDER</span>
+              <code id="lbl-bank-data-dir" class="bank-data-dir" title="Current folder where banks, presets, multis and categories are saved">—</code>
+              <label class="mono" style="font-size:9px;display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:var(--text-1);white-space:nowrap;" title="Copy existing banks, presets, multis and categories into the new folder without overwriting">
+                <input id="chk-bank-copy-data" type="checkbox" checked />
+                <span>COPY DATA</span>
+              </label>
+              <button id="btn-bank-data-dir" class="hw-btn" style="padding:3px 8px;">CHANGE FOLDER</button>
+              <button id="btn-bank-data-reset" class="hw-btn" style="padding:3px 8px;display:none;" title="Restore default AppData storage location">DEFAULT</button>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;">
+            <button id="btn-ml-e4b" class="hw-btn active">IMPORT .E4B</button>
+            <button id="btn-ml-sf2" class="hw-btn active" title="SoundFont 2 (.sf2): browse one file's presets">IMPORT .SF2</button>
+            <button id="btn-ml-sf2-batch" class="hw-btn active" title="Several .sf2 and / or .zip files at once, straight into banks">BATCH .SF2 / .ZIP</button>
+            <button id="btn-ml-sfz" class="hw-btn phosphor">IMPORT .SFZ</button>
+            <button id="btn-ml-wavdir" class="hw-btn phosphor">WAV FOLDER</button>
+            <button id="btn-ml-json" class="hw-btn">LOAD .JSON</button>
+            <button id="btn-ml-save-to-bank" class="hw-btn phosphor">SAVE CH &rarr; BANK</button>
+          </div>
+
+          <div class="bank-tools-grid">
+            <div class="bank-filter-bar">
+              <input id="inp-bank-search" type="text" placeholder="Find preset (min 3 chars)..." autocomplete="off" />
+              <button id="btn-bank-search-clear" class="hw-btn" title="Clear search, category &amp; favorites filter" style="padding:3px 7px;">&times;</button>
+              <select id="sel-bank-cat-filter" title="Filter presets by Category"></select>
+              <button id="btn-bank-fav-filter" class="hw-btn" title="Show only favorite presets" style="padding:3px 9px;">&#9733; FAVORITES</button>
+            </div>
+            <div class="bank-bulk-bar">
+              <button id="btn-bank-sel-vis" class="hw-btn" title="Select all presets matching the current filter" style="padding:3px 7px;">SELECT ALL</button>
+              <button id="btn-bank-sel-none" class="hw-btn" title="Deselect all presets" style="padding:3px 7px;">DESELECT ALL</button>
+              <select id="sel-bank-assign-cat" title="Category to assign to selected presets"></select>
+              <button id="btn-bank-assign-cat" class="hw-btn active" style="padding:3px 9px;" disabled>ASSIGN CAT</button>
+              <select id="sel-bank-move-target" title="Bank to move / copy the selected presets into"></select>
+              <button id="btn-bank-move" class="hw-btn phosphor" style="padding:3px 9px;" disabled title="Move the selected presets into the chosen bank (removed from this one)">MOVE</button>
+              <button id="btn-bank-copy" class="hw-btn" style="padding:3px 9px;" disabled title="Copy the selected presets into the chosen bank (kept here too)">COPY</button>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <div id="lbl-bank-presets-head" class="silk-lbl" style="text-align:left;">PRESETS IN ACTIVE BANK</div>
+              <span id="lbl-bank-filter-hint" class="bank-filter-hint"></span>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span id="lbl-bank-sel-count" class="mono" style="font-size:10px;color:var(--amber-bright);">0 SELECTED</span>
+              <span id="lbl-bank-preset-count" class="mono" style="font-size:10px;color:var(--phosphor);">0 PRESETS</span>
+            </div>
+          </div>
+          <div id="modal-preset-list" class="modal-list" style="min-height:280px;max-height:none;flex:1;"></div>
+        </div>
+        </div>
+      </section>
+
       <!-- ==================== VIEW 9: PARAMETRIC PRESET GENERATOR ==================== -->
       <section id="view-gen" class="page-view">
         <div class="gen-layout">
@@ -3457,104 +3621,6 @@ select:focus, input:focus { border-color: var(--amber); }
   </div>
 </div>
 
-<!-- MODAL: BANK & PRESET MANAGER / IMPORTER -->
-<div id="modal-loader" class="modal-backdrop">
-  <div class="modal-card modal-wide">
-    <div class="modal-head">
-      <span id="modal-loader-title" class="modal-title">BANK &amp; PRESET MANAGER — CH 01</span>
-      <button id="btn-close-loader" class="hw-btn" style="padding:3px 9px;">CLOSE</button>
-    </div>
-    <div class="modal-body">
-      <div class="bank-bar">
-        <div class="silk-lbl" style="text-align:left;">ACTIVE PRESET BANK (MIDI PROGRAM CHANGE MAP)</div>
-        <div class="bank-bar-top">
-          <select id="sel-active-bank"></select>
-          <button id="btn-bank-new" class="hw-btn phosphor">+ NEW BANK</button>
-          <button id="btn-bank-cat-mgr" class="hw-btn">CATEGORIES</button>
-          <button id="btn-bank-import" class="hw-btn">IMPORT BANK</button>
-          <button id="btn-bank-merge-json" class="hw-btn">MERGE .JSON</button>
-          <button id="btn-bank-export" class="hw-btn active">EXPORT BANK</button>
-          <button id="btn-bank-export-compact" class="hw-btn" title="Export compact JSON list [{ pc, name, category }]">EXPORT LIST</button>
-          <button id="btn-bank-delete" class="hw-btn danger">DEL BANK</button>
-        </div>
-        <div id="bank-new-bar" class="bank-inline-box">
-          <input id="inp-new-bank-name" type="text" placeholder="Enter new bank name (e.g. Vintage E4B Pads)..." />
-          <button id="btn-bank-new-ok" class="hw-btn phosphor">CREATE</button>
-          <button id="btn-bank-new-cancel" class="hw-btn">CANCEL</button>
-        </div>
-        <div id="bank-del-confirm-bar" class="bank-inline-box">
-          <span id="lbl-bank-del-confirm" class="mono" style="font-size:10px;color:#fca5a5;flex:1;">Delete selected bank?</span>
-          <button id="btn-bank-del-ok" class="hw-btn danger">CONFIRM DELETE</button>
-          <button id="btn-bank-del-cancel" class="hw-btn">CANCEL</button>
-        </div>
-        <div id="bank-cat-mgr-box" class="cat-mgr-box">
-          <div class="cat-mgr-add-row">
-            <span class="silk-lbl" style="text-align:left;white-space:nowrap;">CATEGORY MANAGER</span>
-            <input id="inp-cat-new" type="text" placeholder="New category name (e.g. Synthwave, Ethnic, Vox)..." autocomplete="off" />
-            <button id="btn-cat-add" class="hw-btn phosphor" style="padding:3px 9px;">+ ADD</button>
-            <button id="btn-cat-mgr-close" class="hw-btn" style="padding:3px 8px;">DONE</button>
-          </div>
-          <div id="bank-cat-mgr-list" class="cat-mgr-grid"></div>
-        </div>
-        <label class="mono" style="font-size:10px;display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text-1);">
-          <input id="chk-bank-collect" type="checkbox" checked />
-          <span>COLLECT / EXTRACT WAV SAMPLES INTO PORTABLE SUBFOLDER ON BANK EXPORT &amp; IMPORT</span>
-        </label>
-        <div class="bank-storage-row">
-          <span class="silk-lbl" style="text-align:left;white-space:nowrap;">DATA FOLDER</span>
-          <code id="lbl-bank-data-dir" class="bank-data-dir" title="Current folder where banks, presets, multis and categories are saved">—</code>
-          <label class="mono" style="font-size:9px;display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:var(--text-1);white-space:nowrap;" title="Copy existing banks, presets, multis and categories into the new folder without overwriting">
-            <input id="chk-bank-copy-data" type="checkbox" checked />
-            <span>COPY DATA</span>
-          </label>
-          <button id="btn-bank-data-dir" class="hw-btn" style="padding:3px 8px;">CHANGE FOLDER</button>
-          <button id="btn-bank-data-reset" class="hw-btn" style="padding:3px 8px;display:none;" title="Restore default AppData storage location">DEFAULT</button>
-        </div>
-      </div>
-
-      <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;">
-        <button id="btn-ml-e4b" class="hw-btn active">IMPORT .E4B</button>
-        <button id="btn-ml-sf2" class="hw-btn active" title="SoundFont 2 (.sf2): browse one file's presets">IMPORT .SF2</button>
-        <button id="btn-ml-sf2-batch" class="hw-btn active" title="Several .sf2 and / or .zip files at once, straight into banks">BATCH .SF2 / .ZIP</button>
-        <button id="btn-ml-sfz" class="hw-btn phosphor">IMPORT .SFZ</button>
-        <button id="btn-ml-wavdir" class="hw-btn phosphor">WAV FOLDER</button>
-        <button id="btn-ml-json" class="hw-btn">LOAD .JSON</button>
-        <button id="btn-ml-save-to-bank" class="hw-btn phosphor">SAVE CH &rarr; BANK</button>
-      </div>
-
-      <div class="bank-tools-grid">
-        <div class="bank-filter-bar">
-          <input id="inp-bank-search" type="text" placeholder="Find preset (min 3 chars)..." autocomplete="off" />
-          <button id="btn-bank-search-clear" class="hw-btn" title="Clear search, category &amp; favorites filter" style="padding:3px 7px;">&times;</button>
-          <select id="sel-bank-cat-filter" title="Filter presets by Category"></select>
-          <button id="btn-bank-fav-filter" class="hw-btn" title="Show only favorite presets" style="padding:3px 9px;">&#9733; FAVORITES</button>
-        </div>
-        <div class="bank-bulk-bar">
-          <button id="btn-bank-sel-vis" class="hw-btn" title="Select all presets matching the current filter" style="padding:3px 7px;">SELECT ALL</button>
-          <button id="btn-bank-sel-none" class="hw-btn" title="Deselect all presets" style="padding:3px 7px;">DESELECT ALL</button>
-          <select id="sel-bank-assign-cat" title="Category to assign to selected presets"></select>
-          <button id="btn-bank-assign-cat" class="hw-btn active" style="padding:3px 9px;" disabled>ASSIGN CAT</button>
-          <select id="sel-bank-move-target" title="Bank to move / copy the selected presets into"></select>
-          <button id="btn-bank-move" class="hw-btn phosphor" style="padding:3px 9px;" disabled title="Move the selected presets into the chosen bank (removed from this one)">MOVE</button>
-          <button id="btn-bank-copy" class="hw-btn" style="padding:3px 9px;" disabled title="Copy the selected presets into the chosen bank (kept here too)">COPY</button>
-        </div>
-      </div>
-
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-        <div style="display:flex;align-items:center;gap:10px;">
-          <div id="lbl-bank-presets-head" class="silk-lbl" style="text-align:left;">PRESETS IN ACTIVE BANK</div>
-          <span id="lbl-bank-filter-hint" class="bank-filter-hint"></span>
-        </div>
-        <div style="display:flex;align-items:center;gap:10px;">
-          <span id="lbl-bank-sel-count" class="mono" style="font-size:10px;color:var(--amber-bright);">0 SELECTED</span>
-          <span id="lbl-bank-preset-count" class="mono" style="font-size:10px;color:var(--phosphor);">0 PRESETS</span>
-        </div>
-      </div>
-      <div id="modal-preset-list" class="modal-list" style="min-height:280px;max-height:460px;flex:1;"></div>
-    </div>
-  </div>
-</div>
-
 <!-- MODAL: E-MU .E4B BANK BROWSER -->
 <div id="modal-e4b" class="modal-backdrop">
   <div class="modal-card" style="width:720px;">
@@ -3659,6 +3725,27 @@ select:focus, input:focus { border-color: var(--amber); }
   </div>
 </div>
 
+<div id="modal-templates" class="modal-backdrop">
+  <div class="modal-card" style="width:760px;max-width:94vw;">
+    <div class="modal-head">
+      <span id="tpl-title" class="modal-title">TEMPLATES</span>
+      <button id="btn-tpl-close" class="hw-btn" style="padding:3px 9px;">CLOSE</button>
+    </div>
+    <div class="modal-body">
+      <div id="tpl-hint" class="mono" style="font-size:10px;color:var(--text-2);"></div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <input id="inp-tpl-name" type="text" placeholder="Template name..." style="flex:1;" maxlength="60" />
+        <button id="btn-tpl-save" class="hw-btn active" style="padding:3px 12px;">SAVE CURRENT</button>
+      </div>
+      <div id="tpl-list" class="modal-list" style="max-height:300px;"></div>
+    </div>
+    <div class="modal-foot">
+      <button id="btn-tpl-delete" class="hw-btn danger" disabled>DELETE</button>
+      <button id="btn-tpl-apply" class="hw-btn active" disabled>APPLY TO CH</button>
+    </div>
+  </div>
+</div>
+
 <div id="modal-busy" class="modal-backdrop" aria-live="assertive" aria-busy="true">
   <div class="busy-box">
     <div class="busy-spinner"></div>
@@ -3712,6 +3799,7 @@ select:focus, input:focus { border-color: var(--amber); }
 <input id="browser-bank-input" type="file" accept=".json" style="display:none;" />
 <div id="toast"></div>
 
+<script src="patch_matrix.js"></script>
 <script>
 (() => {
   'use strict';
@@ -3832,6 +3920,16 @@ select:focus, input:focus { border-color: var(--amber); }
 
   const STEREO_BUS_LABELS = ['MAIN 1/2', 'SUB 3/4', 'SUB 5/6', 'SUB 7/8', 'SUB 9/10', 'SUB 11/12', 'SUB 13/14', 'SUB 15/16'];
 
+  const MOD_SLOT_COUNT = 24;
+  /** A program's matrix as MOD_SLOT_COUNT slots (older ones had 16). */
+  function ensureModMatrix(prog) {
+    if (!prog) return [];
+    if (!Array.isArray(prog.mod_matrix)) prog.mod_matrix = [];
+    while (prog.mod_matrix.length < MOD_SLOT_COUNT) prog.mod_matrix.push({ source: 'Off', amount: 0, dest: 'Off' });
+    if (prog.mod_matrix.length > MOD_SLOT_COUNT) prog.mod_matrix.length = MOD_SLOT_COUNT;
+    return prog.mod_matrix;
+  }
+
   const MOD_SOURCES = [
     ['Off', '-- Off --'], ['Velocity', 'Velocity'], ['KeyTrack', 'KeyTrack'], ['ModWheel', 'ModWheel CC1'],
     ['Aftertouch', 'Aftertouch'], ['Env1', 'Env 1 (Amp)'], ['Env2', 'Env 2 (Filter)'], ['Env3', 'Env 3 (Aux)'],
@@ -3852,13 +3950,15 @@ select:focus, input:focus { border-color: var(--amber); }
     ['Lfo1Rate', 'LFO 1 Rate'], ['Lfo2Rate', 'LFO 2 Rate'],
     ['Lfo1RateScale', 'LFO 1 Rate × (0..max)'], ['Lfo2RateScale', 'LFO 2 Rate × (0..max)'],
     ['AuxASend', 'Master FX 1 Send (Aux A)'], ['AuxBSend', 'Master FX 2 Send (Aux B)'],
+    ['AuxASendScale', 'Master FX 1 Send x (0..base)'], ['AuxBSendScale', 'Master FX 2 Send x (0..base)'],
+    ['InsertFx1MixScale', 'Preset FX 1 Mix x (0..base)'], ['InsertFx2MixScale', 'Preset FX 2 Mix x (0..base)'],
     ['InsertFx1Mix', 'Preset FX 1 Mix'], ['InsertFx1Param', 'Preset FX 1 Param 1'],
     ['InsertFx2Mix', 'Preset FX 2 Mix'], ['InsertFx2Param', 'Preset FX 2 Param 1'],
     ...ENV_MOD_DESTS.map(([k, l]) => [k, l]),
     ['Lfo1Delay', 'LFO 1 Delay'], ['Lfo2Delay', 'LFO 2 Delay'],
     ['SynthSub', 'Synth Sub Level'], ['SynthNoise', 'Synth Noise Level'], ['SynthDetune', 'Synth Detune (+/-50ct)'],
     ['SynthFmAmount', 'Synth FM Amount'], ['SynthFmRatio', 'Synth FM Ratio (+/-7.5x)'],
-    ...Array.from({ length: 16 }, (_, i) => [`Coord${String(i + 1).padStart(2, '0')}`, `Coord ${String(i + 1).padStart(2, '0')} Amt`]),
+    ...Array.from({ length: MOD_SLOT_COUNT }, (_, i) => [`Coord${String(i + 1).padStart(2, '0')}`, `Coord ${String(i + 1).padStart(2, '0')} Amt`]),
   ];
 
   const SHORT_DEST = {
@@ -3866,6 +3966,7 @@ select:focus, input:focus { border-color: var(--amber); }
     FilterMorph: 'MORPH', FilterDrive: 'DRIVE', AmpLevel: 'AMP', Pan: 'PAN',
     SampleStart: 'START', Lfo1Rate: 'LFO1 RT', Lfo2Rate: 'LFO2 RT',
     AuxASend: 'FX1 SND', AuxBSend: 'FX2 SND',
+    AuxASendScale: 'FX1 SND', AuxBSendScale: 'FX2 SND', InsertFx1MixScale: 'PFX1 MIX', InsertFx2MixScale: 'PFX2 MIX',
     InsertFx1Mix: 'PFX1 MIX', InsertFx1Param: 'PFX1 P1',
     InsertFx2Mix: 'PFX2 MIX', InsertFx2Param: 'PFX2 P1',
     Lfo1Delay: 'LFO1 DLY', Lfo2Delay: 'LFO2 DLY',
@@ -3939,7 +4040,7 @@ select:focus, input:focus { border-color: var(--amber); }
         (used[sl.source] = used[sl.source] || []).push(`C${String(i + 1).padStart(2, '0')}`);
       }
     });
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < MOD_SLOT_COUNT; i++) {
       const sel = document.getElementById(`mod-src-${i}`);
       if (!sel) continue;
       for (const opt of sel.options) {
@@ -4100,6 +4201,7 @@ select:focus, input:focus { border-color: var(--amber); }
   let learnArmed = null;
   let droneActive = false;
   let loaderTargetCh = 0;
+  let loaderReturnPage = 'main';
   let saveMode = 'bank';
   let browserE4bBank = null;
   let browserBankImportMergeTarget = null;
@@ -4185,7 +4287,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
   function makeFallbackState() {
     const mkMod = (arr) => {
-      const slots = Array.from({ length: 16 }, () => ({ source: 'Off', amount: 0, dest: 'Off' }));
+      const slots = Array.from({ length: MOD_SLOT_COUNT }, () => ({ source: 'Off', amount: 0, dest: 'Off' }));
       arr.forEach((s, i) => { slots[i] = s; });
       return slots;
     };
@@ -4208,8 +4310,8 @@ select:focus, input:focus { border-color: var(--amber); }
           { source: 'MidiD', amount: 0.75, dest: 'FilterDrive' },
           { source: 'Velocity', amount: 0.42, dest: 'FilterCutoff' },
           { source: 'ModWheel', amount: 0.35, dest: 'Coord01' },
-          { source: 'MidiK', amount: 0.85, dest: 'AuxASend' },
-          { source: 'MidiL', amount: 0.85, dest: 'AuxBSend' },
+          { source: 'MidiK', amount: 1.0, dest: 'AuxASendScale' },
+          { source: 'MidiL', amount: 1.0, dest: 'AuxBSendScale' },
         ]),
         fx: {
           master_fx1_send: 0.18,
@@ -4233,8 +4335,8 @@ select:focus, input:focus { border-color: var(--amber); }
           { source: 'MidiA', amount: 0.90, dest: 'Coord01' },
           { source: 'MidiB', amount: 0.70, dest: 'FilterCutoff' },
           { source: 'Lfo2', amount: 0.45, dest: 'Pan' },
-          { source: 'MidiK', amount: 0.80, dest: 'AuxASend' },
-          { source: 'MidiL', amount: 0.90, dest: 'AuxBSend' },
+          { source: 'MidiK', amount: 1.0, dest: 'AuxASendScale' },
+          { source: 'MidiL', amount: 1.0, dest: 'AuxBSendScale' },
         ]),
         fx: {
           master_fx1_send: 0.24,
@@ -4257,8 +4359,8 @@ select:focus, input:focus { border-color: var(--amber); }
           { source: 'Env2', amount: 0.58, dest: 'FilterCutoff' },
           { source: 'MidiA', amount: 0.85, dest: 'FilterCutoff' },
           { source: 'MidiB', amount: 0.80, dest: 'FilterDrive' },
-          { source: 'MidiK', amount: 0.75, dest: 'AuxASend' },
-          { source: 'MidiL', amount: 0.65, dest: 'AuxBSend' },
+          { source: 'MidiK', amount: 1.0, dest: 'AuxASendScale' },
+          { source: 'MidiL', amount: 1.0, dest: 'AuxBSendScale' },
         ]),
         fx: {
           master_fx1_send: 0.04,
@@ -4281,8 +4383,8 @@ select:focus, input:focus { border-color: var(--amber); }
           { source: 'Env2', amount: 0.62, dest: 'FilterMorph' },
           { source: 'MidiA', amount: 0.85, dest: 'FilterMorph' },
           { source: 'MidiB', amount: 0.75, dest: 'FilterResonance' },
-          { source: 'MidiK', amount: 0.85, dest: 'AuxASend' },
-          { source: 'MidiL', amount: 0.85, dest: 'AuxBSend' },
+          { source: 'MidiK', amount: 1.0, dest: 'AuxASendScale' },
+          { source: 'MidiL', amount: 1.0, dest: 'AuxBSendScale' },
         ]),
         fx: {
           master_fx1_send: 0.22,
@@ -4399,11 +4501,13 @@ select:focus, input:focus { border-color: var(--amber); }
   }
 
   // ==================== PAGE SWITCHING ====================
-  function switchPage(pageId) {
+  function switchPage(pageId, keepLoaderTarget) {
+    if (pageId === 'banks' && activePage !== 'banks') loaderReturnPage = activePage;
     activePage = pageId;
     document.querySelectorAll('.page-view').forEach((v) => v.classList.toggle('active', v.id === `view-${pageId}`));
     document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.page === pageId));
     document.getElementById('btn-part-mixer').classList.toggle('active', pageId === 'mixer');
+    if (pageId === 'mod') document.querySelector('.nav-btn[data-page="matrix"]').classList.add('active');
 
     if (pageId === 'main') { layoutKnobBank(); syncMainPanel(); }
     if (pageId === 'mixer') renderMixerRack();
@@ -4414,6 +4518,9 @@ select:focus, input:focus { border-color: var(--amber); }
     if (pageId === 'midi') renderMidiMacroCards();
     if (pageId === 'gen') { syncGenView(); genAnalyze(); }
     if (pageId === 'seq') renderSeqView();
+    if (pageId === 'matrix') syncPatchBay();
+    if (pageId === 'banks' && !keepLoaderTarget) prepareLoaderView(selectedCh);
+
   }
 
   // ==================== BUILD OLED METERS & 8 ROTARY KNOBS ====================
@@ -4837,6 +4944,172 @@ select:focus, input:focus { border-color: var(--amber); }
   }
 
   // ==================== SYNC MAIN PANEL ====================
+  /** The current part's preset in the active bank (by index, else by name), or null. */
+  function oledBankPreset() {
+    if (!rackState || !Array.isArray(rackState.presets)) return null;
+    const name = (rackState.channels[selectedCh].program.name || '').trim().toLowerCase();
+    const byIdx = rackState.presets.find((pr) => pr.index === (activePresetIdx[selectedCh] || 0));
+    if (byIdx && byIdx.name.trim().toLowerCase() === name) return byIdx;
+    return rackState.presets.find((pr) => pr.name.trim().toLowerCase() === name) || null;
+  }
+
+  // Main panel star: favorite state of the part's preset in the active bank
+  function updateOledFavorite() {
+    const btn = document.getElementById('btn-oled-fav');
+    if (!btn) return;
+    const pr = oledBankPreset();
+    const bank = (rackState.banks || []).find((b) => b.id === rackState.active_bank_id);
+    btn.disabled = !pr;
+    btn.classList.toggle('on', Boolean(pr && pr.favorite));
+    btn.innerHTML = pr && pr.favorite ? '&#9733;' : '&#9734;';
+    btn.title = !pr
+      ? `Not in the bank "${bank ? bank.name : ''}": SAVE it to a bank to add it to the favorites`
+      : pr.favorite ? `Favorite in "${bank ? bank.name : ''}" — click to remove` : `Add to favorites ("${bank ? bank.name : ''}")`;
+  }
+
+  async function toggleOledFavorite() {
+    const pr = oledBankPreset();
+    if (!pr) return;
+    const bankId = rackState.active_bank_id;
+    const was = Boolean(pr.favorite);
+    if (IS_TAURI) {
+      try {
+        rackState = await invoke('bank_toggle_favorite', { bankId, presetIndex: pr.index });
+      } catch (err) { showToast(String(err), true); return; }
+    } else if (previewBanks[bankId] && previewBanks[bankId].presets[pr.index]) {
+      previewBanks[bankId].presets[pr.index].favorite = !was;
+      syncPreviewBanksToRackState(bankId);
+    }
+    updateOledFavorite();
+    showToast(was ? `"${pr.name}" removed from favorites` : `"${pr.name}" added to favorites`);
+  }
+
+  // ==================== TEMPLATES (PRESET FX + controllers, MODULATION MATRIX) ====================
+  // Saved by name in templates.json; applied to the current part's preset.
+  const FX_CORD_DESTS = new Set(['AuxASend', 'AuxBSend', 'InsertFx1Mix', 'InsertFx1Param', 'InsertFx2Mix', 'InsertFx2Param',
+    'AuxASendScale', 'AuxBSendScale', 'InsertFx1MixScale', 'InsertFx2MixScale']);
+  const TPL_STORAGE_KEY = 'sycore_z16_templates';
+  let presetTemplates = { fx: [], matrix: [] };
+  let tplKind = 'fx';
+  let tplSel = null;
+  let tplDeleteArmed = false;
+
+  async function templatesLoad() {
+    try {
+      const t = IS_TAURI ? await invoke('templates_load') : JSON.parse(localStorage.getItem(TPL_STORAGE_KEY) || '{}');
+      presetTemplates = { fx: Array.isArray(t.fx) ? t.fx : [], matrix: Array.isArray(t.matrix) ? t.matrix : [] };
+    } catch (_) { presetTemplates = { fx: [], matrix: [] }; }
+  }
+  function templatesPersist() {
+    if (IS_TAURI) invoke('templates_save', { templates: presetTemplates }).catch((e) => showToast(String(e), true));
+    else try { localStorage.setItem(TPL_STORAGE_KEY, JSON.stringify(presetTemplates)); } catch (_) {}
+  }
+  const tplClone = (x) => JSON.parse(JSON.stringify(x));
+  const tplFxCords = (prog) => (prog.mod_matrix || []).filter((sl) => sl && sl.source !== 'Off' && FX_CORD_DESTS.has(sl.dest));
+  const tplCordText = (c) => `${c.source.replace('Midi', 'MIDI ')}>${SHORT_DEST[c.dest] || c.dest} ${c.amount > 0 ? '+' : ''}${Math.round(c.amount * 100)}%`;
+
+  function tplSummary(kind, t) {
+    if (kind === 'fx') {
+      const f = t.fx || {};
+      const slot = (sl) => (sl && sl.enabled && sl.fx_type !== 'Off' ? sl.fx_type.toUpperCase() : 'BYPASS');
+      const amp = typeof f.amp_gain_db === 'number' ? ` · AMP ${f.amp_gain_db > 0 ? '+' : ''}${f.amp_gain_db.toFixed(1)} dB` : '';
+      const lim = f.limiter === false ? ' · LIM OFF' : '';
+      const cords = (t.cords || []).map(tplCordText).join(', ');
+      return `FX1 ${slot(f.slot1)} · FX2 ${slot(f.slot2)} · SEND ${Math.round((f.master_fx1_send || 0) * 100)}% / ${Math.round((f.master_fx2_send || 0) * 100)}%${amp}${lim}${cords ? ` · ${cords}` : ''}`;
+    }
+    const cords = (t.slots || []).filter((c) => c && c.source !== 'Off' && c.dest !== 'Off');
+    return `${cords.length} cord(s): ${cords.map(tplCordText).join(', ')}`;
+  }
+
+  function openTemplates(kind) {
+    tplKind = kind;
+    tplSel = null;
+    tplDeleteArmed = false;
+    document.getElementById('tpl-title').textContent = kind === 'fx' ? 'PRESET FX TEMPLATES' : 'MODULATION MATRIX TEMPLATES';
+    document.getElementById('tpl-hint').textContent = kind === 'fx'
+      ? 'Saves the Master FX sends, both insert FX slots, AMP & LIMITER and the controllers assigned to them. APPLY replaces this preset\'s FX and FX controllers; the other matrix cords stay.'
+      : 'Saves all 24 cords (cord-to-cord included). APPLY replaces this preset\'s whole matrix.';
+    document.getElementById('inp-tpl-name').value = '';
+    renderTemplates();
+    document.getElementById('modal-templates').classList.add('open');
+  }
+
+  function renderTemplates() {
+    const list = presetTemplates[tplKind];
+    const el = document.getElementById('tpl-list');
+    el.innerHTML = list.length
+      ? list.map((t, i) => `<div class="modal-row tpl-row${i === tplSel ? ' sel' : ''}" data-tpl="${i}" title="Double-click to apply">
+          <span class="nm">${escapeHtml(t.name)}</span>
+          <span class="sum">${escapeHtml(tplSummary(tplKind, t))}</span>
+          <span class="dt">${escapeHtml((t.created || '').slice(0, 10))}</span>
+        </div>`).join('')
+      : '<div class="modal-row" style="color:var(--text-2);justify-content:center;">No templates yet: name the current settings and SAVE CURRENT</div>';
+    const has = tplSel !== null && list[tplSel];
+    const del = document.getElementById('btn-tpl-delete');
+    del.disabled = !has;
+    del.textContent = tplDeleteArmed ? 'CONFIRM DELETE' : 'DELETE';
+    const apply = document.getElementById('btn-tpl-apply');
+    apply.disabled = !has;
+    apply.textContent = `APPLY TO CH ${String(selectedCh + 1).padStart(2, '0')}`;
+  }
+
+  function saveTemplate() {
+    const name = document.getElementById('inp-tpl-name').value.trim();
+    if (!name) { showToast('Name the template', true); return; }
+    const prog = rackState.channels[selectedCh].program;
+    const entry = tplKind === 'fx'
+      ? { name, created: new Date().toISOString(), fx: tplClone(ensureProgramFx(prog)), cords: tplClone(tplFxCords(prog)) }
+      : { name, created: new Date().toISOString(), slots: tplClone(prog.mod_matrix) };
+    const list = presetTemplates[tplKind];
+    const at = list.findIndex((t) => t.name.toLowerCase() === name.toLowerCase());
+    if (at >= 0) list[at] = entry; else list.push(entry);
+    list.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+    tplSel = list.indexOf(entry);
+    tplDeleteArmed = false;
+    templatesPersist();
+    renderTemplates();
+    showToast(at >= 0 ? `Template "${name}" updated` : `Template "${name}" saved`);
+  }
+
+  function applyTemplate() {
+    const t = presetTemplates[tplKind][tplSel];
+    if (!t) return;
+    const prog = rackState.channels[selectedCh].program;
+    const mat = prog.mod_matrix;
+    const changed = new Set();
+    let dropped = 0;
+    if (tplKind === 'fx') {
+      prog.fx = tplClone(t.fx);
+      ensureProgramFx(prog);
+      // this preset's FX controllers are replaced by the template's
+      ensureModMatrix(prog);
+      for (let i = 0; i < MOD_SLOT_COUNT; i++) {
+        if (mat[i] && mat[i].source !== 'Off' && FX_CORD_DESTS.has(mat[i].dest)) {
+          mat[i] = { source: 'Off', amount: 0, dest: 'Off' };
+          changed.add(i);
+        }
+      }
+      for (const c of t.cords || []) {
+        const free = mat.findIndex((sl) => !sl || sl.source === 'Off' || sl.dest === 'Off');
+        if (free < 0) { dropped++; continue; }
+        mat[free] = tplClone(c);
+        changed.add(free);
+      }
+      pushChannelFx();
+    } else {
+      ensureModMatrix(prog);
+      for (let i = 0; i < MOD_SLOT_COUNT; i++) {
+        mat[i] = tplClone((t.slots || [])[i] || { source: 'Off', amount: 0, dest: 'Off' });
+        changed.add(i);
+      }
+    }
+    if (IS_TAURI) changed.forEach((i) => invoke('channel_set_mod_slot', { channel: selectedCh, slotIdx: i, slot: mat[i] }));
+    syncAllViewsFromChannel();
+    syncPresetFxView();
+    document.getElementById('modal-templates').classList.remove('open');
+    showToast(`Applied "${t.name}" to CH ${selectedCh + 1}${dropped ? ` · ${dropped} controller(s) didn't fit: the matrix is full` : ''}`, dropped > 0);
+  }
+
   function syncMainPanel() {
     if (!rackState) return;
     const ch = rackState.channels[selectedCh];
@@ -4849,8 +5122,10 @@ select:focus, input:focus { border-color: var(--amber); }
 
     const pNum = String((activePresetIdx[selectedCh] || 0) + 1).padStart(2, '0');
     document.getElementById('oled-preset-title').textContent = `${pNum} ${presetDisplayName(selectedCh, p.name).toUpperCase()}`;
+    updateOledFavorite();
 
     updateOledLayer();
+    updateOledSeq();
     const filteredList = getMainFilteredPresets();
     const oledCatBtn = document.getElementById('oled-category');
     const oledCatLbl = document.getElementById('oled-category-label');
@@ -4906,6 +5181,7 @@ select:focus, input:focus { border-color: var(--amber); }
     updateMainVolumeFader();
     refreshAllKnobs();
     drawZPlaneCanvas('main-filter-canvas', false);
+    if (activePage === 'matrix') syncPatchBay();
   }
 
   // Main-panel channel volume fader: same range as the mixer level fader (0 .. 140%)
@@ -5034,14 +5310,12 @@ select:focus, input:focus { border-color: var(--amber); }
       });
     }
 
-    // 16-Slot Modulation Matrix (with Coord 01..16!)
-    const left = document.getElementById('mod-tbody-left');
-    const right = document.getElementById('mod-tbody-right');
-    left.innerHTML = '';
-    right.innerHTML = '';
+    // 24-Slot Modulation Matrix (with Coord 01..24), 3 columns of 8, AMOUNT on an encoder
+    const modBodies = [0, 1, 2].map((c) => document.getElementById(`mod-tbody-${c}`));
+    modBodies.forEach((b) => { b.innerHTML = ''; });
     const srcOpts = MOD_SOURCES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
     const dstOpts = MOD_DESTS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < MOD_SLOT_COUNT; i++) {
       const tr = document.createElement('tr');
       tr.innerHTML = `
         <td style="color:var(--amber);font-weight:700;">C${String(i + 1).padStart(2, '0')}</td>
@@ -5054,22 +5328,15 @@ select:focus, input:focus { border-color: var(--amber); }
         </td>
         <td><select id="mod-dst-${i}">${dstOpts}</select></td>
       `;
-      (i < 8 ? left : right).appendChild(tr);
+      modBodies[Math.floor(i / 8)].appendChild(tr);
 
       const pushSlot = () => {
-        const slot = {
+        setModSlot(i, {
           source: document.getElementById(`mod-src-${i}`).value,
           amount: parseFloat(document.getElementById(`mod-amt-${i}`).value),
           dest: document.getElementById(`mod-dst-${i}`).value,
-        };
-        rackState.channels[selectedCh].program.mod_matrix[i] = slot;
-        const pct = Math.round(slot.amount * 100);
-        document.getElementById(`mod-amt-v-${i}`).textContent = `${pct > 0 ? '+' : ''}${pct}%`;
-        if (IS_TAURI) invoke('channel_set_mod_slot', { channel: selectedCh, slotIdx: i, slot });
-        updateModSourceUsage();
-        updateVoiceModDots();
-        refreshAllKnobs();
-        syncPresetFxView();
+        });
+        afterModMatrixEdit();
       };
       tr.querySelector(`#mod-src-${i}`).addEventListener('change', pushSlot);
       tr.querySelector(`#mod-amt-${i}`).addEventListener('input', pushSlot);
@@ -5140,7 +5407,7 @@ select:focus, input:focus { border-color: var(--amber); }
   function initViewParamKnobs() {
     miniKnobRegistry.length = 0;
     const trackD = describeSvgArc(20, 20, 16.5, -135, 135);
-    const sliders = document.querySelectorAll('#view-voice input.param-slider, #view-fx input.param-slider');
+    const sliders = document.querySelectorAll('#view-voice input.param-slider, #view-fx input.param-slider, #view-mod input.param-slider');
 
     sliders.forEach((input) => {
       if (input.dataset.miniKnobBound) return;
@@ -5160,7 +5427,8 @@ select:focus, input:focus { border-color: var(--amber); }
       const isCompact = Boolean(
         input.closest('#env-lfo-container') ||
         input.closest('.fx-mod-row') ||
-        input.closest('.knob-zone.osc')
+        input.closest('.knob-zone.osc') ||
+        input.closest('#view-mod')
       );
 
       const knobEl = document.createElement('div');
@@ -5564,6 +5832,7 @@ select:focus, input:focus { border-color: var(--amber); }
     selectedCh = ((idx % 16) + 16) % 16;
     selectedZoneIdx = 0;
     syncAllViewsFromChannel();
+    if (activePage === 'banks') { loaderTargetCh = selectedCh; renderBankManagerModal(); }
   }
 
   // ==================== SYNC ALL VIEWS FROM CHANNEL ====================
@@ -5634,7 +5903,8 @@ select:focus, input:focus { border-color: var(--amber); }
       document.getElementById(`lfo-ksync-${li}`).checked = lfo.key_sync;
     });
 
-    for (let i = 0; i < 16; i++) {
+    ensureModMatrix(p);
+    for (let i = 0; i < MOD_SLOT_COUNT; i++) {
       const s = p.mod_matrix[i] || { source: 'Off', amount: 0, dest: 'Off' };
       document.getElementById(`mod-src-${i}`).value = s.source;
       document.getElementById(`mod-amt-${i}`).value = String(s.amount);
@@ -5657,6 +5927,56 @@ select:focus, input:focus { border-color: var(--amber); }
     if (activePage === 'gen') syncGenView();
   }
 
+  // ==================== MOD MATRIX: SHARED SLOT WRITE (table + patch bay) ====================
+  /** Writes one cord to the program + engine and mirrors it in the MOD table row. */
+  function setModSlot(i, slot) {
+    const s = { source: slot.source, amount: Number(slot.amount) || 0, dest: slot.dest };
+    ensureModMatrix(rackState.channels[selectedCh].program)[i] = s;
+    if (IS_TAURI) invoke('channel_set_mod_slot', { channel: selectedCh, slotIdx: i, slot: s });
+    const srcEl = document.getElementById(`mod-src-${i}`);
+    const amtEl = document.getElementById(`mod-amt-${i}`);
+    const dstEl = document.getElementById(`mod-dst-${i}`);
+    if (srcEl) srcEl.value = s.source;
+    if (amtEl) amtEl.value = String(s.amount);
+    if (dstEl) dstEl.value = s.dest;
+    const pct = Math.round(s.amount * 100);
+    const amtV = document.getElementById(`mod-amt-v-${i}`);
+    if (amtV) amtV.textContent = `${pct > 0 ? '+' : ''}${pct}%`;
+  }
+
+  function afterModMatrixEdit() {
+    updateModSourceUsage();
+    updateVoiceModDots();
+    refreshAllKnobs();
+    syncPresetFxView();
+  }
+
+  /** Visual patch bay (MOD MATRIX page): edits go through setModSlot like the table. */
+  function initPatchBay() {
+    const bayEl = document.getElementById('visual-patch-bay');
+    if (!bayEl || typeof window.Z16PatchBay !== 'function') return;
+    window.z16PatchBay = new window.Z16PatchBay(bayEl, {
+      catalog: { sources: MOD_SOURCES, dests: MOD_DESTS },
+      onChange: (next) => {
+        if (!rackState) return;
+        const cur = ensureModMatrix(rackState.channels[selectedCh].program);
+        let changed = false;
+        next.forEach((slot, i) => {
+          const prev = cur[i] || { source: 'Off', amount: 0, dest: 'Off' };
+          if (prev.source !== slot.source || prev.dest !== slot.dest || Math.abs((prev.amount || 0) - slot.amount) > 0.001) {
+            setModSlot(i, slot);
+            changed = true;
+          }
+        });
+        if (changed) afterModMatrixEdit();
+      },
+    });
+  }
+
+  function syncPatchBay() {
+    if (window.z16PatchBay && rackState) window.z16PatchBay.setMatrix(ensureModMatrix(rackState.channels[selectedCh].program));
+  }
+
   // ==================== PRESET FX & MASTER FX SENDS (A-P) ====================
   function findModCordForDest(prog, dest) {
     const mat = prog.mod_matrix || [];
@@ -5669,7 +5989,7 @@ select:focus, input:focus { border-color: var(--amber); }
   function assignModControllerForDest(dest, source, amount) {
     if (!rackState) return;
     const prog = rackState.channels[selectedCh].program;
-    const mat = prog.mod_matrix;
+    const mat = ensureModMatrix(prog);
     const existing = findModCordForDest(prog, dest);
     let slotIdx = -1;
 
@@ -5683,7 +6003,7 @@ select:focus, input:focus { border-color: var(--amber); }
         slotIdx = existing.index;
       } else {
         slotIdx = mat.findIndex((s) => !s || s.source === 'Off' || s.dest === 'Off');
-        if (slotIdx < 0) slotIdx = 15;
+        if (slotIdx < 0) slotIdx = MOD_SLOT_COUNT - 1;
       }
       const nextAmt = Math.abs(amount) < 0.01 ? 0.85 : amount;
       mat[slotIdx] = { source, amount: Number(nextAmt.toFixed(2)), dest };
@@ -5693,7 +6013,7 @@ select:focus, input:focus { border-color: var(--amber); }
       invoke('channel_set_mod_slot', { channel: selectedCh, slotIdx, slot: mat[slotIdx] });
     }
     // Sync Mod Matrix table rows, main hardware knobs & Preset FX view
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < MOD_SLOT_COUNT; i++) {
       const s = mat[i] || { source: 'Off', amount: 0, dest: 'Off' };
       const srcEl = document.getElementById(`mod-src-${i}`);
       const amtEl = document.getElementById(`mod-amt-${i}`);
@@ -5708,7 +6028,23 @@ select:focus, input:focus { border-color: var(--amber); }
       if (dstEl) dstEl.value = s.dest;
     }
     refreshAllKnobs();
+    syncAllMiniKnobs();
     syncPresetFxView();
+  }
+
+  /** Scale factor (0..1) of the FX scale cords on `dest`, from the current MIDI A-P values
+   *  (as the engine: +a -> 1 - a + a*v, -a -> 1 - |a|*v; several cords multiply). */
+  function evalStaticFxScale(prog, dest) {
+    if (!rackState || !prog || !prog.mod_matrix) return 1;
+    let f = 1;
+    for (const sl of prog.mod_matrix) {
+      if (!sl || sl.source === 'Off' || sl.dest !== dest) continue;
+      let v = 0;
+      if (sl.source.startsWith('Midi') && sl.source.length === 5) v = rackState.macro_values[sl.source.charCodeAt(4) - 65] || 0;
+      const a = Math.max(-1, Math.min(1, sl.amount));
+      f *= a >= 0 ? 1 - a + a * v : 1 + a * v;
+    }
+    return Math.max(0, Math.min(1, f));
   }
 
   function evalStaticModDeltaForDest(prog, dest) {
@@ -5721,15 +6057,15 @@ select:focus, input:focus { border-color: var(--amber); }
       return 0;
     };
     const mat = prog.mod_matrix;
-    const coordBoost = Array(16).fill(0);
-    for (let i = 0; i < 16; i++) {
+    const coordBoost = Array(MOD_SLOT_COUNT).fill(0);
+    for (let i = 0; i < MOD_SLOT_COUNT; i++) {
       const s = mat[i];
       if (!s || s.source === 'Off' || !s.dest || !s.dest.startsWith('Coord')) continue;
       const cIdx = parseInt(s.dest.slice(5), 10) - 1;
-      if (cIdx >= 0 && cIdx < 16) coordBoost[cIdx] += readSrc(s.source) * s.amount;
+      if (cIdx >= 0 && cIdx < MOD_SLOT_COUNT) coordBoost[cIdx] += readSrc(s.source) * s.amount;
     }
     let delta = 0;
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < MOD_SLOT_COUNT; i++) {
       const s = mat[i];
       if (!s || s.source === 'Off' || s.dest !== dest) continue;
       const effAmt = Math.max(-2, Math.min(2, s.amount + coordBoost[i]));
@@ -5742,8 +6078,8 @@ select:focus, input:focus { border-color: var(--amber); }
     if (!rackState) return;
     const prog = rackState.channels[selectedCh].program;
     const fx = ensureProgramFx(prog);
-    const eff1 = Math.max(0, Math.min(1, fx.master_fx1_send + evalStaticModDeltaForDest(prog, 'AuxASend')));
-    const eff2 = Math.max(0, Math.min(1, fx.master_fx2_send + evalStaticModDeltaForDest(prog, 'AuxBSend')));
+    const eff1 = Math.max(0, Math.min(1, fx.master_fx1_send + evalStaticModDeltaForDest(prog, 'AuxASend'))) * evalStaticFxScale(prog, 'AuxASendScale');
+    const eff2 = Math.max(0, Math.min(1, fx.master_fx2_send + evalStaticModDeltaForDest(prog, 'AuxBSend'))) * evalStaticFxScale(prog, 'AuxBSendScale');
 
     const b1 = document.getElementById('bar-fx-send1');
     const m1 = document.getElementById('mark-fx-send1');
@@ -5814,7 +6150,9 @@ select:focus, input:focus { border-color: var(--amber); }
 
     // Master Send Controller Assignments (bound to Mod Matrix)
     const syncCtrlRow = (dest, selId, rngId, valId, badgeId) => {
-      const hit = findModCordForDest(prog, dest);
+      const scaleHit = findModCordForDest(prog, dest);
+      const legacyHit = scaleHit ? null : findModCordForDest(prog, dest.replace(/Scale$/, ''));
+      const hit = scaleHit || legacyHit;
       const sel = document.getElementById(selId);
       const rng = document.getElementById(rngId);
       const val = document.getElementById(valId);
@@ -5828,7 +6166,10 @@ select:focus, input:focus { border-color: var(--amber); }
         rng.value = String(hit.slot.amount);
         const pct = Math.round(hit.slot.amount * 100);
         val.textContent = `${pct > 0 ? '+' : ''}${pct}%`;
-        badge.textContent = `CORD C${String(hit.index + 1).padStart(2, '0')} · ${hit.slot.source.toUpperCase()}`;
+        badge.textContent = `CORD C${String(hit.index + 1).padStart(2, '0')} · ${hit.slot.source.toUpperCase()}${legacyHit ? ' · ADD (old)' : ''}`;
+        badge.title = legacyHit
+          ? 'Older additive cord (BASE + controller x AMOUNT): edit this row to turn it into a scale cord'
+          : 'Scale: +100% -> controller 0 = no effect, max = BASE; negative = inverted';
         badge.classList.add('active');
       } else {
         sel.value = 'Off';
@@ -5839,10 +6180,10 @@ select:focus, input:focus { border-color: var(--amber); }
       }
     };
 
-    syncCtrlRow('AuxASend', 'sel-fx-send1-ctrl', 'rng-fx-send1-amt', 'val-fx-send1-amt', 'badge-fx-send1-cord');
-    syncCtrlRow('AuxBSend', 'sel-fx-send2-ctrl', 'rng-fx-send2-amt', 'val-fx-send2-amt', 'badge-fx-send2-cord');
-    syncCtrlRow('InsertFx1Mix', 'sel-ifx-ctrl-0', 'rng-ifx-camt-0', 'val-ifx-camt-0', 'badge-ifx-cord-0');
-    syncCtrlRow('InsertFx2Mix', 'sel-ifx-ctrl-1', 'rng-ifx-camt-1', 'val-ifx-camt-1', 'badge-ifx-cord-1');
+    syncCtrlRow('AuxASendScale', 'sel-fx-send1-ctrl', 'rng-fx-send1-amt', 'val-fx-send1-amt', 'badge-fx-send1-cord');
+    syncCtrlRow('AuxBSendScale', 'sel-fx-send2-ctrl', 'rng-fx-send2-amt', 'val-fx-send2-amt', 'badge-fx-send2-cord');
+    syncCtrlRow('InsertFx1MixScale', 'sel-ifx-ctrl-0', 'rng-ifx-camt-0', 'val-ifx-camt-0', 'badge-ifx-cord-0');
+    syncCtrlRow('InsertFx2MixScale', 'sel-ifx-ctrl-1', 'rng-ifx-camt-1', 'val-ifx-camt-1', 'badge-ifx-cord-1');
 
     // Per-Preset Insert FX Slots (Slot 1 & Slot 2)
     [fx.slot1, fx.slot2].forEach((slot, idx) => {
@@ -6665,7 +7006,6 @@ select:focus, input:focus { border-color: var(--amber); }
         if (e.target.closest('.modal-row-actions, input, .fav-btn')) return;
         const pidx = parseInt(row.dataset.rowPidx, 10);
         await loadPresetIndexToChannel(loaderTargetCh, pidx);
-        document.getElementById('modal-loader').classList.remove('open');
       });
     });
 
@@ -6673,7 +7013,6 @@ select:focus, input:focus { border-color: var(--amber); }
       btn.addEventListener('click', async () => {
         const pidx = parseInt(btn.dataset.pidx, 10);
         await loadPresetIndexToChannel(loaderTargetCh, pidx);
-        document.getElementById('modal-loader').classList.remove('open');
       });
     });
 
@@ -6693,6 +7032,7 @@ select:focus, input:focus { border-color: var(--amber); }
           syncPreviewBanksToRackState(bankId);
         }
         renderBankManagerModal();
+        updateOledFavorite();
       });
     });
 
@@ -6719,7 +7059,13 @@ select:focus, input:focus { border-color: var(--amber); }
     });
   }
 
+  /** BANKS & PRESETS is a page view: open it aimed at MIDI CH chIdx. */
   function openLoaderModal(chIdx) {
+    prepareLoaderView(chIdx);
+    switchPage('banks', true);
+  }
+
+  function prepareLoaderView(chIdx) {
     loaderTargetCh = chIdx;
     document.getElementById('bank-new-bar').classList.remove('open');
     document.getElementById('bank-del-confirm-bar').classList.remove('open');
@@ -6729,7 +7075,6 @@ select:focus, input:focus { border-color: var(--amber); }
     bankSelectedIndices.clear();
     bankLastClickedIdx = null;
     renderBankManagerModal();
-    document.getElementById('modal-loader').classList.add('open');
   }
 
   async function loadPresetIndexToChannel(chIdx, pidx) {
@@ -6755,6 +7100,7 @@ select:focus, input:focus { border-color: var(--amber); }
       rackState.channels[chIdx].program = cloned;
       rackState.channels[chIdx].mix.aux_a_send = fx.master_fx1_send;
       rackState.channels[chIdx].mix.aux_b_send = fx.master_fx2_send;
+      rackState.channels[chIdx].mix.seq_enabled = Boolean(cloned.seq_armed);
       afterChannelReplaced(chIdx, `Loaded ${rackState.channels[chIdx].program.name}`);
     }
   }
@@ -6889,7 +7235,6 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('sf2b-list').innerHTML = sf2BatchPaths
       .map((p) => `<div class="modal-row"><span>${escapeHtml(p.split(/[\\/]/).pop())}</span><span style="color:var(--text-2);font-size:9px;">${escapeHtml(p)}</span></div>`)
       .join('');
-    document.getElementById('modal-loader').classList.remove('open');
     document.getElementById('modal-sf2-batch').classList.add('open');
   }
 
@@ -7269,6 +7614,7 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('btn-ch-up').addEventListener('click', () => selectChannel(selectedCh + 1));
     document.getElementById('btn-ch-dn').addEventListener('click', () => selectChannel(selectedCh - 1));
     document.getElementById('btn-top-save').addEventListener('click', () => openSaveModal('bank'));
+    document.getElementById('btn-top-save-display').addEventListener('click', () => openSaveModal('bank'));
     document.getElementById('btn-top-power').addEventListener('click', () => {
       droneActive = false;
       stopBrowserDrone();
@@ -7339,8 +7685,8 @@ select:focus, input:focus { border-color: var(--amber); }
     });
     document.getElementById('btn-oled-open-loader').addEventListener('click', () => openLoaderModal(selectedCh));
     document.getElementById('btn-oled-loader').addEventListener('click', () => openLoaderModal(selectedCh));
-    document.getElementById('btn-nav-banks').addEventListener('click', () => openLoaderModal(selectedCh));
     document.getElementById('btn-oled-e4b').addEventListener('click', () => triggerOpenE4b(selectedCh));
+    document.getElementById('btn-oled-fav').addEventListener('click', (e) => { e.stopPropagation(); toggleOledFavorite(); });
 
     const audBtn = document.getElementById('btn-oled-audition');
     audBtn.addEventListener('mousedown', () => {
@@ -7542,22 +7888,34 @@ select:focus, input:focus { border-color: var(--amber); }
       pushChannelFx();
     });
 
+    // PRESET FX controllers SCALE the base (controller 0 -> no effect at +100%); an older
+    // additive cord on the same FX is replaced by the scale cord as soon as the row is edited
     const wireFxCtrlPair = (dest, selId, rngId) => {
+      const dropLegacy = () => {
+        const prog = rackState.channels[selectedCh].program;
+        const legacy = findModCordForDest(prog, dest.replace(/Scale$/, ''));
+        if (legacy) {
+          prog.mod_matrix[legacy.index] = { source: 'Off', amount: 0, dest: 'Off' };
+          if (IS_TAURI) invoke('channel_set_mod_slot', { channel: selectedCh, slotIdx: legacy.index, slot: prog.mod_matrix[legacy.index] });
+        }
+      };
       document.getElementById(selId).addEventListener('change', (e) => {
         const src = e.target.value;
         const curAmt = parseFloat(document.getElementById(rngId).value);
-        assignModControllerForDest(dest, src, Math.abs(curAmt) < 0.05 ? 0.85 : curAmt);
+        dropLegacy();
+        assignModControllerForDest(dest, src, Math.abs(curAmt) < 0.05 ? 1.0 : curAmt);
       });
       document.getElementById(rngId).addEventListener('input', (e) => {
         const src = document.getElementById(selId).value;
         if (src === 'Off') return;
+        dropLegacy();
         assignModControllerForDest(dest, src, parseFloat(e.target.value));
       });
     };
-    wireFxCtrlPair('AuxASend', 'sel-fx-send1-ctrl', 'rng-fx-send1-amt');
-    wireFxCtrlPair('AuxBSend', 'sel-fx-send2-ctrl', 'rng-fx-send2-amt');
-    wireFxCtrlPair('InsertFx1Mix', 'sel-ifx-ctrl-0', 'rng-ifx-camt-0');
-    wireFxCtrlPair('InsertFx2Mix', 'sel-ifx-ctrl-1', 'rng-ifx-camt-1');
+    wireFxCtrlPair('AuxASendScale', 'sel-fx-send1-ctrl', 'rng-fx-send1-amt');
+    wireFxCtrlPair('AuxBSendScale', 'sel-fx-send2-ctrl', 'rng-fx-send2-amt');
+    wireFxCtrlPair('InsertFx1MixScale', 'sel-ifx-ctrl-0', 'rng-ifx-camt-0');
+    wireFxCtrlPair('InsertFx2MixScale', 'sel-ifx-ctrl-1', 'rng-ifx-camt-1');
 
     [0, 1].forEach((slotIdx) => {
       const getSlot = () => {
@@ -7627,9 +7985,59 @@ select:focus, input:focus { border-color: var(--amber); }
       syncAllViewsFromChannel();
       showToast('Patched C01: LFO 1 -> Cutoff | C02: MIDI A -> Coord 01');
     });
-    document.getElementById('btn-mod-clear').addEventListener('click', () => {
+
+    document.getElementById('btn-mod-example-bay').addEventListener('click', () => {
       const m = rackState.channels[selectedCh].program.mod_matrix;
-      for (let i = 0; i < 16; i++) {
+      m[0] = { source: 'Lfo1', amount: 0.0, dest: 'FilterCutoff' };
+      m[1] = { source: 'MidiA', amount: 0.90, dest: 'Coord01' };
+      if (IS_TAURI) {
+        invoke('channel_set_mod_slot', { channel: selectedCh, slotIdx: 0, slot: m[0] });
+        invoke('channel_set_mod_slot', { channel: selectedCh, slotIdx: 1, slot: m[1] });
+      }
+      syncAllViewsFromChannel();
+      showToast('Patched C01: LFO 1 -> Cutoff | C02: MIDI A -> Coord 01');
+    });
+    // Templates (PRESET FX, MODULATION MATRIX)
+    templatesLoad();
+    document.getElementById('btn-fx-templates').addEventListener('click', () => openTemplates('fx'));
+    document.getElementById('btn-mod-templates').addEventListener('click', () => openTemplates('matrix'));
+    document.getElementById('btn-mod-templates-bay')?.addEventListener('click', () =>  openTemplates('matrix'));
+    document.getElementById('btn-tpl-close').addEventListener('click', () => document.getElementById('modal-templates').classList.remove('open'));
+    document.getElementById('btn-tpl-save').addEventListener('click', saveTemplate);
+    document.getElementById('inp-tpl-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveTemplate(); });
+    document.getElementById('btn-tpl-apply').addEventListener('click', applyTemplate);
+    document.getElementById('tpl-list').addEventListener('click', (e) => {
+      const row = e.target.closest('[data-tpl]');
+      if (!row) return;
+      tplSel = Number(row.dataset.tpl);
+      tplDeleteArmed = false;
+      document.getElementById('inp-tpl-name').value = presetTemplates[tplKind][tplSel].name;
+      renderTemplates();
+    });
+    document.getElementById('tpl-list').addEventListener('dblclick', (e) => { if (e.target.closest('[data-tpl]')) applyTemplate(); });
+    document.getElementById('btn-tpl-delete').addEventListener('click', () => {
+      if (tplSel === null) return;
+      if (!tplDeleteArmed) { tplDeleteArmed = true; renderTemplates(); return; }
+      const [gone] = presetTemplates[tplKind].splice(tplSel, 1);
+      tplSel = null;
+      tplDeleteArmed = false;
+      templatesPersist();
+      renderTemplates();
+      showToast(`Template "${gone.name}" deleted`);
+    });
+
+    document.getElementById('btn-mod-clear').addEventListener('click', () => {
+      const m = ensureModMatrix(rackState.channels[selectedCh].program);
+      for (let i = 0; i < MOD_SLOT_COUNT; i++) {
+        m[i] = { source: 'Off', amount: 0, dest: 'Off' };
+        if (IS_TAURI) invoke('channel_set_mod_slot', { channel: selectedCh, slotIdx: i, slot: m[i] });
+      }
+      syncAllViewsFromChannel();
+    });
+
+    document.getElementById('btn-mod-clear-bay').addEventListener('click', () => {
+      const m = ensureModMatrix(rackState.channels[selectedCh].program);
+      for (let i = 0; i < MOD_SLOT_COUNT; i++) {
         m[i] = { source: 'Off', amount: 0, dest: 'Off' };
         if (IS_TAURI) invoke('channel_set_mod_slot', { channel: selectedCh, slotIdx: i, slot: m[i] });
       }
@@ -7852,7 +8260,7 @@ select:focus, input:focus { border-color: var(--amber); }
     };
 
     // Modals: Bank & Preset Manager
-    document.getElementById('btn-close-loader').addEventListener('click', () => document.getElementById('modal-loader').classList.remove('open'));
+    document.getElementById('btn-close-loader').addEventListener('click', () => switchPage(loaderReturnPage || 'main'));
     document.getElementById('sel-active-bank').addEventListener('change', async (e) => {
       if (bankStorageBusy || bankSelectBusy) return;
       const bankId = e.target.value;
@@ -8099,11 +8507,19 @@ select:focus, input:focus { border-color: var(--amber); }
       } else {
         const b = previewBanks[bankId];
         if (!b) return;
-        const compact = b.presets.map((p, idx) => ({
-          pc: idx,
-          name: p.name,
-          category: (p.category && p.category.trim()) ? p.category : 'User',
-        }));
+        // same rows as the desktop EXPORT LIST: Bank Select + Program Change per preset
+        const compact = b.presets.map((p, idx) => {
+          const bank = Math.floor(idx / 128);
+          return {
+            category: (p.category && p.category.trim()) ? p.category : 'User',
+            no: idx + 1,
+            name: p.name,
+            msb: bank < 128 ? bank : (bank >> 7) & 0x7f,
+            lsb: bank < 128 ? 0 : bank & 0x7f,
+            bank,
+            program: (idx % 128) + 1,
+          };
+        });
         const payload = JSON.stringify(compact, null, 2);
         const blob = new Blob([payload], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -8215,12 +8631,11 @@ select:focus, input:focus { border-color: var(--amber); }
       } catch (err) { showToast(String(err.message || err), true); }
     });
 
-    document.getElementById('btn-ml-e4b').addEventListener('click', () => { document.getElementById('modal-loader').classList.remove('open'); triggerOpenE4b(loaderTargetCh); });
-    document.getElementById('btn-ml-sf2').addEventListener('click', () => { document.getElementById('modal-loader').classList.remove('open'); triggerOpenSf2(loaderTargetCh); });
-    document.getElementById('btn-ml-sfz').addEventListener('click', () => { document.getElementById('modal-loader').classList.remove('open'); doLoadSfz(loaderTargetCh); });
-    document.getElementById('btn-ml-wavdir').addEventListener('click', () => { document.getElementById('modal-loader').classList.remove('open'); doLoadWavDir(loaderTargetCh); });
+    document.getElementById('btn-ml-e4b').addEventListener('click', () => { triggerOpenE4b(loaderTargetCh); });
+    document.getElementById('btn-ml-sf2').addEventListener('click', () => { triggerOpenSf2(loaderTargetCh); });
+    document.getElementById('btn-ml-sfz').addEventListener('click', () => { doLoadSfz(loaderTargetCh); });
+    document.getElementById('btn-ml-wavdir').addEventListener('click', () => { doLoadWavDir(loaderTargetCh); });
     document.getElementById('btn-ml-json').addEventListener('click', async () => {
-      document.getElementById('modal-loader').classList.remove('open');
       if (!IS_TAURI) { showToast('JSON preset picker runs in Tauri desktop build'); return; }
       try {
         const snap = await invoke('preset_load_json_dialog', { channel: loaderTargetCh });
@@ -8229,7 +8644,6 @@ select:focus, input:focus { border-color: var(--amber); }
     });
     document.getElementById('btn-ml-save-to-bank').addEventListener('click', () => {
       selectedCh = loaderTargetCh;
-      document.getElementById('modal-loader').classList.remove('open');
       openSaveModal('bank');
     });
 
@@ -8366,6 +8780,8 @@ select:focus, input:focus { border-color: var(--amber); }
           const prog = JSON.parse(JSON.stringify(rackState.channels[selectedCh].program));
           if (name) prog.name = name;
           if (category) prog.category = category;
+          prog.seq_armed = Boolean(rackState.channels[selectedCh].mix.seq_enabled);
+          rackState.channels[selectedCh].program.seq_armed = prog.seq_armed;
           rackState.channels[selectedCh].program.name = prog.name;
           rackState.channels[selectedCh].program.category = prog.category;
           appendProgramsToPreviewBank(bankId, [prog]);
@@ -8429,6 +8845,8 @@ select:focus, input:focus { border-color: var(--amber); }
       } else {
         const copy = JSON.parse(JSON.stringify(prog));
         copy.name = name;
+        copy.seq_armed = Boolean(rackState.channels[selectedCh].mix.seq_enabled);
+        prog.seq_armed = copy.seq_armed;
         prog.name = name;
         appendProgramsToPreviewBank(bankId, [copy]);
       }
@@ -8518,6 +8936,8 @@ select:focus, input:focus { border-color: var(--amber); }
     clearTimeout(seqPushTimers[chIdx]);
     seqPushTimers[chIdx] = setTimeout(() => {
       if (IS_TAURI) invoke('channel_set_sequence', { channel: chIdx, sequence: seqOf(chIdx) }).catch((e) => showToast(String(e), true));
+      rackState.channels[chIdx].program.seq_inherited = false;
+      if (chIdx === selectedCh) updateOledSeq();
     }, 60);
   }
 
@@ -8687,7 +9107,27 @@ select:focus, input:focus { border-color: var(--amber); }
     const btn = document.getElementById('btn-rail-seq');
     btn.classList.toggle('active', playing);
     btn.classList.toggle('armed', enabled && !playing);
+    const presetArm = Boolean(rackState.channels[selectedCh].program.seq_armed);
+    document.getElementById('rail-seq-preset-arm').classList.toggle('on', presetArm);
+    document.getElementById('seq-preset-arm').classList.toggle('on', presetArm);
   }
+  /** OLED: SEQ line under the category when the preset carries its own step sequence. */
+  function presetHasSequence(p) {
+    const steps = p && p.sequence && Array.isArray(p.sequence.steps) ? p.sequence.steps : [];
+    return !p.seq_inherited && steps.some((s) => s && s.active);
+  }
+  function updateOledSeq() {
+    if (!rackState) return;
+    const p = rackState.channels[selectedCh].program;
+    const has = presetHasSequence(p);
+    const box = document.getElementById('oled-seq');
+    box.classList.toggle('on', has);
+    if (!has) return;
+    document.getElementById('oled-seq-len').textContent = `${p.sequence.length || p.sequence.steps.length}`;
+    document.getElementById('oled-seq-arm').classList.toggle('on', Boolean(p.seq_armed));
+    box.title = `This preset has a ${p.sequence.length || p.sequence.steps.length}-step sequence${p.seq_armed ? ' · saved with SEQ armed' : ''}`;
+  }
+
   function setSeqEnabled(chIdx, enabled) {
     const ch = rackState.channels[chIdx];
     ch.mix = { ...ch.mix, seq_enabled: enabled };
@@ -10220,7 +10660,7 @@ select:focus, input:focus { border-color: var(--amber); }
     };
 
     // 5. 16-Slot Modulation Matrix (with E-MU Cord-to-Cord MIDI A-H & K/L Sends!)
-    const mod_matrix = Array.from({ length: 16 }, () => ({ source: 'Off', amount: 0, dest: 'Off' }));
+    const mod_matrix = Array.from({ length: MOD_SLOT_COUNT }, () => ({ source: 'Off', amount: 0, dest: 'Off' }));
     const autoCords = document.getElementById('chk-gen-cords').checked;
     const primaryTarget = isEP
       ? 'Pan'
@@ -10242,10 +10682,10 @@ select:focus, input:focus { border-color: var(--amber); }
         mod_matrix[7] = { source: 'MidiC', amount: 0.78, dest: 'FilterMorph' };
         mod_matrix[8] = { source: 'MidiD', amount: 0.75, dest: 'FilterDrive' };
         mod_matrix[9] = { source: 'MidiE', amount: 0.65, dest: 'Lfo1Rate' };
-        mod_matrix[10] = { source: 'MidiF', amount: 0.75, dest: 'InsertFx1Mix' };
+        mod_matrix[10] = { source: 'MidiF', amount: 1.0, dest: 'InsertFx1MixScale' };
         mod_matrix[11] = { source: 'ModWheel', amount: 0.55, dest: 'Coord01' };
-        mod_matrix[12] = { source: 'MidiK', amount: 0.85, dest: 'AuxASend' };
-        mod_matrix[13] = { source: 'MidiL', amount: 0.85, dest: 'AuxBSend' };
+        mod_matrix[12] = { source: 'MidiK', amount: 1.0, dest: 'AuxASendScale' };
+        mod_matrix[13] = { source: 'MidiL', amount: 1.0, dest: 'AuxBSendScale' };
       }
     } else if (isPiano) {
       // Acoustic / Felt / Studio Piano modulation: Hammer Env2 + Expressive Velocity + KeyTrack
@@ -10259,11 +10699,11 @@ select:focus, input:focus { border-color: var(--amber); }
         mod_matrix[6] = { source: 'MidiB', amount: 0.80, dest: 'FilterCutoff' };
         mod_matrix[7] = { source: 'MidiC', amount: 0.72, dest: 'FilterMorph' };
         mod_matrix[8] = { source: 'MidiD', amount: 0.60, dest: 'FilterDrive' };
-        mod_matrix[9] = { source: 'MidiE', amount: 0.65, dest: 'InsertFx1Mix' };
-        mod_matrix[10] = { source: 'MidiF', amount: 0.70, dest: 'InsertFx2Mix' };
-        mod_matrix[11] = { source: 'ModWheel', amount: 0.40, dest: 'AuxBSend' };
-        mod_matrix[12] = { source: 'MidiK', amount: 0.80, dest: 'AuxASend' };
-        mod_matrix[13] = { source: 'MidiL', amount: 0.90, dest: 'AuxBSend' };
+        mod_matrix[9] = { source: 'MidiE', amount: 1.0, dest: 'InsertFx1MixScale' };
+        mod_matrix[10] = { source: 'MidiF', amount: 1.0, dest: 'InsertFx2MixScale' };
+        mod_matrix[11] = { source: 'ModWheel', amount: 0.40, dest: 'AuxBSendScale' };
+        mod_matrix[12] = { source: 'MidiK', amount: 1.0, dest: 'AuxASendScale' };
+        mod_matrix[13] = { source: 'MidiL', amount: 1.0, dest: 'AuxBSendScale' };
       }
     } else if (
       genState.zplane === 'virus_hypersaw' ||
@@ -10314,8 +10754,8 @@ select:focus, input:focus { border-color: var(--amber); }
         mod_matrix[11] = { source: 'MidiC', amount: 0.80, dest: 'FilterResonance' };
         mod_matrix[12] = { source: 'MidiD', amount: 0.75, dest: 'FilterDrive' };
         mod_matrix[13] = { source: 'MidiE', amount: 0.65, dest: 'Lfo1Rate' };
-        mod_matrix[14] = { source: 'MidiK', amount: 0.85, dest: 'AuxASend' };
-        mod_matrix[15] = { source: 'MidiL', amount: 0.85, dest: 'AuxBSend' };
+        mod_matrix[14] = { source: 'MidiK', amount: 1.0, dest: 'AuxASendScale' };
+        mod_matrix[15] = { source: 'MidiL', amount: 1.0, dest: 'AuxBSendScale' };
       }
 
     } else {
@@ -10345,8 +10785,8 @@ select:focus, input:focus { border-color: var(--amber); }
         mod_matrix[9] = { source: 'MidiE', amount: 0.65, dest: 'Lfo1Rate' };
         mod_matrix[10] = { source: 'MidiF', amount: 0.55, dest: 'Coord05' };
         mod_matrix[11] = { source: 'ModWheel', amount: 0.45, dest: 'Coord01' };
-        mod_matrix[12] = { source: 'MidiK', amount: 0.85, dest: 'AuxASend' };
-        mod_matrix[13] = { source: 'MidiL', amount: 0.85, dest: 'AuxBSend' };
+        mod_matrix[12] = { source: 'MidiK', amount: 1.0, dest: 'AuxASendScale' };
+        mod_matrix[13] = { source: 'MidiL', amount: 1.0, dest: 'AuxBSendScale' };
         if (den > 0.5) {
           mod_matrix[14] = { source: 'Aftertouch', amount: 0.42, dest: 'FilterMorph' };
         }
@@ -10978,6 +11418,7 @@ select:focus, input:focus { border-color: var(--amber); }
     initViewParamKnobs();
     initPresetGenerator();
     initSequencerView();
+    initPatchBay();
     wireEvents();
 
     if (IS_TAURI) {
@@ -11008,5 +11449,10 @@ select:focus, input:focus { border-color: var(--amber); }
 
 
 </script>
+
+
+
+
+
 </body>
 </html>

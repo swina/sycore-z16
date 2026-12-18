@@ -594,7 +594,7 @@ fn build_program(
 
         let mut matrix = [ModMatrixSlot::default(); MOD_SLOTS];
         // Slot index = cord index, so cord-to-cord destinations keep pointing at the right
-        // slot. Cords 16..19 do not fit the engine's 16 slots.
+        // slot. All 20 EOS cords fit the engine's 24 slots.
         for (k, &(src, dst, amount)) in v.cords.iter().enumerate().take(MOD_SLOTS) {
             if amount == 0 {
                 continue;

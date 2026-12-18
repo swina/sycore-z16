@@ -589,15 +589,7 @@ fn apply_articulation(prog: &mut ChannelProgram, g: &[i32; NUM_GENS], custom: &[
     let vib_slot = slots.len();
     add(&mut slots, ModSource::Lfo2, ModDest::Pitch, g[G_VIB_LFO_TO_PITCH] as f32 / 1200.0);
     let vib_slot_exists = slots.len() > vib_slot;
-    let coord = |slot: usize| -> ModDest {
-        const C: [ModDest; 16] = [
-            ModDest::Coord01, ModDest::Coord02, ModDest::Coord03, ModDest::Coord04, ModDest::Coord05,
-            ModDest::Coord06, ModDest::Coord07, ModDest::Coord08, ModDest::Coord09, ModDest::Coord10,
-            ModDest::Coord11, ModDest::Coord12, ModDest::Coord13, ModDest::Coord14, ModDest::Coord15,
-            ModDest::Coord16,
-        ];
-        C[slot.min(15)]
-    };
+    let coord = |slot: usize| -> ModDest { ModDest::coord(slot).unwrap_or(ModDest::Coord01) };
     if !vib_slot_exists && slots.len() < MOD_SLOTS {
         // a vibrato slot at depth 0 that the wheel / pressure open
         slots.push(ModMatrixSlot { source: ModSource::Lfo2, amount: 0.0, dest: ModDest::Pitch });

@@ -603,6 +603,7 @@ pub struct ChannelProgram {
     pub env3: EnvParams,
     pub lfo1: LfoParams,
     pub lfo2: LfoParams,
+    #[serde(deserialize_with = "crate::modulation_matrix::de_mod_matrix")]
     pub mod_matrix: [ModMatrixSlot; MOD_SLOTS],
     #[serde(default)]
     pub fx: PresetFxConfig,
@@ -610,6 +611,14 @@ pub struct ChannelProgram {
     /// Step sequence played on this channel (saved with the preset).
     #[serde(default)]
     pub sequence: crate::sequencer::SeqPattern,
+    /// SEQ was armed (enabled) on the channel when the preset was saved: loading the preset
+    /// arms the channel's sequencer again.
+    #[serde(default)]
+    pub seq_armed: bool,
+    /// The preset had no sequence of its own: the one shown was kept from the previous preset
+    /// (not "the preset's sequence" until edited or saved).
+    #[serde(default)]
+    pub seq_inherited: bool,
 }
 
 impl Default for ChannelProgram {
@@ -631,6 +640,8 @@ impl Default for ChannelProgram {
             fx: PresetFxConfig::default(),
             zones: Vec::new(),
             sequence: Default::default(),
+            seq_armed: false,
+            seq_inherited: false,
         }
     }
 }

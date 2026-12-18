@@ -297,7 +297,8 @@ fn apply_channel_program(audio: &AudioEngine, channel: usize, mut program: Chann
     }
     {
         let mut chs = lock_unpoisoned(&audio.shadow_channels);
-        if !program.sequence.steps.iter().any(|s| s.active) {
+        program.seq_inherited = !program.sequence.steps.iter().any(|s| s.active);
+        if program.seq_inherited {
             program.sequence = chs[channel].program.sequence.clone();
         }
         chs[channel].mix.aux_a_send = program.fx.master_fx1_send.clamp(0.0, 1.0);
@@ -308,6 +309,21 @@ fn apply_channel_program(audio: &AudioEngine, channel: usize, mut program: Chann
         channel,
         program: Arc::new(program.clone()),
     });
+    program
+}
+
+/// A preset loaded from a bank / file / Program Change sets the channel's SEQ button as it
+/// was saved: armed only if the preset was saved armed, otherwise disarmed.
+fn apply_loaded_preset(audio: &AudioEngine, channel: usize, program: ChannelProgram) -> ChannelProgram {
+    let program = apply_channel_program(audio, channel, program);
+    if channel < NUM_CHANNELS {
+        let mix = {
+            let mut chs = lock_unpoisoned(&audio.shadow_channels);
+            chs[channel].mix.seq_enabled = program.seq_armed;
+            chs[channel].mix
+        };
+        audio.send(AudioCommand::SetChannelMix { channel, mix });
+    }
     program
 }
 
@@ -421,6 +437,7 @@ fn channel_set_sequence(
     let program = {
         let mut chs = lock_unpoisoned(&state.audio.shadow_channels);
         chs[channel].program.sequence = seq;
+        chs[channel].program.seq_inherited = false;
         chs[channel].program.clone()
     };
     state.audio.send(AudioCommand::SetChannelProgram {
@@ -437,6 +454,31 @@ fn seq_session_load(state: State<'_, AppState>) -> serde_json::Value {
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_else(|| serde_json::json!([]))
+}
+
+/// User templates (PRESET FX settings with their controllers, Modulation Matrix), templates.json:
+/// `{ "fx": [ {name, created, fx, cords} ], "matrix": [ {name, created, slots} ] }`.
+#[tauri::command]
+fn templates_load(state: State<'_, AppState>) -> serde_json::Value {
+    std::fs::read_to_string(state.default_data_dir.join("templates.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .filter(|v| v.is_object())
+        .unwrap_or_else(|| serde_json::json!({ "fx": [], "matrix": [] }))
+}
+
+#[tauri::command]
+fn templates_save(state: State<'_, AppState>, templates: serde_json::Value) -> Result<(), String> {
+    let ok = templates.get("fx").map(|v| v.is_array()).unwrap_or(false)
+        && templates.get("matrix").map(|v| v.is_array()).unwrap_or(false);
+    if !ok {
+        return Err("Templates must hold 'fx' and 'matrix' lists".to_string());
+    }
+    std::fs::create_dir_all(&state.default_data_dir)
+        .map_err(|e| format!("Failed to prepare data folder: {}", e))?;
+    let json = serde_json::to_string_pretty(&templates).map_err(|e| e.to_string())?;
+    std::fs::write(state.default_data_dir.join("templates.json"), json)
+        .map_err(|e| format!("Failed to save templates: {}", e))
 }
 
 #[tauri::command]
@@ -708,7 +750,7 @@ fn channel_set_mod_slot(
     slot_idx: usize,
     slot: ModMatrixSlot,
 ) {
-    if channel < NUM_CHANNELS && slot_idx < 16 {
+    if channel < NUM_CHANNELS && slot_idx < crate::modulation_matrix::MOD_SLOTS {
         lock_unpoisoned(&state.audio.shadow_channels)[channel]
             .program
             .mod_matrix[slot_idx] = slot;
@@ -1403,7 +1445,10 @@ fn rename_channel_program(
     category: Option<&str>,
 ) -> ChannelProgram {
     let mut chs = lock_unpoisoned(&state.audio.shadow_channels);
+    let seq_armed = chs[channel].mix.seq_enabled;
     let prog = &mut chs[channel].program;
+    prog.seq_armed = seq_armed;
+    prog.seq_inherited = false;
     if !preset_name.trim().is_empty() {
         prog.name = preset_name.trim().to_string();
     }
@@ -1816,7 +1861,7 @@ async fn preset_load_to_channel(
     let bank = Arc::clone(&state.bank);
     tauri::async_runtime::spawn_blocking(move || -> Result<ChannelSnapshot, String> {
         let prog = lock_unpoisoned(&bank).load_preset_by_index(preset_index)?;
-        let prog = apply_channel_program(&audio, channel, prog);
+        let prog = apply_loaded_preset(&audio, channel, prog);
         audio.telemetry.ch_preset_idx[channel].store(preset_index as u32, Ordering::Relaxed);
         let mix = lock_unpoisoned(&audio.shadow_channels)[channel].mix;
         Ok(ChannelSnapshot {
@@ -1859,7 +1904,7 @@ async fn preset_load_json_dialog(
     let bank = Arc::clone(&state.bank);
     let snap = tauri::async_runtime::spawn_blocking(move || -> Result<ChannelSnapshot, String> {
         let prog = lock_unpoisoned(&bank).load_preset_from_path(&path_buf)?;
-        let prog = apply_channel_program(&audio, channel, prog);
+        let prog = apply_loaded_preset(&audio, channel, prog);
         let mix = lock_unpoisoned(&audio.shadow_channels)[channel].mix;
         Ok(ChannelSnapshot {
             index: channel,
@@ -2124,7 +2169,7 @@ pub fn run() {
                         Ok((resolved_idx, prog)) => {
                             let pname = prog.name.clone();
                             let pcat = prog.category.clone();
-                            let _ = apply_channel_program(&audio_pc, channel, prog);
+                            let _ = apply_loaded_preset(&audio_pc, channel, prog);
                             audio_pc.telemetry.ch_preset_idx[channel]
                                 .store(resolved_idx as u32, Ordering::Relaxed);
                             audio_pc
@@ -2231,6 +2276,8 @@ pub fn run() {
             seq_set_density_cc,
             seq_session_load,
             seq_session_save,
+            templates_load,
+            templates_save,
             seq_session_export,
             seq_session_import,
             seq_arm_learn,

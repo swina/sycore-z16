@@ -2,6 +2,95 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-18 · main — EXPORT LIST: Program Change list format
+
+- EXPORT LIST (bank manager) now writes, per preset,
+  `{ "category", "no", "name", "msb", "lsb", "bank", "program" }` instead of
+  `{ pc, name, category }`: `no` = progressive number in the bank (1..N), `bank` = page of
+  128 (0-based), `program` = Program Change as numbered on hardware (1..128 = MIDI value + 1),
+  `msb` / `lsb` = raw Bank Select CC#0 / CC#32 values to send first (MSB = bank, LSB 0;
+  14-bit split only past bank 127). Same rows in the browser preview export. Unit test
+  `compact_list_tests`.
+
+## 2026-12-18 · main — SEQ button follows the preset; OLED shows the preset's sequence
+
+- Loading a preset (bank list, .json, MIDI Program Change) now sets the SEQ button exactly as
+  saved: armed only if the preset was saved armed, otherwise disarmed (before: left as it was).
+- New preset field `seq_inherited` (serde default false): true when the loaded preset had no
+  sequence of its own and the previous one was kept; cleared by sequence edits / GENERATE and
+  on save.
+- OLED: under the category a SEQ line (step icon + `SEQ` + length, `ARM` badge if saved
+  armed) when the preset carries its own step sequence.
+- Removed stray text accidentally typed into `index.html` (`stopBrowserDrone();il pulsa`),
+  which broke the whole script.
+
+## 2026-12-18 · main — Preset remembers SEQ armed; MOD table moved into MOD MATRIX (CLASSIC)
+
+- New preset field `seq_armed` (serde default false, old presets load unchanged): set on save
+  (bank SAVE, COPY, export .json) from the channel's SEQ button state. Loading the preset
+  (bank list, .json, MIDI Program Change) arms SEQ again (`apply_loaded_preset`); a preset
+  saved without it leaves SEQ as it is.
+- SEQ display: `ARM` badge next to SEQ ▸ on the main panel rail and `PRESET SEQ ARMED` in
+  the Step Sequencer header when the current preset carries the armed state (shown even if
+  SEQ is currently off).
+- Nav button MOD removed: the table view is now CLASSIC inside MOD MATRIX (with
+  ◀ PATCH BAY to return; MOD MATRIX stays highlighted). Main-panel MATRIX button and
+  PRESET FX "OPEN MOD MATRIX" now open the patch bay.
+
+## 2026-12-18 · main — MOD MATRIX patch bay writes data; BANKS & PRESETS as a page view
+
+- Patch bay (`web/patch_matrix.js`, MOD MATRIX page): edits never reached the preset / engine —
+  the glue script ran outside the main script and could not see `rackState` / `selectedCh`, so
+  `onChange` always returned early. Now wired inside the main script (`initPatchBay`,
+  `setModSlot`, `syncPatchBay`): every cable / amount / remove goes to the program,
+  `channel_set_mod_slot` and the MOD table rows; table edits, CLEAR, example patch, templates
+  and channel change refresh the bay.
+- Patch bay destinations used wrong ids `SynthSubLevel` / `SynthNoiseLevel` (engine: `SynthSub` /
+  `SynthNoise`); sources and destinations now come from the app's MOD_SOURCES / MOD_DESTS
+  (adds LFO rate scale / delay and envelope destinations).
+- BANKS & PRESETS is now a page view (nav button, OLED chip, mixer CH open) instead of a modal;
+  loading a preset or starting an import keeps the view open; BACK returns to the previous page;
+  changing CH while on the view retargets it.
+
+## 2026-12-18 · main — Modulation Matrix: 24 cords in 3 columns with encoders
+
+- MOD_SLOTS 16 -> 24, cord-to-cord destinations Coord 17-24. Presets / banks / templates
+  saved with 16 cords load into 24 (extra slots empty; `de_mod_matrix`); longer lists cut.
+  E4B: all 20 EOS cords now fit. Unit test for the 16 -> 24 loading.
+- MODULATION MATRIX page: 3 columns of 8 cords; AMOUNT on an encoder (drag, Shift fine,
+  wheel, double-click 0) instead of a slider. Templates hold the 24 cords.
+
+## 2026-12-18 · main — PRESET FX and Modulation Matrix templates
+
+- TEMPLATES… on PRESET FX and on MODULATION MATRIX: save the current settings under a user
+  name (same name = update), apply to the current part's preset (button or double-click),
+  delete (confirm). Kept in `templates.json` (commands `templates_load`, `templates_save`).
+- PRESET FX template: Master FX sends, both insert slots, AMP & LIMITER and the controller
+  cords on the FX destinations (scale and additive); applying replaces the preset's FX and
+  FX cords, the other cords stay (a full matrix is reported).
+- Matrix template: the 16 cords (cord-to-cord included); applying replaces the matrix.
+
+## 2026-12-18 · main — PRESET FX controllers scale the base level
+
+- The controllers of the Master FX 1 / 2 sends and of the insert FX mixes now SCALE the
+  preset's base level instead of adding to it: AMOUNT +100% -> controller 0 = no effect,
+  max = BASE; +50% -> at 0 half the BASE; negative = inverted. Before, effective = BASE +
+  controller x AMOUNT, so an FX could not be brought to zero with the controller unless the
+  BASE was 0 (and a negative AMOUNT worked backwards).
+- New matrix destinations AuxASendScale, AuxBSendScale, InsertFx1MixScale,
+  InsertFx2MixScale (factors multiply; LFOs taken over their full swing); the additive ones
+  remain in the matrix. Rows still holding an additive cord show "ADD (old)" and are
+  converted when edited. LIVE EFFECTIVE SEND computes BASE x CONTROLLER.
+- Generator and preview presets: MIDI K / L (sends) and MIDI E / F (insert mixes) as scale
+  cords at +100% (with K / L at 0 a generated preset is dry). Unit test for the scale math.
+
+## 2026-12-17 · main — Favorite star on the main panel
+
+- OLED: ☆ / ★ next to the preset name shows whether the part's preset is a favorite in the
+  active bank and toggles it (`bank_toggle_favorite`); found by index, else by name; dimmed
+  with an explanation when the preset isn't in the active bank. Kept in sync with the
+  stars of the Bank & Preset Manager.
+
 ## 2026-12-17 · main — Sequencer: clickable headers, P1–P8 window, session navigation
 
 - STEP editor and PARAMETER LANE open / close by clicking anywhere on their header (bigger

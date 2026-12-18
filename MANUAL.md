@@ -32,7 +32,7 @@
 8. [Preset FX & Master FX Sends](#8-preset-fx--master-fx-sends)
    - [Per-Preset Master FX Sends (Aux A & Aux B) with MIDI A–P Control](#per-preset-master-fx-sends-aux-a--aux-b-with-midi-ap-control)
    - [Dual Per-Preset Insert FX Slots (Slot 1 → Slot 2)](#dual-per-preset-insert-fx-slots-slot-1--slot-2)
-9. [16-Slot Modulation Matrix & Cord-to-Cord Routing](#9-16-slot-modulation-matrix--cord-to-cord-routing)
+9. [24-Slot Modulation Matrix & Cord-to-Cord Routing](#9-24-slot-modulation-matrix--cord-to-cord-routing)
 10. [Output & Multi-Out Bus Matrix](#10-output--multi-out-bus-matrix)
 11. [Keymap & Sample Zones (`.E4B`, `.SF2`, `.SFZ`, `.WAV`)](#11-keymap--sample-zones-e4b-sf2-sfz-wav)
 12. [Bank, Preset & Category Manager](#12-bank-preset--category-manager)
@@ -58,7 +58,7 @@
 | **Z-Plane Filter** | 6-pole (12 dB/oct) or 12-pole (24 dB/oct) stereo biquad cascade morphing continuously between 2 of 10 spectral models |
 | **Envelopes** | 3 × 5-stage **DADSR** per channel (`Env 1 Amp`, `Env 2 Filter`, `Env 3 Aux`) |
 | **LFOs** | 2 × multi-waveform LFOs per channel (Free Hz or MIDI Clock synced) |
-| **Modulation Matrix** | 16 bipolar slots (`-100%` to `+100%`) including **Cord-to-Cord** (`Coord 01`–`Coord 16`) |
+| **Modulation Matrix** | 24 bipolar slots (`-100%` to `+100%`) including **Cord-to-Cord** (`Coord 01`–`Coord 24`) |
 | **Step Sequencer** | One per part: up to 64 steps × 4 notes, 8 per-step parameters (P1–P8), generator, sync to external MIDI clock |
 | **Macro Controllers** | 16 global hardware macros (`MIDI A` – `MIDI P`, default CC#20–CC#35) with MIDI Learn |
 | **Per-Preset Insert FX** | 2 serial stereo insert slots per channel (8 DSP algorithms + Bypass) |
@@ -176,6 +176,7 @@ The left side of the OLED shows the active part's preset number, preset name (`*
 
 - **Preset Prev (`▲`) / Next (`▼`)** — Steps through presets in the active bank and loads them onto the currently selected MIDI channel.
 - **Click Preset Title** — Opens the **Bank & Preset Manager** modal for the current channel.
+- **Favorite star (`☆` / `★`)** — Left of the preset name: a lit `★` means the part's preset is a favorite in the active bank; click to add / remove it (same favorites as the Bank & Preset Manager and its FAVORITES filter). Dimmed when the preset isn't in the active bank (e.g. just generated): SAVE it to a bank first.
 - **Click Category Readout (Inline Category Filter)** — Clicking the category name in the lower-left corner of the OLED opens the **Preset Category Filter** dropdown menu:
   - Choose **`All Categories`** to clear any active filter and browse every preset in the active bank.
   - Choose any category present in the active bank (each displays its preset count, e.g. `ELECTRIC PIANO (4)`, `PAD (6)`).
@@ -395,10 +396,29 @@ Every preset stores its own base send levels into the two global Master FX proce
 - **Master FX 1 Send (Aux A — Stereo Chorus / Delay)**: `0% – 100%`
 - **Master FX 2 Send (Aux B — Algorithmic Reverb)**: `0% – 100%`
 
-Both sends feature an instant **Controller Assignment** selector (`MIDI A` – `MIDI P`, `ModWheel`, `Aftertouch`, `Velocity`, `LFO 1`, `LFO 2`, `Env 3`, or `Off`) plus a bipolar modulation depth slider (`-100%` to `+100%`).
+Master FX 1 and 2 are **global** processors shared by all parts (their parameters are on the OUTPUT & BUS MATRIX page); each preset only stores how much of its sound it sends to them.
 
-- Example: Set **Master FX 1 Send Controller** to **`MIDI K`** (`+75%`). Moving knob **K** on the Main Panel or your mapped MIDI CC#30 smoothly sweeps the preset's delay/chorus send live on stage.
-- These assignments automatically synchronize with the channel's **Modulation Matrix** (`AuxASend` / `AuxBSend`).
+Both sends—and the DRY / WET MIX of the two insert slots—have a **Controller Assignment** selector (`MIDI A` – `MIDI P`, `ModWheel`, `Aftertouch`, `Velocity`, `LFO 1`, `LFO 2`, `Env 3`, or `Off`) with an **AMOUNT** (`-100%` to `+100%`). The controller **scales** the preset's base level:
+
+| AMOUNT | Controller at 0 | Controller at max |
+|---|---|---|
+| `+100%` | no effect | the BASE level |
+| `+50%` | half the BASE | the BASE level |
+| `-100%` (inverted) | the BASE level | no effect |
+
+So the **BASE** is the level you get with the controller fully up, and turning the controller down really removes the effect for that preset. Several controllers on the same FX multiply. LFOs act over their full swing (0 at their lowest point).
+
+- Example: assign **`MIDI K`** at **`+100%`** to Master FX 1 with BASE `40%` — knob K at 0 = dry, K at max = 40% send.
+- **LIVE EFFECTIVE SEND** shows the result with the current knob positions.
+- These are Modulation Matrix cords with the destinations `Master FX 1/2 Send × (0..base)` and `Preset FX 1/2 Mix × (0..base)`. The additive destinations (`Master FX 1 Send`, …: BASE + controller × AMOUNT) remain available in the matrix; a preset that still uses one shows `ADD (old)` on the row, and editing the row turns it into a scale cord.
+
+### PRESET FX Templates
+
+**TEMPLATES…** (in the FX chain banner) saves the current preset's FX setup under a name of your choice and applies it to other presets, as on the Emulator X3:
+
+- A template holds the Master FX 1 / 2 sends, both insert FX slots (type, on / off, mix, parameters), AMP & LIMITER, and the **controllers** assigned to them (sends, insert mix and parameter cords, scale or additive).
+- **SAVE CURRENT** stores the settings under the typed name (an existing name is updated). Click a template to select it (its name fills the field), **APPLY TO CH** (or double-click) replaces the part's FX settings and FX controllers; the other matrix cords stay. **DELETE** asks for a second click.
+- Templates are kept in `templates.json` in the data folder and are available to every preset and bank.
 
 ### Preset AMP & Limiter
 
@@ -426,9 +446,9 @@ Each preset can load up to **2 independent stereo insert processors** wired in s
 
 ---
 
-## 9. 16-Slot Modulation Matrix & Cord-to-Cord Routing
+## 9. 24-Slot Modulation Matrix & Cord-to-Cord Routing
 
-Each channel has a **16-slot Modulation Matrix** (`Coord 01` – `Coord 16`) modeled directly on the E-MU Emulator Cord engine. Every slot links a **Source** to a **Destination** with a bipolar **Amount** (`-100%` to `+100%`).
+Each channel has a **24-slot Modulation Matrix** (`Coord 01` – `Coord 24`) modeled directly on the E-MU Emulator Cord engine, shown in 3 columns of 8 cords; each cord's **AMOUNT** is an encoder (drag vertically, `Shift` = fine, wheel = step, double-click = 0). Presets saved with 16 cords load with the extra 8 empty. Every slot links a **Source** to a **Destination** with a bipolar **Amount** (`-100%` to `+100%`).
 
 ### Available Sources (25)
 - **Performance**: `Velocity`, `KeyTrack`, `ModWheel CC1`, `Aftertouch`
@@ -443,7 +463,11 @@ Each channel has a **16-slot Modulation Matrix** (`Coord 01` – `Coord 16`) mod
 - **LFOs**: `LFO 1 Rate`, `LFO 2 Rate`
 - **Synth (SYNTH mode)**: `Synth Sub Level`, `Synth Noise Level`, `Synth Detune (±50 ct)`, `Synth FM Amount`, `Synth FM Ratio (±7.5x)`
 - **Effects**: `Master FX 1 Send (Aux A)`, `Master FX 2 Send (Aux B)`, `Preset FX 1 Mix`, `Preset FX 1 Param 1`, `Preset FX 2 Mix`, `Preset FX 2 Param 1`
-- **Cord-to-Cord**: `Coord 01 Amt` through `Coord 16 Amt`
+- **Cord-to-Cord**: `Coord 01 Amt` through `Coord 24 Amt`
+
+### Matrix Templates
+
+**TEMPLATES…** on the Modulation Matrix page works the same way for the whole matrix: save the 24 cords (cord-to-cord included) under a name, and apply them to another preset (the preset's matrix is replaced).
 
 ### How Cord-to-Cord Modulation Works
 Any slot can modulate the **depth (`Amount`) of another slot**. For example:
@@ -669,6 +693,7 @@ SY.CORE Z-16 stores user banks, individual presets, Multi-Setups, and custom cat
 ├── multis/
 │   └── *.json                          # 16-channel Multi-Setup snapshots
 ├── categories.json                     # Persistent custom & default preset categories
+├── templates.json                      # PRESET FX and Modulation Matrix templates
 ├── favorites.json                      # Favorite presets (star in the Bank & Preset Manager)
 ├── last_bank.json                      # Last active bank, restored at startup
 ├── last_session.x3multi.json           # The 16 parts, saved every 5 s when changed and on exit
