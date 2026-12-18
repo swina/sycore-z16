@@ -124,6 +124,40 @@ pub struct BankManager {
     pub factory_presets: Vec<ChannelProgram>,
 }
 
+/// One row of EXPORT LIST: how to recall a preset of the bank by MIDI.
+/// `no` = progressive number in the bank (1..N), `bank` = page of 128 (0-based),
+/// `program` = Program Change as shown on hardware (1..128 = MIDI value + 1),
+/// `msb` / `lsb` = Bank Select CC#0 / CC#32 raw values to send before it
+/// (decoded by the MIDI router back into `bank`).
+#[derive(Debug, Serialize, PartialEq)]
+pub struct CompactPresetEntry {
+    pub category: String,
+    pub no: usize,
+    pub name: String,
+    pub msb: u8,
+    pub lsb: u8,
+    pub bank: usize,
+    pub program: u8,
+}
+
+impl CompactPresetEntry {
+    /// `idx` = 0-based position of the preset in the bank.
+    pub fn new(idx: usize, name: &str, category: &str) -> Self {
+        let bank = idx / 128;
+        // MSB only for banks 0..127; beyond, 14-bit MSB:LSB
+        let (msb, lsb) = if bank < 128 { (bank as u8, 0) } else { (((bank >> 7) & 0x7F) as u8, (bank & 0x7F) as u8) };
+        Self {
+            category: if category.trim().is_empty() { "User".to_string() } else { category.to_string() },
+            no: idx + 1,
+            name: name.to_string(),
+            msb,
+            lsb,
+            bank,
+            program: (idx % 128 + 1) as u8,
+        }
+    }
+}
+
 impl BankManager {
     pub fn new(base_dir: PathBuf) -> Self {
         let base_dir = normalize_display_path(base_dir);
@@ -859,27 +893,12 @@ impl BankManager {
         bank_id: &str,
         dest_path: &Path,
     ) -> Result<String, String> {
-        #[derive(Serialize)]
-        struct CompactPresetEntry {
-            pc: usize,
-            name: String,
-            category: String,
-        }
-
         let (_path, bank) = self.read_bank_meta_by_id(bank_id)?;
         let entries: Vec<CompactPresetEntry> = bank
             .presets
             .iter()
             .enumerate()
-            .map(|(idx, prog)| CompactPresetEntry {
-                pc: idx,
-                name: prog.name.clone(),
-                category: if prog.category.trim().is_empty() {
-                    "User".to_string()
-                } else {
-                    prog.category.clone()
-                },
-            })
+            .map(|(idx, prog)| CompactPresetEntry::new(idx, &prog.name, &prog.category))
             .collect();
         let json = serde_json::to_string_pretty(&entries)
             .map_err(|e| format!("Failed to serialize compact bank export: {}", e))?;
@@ -1490,6 +1509,8 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
         },
         zones: Vec::new(),
         sequence: Default::default(),
+        seq_armed: false,
+        seq_inherited: false,
     };
 
     // 2. Formant Choir Pad
@@ -1610,6 +1631,8 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
         },
         zones: Vec::new(),
         sequence: Default::default(),
+        seq_armed: false,
+        seq_inherited: false,
     };
 
     // 3. Analog Sub Bass
@@ -1718,6 +1741,8 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
         },
         zones: Vec::new(),
         sequence: Default::default(),
+        seq_armed: false,
+        seq_inherited: false,
     };
 
     // 4. Metallic FM Keys
@@ -1831,6 +1856,8 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
         },
         zones: Vec::new(),
         sequence: Default::default(),
+        seq_armed: false,
+        seq_inherited: false,
     };
 
     vec![acid_lead, choir_pad, sub_bass, fm_keys]
@@ -1877,5 +1904,23 @@ mod transfer_tests {
         assert!(bm.transfer_presets(&a, &[0], &a, false).is_err());
         assert!(bm.transfer_presets(&a, &[9], &b, false).is_err());
         let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod compact_list_tests {
+    use super::CompactPresetEntry;
+
+    #[test]
+    fn entry_maps_index_to_bank_select_and_pc() {
+        // third preset of the bank (index 2) -> no 3, PC 3 (MIDI value 2)
+        let e = CompactPresetEntry::new(2, "Far Away", "Pad");
+        assert_eq!((e.no, e.msb, e.lsb, e.bank, e.program), (3, 0, 0, 0, 3));
+        let e = CompactPresetEntry::new(127, "X", "");
+        assert_eq!((e.no, e.bank, e.program), (128, 0, 128));
+        let e = CompactPresetEntry::new(133, "X", "");
+        assert_eq!((e.no, e.msb, e.lsb, e.bank, e.program, e.category.as_str()), (134, 1, 0, 1, 6, "User"));
+        let j = serde_json::to_string(&CompactPresetEntry::new(2, "Far Away", "Pad")).unwrap();
+        assert_eq!(j, r#"{"category":"Pad","no":3,"name":"Far Away","msb":0,"lsb":0,"bank":0,"program":3}"#);
     }
 }
