@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::f32::consts::TAU;
 
-pub const MOD_SLOTS: usize = 16;
+pub const MOD_SLOTS: usize = 24;
 pub const NUM_MACROS: usize = 16; // MIDI A .. MIDI P
 
 // ==================== 5-STAGE DADSR ENVELOPE ====================
@@ -533,6 +533,13 @@ pub enum ModDest {
     SynthDetune,
     SynthFmAmount,
     SynthFmRatio,
+    /// FX amount scaling (PRESET FX controllers): the BASE send / mix is the level at the
+    /// controller's maximum; AMOUNT is the range. +100%: controller 0 -> no effect, max -> BASE;
+    /// negative: inverted (controller max -> less effect).
+    AuxASendScale,
+    AuxBSendScale,
+    InsertFx1MixScale,
+    InsertFx2MixScale,
     /// E-MU Cord-to-Cord modulation: modulates the amount of Modulation Matrix Slot 01..16
     Coord01,
     Coord02,
@@ -550,6 +557,14 @@ pub enum ModDest {
     Coord14,
     Coord15,
     Coord16,
+    Coord17,
+    Coord18,
+    Coord19,
+    Coord20,
+    Coord21,
+    Coord22,
+    Coord23,
+    Coord24,
 }
 
 impl ModDest {
@@ -572,12 +587,44 @@ impl ModDest {
             Self::Coord14 => Some(13),
             Self::Coord15 => Some(14),
             Self::Coord16 => Some(15),
+            Self::Coord17 => Some(16),
+            Self::Coord18 => Some(17),
+            Self::Coord19 => Some(18),
+            Self::Coord20 => Some(19),
+            Self::Coord21 => Some(20),
+            Self::Coord22 => Some(21),
+            Self::Coord23 => Some(22),
+            Self::Coord24 => Some(23),
             _ => None,
         }
+    }
+
+    /// Cord-to-cord destination aimed at slot `i` (0-based).
+    pub fn coord(i: usize) -> Option<ModDest> {
+        const C: [ModDest; MOD_SLOTS] = [
+            ModDest::Coord01, ModDest::Coord02, ModDest::Coord03, ModDest::Coord04, ModDest::Coord05,
+            ModDest::Coord06, ModDest::Coord07, ModDest::Coord08, ModDest::Coord09, ModDest::Coord10,
+            ModDest::Coord11, ModDest::Coord12, ModDest::Coord13, ModDest::Coord14, ModDest::Coord15,
+            ModDest::Coord16, ModDest::Coord17, ModDest::Coord18, ModDest::Coord19, ModDest::Coord20,
+            ModDest::Coord21, ModDest::Coord22, ModDest::Coord23, ModDest::Coord24,
+        ];
+        C.get(i).copied()
     }
 }
 
 impl ModDest {
+    /// FX scale destinations -> index in `ModTotals::fx_scale`.
+    #[inline]
+    pub fn fx_scale_index(self) -> Option<usize> {
+        match self {
+            Self::AuxASendScale => Some(0),
+            Self::AuxBSendScale => Some(1),
+            Self::InsertFx1MixScale => Some(2),
+            Self::InsertFx2MixScale => Some(3),
+            _ => None,
+        }
+    }
+
     /// Maps an envelope-stage destination to `(envelope index 0..3, stage index 0..6)`.
     /// Stage order: delay, attack, hold, decay, sustain, release.
     #[inline]
@@ -719,9 +766,28 @@ pub struct ModTotals {
     pub synth_detune_cents: f32,
     pub synth_fm_amount: f32,
     pub synth_fm_ratio: f32,
+    /// FX scale cords (Aux A, Aux B, Insert 1 mix, Insert 2 mix): product of their factors
+    pub fx_scale: [f32; 4],
+    pub fx_scale_on: [bool; 4],
 }
 
 impl ModTotals {
+    /// Factor (0..1) for FX `k` (0 Aux A, 1 Aux B, 2 Insert 1 mix, 3 Insert 2 mix): 1 without a cord.
+    #[inline]
+    pub fn fx_scale_mul(&self, k: usize) -> f32 {
+        if self.fx_scale_on[k] { self.fx_scale[k].clamp(0.0, 1.0) } else { 1.0 }
+    }
+
+    /// Adds one scale cord: source `s` (0..1) with AMOUNT `a` (-1..1).
+    #[inline]
+    fn apply_fx_scale(&mut self, k: usize, s: f32, a: f32) {
+        let s = s.clamp(0.0, 1.0);
+        let a = a.clamp(-1.0, 1.0);
+        let f = if a >= 0.0 { 1.0 - a + a * s } else { 1.0 + a * s };
+        self.fx_scale[k] = if self.fx_scale_on[k] { self.fx_scale[k] * f } else { f };
+        self.fx_scale_on[k] = true;
+    }
+
     /// Effective linear rate multiplier for LFO 1 (1.0 when no `Lfo1RateScale` cord is active).
     #[inline]
     pub fn lfo1_rate_mul(&self) -> f32 {
@@ -864,6 +930,14 @@ pub fn evaluate_mod_matrix(slots: &[ModMatrixSlot; MOD_SLOTS], inp: &ModInputs<'
             continue;
         }
         let amt = eff_amounts[i];
+        // FX scale cord: needs the source and the amount apart (even at value 0: controller 0
+        // means no effect); bipolar sources (LFOs) are taken as 0..1
+        if let Some(k) = slot.dest.fx_scale_index() {
+            let raw = read_mod_source(slot.source, inp);
+            let s = if matches!(slot.source, ModSource::Lfo1 | ModSource::Lfo2) { (raw + 1.0) * 0.5 } else { raw };
+            out.apply_fx_scale(k, s, amt);
+            continue;
+        }
         // A rate-scale cord takes over the LFO rate even when its value is 0 (that is the point:
         // MIDI C = 0 -> LFO stopped), so mark it active before the zero-amount skip.
         match slot.dest {
@@ -882,6 +956,10 @@ pub fn evaluate_mod_matrix(slots: &[ModMatrixSlot; MOD_SLOTS], inp: &ModInputs<'
     // The sequence's own P1..P8 routes (saved with the sequence, so they follow it across presets)
     for (k, r) in inp.seq_routes.iter().enumerate() {
         if r.dest == ModDest::Off || r.dest.coord_target_index().is_some() {
+            continue;
+        }
+        if let Some(fk) = r.dest.fx_scale_index() {
+            out.apply_fx_scale(fk, inp.seq[k], r.amount);
             continue;
         }
         match r.dest {
@@ -917,5 +995,81 @@ mod seq_route_tests {
         let out = evaluate_mod_matrix(&slots, &inp);
         assert!((out.filter_cutoff_oct - 2.5).abs() < 1e-6); // 1.0 x 0.5 x 5 octaves
         assert_eq!(out.pan, 0.0);
+    }
+}
+
+#[cfg(test)]
+mod fx_scale_tests {
+    use super::*;
+
+    fn eval(source: ModSource, amount: f32, k_value: f32) -> ModTotals {
+        let mut slots = [ModMatrixSlot::default(); MOD_SLOTS];
+        slots[0] = ModMatrixSlot { source, amount, dest: ModDest::AuxASendScale };
+        let mut macros = [0.0f32; NUM_MACROS];
+        macros[10] = k_value; // MIDI K
+        let seq = [0.0f32; 8];
+        let routes = [SeqPRoute::default(); 8];
+        let inp = ModInputs {
+            velocity: 0.0, key_track: 0.0, mod_wheel: 0.0, aftertouch: 0.0,
+            env1: 0.0, env2: 0.0, env3: 0.0, lfo1: 0.0, lfo2: 0.0,
+            macros: &macros, seq: &seq, seq_routes: &routes,
+        };
+        evaluate_mod_matrix(&slots, &inp)
+    }
+
+    #[test]
+    fn controller_scales_the_base_send() {
+        // +100%: K at 0 -> no effect, K at max -> the BASE send
+        assert_eq!(eval(ModSource::MidiK, 1.0, 0.0).fx_scale_mul(0), 0.0);
+        assert_eq!(eval(ModSource::MidiK, 1.0, 1.0).fx_scale_mul(0), 1.0);
+        assert!((eval(ModSource::MidiK, 1.0, 0.25).fx_scale_mul(0) - 0.25).abs() < 1e-6);
+        // +50%: K at 0 -> half the BASE
+        assert!((eval(ModSource::MidiK, 0.5, 0.0).fx_scale_mul(0) - 0.5).abs() < 1e-6);
+        // -100%: inverted, K at max -> no effect
+        assert_eq!(eval(ModSource::MidiK, -1.0, 1.0).fx_scale_mul(0), 0.0);
+        assert_eq!(eval(ModSource::MidiK, -1.0, 0.0).fx_scale_mul(0), 1.0);
+        // no cord: unscaled; the other FX untouched
+        let none = eval(ModSource::Off, 1.0, 0.0);
+        assert_eq!(none.fx_scale_mul(0), 1.0);
+        assert_eq!(eval(ModSource::MidiK, 1.0, 0.0).fx_scale_mul(1), 1.0);
+    }
+}
+
+/// Reads a saved matrix of any length (presets saved with 16 slots load into the 24 slots;
+/// longer lists are cut).
+pub fn de_mod_matrix<'de, D>(d: D) -> Result<[ModMatrixSlot; MOD_SLOTS], D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let v: Vec<ModMatrixSlot> = serde::Deserialize::deserialize(d)?;
+    let mut out = [ModMatrixSlot::default(); MOD_SLOTS];
+    for (i, s) in v.into_iter().take(MOD_SLOTS).enumerate() {
+        out[i] = s;
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod matrix_size_tests {
+    use super::*;
+
+    #[derive(serde::Deserialize)]
+    struct Holder {
+        #[serde(deserialize_with = "de_mod_matrix")]
+        m: [ModMatrixSlot; MOD_SLOTS],
+    }
+
+    #[test]
+    fn a_16_slot_matrix_loads_into_24_slots() {
+        let slots16: Vec<ModMatrixSlot> = (0..16)
+            .map(|i| ModMatrixSlot { source: ModSource::MidiA, amount: i as f32 / 16.0, dest: ModDest::Pan })
+            .collect();
+        let json = format!("{{\"m\": {}}}", serde_json::to_string(&slots16).unwrap());
+        let h: Holder = serde_json::from_str(&json).unwrap();
+        assert_eq!(h.m[15].amount, 15.0 / 16.0);
+        assert_eq!(h.m[16].dest, ModDest::Off);
+        assert_eq!(h.m[23].source, ModSource::Off);
+        assert_eq!(ModDest::coord(23), Some(ModDest::Coord24));
+        assert_eq!(ModDest::Coord24.coord_target_index(), Some(23));
     }
 }

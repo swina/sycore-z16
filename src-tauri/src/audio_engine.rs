@@ -787,11 +787,26 @@ impl InsertFxProcessor {
         mod_p1: f32,
         sr: f32,
     ) -> (f32, f32) {
+        self.process_scaled(in_l, in_r, slot, mod_mix, 1.0, mod_p1, sr)
+    }
+
+    /// `mix_mul`: FX scale factor (PRESET FX controller), applied to the modulated mix.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn process_scaled(
+        &mut self,
+        in_l: f32,
+        in_r: f32,
+        slot: &InsertFxSlot,
+        mod_mix: f32,
+        mix_mul: f32,
+        mod_p1: f32,
+        sr: f32,
+    ) -> (f32, f32) {
         if !slot.enabled || slot.fx_type == InsertFxType::Off {
             return (in_l, in_r);
         }
 
-        let mix = (slot.mix + mod_mix).clamp(0.0, 1.0);
+        let mix = ((slot.mix + mod_mix).clamp(0.0, 1.0) * mix_mul.clamp(0.0, 1.0)).clamp(0.0, 1.0);
         let p1 = (slot.param1 + mod_p1).clamp(0.0, 1.0);
         let p2 = slot.param2.clamp(0.0, 1.0);
         let p3 = slot.param3.clamp(0.0, 1.0);
@@ -1381,7 +1396,7 @@ impl RtDspState {
                     slot_idx,
                     slot,
                 } => {
-                    if channel < NUM_CHANNELS && slot_idx < 16 {
+                    if channel < NUM_CHANNELS && slot_idx < crate::modulation_matrix::MOD_SLOTS {
                         if let Some(prog) = Arc::get_mut(&mut self.programs[channel]) {
                             prog.mod_matrix[slot_idx] = slot;
                         }
@@ -1969,21 +1984,23 @@ impl RtDspState {
                 };
 
                 if fx1_on {
-                    (fx_l, fx_r) = self.insert_fx1[c].process(
+                    (fx_l, fx_r) = self.insert_fx1[c].process_scaled(
                         fx_l,
                         fx_r,
                         &fx_cfg.slot1,
                         ch_mod.insert_fx1_mix,
+                        ch_mod.fx_scale_mul(2),
                         ch_mod.insert_fx1_param,
                         sr,
                     );
                 }
                 if fx2_on {
-                    (fx_l, fx_r) = self.insert_fx2[c].process(
+                    (fx_l, fx_r) = self.insert_fx2[c].process_scaled(
                         fx_l,
                         fx_r,
                         &fx_cfg.slot2,
                         ch_mod.insert_fx2_mix,
+                        ch_mod.fx_scale_mul(3),
                         ch_mod.insert_fx2_param,
                         sr,
                     );
@@ -2015,7 +2032,7 @@ impl RtDspState {
                     }
                 }
 
-                let eff_aux_a = (mix.aux_a_send + ch_mod.aux_a_send).clamp(0.0, 1.0);
+                let eff_aux_a = (mix.aux_a_send + ch_mod.aux_a_send).clamp(0.0, 1.0) * ch_mod.fx_scale_mul(0);
                 if eff_aux_a > 0.001 && pk > 1e-7 {
                     if !any_aux_a_in {
                         self.aux_a_in_buf[..frames].fill((0.0, 0.0));
@@ -2025,7 +2042,7 @@ impl RtDspState {
                     self.aux_a_in_buf[i].1 += r * eff_aux_a;
                 }
 
-                let eff_aux_b = (mix.aux_b_send + ch_mod.aux_b_send).clamp(0.0, 1.0);
+                let eff_aux_b = (mix.aux_b_send + ch_mod.aux_b_send).clamp(0.0, 1.0) * ch_mod.fx_scale_mul(1);
                 if eff_aux_b > 0.001 && pk > 1e-7 {
                     if !any_aux_b_in {
                         self.aux_b_in_buf[..frames].fill((0.0, 0.0));
