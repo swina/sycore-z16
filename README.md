@@ -34,3 +34,7 @@ npx @tauri-apps/cli@2 build --features asio
 # Linux with JACK support
 npx @tauri-apps/cli@2 build --features jack
 ```
+
+### Factory Sounds Pack
+
+Download and upload in Z-16 [Factory Sounds Pack](packs/Z-16_Factory_2026.z16).
