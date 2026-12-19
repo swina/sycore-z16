@@ -45,7 +45,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -67,16 +67,17 @@ jobs:
           New-Item -ItemType Directory -Force -Path $asioOut, $asioDir | Out-Null
 
           # Scarica l'SDK ufficiale da Steinberg
-          Invoke-WebRequest -Uri "https://www.steinberg.net/asiosdk" -OutFile "$asioOut\asiosdk.zip"
+          Invoke-WebRequest -Uri "https://steinberg.net" -OutFile "$asioOut\asiosdk.zip"
           Expand-Archive -Path "$asioOut\asiosdk.zip" -DestinationPath $asioOut -Force
 
-          # Sposta i contenuti della sottocartella versionata (es. asiosdk_2.3.3_...) nella root di $asioDir
+          # Sposta i contenuti della sottocartella versionata nella root di $asioDir
           $innerDir = Get-ChildItem -Path $asioOut -Directory | Select-Object -First 1
           Copy-Item -Path "$($innerDir.FullName)\*" -Destination $asioDir -Recurse -Force
 
-          # Esporta le variabili d'ambiente per gli step successivi
+          # Esporta le variabili d'ambiente per cpal / asio-sys / MSVC
           echo "CPAL_ASIO_DIR=$asioDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           echo "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          echo "CL=/I`"$asioDir`"" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       # Dipendenze di sistema per Linux (Tauri v2 + WebKit + ALSA/JACK)
       - name: Install Linux Dependencies
