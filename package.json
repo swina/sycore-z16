@@ -8,7 +8,8 @@
     "build:asio": "tauri build --features asio",
     "build:jack": "tauri build --features jack",
     "check": "cargo check --manifest-path src-tauri/Cargo.toml",
-    "test": "cargo test --manifest-path src-tauri/Cargo.toml"
+    "test": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "tauri": "npx @tauri-apps/cli@2" 
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"
