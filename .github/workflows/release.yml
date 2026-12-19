@@ -66,13 +66,19 @@ jobs:
           $asioDir = "$env:RUNNER_TEMP\asio_sdk"
           New-Item -ItemType Directory -Force -Path $asioOut, $asioDir | Out-Null
 
-          # Scarica l'SDK ufficiale da Steinberg
-          Invoke-WebRequest -Uri "https://steinberg.net" -OutFile "$asioOut\asiosdk.zip"
+          # Scarica l'SDK ufficiale da Steinberg (con path /asiosdk)
+          Invoke-WebRequest -Uri "https://steinberg.net" -OutFile "$asioOut\asiosdk.zip" -MaximumRedirection 10
           Expand-Archive -Path "$asioOut\asiosdk.zip" -DestinationPath $asioOut -Force
 
           # Sposta i contenuti della sottocartella versionata nella root di $asioDir
           $innerDir = Get-ChildItem -Path $asioOut -Directory | Select-Object -First 1
           Copy-Item -Path "$($innerDir.FullName)\*" -Destination $asioDir -Recurse -Force
+
+          # Verifica che asio.h sia presente
+          if (-not (Test-Path "$asioDir\common\asio.h")) {
+            Write-Error "Download ASIO SDK non valido: common\asio.h non trovato."
+            exit 1
+          }
 
           # Esporta le variabili d'ambiente per cpal / asio-sys / MSVC
           echo "CPAL_ASIO_DIR=$asioDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
