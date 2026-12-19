@@ -423,6 +423,7 @@ fn build_program(
     let mut prog = ChannelProgram::default();
     prog.name = name.trim().to_string();
     prog.category = "SF2".to_string();
+    prog.source = "sf2".to_string();
 
     let mut out: Vec<KeyZone> = Vec::new();
     for z in zones {

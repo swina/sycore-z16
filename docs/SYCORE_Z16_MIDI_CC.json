@@ -1,0 +1,539 @@
+{
+  "format": "sycore-z16-midi-cc",
+  "version": 1,
+  "exported_at": "2026-12-17T21:16:54.199Z",
+  "macros": [
+    {
+      "control": "MIDI A",
+      "index": 0,
+      "cc": 20,
+      "value": 0.462,
+      "routings": [
+        {
+          "midi_channel": 2,
+          "preset": "kit:909 Audition",
+          "slot": 4,
+          "destination": "FilterCutoff",
+          "amount": 1
+        },
+        {
+          "midi_channel": 4,
+          "preset": "Abyssal Drift",
+          "slot": 2,
+          "destination": "Coord01",
+          "amount": 0.85
+        },
+        {
+          "midi_channel": 6,
+          "preset": "Init Ch 06",
+          "slot": 5,
+          "destination": "FilterMorph",
+          "amount": 0.9
+        },
+        {
+          "midi_channel": 9,
+          "preset": "Init Ch 09",
+          "slot": 2,
+          "destination": "Coord01",
+          "amount": 0.85
+        },
+        {
+          "midi_channel": 10,
+          "preset": "kit:GM TeCnO 3",
+          "slot": 4,
+          "destination": "FilterCutoff",
+          "amount": 1
+        },
+        {
+          "midi_channel": 13,
+          "preset": "Init Ch 13",
+          "slot": 2,
+          "destination": "Coord01",
+          "amount": 0.85
+        },
+        {
+          "midi_channel": 14,
+          "preset": "Init Ch 14",
+          "slot": 5,
+          "destination": "FilterMorph",
+          "amount": 0.9
+        }
+      ]
+    },
+    {
+      "control": "MIDI B",
+      "index": 1,
+      "cc": 21,
+      "value": 0.069,
+      "routings": [
+        {
+          "midi_channel": 2,
+          "preset": "kit:909 Audition",
+          "slot": 5,
+          "destination": "FilterResonance",
+          "amount": 0.8031496
+        },
+        {
+          "midi_channel": 4,
+          "preset": "Abyssal Drift",
+          "slot": 7,
+          "destination": "FilterCutoff",
+          "amount": 0.85
+        },
+        {
+          "midi_channel": 9,
+          "preset": "Init Ch 09",
+          "slot": 4,
+          "destination": "FilterResonance",
+          "amount": 0.8
+        },
+        {
+          "midi_channel": 10,
+          "preset": "kit:GM TeCnO 3",
+          "slot": 5,
+          "destination": "FilterResonance",
+          "amount": 0.8031496
+        },
+        {
+          "midi_channel": 13,
+          "preset": "Init Ch 13",
+          "slot": 4,
+          "destination": "FilterResonance",
+          "amount": 0.8
+        }
+      ]
+    },
+    {
+      "control": "MIDI C",
+      "index": 2,
+      "cc": 22,
+      "value": 0.158,
+      "routings": [
+        {
+          "midi_channel": 2,
+          "preset": "kit:909 Audition",
+          "slot": 3,
+          "destination": "FilterCutoff",
+          "amount": -1
+        },
+        {
+          "midi_channel": 2,
+          "preset": "kit:909 Audition",
+          "slot": 6,
+          "destination": "Coord07",
+          "amount": 1
+        },
+        {
+          "midi_channel": 4,
+          "preset": "Abyssal Drift",
+          "slot": 8,
+          "destination": "FilterResonance",
+          "amount": 0.78
+        },
+        {
+          "midi_channel": 7,
+          "preset": "Init Ch 07",
+          "slot": 4,
+          "destination": "FilterDrive",
+          "amount": 0.8
+        },
+        {
+          "midi_channel": 9,
+          "preset": "Init Ch 09",
+          "slot": 5,
+          "destination": "FilterMorph",
+          "amount": 0.9
+        },
+        {
+          "midi_channel": 10,
+          "preset": "kit:GM TeCnO 3",
+          "slot": 6,
+          "destination": "Coord07",
+          "amount": 1
+        },
+        {
+          "midi_channel": 11,
+          "preset": "Init Ch 11",
+          "slot": 4,
+          "destination": "FilterDrive",
+          "amount": 0.8
+        },
+        {
+          "midi_channel": 13,
+          "preset": "Init Ch 13",
+          "slot": 5,
+          "destination": "FilterMorph",
+          "amount": 0.9
+        },
+        {
+          "midi_channel": 15,
+          "preset": "Init Ch 15",
+          "slot": 4,
+          "destination": "FilterDrive",
+          "amount": 0.8
+        }
+      ]
+    },
+    {
+      "control": "MIDI D",
+      "index": 3,
+      "cc": 23,
+      "value": 0,
+      "routings": [
+        {
+          "midi_channel": 4,
+          "preset": "Abyssal Drift",
+          "slot": 9,
+          "destination": "FilterDrive",
+          "amount": 0.75
+        },
+        {
+          "midi_channel": 8,
+          "preset": "Init Ch 08",
+          "slot": 5,
+          "destination": "FilterResonance",
+          "amount": 0.75
+        },
+        {
+          "midi_channel": 9,
+          "preset": "Init Ch 09",
+          "slot": 6,
+          "destination": "FilterDrive",
+          "amount": 0.75
+        },
+        {
+          "midi_channel": 12,
+          "preset": "Init Ch 12",
+          "slot": 5,
+          "destination": "FilterResonance",
+          "amount": 0.75
+        },
+        {
+          "midi_channel": 13,
+          "preset": "Init Ch 13",
+          "slot": 6,
+          "destination": "FilterDrive",
+          "amount": 0.75
+        },
+        {
+          "midi_channel": 16,
+          "preset": "Init Ch 16",
+          "slot": 5,
+          "destination": "FilterResonance",
+          "amount": 0.75
+        }
+      ]
+    },
+    {
+      "control": "MIDI E",
+      "index": 4,
+      "cc": 24,
+      "value": 0.018,
+      "routings": [
+        {
+          "midi_channel": 4,
+          "preset": "Abyssal Drift",
+          "slot": 10,
+          "destination": "Lfo1Rate",
+          "amount": 0.65
+        }
+      ]
+    },
+    {
+      "control": "MIDI F",
+      "index": 5,
+      "cc": 25,
+      "value": 0,
+      "routings": [
+        {
+          "midi_channel": 4,
+          "preset": "Abyssal Drift",
+          "slot": 11,
+          "destination": "Coord05",
+          "amount": 0.55
+        }
+      ]
+    },
+    {
+      "control": "MIDI G",
+      "index": 6,
+      "cc": 26,
+      "value": 0,
+      "routings": []
+    },
+    {
+      "control": "MIDI H",
+      "index": 7,
+      "cc": 27,
+      "value": 0,
+      "routings": [
+        {
+          "midi_channel": 2,
+          "preset": "kit:909 Audition",
+          "slot": 13,
+          "destination": "Lfo2Rate",
+          "amount": 0.10236221
+        },
+        {
+          "midi_channel": 10,
+          "preset": "kit:GM TeCnO 3",
+          "slot": 13,
+          "destination": "Lfo2Rate",
+          "amount": 0.047244094
+        }
+      ]
+    },
+    {
+      "control": "MIDI I",
+      "index": 8,
+      "cc": 28,
+      "value": 0,
+      "routings": []
+    },
+    {
+      "control": "MIDI J",
+      "index": 9,
+      "cc": 29,
+      "value": 0,
+      "routings": []
+    },
+    {
+      "control": "MIDI K",
+      "index": 10,
+      "cc": 30,
+      "value": 1,
+      "routings": [
+        {
+          "midi_channel": 4,
+          "preset": "Abyssal Drift",
+          "slot": 13,
+          "destination": "AuxASend",
+          "amount": 0.85
+        },
+        {
+          "midi_channel": 6,
+          "preset": "Init Ch 06",
+          "slot": 6,
+          "destination": "AuxASend",
+          "amount": 0.85
+        },
+        {
+          "midi_channel": 7,
+          "preset": "Init Ch 07",
+          "slot": 5,
+          "destination": "AuxASend",
+          "amount": 0.75
+        },
+        {
+          "midi_channel": 8,
+          "preset": "Init Ch 08",
+          "slot": 6,
+          "destination": "AuxASend",
+          "amount": 0.85
+        },
+        {
+          "midi_channel": 9,
+          "preset": "Init Ch 09",
+          "slot": 9,
+          "destination": "AuxASend",
+          "amount": 0.85
+        },
+        {
+          "midi_channel": 10,
+          "preset": "kit:GM TeCnO 3",
+          "slot": 2,
+          "destination": "AuxASend",
+          "amount": -1
+        },
+        {
+          "midi_channel": 11,
+          "preset": "Init Ch 11",
+          "slot": 5,
+          "destination": "AuxASend",
+          "amount": 0.75
+        },
+        {
+          "midi_channel": 12,
+          "preset": "Init Ch 12",
+          "slot": 6,
+          "destination": "AuxASend",
+          "amount": 0.85
+        },
+        {
+          "midi_channel": 13,
+          "preset": "Init Ch 13",
+          "slot": 9,
+          "destination": "AuxASend",
+          "amount": 0.85
+        },
+        {
+          "midi_channel": 14,
+          "preset": "Init Ch 14",
+          "slot": 6,
+          "destination": "AuxASend",
+          "amount": 0.85
+        },
+        {
+          "midi_channel": 15,
+          "preset": "Init Ch 15",
+          "slot": 5,
+          "destination": "AuxASend",
+          "amount": 0.75
+        },
+        {
+          "midi_channel": 16,
+          "preset": "Init Ch 16",
+          "slot": 6,
+          "destination": "AuxASend",
+          "amount": 0.85
+        }
+      ]
+    },
+    {
+      "control": "MIDI L",
+      "index": 11,
+      "cc": 31,
+      "value": 1,
+      "routings": [
+        {
+          "midi_channel": 4,
+          "preset": "Abyssal Drift",
+          "slot": 14,
+          "destination": "AuxBSend",
+          "amount": 0.85
+        },
+        {
+          "midi_channel": 6,
+          "preset": "Init Ch 06",
+          "slot": 7,
+          "destination": "AuxBSend",
+          "amount": 0.85
+        },
+        {
+          "midi_channel": 7,
+          "preset": "Init Ch 07",
+          "slot": 6,
+          "destination": "AuxBSend",
+          "amount": 0.65
+        },
+        {
+          "midi_channel": 8,
+          "preset": "Init Ch 08",
+          "slot": 7,
+          "destination": "AuxBSend",
+          "amount": 0.85
+        },
+        {
+          "midi_channel": 9,
+          "preset": "Init Ch 09",
+          "slot": 10,
+          "destination": "AuxBSend",
+          "amount": 0.85
+        },
+        {
+          "midi_channel": 10,
+          "preset": "kit:GM TeCnO 3",
+          "slot": 1,
+          "destination": "AuxBSend",
+          "amount": -1
+        },
+        {
+          "midi_channel": 11,
+          "preset": "Init Ch 11",
+          "slot": 6,
+          "destination": "AuxBSend",
+          "amount": 0.65
+        },
+        {
+          "midi_channel": 12,
+          "preset": "Init Ch 12",
+          "slot": 7,
+          "destination": "AuxBSend",
+          "amount": 0.85
+        },
+        {
+          "midi_channel": 13,
+          "preset": "Init Ch 13",
+          "slot": 10,
+          "destination": "AuxBSend",
+          "amount": 0.85
+        },
+        {
+          "midi_channel": 14,
+          "preset": "Init Ch 14",
+          "slot": 7,
+          "destination": "AuxBSend",
+          "amount": 0.85
+        },
+        {
+          "midi_channel": 15,
+          "preset": "Init Ch 15",
+          "slot": 6,
+          "destination": "AuxBSend",
+          "amount": 0.65
+        },
+        {
+          "midi_channel": 16,
+          "preset": "Init Ch 16",
+          "slot": 7,
+          "destination": "AuxBSend",
+          "amount": 0.85
+        }
+      ]
+    },
+    {
+      "control": "MIDI M",
+      "index": 12,
+      "cc": 32,
+      "value": 0.008,
+      "routings": []
+    },
+    {
+      "control": "MIDI N",
+      "index": 13,
+      "cc": 33,
+      "value": 0,
+      "routings": []
+    },
+    {
+      "control": "MIDI O",
+      "index": 14,
+      "cc": 34,
+      "value": 0,
+      "routings": []
+    },
+    {
+      "control": "MIDI P",
+      "index": 15,
+      "cc": 35,
+      "value": 0,
+      "routings": []
+    }
+  ],
+  "fixed_ccs": [
+    {
+      "cc": 0,
+      "function": "Bank Select MSB"
+    },
+    {
+      "cc": 1,
+      "function": "Mod Wheel (ModWheel source)"
+    },
+    {
+      "cc": 32,
+      "function": "Bank Select LSB"
+    },
+    {
+      "cc": 64,
+      "function": "Sustain Pedal (>= 64 on)"
+    },
+    {
+      "cc": 120,
+      "function": "All Sound Off"
+    },
+    {
+      "cc": 123,
+      "function": "All Notes Off"
+    }
+  ]
+}

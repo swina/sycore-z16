@@ -818,6 +818,22 @@ html, body {
   color: var(--phosphor);
   text-shadow: none;
 }
+.oled-spec-btn {
+  margin-left: auto;
+  margin-right: 8px;
+  background: transparent;
+  border: 1px solid rgba(255, 159, 28, 0.35);
+  border-radius: 3px;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  padding: 1px 6px;
+  cursor: pointer;
+}
+.oled-spec-btn:hover { color: var(--amber-bright); border-color: var(--amber); }
+.oled-spec-btn.active { color: #020406; background: var(--phosphor); border-color: var(--phosphor); box-shadow: 0 0 8px rgba(20, 241, 178, 0.5); }
+#main-filter-canvas.spectrum { cursor: default; }
 #main-filter-canvas {
   width: 100%;
   flex: 1;
@@ -1965,6 +1981,13 @@ select:focus, input:focus { border-color: var(--amber); }
 .fav-btn:hover { color: var(--amber-bright); }
 .fav-btn.on { color: var(--amber-bright); text-shadow: 0 0 6px rgba(255, 159, 28, 0.75); }
 #btn-bank-fav-filter.active { color: var(--amber-bright); border-color: var(--amber); }
+#sel-bank-src-filter { min-width: 130px; }
+.src-tag { font-size: 9px; padding: 1px 5px; border: 1px solid #3a3a3a; border-radius: 2px; flex-shrink: 0; letter-spacing: 0.5px; }
+.src-tag.src-synth { color: var(--phosphor); border-color: var(--phosphor-dim); }
+.src-tag.src-e4b { color: var(--amber); border-color: rgba(245,158,11,0.45); }
+.src-tag.src-sf2 { color: #c084fc; border-color: rgba(192,132,252,0.45); }
+.src-tag.src-sfz { color: #f472b6; border-color: rgba(244,114,182,0.45); }
+.src-tag.src-wav { color: var(--text-1); }
 .zone-tag { font-size: 9px; padding: 1px 4px; border: 1px solid var(--phosphor-dim); color: var(--phosphor); }
 .hw-btn.danger { border-color: #7f2533; color: #f87171; }
 .hw-btn.danger:hover { background: rgba(244,63,94,0.16); border-color: var(--red); color: #fecaca; }
@@ -2569,6 +2592,7 @@ select:focus, input:focus { border-color: var(--amber); }
           <div class="oled-filter-col">
             <div class="oled-filter-head">
               <span id="oled-flt-title">FILTER</span>
+              <button id="btn-oled-spectrum" class="oled-spec-btn" title="Show the preset's SPECTRUM &amp; HARMONICS (one note rendered offline through the whole preset) instead of the filter curve">SPECTRUM</button>
               <span id="oled-flt-frames">LP24 &rarr; PHASER</span>
             </div>
             <canvas id="main-filter-canvas" width="340" height="156" title="Drag horizontally for Cutoff, vertically for Resonance"></canvas>
@@ -2946,7 +2970,9 @@ select:focus, input:focus { border-color: var(--amber); }
               <span class="mono" style="font-size:9px;color:var(--text-1);margin-left:10px;">Example: 01 LFO 1 &rarr; Filter Cutoff &nbsp;|&nbsp; 02 MIDI A &rarr; Coord 01</span>
             </div>
             <div style="display:flex;gap:6px;">
-              <button id="btn-mod-patchbay" class="hw-btn" data-page="matrix" style="padding:3px 9px;" title="Back to the patch-bay view">&#9664; PATCH BAY</button>
+              <button id="btn-mod-patchbay" class="hw-btn" data-matrix-mode="bay" style="padding:3px 9px;" title="Patch-bay view (cables)">PATCH BAY</button>
+              <button id="btn-mod-pins" class="hw-btn" data-matrix-mode="pins" style="padding:3px 9px;" title="Pin-matrix view (sources × destinations grid)">PIN MATRIX</button>
+              <button class="hw-btn active" style="padding:3px 9px;cursor:default;" title="Classic table view of the 24 cords">CLASSIC</button>
               <button id="btn-mod-templates" class="hw-btn active" style="padding:3px 9px;" title="Save the 24 cords as a named template, or apply one to this preset">TEMPLATES&hellip;</button>
               <button id="btn-mod-example" class="hw-btn active" style="padding:3px 9px;">PATCH: LFO&gt;CUT + MIDI A&gt;COORD 01</button>
               <button id="btn-mod-clear" class="hw-btn danger" style="padding:3px 9px;">CLEAR MATRIX</button>
@@ -2977,6 +3003,8 @@ select:focus, input:focus { border-color: var(--amber); }
               <span class="mono" style="font-size:9px;color:var(--text-1);margin-left:10px;">Example: 01 LFO 1 &rarr; Filter Cutoff &nbsp;|&nbsp; 02 MIDI A &rarr; Coord 01</span>
             </div>
             <div style="display:flex;gap:6px;">
+              <button id="btn-mode-bay" class="hw-btn" data-matrix-mode="bay" style="padding:3px 9px;" title="Patch-bay view (cables)">PATCH BAY</button>
+              <button id="btn-mode-pins" class="hw-btn" data-matrix-mode="pins" style="padding:3px 9px;" title="Pin-matrix view (sources × destinations grid)">PIN MATRIX</button>
               <button id="btn-mod-classic" class="hw-btn" data-page="mod" style="padding:3px 9px;" title="Classic table view of the 24 cords">CLASSIC</button>
               <button id="btn-mod-templates-bay" class="hw-btn active" style="padding:3px 9px;" title="Save the 24 cords as a named template, or apply one to this preset">TEMPLATES&hellip;</button>
               <button id="btn-mod-example-bay" class="hw-btn active" style="padding:3px 9px;">PATCH: LFO&gt;CUT + MIDI A&gt;COORD 01</button>
@@ -2984,6 +3012,7 @@ select:focus, input:focus { border-color: var(--amber); }
             </div>
           </div>
         <div id="visual-patch-bay" style="width: 100%; margin-bottom: 14px;"></div>
+        <div id="visual-pin-matrix" style="width: 100%; margin-bottom: 14px; display:none;"></div>
       </div>
 
       <!-- ==================== VIEW 5: OUTPUT & BUS MATRIX ==================== -->
@@ -3402,7 +3431,23 @@ select:focus, input:focus { border-color: var(--amber); }
               <button id="btn-bank-merge-json" class="hw-btn">MERGE .JSON</button>
               <button id="btn-bank-export" class="hw-btn active">EXPORT BANK</button>
               <button id="btn-bank-export-compact" class="hw-btn" title="Export the Program Change list as JSON [{ category, no, name, msb, lsb, bank, program }]">EXPORT LIST</button>
+              <button id="btn-bank-pack-create" class="hw-btn phosphor" title="Build a ready-to-share .z16 sound pack (bank + all samples in one zip)">CREATE PACK</button>
+              <button id="btn-bank-pack-import" class="hw-btn phosphor" title="Import a .z16 sound pack as a new bank">IMPORT PACK</button>
               <button id="btn-bank-delete" class="hw-btn danger">DEL BANK</button>
+            </div>
+            <div id="bank-pack-create-bar" class="bank-inline-box">
+              <span class="silk-lbl" style="text-align:left;white-space:nowrap;">NEW PACK</span>
+              <input id="inp-pack-name" type="text" placeholder="Pack name" style="flex:1.2;" />
+              <input id="inp-pack-author" type="text" placeholder="Author (optional)" style="flex:0.8;" />
+              <input id="inp-pack-desc" type="text" placeholder="Description (optional)" style="flex:1.6;" />
+              <button id="btn-pack-create-ok" class="hw-btn phosphor">SAVE .Z16</button>
+              <button id="btn-pack-create-cancel" class="hw-btn">CANCEL</button>
+            </div>
+            <div id="bank-pack-import-bar" class="bank-inline-box">
+              <span id="lbl-pack-import-info" class="mono" style="font-size:10px;color:var(--text-1);flex:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">—</span>
+              <input id="inp-pack-bank-name" type="text" placeholder="Bank name" style="flex:1;" />
+              <button id="btn-pack-import-ok" class="hw-btn phosphor">IMPORT</button>
+              <button id="btn-pack-import-cancel" class="hw-btn">CANCEL</button>
             </div>
             <div id="bank-new-bar" class="bank-inline-box">
               <input id="inp-new-bank-name" type="text" placeholder="Enter new bank name (e.g. Vintage E4B Pads)..." />
@@ -3454,6 +3499,7 @@ select:focus, input:focus { border-color: var(--amber); }
               <input id="inp-bank-search" type="text" placeholder="Find preset (min 3 chars)..." autocomplete="off" />
               <button id="btn-bank-search-clear" class="hw-btn" title="Clear search, category &amp; favorites filter" style="padding:3px 7px;">&times;</button>
               <select id="sel-bank-cat-filter" title="Filter presets by Category"></select>
+              <select id="sel-bank-src-filter" title="Filter presets by source: Synth, E4B, SF2, SFZ or WAV samples"></select>
               <button id="btn-bank-fav-filter" class="hw-btn" title="Show only favorite presets" style="padding:3px 9px;">&#9733; FAVORITES</button>
             </div>
             <div class="bank-bulk-bar">
@@ -3800,6 +3846,7 @@ select:focus, input:focus { border-color: var(--amber); }
 <div id="toast"></div>
 
 <script src="patch_matrix.js"></script>
+<script src="pin_matrix.js"></script>
 <script>
 (() => {
   'use strict';
@@ -4465,8 +4512,27 @@ select:focus, input:focus { border-color: var(--amber); }
           is_factory: Boolean(active.is_factory),
           zone_count: Array.isArray(p.zones) ? p.zones.length : 0,
           favorite: Boolean(p.favorite),
+          source: presetSourceKind(p.source, p.category, (p.zones || []).map((z) => z.sample_path || '')),
         }))
       : [];
+  }
+
+  // Same rule as Rust `preset_source_kind`: stored source, else derived from zones / category
+  const PRESET_SOURCES = [['synth', 'Synth'], ['e4b', 'E4B'], ['sf2', 'SF2'], ['sfz', 'SFZ'], ['wav', 'WAV']];
+  function presetSourceKind(source, category, samplePaths) {
+    const s = String(source || '').trim().toLowerCase();
+    if (PRESET_SOURCES.some(([k]) => k === s)) return s;
+    if (!samplePaths || !samplePaths.length) return 'synth';
+    for (const p of samplePaths) {
+      const l = String(p).toLowerCase();
+      const i = l.lastIndexOf('#s');
+      if (i >= 0) return l.slice(0, i).endsWith('.sf2') ? 'sf2' : 'e4b';
+    }
+    const c = String(category || '').trim().toLowerCase();
+    return ['e4b', 'sf2', 'sfz'].includes(c) ? c : 'wav';
+  }
+  function presetSourceOf(pr) {
+    return pr.source || (pr.zone_count > 0 ? presetSourceKind('', pr.category, ['?']) : 'synth');
   }
 
   function sanitizePreviewBankId(name) {
@@ -5957,24 +6023,55 @@ select:focus, input:focus { border-color: var(--amber); }
     if (!bayEl || typeof window.Z16PatchBay !== 'function') return;
     window.z16PatchBay = new window.Z16PatchBay(bayEl, {
       catalog: { sources: MOD_SOURCES, dests: MOD_DESTS },
-      onChange: (next) => {
-        if (!rackState) return;
-        const cur = ensureModMatrix(rackState.channels[selectedCh].program);
-        let changed = false;
-        next.forEach((slot, i) => {
-          const prev = cur[i] || { source: 'Off', amount: 0, dest: 'Off' };
-          if (prev.source !== slot.source || prev.dest !== slot.dest || Math.abs((prev.amount || 0) - slot.amount) > 0.001) {
-            setModSlot(i, slot);
-            changed = true;
-          }
-        });
-        if (changed) afterModMatrixEdit();
-      },
+      onChange: (next) => applyVisualMatrix(next),
     });
   }
 
+  /** Pin matrix (MOD MATRIX page, PIN MATRIX mode): same edit path as the patch bay. */
+  function initPinMatrix() {
+    const el = document.getElementById('visual-pin-matrix');
+    if (!el || typeof window.Z16PinMatrix !== 'function') return;
+    window.z16PinMatrix = new window.Z16PinMatrix(el, {
+      catalog: { sources: MOD_SOURCES, dests: MOD_DESTS },
+      onChange: (next) => applyVisualMatrix(next),
+    });
+  }
+
+  function applyVisualMatrix(next) {
+    if (!rackState) return;
+    const cur = ensureModMatrix(rackState.channels[selectedCh].program);
+    let changed = false;
+    next.forEach((slot, i) => {
+      const prev = cur[i] || { source: 'Off', amount: 0, dest: 'Off' };
+      if (prev.source !== slot.source || prev.dest !== slot.dest || Math.abs((prev.amount || 0) - slot.amount) > 0.001) {
+        setModSlot(i, slot);
+        changed = true;
+      }
+    });
+    if (changed) afterModMatrixEdit();
+  }
+
+  // MOD MATRIX visual mode: 'bay' (cables) or 'pins' (grid); CLASSIC is its own page
+  let matrixMode = localStorage.getItem('z16MatrixMode') === 'pins' ? 'pins' : 'bay';
+  function setMatrixMode(mode) {
+    matrixMode = mode === 'pins' ? 'pins' : 'bay';
+    localStorage.setItem('z16MatrixMode', matrixMode);
+    document.getElementById('visual-patch-bay').style.display = matrixMode === 'bay' ? '' : 'none';
+    document.getElementById('visual-pin-matrix').style.display = matrixMode === 'pins' ? '' : 'none';
+    document.getElementById('btn-mode-bay').classList.toggle('active', matrixMode === 'bay');
+    document.getElementById('btn-mode-pins').classList.toggle('active', matrixMode === 'pins');
+    if (activePage !== 'matrix') switchPage('matrix');
+    else syncPatchBay();
+  }
+
   function syncPatchBay() {
-    if (window.z16PatchBay && rackState) window.z16PatchBay.setMatrix(ensureModMatrix(rackState.channels[selectedCh].program));
+    if (!rackState) return;
+    const mat = ensureModMatrix(rackState.channels[selectedCh].program);
+    if (matrixMode === 'pins') {
+      if (window.z16PinMatrix) window.z16PinMatrix.setMatrix(mat);
+    } else if (window.z16PatchBay) {
+      window.z16PatchBay.setMatrix(mat);
+    }
   }
 
   // ==================== PRESET FX & MASTER FX SENDS (A-P) ====================
@@ -6268,8 +6365,9 @@ select:focus, input:focus { border-color: var(--amber); }
     if (!c || !rackState) return;
     if (canvasId === 'main-filter-canvas') {
       const showEnv = performance.now() < ampEnvPreviewUntil;
-      document.getElementById('oled-flt-title').textContent = showEnv ? 'AMP ENV' : 'FILTER';
+      document.getElementById('oled-flt-title').textContent = showEnv ? 'AMP ENV' : (oledSpectrumOn ? 'SPECTRUM' : 'FILTER');
       if (showEnv) { drawMainAmpEnv(c); return; }
+      if (oledSpectrumOn) { drawOledSpectrum(c, true); return; }
     }
     const ctx = c.getContext('2d');
     const w = c.width, h = c.height;
@@ -6599,6 +6697,7 @@ select:focus, input:focus { border-color: var(--amber); }
   ];
   let bankFilterQuery = '';
   let bankFilterCat = '__all__';
+  let bankFilterSrc = '__all__';
   let bankFilterFav = false; // show only favorites (kept across bank switches)
   let bankSelectedIndices = new Set();
   let bankLastVisibleIndices = [];
@@ -6817,12 +6916,15 @@ select:focus, input:focus { border-color: var(--amber); }
   function resetBankFilterAndSelection() {
     bankFilterQuery = '';
     bankFilterCat = '__all__';
+    bankFilterSrc = '__all__';
     bankSelectedIndices.clear();
     bankLastClickedIdx = null;
     const inp = document.getElementById('inp-bank-search');
     if (inp) inp.value = '';
     const sel = document.getElementById('sel-bank-cat-filter');
     if (sel) sel.value = '__all__';
+    const srcSel = document.getElementById('sel-bank-src-filter');
+    if (srcSel) srcSel.value = '__all__';
   }
 
   function renderBankManagerModal() {
@@ -6874,6 +6976,19 @@ select:focus, input:focus { border-color: var(--amber); }
       bankFilterCat = '__all__';
     }
     catFilterSel.value = bankFilterCat;
+    // Source filter: only the sources present in the active bank
+    const srcCounts = new Map();
+    for (const pr of rackState.presets) {
+      const k = presetSourceOf(pr);
+      srcCounts.set(k, (srcCounts.get(k) || 0) + 1);
+    }
+    const srcFilterSel = document.getElementById('sel-bank-src-filter');
+    srcFilterSel.innerHTML =
+      `<option value="__all__">All Sources (${rackState.presets.length})</option>` +
+      PRESET_SOURCES.filter(([k]) => srcCounts.has(k))
+        .map(([k, label]) => `<option value="${k}">${label} (${srcCounts.get(k)})</option>`).join('');
+    if (bankFilterSrc !== '__all__' && !srcCounts.has(bankFilterSrc)) bankFilterSrc = '__all__';
+    srcFilterSel.value = bankFilterSrc;
     const favCount = rackState.presets.filter((pr) => pr.favorite).length;
     const favBtn = document.getElementById('btn-bank-fav-filter');
     favBtn.innerHTML = `&#9733; FAVORITES (${favCount})`;
@@ -6909,7 +7024,7 @@ select:focus, input:focus { border-color: var(--amber); }
     if (trimmedQ.length > 0 && trimmedQ.length < 3) {
       const rem = 3 - trimmedQ.length;
       hintEl.textContent = `TYPE ${rem} MORE CHAR${rem === 1 ? '' : 'S'} TO FILTER`;
-    } else if (searchActive || bankFilterCat !== '__all__' || bankFilterFav) {
+    } else if (searchActive || bankFilterCat !== '__all__' || bankFilterSrc !== '__all__' || bankFilterFav) {
       hintEl.textContent = 'FILTER ACTIVE';
     } else {
       hintEl.textContent = '';
@@ -6918,6 +7033,7 @@ select:focus, input:focus { border-color: var(--amber); }
     const filtered = rackState.presets.filter((pr) => {
       const cat = (pr.category || 'User').trim() || 'User';
       if (bankFilterFav && !pr.favorite) return false;
+      if (bankFilterSrc !== '__all__' && presetSourceOf(pr) !== bankFilterSrc) return false;
       if (bankFilterCat !== '__all__' && cat.toLowerCase() !== bankFilterCat.toLowerCase()) {
         return false;
       }
@@ -6959,6 +7075,7 @@ select:focus, input:focus { border-color: var(--amber); }
           <span style="color:var(--amber);flex-shrink:0;">PC ${String(pr.index).padStart(3, '0')}</span>
           <span style="color:var(--text-0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(pr.name)}</span>
           <span class="cat-tag">${escapeHtml(pr.category || 'User')}</span>
+          <span class="src-tag src-${presetSourceOf(pr)}">${(PRESET_SOURCES.find(([k]) => k === presetSourceOf(pr)) || ['', ''])[1].toUpperCase()}</span>
           ${pr.zone_count > 0 ? `<span class="zone-tag">${pr.zone_count}Z</span>` : ''}
         </label>
         <div class="modal-row-actions">
@@ -7750,7 +7867,9 @@ select:focus, input:focus { border-color: var(--amber); }
       syncAllViewsFromChannel();
       if (IS_TAURI) invoke('channel_set_filter', { channel: selectedCh, filter: f });
     };
-    mainFltCanvas.addEventListener('mousedown', (e) => { fltDrag = true; applyFltDrag(e); });
+    mainFltCanvas.addEventListener('mousedown', (e) => { if (oledSpectrumOn) return; fltDrag = true; applyFltDrag(e); });
+    document.getElementById('btn-oled-spectrum').addEventListener('click', () => setOledSpectrum(!oledSpectrumOn));
+    if (oledSpectrumOn) setOledSpectrum(true);
     window.addEventListener('mousemove', (e) => { if (fltDrag) applyFltDrag(e); });
     window.addEventListener('mouseup', () => { fltDrag = false; });
 
@@ -8298,9 +8417,11 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('btn-bank-search-clear').addEventListener('click', () => {
       bankFilterQuery = '';
       bankFilterCat = '__all__';
+      bankFilterSrc = '__all__';
       bankFilterFav = false;
       document.getElementById('inp-bank-search').value = '';
       document.getElementById('sel-bank-cat-filter').value = '__all__';
+      document.getElementById('sel-bank-src-filter').value = '__all__';
       renderBankManagerModal();
     });
     document.getElementById('btn-bank-fav-filter').addEventListener('click', () => {
@@ -8309,6 +8430,10 @@ select:focus, input:focus { border-color: var(--amber); }
     });
     document.getElementById('sel-bank-cat-filter').addEventListener('change', (e) => {
       bankFilterCat = e.target.value || '__all__';
+      renderBankManagerModal();
+    });
+    document.getElementById('sel-bank-src-filter').addEventListener('change', (e) => {
+      bankFilterSrc = e.target.value || '__all__';
       renderBankManagerModal();
     });
     document.getElementById('btn-bank-sel-vis').addEventListener('click', () => {
@@ -8532,6 +8657,106 @@ select:focus, input:focus { border-color: var(--amber); }
         URL.revokeObjectURL(url);
         showToast(`Exported compact list "${b.name}" (${compact.length} presets)`);
       }
+    });
+
+    // ---- SOUND PACKS (.z16 = zip with manifest.json + bank.x3bank.json + bank_samples/) ----
+    let pendingPackPath = null;
+    let packBusy = false;
+    const packCreateBar = document.getElementById('bank-pack-create-bar');
+    const packImportBar = document.getElementById('bank-pack-import-bar');
+    const setPackBusy = (on) => {
+      packBusy = on;
+      ['btn-pack-create-ok', 'btn-pack-import-ok', 'btn-bank-pack-create', 'btn-bank-pack-import']
+        .forEach(id => { document.getElementById(id).disabled = on; });
+    };
+    document.getElementById('btn-bank-pack-create').addEventListener('click', () => {
+      if (!IS_TAURI) { showToast('Sound packs (.z16) are created in the Tauri desktop build'); return; }
+      const b = (rackState.banks || []).find(x => x.id === rackState.active_bank_id);
+      packImportBar.classList.remove('open');
+      document.getElementById('inp-pack-name').value = b ? b.name : '';
+      packCreateBar.classList.add('open');
+      document.getElementById('inp-pack-name').focus();
+    });
+    document.getElementById('btn-pack-create-cancel').addEventListener('click', () => packCreateBar.classList.remove('open'));
+    document.getElementById('btn-pack-create-ok').addEventListener('click', async () => {
+      if (packBusy) return;
+      setPackBusy(true);
+      showToast('Building pack…');
+      try {
+        const out = await invoke('bank_pack_export_dialog', {
+          bankId: rackState.active_bank_id,
+          name: document.getElementById('inp-pack-name').value,
+          author: document.getElementById('inp-pack-author').value,
+          description: document.getElementById('inp-pack-desc').value,
+        });
+        if (out) {
+          packCreateBar.classList.remove('open');
+          showToast(out.missing_samples
+            ? `Pack saved to ${out.path} — ${out.missing_samples} zone sample(s) not found`
+            : `Pack saved to ${out.path}`, !!out.missing_samples);
+        }
+      } catch (err) { showToast(String(err), true); }
+      finally { setPackBusy(false); }
+    });
+    document.getElementById('btn-bank-pack-import').addEventListener('click', async () => {
+      if (!IS_TAURI) { showToast('Sound packs (.z16) are imported in the Tauri desktop build'); return; }
+      if (packBusy) return;
+      try {
+        const pick = await invoke('bank_pack_pick_dialog');
+        if (!pick) return;
+        const m = pick.manifest;
+        pendingPackPath = pick.path;
+        const parts = [`"${m.name}"`, `${m.preset_count} presets`, `${m.sample_count} samples`];
+        if (m.author) parts.push(`by ${m.author}`);
+        const info = document.getElementById('lbl-pack-import-info');
+        info.textContent = `PACK ${parts.join(' · ')}`;
+        info.title = [m.description, (m.categories || []).join(', ')].filter(Boolean).join('\n');
+        const inp = document.getElementById('inp-pack-bank-name');
+        inp.value = m.name;
+        inp.dataset.existing = JSON.stringify(pick.existing_names || []);
+        inp.dispatchEvent(new Event('input'));
+        packCreateBar.classList.remove('open');
+        packImportBar.classList.add('open');
+        inp.focus();
+        inp.select();
+      } catch (err) { showToast(String(err), true); }
+    });
+    document.getElementById('btn-pack-import-cancel').addEventListener('click', () => {
+      pendingPackPath = null;
+      packImportBar.classList.remove('open');
+    });
+    document.getElementById('btn-pack-import-ok').addEventListener('click', async () => {
+      if (packBusy || !pendingPackPath) return;
+      const bankName = document.getElementById('inp-pack-bank-name').value.trim();
+      setPackBusy(true);
+      showToast('Importing pack…');
+      try {
+        rackState = await invoke('bank_pack_import', { path: pendingPackPath, bankName: bankName || null });
+        pendingPackPath = null;
+        packImportBar.classList.remove('open');
+        resetBankFilterAndSelection();
+        renderBankManagerModal();
+        syncMainPanel();
+        const b = (rackState.banks || []).find(x => x.id === rackState.active_bank_id);
+        showToast(`Pack imported as bank "${b ? b.name : bankName}"`);
+      } catch (err) { showToast(String(err), true); }
+      finally { setPackBusy(false); }
+    });
+    ['inp-pack-name', 'inp-pack-author', 'inp-pack-desc'].forEach(id =>
+      document.getElementById(id).addEventListener('keydown', e => {
+        if (e.key === 'Enter') document.getElementById('btn-pack-create-ok').click();
+        if (e.key === 'Escape') packCreateBar.classList.remove('open');
+      }));
+    document.getElementById('inp-pack-bank-name').addEventListener('keydown', e => {
+      if (e.key === 'Enter') document.getElementById('btn-pack-import-ok').click();
+      if (e.key === 'Escape') document.getElementById('btn-pack-import-cancel').click();
+    });
+    document.getElementById('inp-pack-bank-name').addEventListener('input', e => {
+      // warn when the name is taken: the import then adds a " (2)" suffix
+      const taken = JSON.parse(e.target.dataset.existing || '[]')
+        .some(n => n.toLowerCase() === e.target.value.trim().toLowerCase());
+      e.target.style.borderColor = taken ? '#f59e0b' : '';
+      e.target.title = taken ? 'A bank with this name exists: a numeric suffix will be added' : '';
     });
 
     document.getElementById('btn-bank-data-dir').addEventListener('click', async () => {
@@ -10998,17 +11223,38 @@ select:focus, input:focus { border-color: var(--amber); }
     if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     const g = cv.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const set = (id, txt, warn = false) => { const el = document.getElementById(id); el.textContent = txt; el.classList.toggle('warn', warn); };
+    paintSpectrum(g, W, H, a, IS_TAURI ? 'Generate a patch or press ANALYZE' : 'Analysis runs in the desktop app');
+    if (!a) {
+      ['gen-an-centroid', 'gen-an-strong', 'gen-an-oddeven', 'gen-an-inharm'].forEach((id) => set(id, '—'));
+      document.getElementById('gen-an-note').textContent = '';
+      return;
+    }
+    const hn = a.harmonics_db.length;
+    document.getElementById('gen-an-note').textContent = `· ${spectrumNoteLabel(a)}`;
+    const c = a.centroid_hz;
+    set('gen-an-centroid', fmtCentroid(c), c > 3500);
+    set('gen-an-strong', `${a.strong_harmonics} / ${hn}`, a.strong_harmonics > 24);
+    set('gen-an-oddeven', `${a.odd_even_db >= 0 ? '+' : ''}${a.odd_even_db.toFixed(1)} dB`, a.odd_even_db > 15);
+    set('gen-an-inharm', `${a.inharmonic_pct.toFixed(0)}%`, a.inharmonic_pct > 35);
+  }
+
+  const SPEC_NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  function spectrumNoteLabel(a) {
+    return `${SPEC_NOTE_NAMES[a.note % 12]}${Math.floor(a.note / 12) - 1} ${a.f0_hz.toFixed(1)} Hz @ ${Math.round(a.at_ms)} ms`;
+  }
+  function fmtCentroid(c) { return c >= 1000 ? `${(c / 1000).toFixed(2)} kHz` : `${Math.round(c)} Hz`; }
+
+  /** Spectrum (top) + harmonics 1..32 bars (bottom) of an analysis, on a W x H context. */
+  function paintSpectrum(g, W, H, a, emptyMsg) {
     g.clearRect(0, 0, W, H);
     g.font = '9px monospace';
     const specH = Math.round(H * 0.56);
     const harmTop = specH + 14;
     const harmH = H - harmTop - 12;
-    const set = (id, txt, warn = false) => { const el = document.getElementById(id); el.textContent = txt; el.classList.toggle('warn', warn); };
     if (!a) {
       g.fillStyle = '#5b6b80';
-      g.fillText(IS_TAURI ? 'Generate a patch or press ANALYZE' : 'Analysis runs in the desktop app', 10, specH / 2);
-      ['gen-an-centroid', 'gen-an-strong', 'gen-an-oddeven', 'gen-an-inharm'].forEach((id) => set(id, '—'));
-      document.getElementById('gen-an-note').textContent = '';
+      g.fillText(emptyMsg, 10, specH / 2);
       return;
     }
     // spectrum: log frequency, -72..0 dB
@@ -11064,13 +11310,64 @@ select:focus, input:focus { border-color: var(--amber); }
     g.globalAlpha = 1;
     g.fillStyle = '#3b4859';
     [1, 2, 4, 8, 16, 32].forEach((h) => { if (h <= hn) g.fillText(String(h), (h - 1) * bw + 1, H - 2); });
-    const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-    document.getElementById('gen-an-note').textContent = `· ${names[a.note % 12]}${Math.floor(a.note / 12) - 1} ${a.f0_hz.toFixed(1)} Hz @ ${Math.round(a.at_ms)} ms`;
-    const c = a.centroid_hz;
-    set('gen-an-centroid', c >= 1000 ? `${(c / 1000).toFixed(2)} kHz` : `${Math.round(c)} Hz`, c > 3500);
-    set('gen-an-strong', `${a.strong_harmonics} / ${hn}`, a.strong_harmonics > 24);
-    set('gen-an-oddeven', `${a.odd_even_db >= 0 ? '+' : ''}${a.odd_even_db.toFixed(1)} dB`, a.odd_even_db > 15);
-    set('gen-an-inharm', `${a.inharmonic_pct.toFixed(0)}%`, a.inharmonic_pct > 35);
+  }
+
+  // ---------- OLED: SPECTRUM & HARMONICS view (toggle on the filter display) ----------
+  let oledSpectrumOn = localStorage.getItem('z16.oledSpectrum') === '1';
+  let oledAnalysis = null;      // { key, a }
+  let oledAnaTimer = null;
+  let oledAnaBusy = false;
+  /** What the offline render depends on: a re-analysis only when this changes. */
+  function oledAnalysisKey() {
+    const p = rackState.channels[selectedCh].program;
+    const noteSel = document.getElementById('sel-gen-an-note');
+    return JSON.stringify([selectedCh, noteSel ? noteSel.value : 48, p.synth, p.filter, p.env1, p.env2, p.env3, p.lfo1, p.lfo2, p.mod_matrix, p.fx, (p.zones || []).length]);
+  }
+  function drawOledSpectrum(c, schedule) {
+    const g = c.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    const key = oledAnalysisKey();
+    const fresh = oledAnalysis && oledAnalysis.key === key;
+    const a = oledAnalysis ? oledAnalysis.a : null;
+    paintSpectrum(g, c.width, c.height, IS_TAURI ? a : null, IS_TAURI ? 'ANALYZING…' : 'Spectrum runs in the desktop app');
+    document.getElementById('oled-flt-frames').textContent = a && IS_TAURI
+      ? `${spectrumNoteLabel(a).split(' @')[0]} · CTR ${fmtCentroid(a.centroid_hz)}${fresh ? '' : ' …'}`
+      : '—';
+    if (schedule && IS_TAURI && !fresh) scheduleOledAnalysis();
+  }
+  function scheduleOledAnalysis() {
+    clearTimeout(oledAnaTimer);
+    oledAnaTimer = setTimeout(runOledAnalysis, 350);
+  }
+  async function runOledAnalysis() {
+    if (!oledSpectrumOn || !rackState) return;
+    if (oledAnaBusy) { scheduleOledAnalysis(); return; }
+    const key = oledAnalysisKey();
+    if (oledAnalysis && oledAnalysis.key === key) return;
+    oledAnaBusy = true;
+    try {
+      const noteSel = document.getElementById('sel-gen-an-note');
+      const note = noteSel ? (parseInt(noteSel.value, 10) || 48) : 48;
+      const a = await invoke('channel_analyze', { channel: selectedCh, note });
+      oledAnalysis = { key, a };
+    } catch (err) {
+      oledAnalysis = { key, a: null };
+    } finally {
+      oledAnaBusy = false;
+    }
+    const c = document.getElementById('main-filter-canvas');
+    if (oledSpectrumOn && c && performance.now() >= ampEnvPreviewUntil) drawOledSpectrum(c, true);
+  }
+  function setOledSpectrum(on) {
+    oledSpectrumOn = on;
+    localStorage.setItem('z16.oledSpectrum', on ? '1' : '0');
+    const btn = document.getElementById('btn-oled-spectrum');
+    btn.classList.toggle('active', on);
+    const c = document.getElementById('main-filter-canvas');
+    c.classList.toggle('spectrum', on);
+    c.title = on ? 'Preset spectrum (top) and harmonics 1–32 (bottom)' : 'Drag horizontally for Cutoff, vertically for Resonance';
+    if (!on) syncMainPanel();
+    else drawZPlaneCanvas('main-filter-canvas', false);
   }
 
   function auditionCurrentChannel() {
@@ -11419,6 +11716,13 @@ select:focus, input:focus { border-color: var(--amber); }
     initPresetGenerator();
     initSequencerView();
     initPatchBay();
+    initPinMatrix();
+    document.querySelectorAll('[data-matrix-mode]').forEach((b) =>
+      b.addEventListener('click', () => setMatrixMode(b.dataset.matrixMode)));
+    document.getElementById('visual-patch-bay').style.display = matrixMode === 'bay' ? '' : 'none';
+    document.getElementById('visual-pin-matrix').style.display = matrixMode === 'pins' ? '' : 'none';
+    document.getElementById('btn-mode-bay').classList.toggle('active', matrixMode === 'bay');
+    document.getElementById('btn-mode-pins').classList.toggle('active', matrixMode === 'pins');
     wireEvents();
 
     if (IS_TAURI) {

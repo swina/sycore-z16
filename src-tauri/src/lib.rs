@@ -7,6 +7,7 @@ mod modulation_matrix;
 mod sequencer;
 mod sf2_importer;
 mod zip_reader;
+mod zip_writer;
 mod voice_engine;
 mod zplane_filter;
 
@@ -1694,6 +1695,111 @@ async fn bank_export_compact_dialog(
     Ok(Some(exported))
 }
 
+#[derive(serde::Serialize)]
+struct PackExportResult {
+    path: String,
+    missing_samples: usize,
+}
+
+/// CREATE PACK: asks where to save the `.z16` and builds it from `bank_id`.
+#[tauri::command]
+async fn bank_pack_export_dialog(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    bank_id: String,
+    name: String,
+    author: String,
+    description: String,
+) -> Result<Option<PackExportResult>, String> {
+    let base = if name.trim().is_empty() { bank_id.clone() } else { name.trim().to_string() };
+    let default_name = format!(
+        "{}.z16",
+        base.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect::<String>()
+    );
+    let app_clone = app.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app_clone
+            .dialog()
+            .file()
+            .set_file_name(default_name)
+            .add_filter("SY.CORE Z-16 Sound Pack (.z16)", &["z16"])
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|e| format!("Dialog error: {}", e))?;
+    let Some(file_path) = picked else {
+        return Ok(None);
+    };
+    let mut path_buf = file_path
+        .into_path()
+        .map_err(|e| format!("Invalid pack path: {}", e))?;
+    if !path_buf.extension().map(|e| e.eq_ignore_ascii_case("z16")).unwrap_or(false) {
+        path_buf.set_extension("z16");
+    }
+    let bank = Arc::clone(&state.bank);
+    let (path, missing_samples) = tauri::async_runtime::spawn_blocking(move || {
+        lock_unpoisoned(&bank).export_pack_to_path(&bank_id, &path_buf, &name, &author, &description)
+    })
+    .await
+    .map_err(|e| format!("Pack export task failed: {}", e))??;
+    Ok(Some(PackExportResult { path, missing_samples }))
+}
+
+#[derive(serde::Serialize)]
+struct PackPick {
+    path: String,
+    manifest: bank_manager::PackManifest,
+    existing_names: Vec<String>,
+}
+
+/// IMPORT PACK, step 1: picks a `.z16` and returns its manifest (for the rename prompt).
+#[tauri::command]
+async fn bank_pack_pick_dialog(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<PackPick>, String> {
+    let app_clone = app.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app_clone
+            .dialog()
+            .file()
+            .add_filter("SY.CORE Z-16 Sound Pack (.z16, .zip)", &["z16", "Z16", "zip", "ZIP"])
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("Dialog error: {}", e))?;
+    let Some(file_path) = picked else {
+        return Ok(None);
+    };
+    let path_buf = file_path
+        .into_path()
+        .map_err(|e| format!("Invalid pack path: {}", e))?;
+    let p = path_buf.clone();
+    let manifest = tauri::async_runtime::spawn_blocking(move || BankManager::read_pack_manifest(&p))
+        .await
+        .map_err(|e| format!("Pack read task failed: {}", e))??;
+    let existing_names = lock_unpoisoned(&state.bank).list_banks().into_iter().map(|b| b.name).collect();
+    Ok(Some(PackPick { path: path_buf.to_string_lossy().to_string(), manifest, existing_names }))
+}
+
+/// IMPORT PACK, step 2: imports the picked `.z16` as a new bank named `bank_name`.
+#[tauri::command]
+async fn bank_pack_import(
+    state: State<'_, AppState>,
+    path: String,
+    bank_name: Option<String>,
+) -> Result<FullRackState, String> {
+    let audio = Arc::clone(&state.audio);
+    let bank = Arc::clone(&state.bank);
+    let default_data_dir = state.default_data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<FullRackState, String> {
+        lock_unpoisoned(&bank).import_pack_from_path(std::path::Path::new(&path), bank_name.as_deref())?;
+        Ok(snapshot_rack_parts(&audio, &bank, &default_data_dir))
+    })
+    .await
+    .map_err(|e| format!("Pack import task failed: {}", e))?
+}
+
 #[tauri::command]
 async fn bank_set_data_dir_dialog(
     app: AppHandle,
@@ -2321,6 +2427,9 @@ pub fn run() {
             bank_export_dialog,
             bank_export_compact_dialog,
             bank_import_dialog,
+            bank_pack_export_dialog,
+            bank_pack_pick_dialog,
+            bank_pack_import,
             bank_set_data_dir_dialog,
             bank_reset_data_dir,
             preset_load_to_channel,

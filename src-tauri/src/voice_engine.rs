@@ -619,6 +619,50 @@ pub struct ChannelProgram {
     /// (not "the preset's sequence" until edited or saved).
     #[serde(default)]
     pub seq_inherited: bool,
+    /// Where the preset comes from: "synth", "e4b", "sf2", "sfz", "wav" (empty in presets
+    /// saved before this field: see `preset_source_kind`).
+    #[serde(default)]
+    pub source: String,
+}
+
+/// Source kind of a preset for the bank manager filter: the stored `source`, or (older
+/// presets) derived from the zones' sample references and the import category.
+pub fn preset_source_kind<'a>(
+    source: &str,
+    category: &str,
+    sample_paths: impl Iterator<Item = &'a str>,
+) -> &'static str {
+    match source.trim().to_ascii_lowercase().as_str() {
+        "synth" => return "synth",
+        "e4b" => return "e4b",
+        "sf2" => return "sf2",
+        "sfz" => return "sfz",
+        "wav" => return "wav",
+        _ => {}
+    }
+    let mut any_zone = false;
+    for p in sample_paths {
+        any_zone = true;
+        let l = p.to_ascii_lowercase();
+        if let Some((bank, _)) = l.rsplit_once("#s") {
+            return if bank.ends_with(".sf2") { "sf2" } else { "e4b" };
+        }
+    }
+    if !any_zone {
+        return "synth";
+    }
+    match category.trim().to_ascii_lowercase().as_str() {
+        "e4b" => "e4b",
+        "sf2" => "sf2",
+        "sfz" => "sfz",
+        _ => "wav",
+    }
+}
+
+impl ChannelProgram {
+    pub fn source_kind(&self) -> &'static str {
+        preset_source_kind(&self.source, &self.category, self.zones.iter().map(|z| z.sample_path.as_str()))
+    }
 }
 
 impl Default for ChannelProgram {
@@ -642,6 +686,7 @@ impl Default for ChannelProgram {
             sequence: Default::default(),
             seq_armed: false,
             seq_inherited: false,
+            source: String::new(),
         }
     }
 }
@@ -1974,6 +2019,7 @@ pub fn import_wav_folder(dir: &Path) -> Result<ChannelProgram, String> {
     let mut prog = ChannelProgram::default();
     prog.name = folder_name;
     prog.category = "WAV Multi".to_string();
+    prog.source = "wav".to_string();
     prog.synth.use_samples = true;
     prog.filter.cutoff_hz = 16000.0;
     prog.filter.resonance = 0.08;
@@ -2144,6 +2190,7 @@ pub fn import_sfz_file(path: &Path) -> Result<ChannelProgram, String> {
         .unwrap_or("SFZ Program")
         .to_string();
     prog.category = "SFZ".to_string();
+    prog.source = "sfz".to_string();
     prog.synth.use_samples = true;
     prog.filter.cutoff_hz = global_blk.cutoff.unwrap_or(16000.0).clamp(20.0, 20000.0);
     prog.filter.resonance = global_blk.resonance.unwrap_or(0.08).clamp(0.0, 0.95);
@@ -2562,5 +2609,21 @@ mod limiter_tests {
             assert!((out[n] - input[n - LIMITER_LOOKAHEAD]).abs() < 1e-6);
         }
         assert!(lim.process(f32::NAN, f32::INFINITY, ceiling).0.is_finite());
+    }
+}
+
+#[cfg(test)]
+mod source_kind_tests {
+    use super::preset_source_kind as k;
+
+    #[test]
+    fn stored_or_derived_source() {
+        assert_eq!(k("SFZ", "Pad", std::iter::empty()), "sfz");
+        assert_eq!(k("", "Pad", std::iter::empty()), "synth");
+        assert_eq!(k("", "Pad", ["C:/x/Bank.E4B#S12"].into_iter()), "e4b");
+        assert_eq!(k("", "Pad", ["C:/x/Font.sf2#S3"].into_iter()), "sf2");
+        assert_eq!(k("", "SFZ", ["piano/c4.flac"].into_iter()), "sfz");
+        assert_eq!(k("", "E4B", ["Bank_samples/a.wav"].into_iter()), "e4b");
+        assert_eq!(k("", "Keys", ["a.wav"].into_iter()), "wav");
     }
 }
