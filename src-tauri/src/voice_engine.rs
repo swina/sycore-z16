@@ -1,6 +1,6 @@
 use crate::modulation_matrix::{
     evaluate_mod_matrix, DadsrEnvelope, EnvParams, LfoParams, LfoState, ModInputs, ModMatrixSlot,
-    ModTotals, MOD_SLOTS, NUM_MACROS,
+    ModDest, ModSource, ModTotals, MOD_SLOTS, NUM_MACROS,
 };
 use crate::zplane_filter::{ZPlaneFilter, ZPlaneParams};
 use crossbeam_channel::Sender;
@@ -301,6 +301,11 @@ pub fn slide_ms_from_pos(pos: f32) -> f32 {
     SLIDE_MAX_MS * pos.clamp(0.0, 1.0).powf(SLIDE_POS_CURVE)
 }
 const SLIDE_POS_CURVE: f32 = 2.6;
+
+/// Inverse of `slide_ms_from_pos`: knob position (0..1) of a SLIDE time.
+pub fn slide_pos_from_ms(ms: f32) -> f32 {
+    (ms.clamp(0.0, SLIDE_MAX_MS) / SLIDE_MAX_MS).powf(1.0 / SLIDE_POS_CURVE)
+}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub enum VoiceMode {
@@ -744,6 +749,17 @@ impl ChannelCtrl {
         let ms = if self.porta_ms >= 0.0 { self.porta_ms } else { synth.slide_ms };
         ms.clamp(0.0, SLIDE_MAX_MS)
     }
+
+    /// `slide_ms` with the `SlideTime` cords applied (`pos_off` = summed knob-position offset).
+    /// CC 65 Off still wins.
+    #[inline]
+    pub fn slide_ms_mod(&self, synth: &SynthConfig, pos_off: f32) -> f32 {
+        let ms = self.slide_ms(synth);
+        if pos_off == 0.0 || !self.porta_on {
+            return ms;
+        }
+        slide_ms_from_pos(slide_pos_from_ms(ms) + pos_off)
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1060,7 +1076,7 @@ impl VoiceShard {
                     );
 
                     if v.glide_semi != 0.0 {
-                        let slide_ms = ctrl.slide_ms(&prog.synth);
+                        let slide_ms = ctrl.slide_ms_mod(&prog.synth, v.cached_mod.slide_pos);
                         let time = slide_ms.max(1.0) * 0.001;
                         if prog.synth.slide_curve == SlideCurve::Linear {
                             // constant time: the whole distance in SLIDE ms
@@ -1311,7 +1327,25 @@ impl VoicePool {
         let vel = (velocity_u7 as f32) / 127.0;
         let ch = ch_idx.min(15);
         let s = &prog.synth;
-        let slide_ms = ctrl.slide_ms(s);
+        let mut slide_ms = ctrl.slide_ms(s);
+        // SlideTime cords decide at the note whether it glides (Velocity / Key / macros / wheel)
+        if prog.mod_matrix.iter().any(|m| m.dest == ModDest::SlideTime && m.source != ModSource::Off) {
+            let mod_in = ModInputs {
+                velocity: vel,
+                key_track: ((note as f32) - 60.0) / 60.0,
+                mod_wheel: ctrl.mod_wheel,
+                aftertouch: ctrl.aftertouch,
+                env1: 0.0,
+                env2: 0.0,
+                env3: 0.0,
+                lfo1: 0.0,
+                lfo2: 0.0,
+                macros,
+                seq: &ctrl.seq_params,
+                seq_routes: &prog.sequence.p_routes,
+            };
+            slide_ms = ctrl.slide_ms_mod(s, evaluate_mod_matrix(&prog.mod_matrix, &mod_in).slide_pos);
+        }
         self.mono_cfg[ch] = (s.voice_mode, slide_ms, s.slide_mode);
         let slide = slide_ms >= 0.5;
         let mut glide_from = f32::NAN;
@@ -2547,6 +2581,33 @@ mod mono_slide_tests {
         assert_eq!(ctrl.slide_ms(&prog.synth), 0.0);
         prog.synth.slide_curve = SlideCurve::Linear;
         assert_eq!(prog.synth.slide_curve, SlideCurve::Linear);
+    }
+
+    #[test]
+    fn slide_time_cord_enables_and_scales_slide() {
+        // knob-curve offset: round trip and clamping
+        assert!((slide_ms_from_pos(slide_pos_from_ms(440.0)) - 440.0).abs() < 0.01);
+        let (mut p, mut prog, mut ctrl) = setup(VoiceMode::Poly, 0.0, SlideMode::Always);
+        assert_eq!(ctrl.slide_ms_mod(&prog.synth, 0.5), slide_ms_from_pos(0.5));
+        assert_eq!(ctrl.slide_ms_mod(&prog.synth, -1.0), 0.0);
+        assert!((ctrl.slide_ms_mod(&prog.synth, 2.0) - SLIDE_MAX_MS).abs() < 1e-3);
+
+        // SLIDE knob at 0 + Velocity -> SlideTime: a loud note glides, a soft one does not
+        prog.mod_matrix[0] = ModMatrixSlot { source: ModSource::Velocity, amount: 0.6, dest: ModDest::SlideTime };
+        let m = [0.0; NUM_MACROS];
+        p.note_on(0, 60, 127, &prog, &ctrl, false, &m, 48000.0);
+        p.note_off(0, 60, false);
+        p.note_on(0, 72, 127, &prog, &ctrl, false, &m, 48000.0);
+        assert!((sounding(&p)[0].1 + 12.0).abs() < 1e-4);
+        p.note_off(0, 72, false);
+        p.note_on(0, 60, 0, &prog, &ctrl, false, &m, 48000.0); // vel 0 = note off: nothing
+        prog.mod_matrix[0].amount = 0.0;
+        p.note_on(0, 64, 100, &prog, &ctrl, false, &m, 48000.0);
+        assert_eq!(sounding(&p), vec![(64, 0.0)]);
+
+        // CC 65 Off still wins over the cord
+        ctrl.porta_on = false;
+        assert_eq!(ctrl.slide_ms_mod(&prog.synth, 1.0), 0.0);
     }
 
     #[test]

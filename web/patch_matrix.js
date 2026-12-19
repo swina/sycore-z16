@@ -55,6 +55,7 @@
     { id: "SynthDetune", label: "Osc Detune", group: "Oscillators & Voice", color: "#6366f1" },
     { id: "SynthFmAmount", label: "FM Amount", group: "Oscillators & Voice", color: "#8b5cf6" },
     { id: "SynthFmRatio", label: "FM Ratio", group: "Oscillators & Voice", color: "#7c3aed" },
+    { id: "SlideTime", label: "Slide Time", group: "Oscillators & Voice", color: "#0ea5e9" },
     { id: "Lfo1Rate", label: "LFO 1 Rate", group: "Modulation", color: "#ec4899" },
     { id: "Lfo2Rate", label: "LFO 2 Rate", group: "Modulation", color: "#d946ef" },
     { id: "AuxASend", label: "Master FX 1 (Aux A)", group: "Effects & Sends", color: "#10b981" },
