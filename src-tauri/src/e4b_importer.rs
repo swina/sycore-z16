@@ -258,6 +258,7 @@ pub fn parse_e4b_bank(path: &Path) -> Result<ParsedE4bBank, String> {
         let mut prog = ChannelProgram::default();
         prog.name = bank_name.clone();
         prog.category = "E4B".to_string();
+        prog.source = "e4b".to_string();
         prog.synth.use_samples = !zones.is_empty();
         prog.zones = zones;
         preset_infos.push(E4bPresetInfo {
@@ -522,6 +523,7 @@ fn build_program(
     let mut prog = ChannelProgram::default();
     prog.name = preset.name.clone();
     prog.category = "E4B".to_string();
+    prog.source = "e4b".to_string();
 
     let mut zones: Vec<KeyZone> = Vec::new();
     let mut missing = 0usize;

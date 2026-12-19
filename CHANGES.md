@@ -2,6 +2,50 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-19 · main — MOD MATRIX: PIN MATRIX view
+
+- New PIN MATRIX view (`web/pin_matrix.js`) next to PATCH BAY and CLASSIC: sources × destinations
+  grid (S/D codes, cord-to-cord `C01…` columns), pin size = depth, hollow = negative. Click
+  crossing = patch, click = select, double-click = unpatch, drag / wheel / footer slider =
+  depth, 0 / invert / unpatch buttons, SHOW USED / ALL; cascade removal of cords targeting a
+  removed cord.
+- Header buttons PATCH BAY / PIN MATRIX / CLASSIC on both MOD MATRIX pages; visual mode kept in
+  localStorage. Patch bay and pin matrix share one edit path (`applyVisualMatrix`) and the
+  catalog (`window.Z16ModCatalog` exported by `patch_matrix.js`).
+
+## 2026-12-19 · main — Bank manager: preset source filter
+
+- New SOURCE dropdown next to the category filter: All / Synth / E4B / SF2 / SFZ / WAV (only
+  sources present in the bank, with counts); colored source tag on each preset row.
+- `ChannelProgram.source` (saved with the preset) set by the E4B, SF2, SFZ and WAV-folder
+  importers and the factory presets; older presets derive it from `#S` sample references /
+  import category (`preset_source_kind`, mirrored in JS for browser mode).
+- `PresetSummary.source` sent to the UI. Test: `source_kind_tests`.
+
+## 2026-12-19 · main — Sound packs (.z16)
+
+- Bank manager: **CREATE PACK** builds a `.z16` (zip: `manifest.json` + `bank.x3bank.json` +
+  `bank_samples/`) from the active bank, with pack name / author / description; all samples
+  collected (E4B/SF2 rendered to WAV), missing ones counted in the toast.
+- **IMPORT PACK** reads the manifest first, then imports as a new bank with an editable name
+  (amber warning + ` (2)` suffix when taken); samples copied to `banks/<id>_samples/`, unknown
+  categories added. Zip-slip safe extraction to a temp folder.
+- New `zip_writer.rs` (deflate/stored, CRC32, no new dependency); Tauri commands
+  `bank_pack_export_dialog`, `bank_pack_pick_dialog`, `bank_pack_import`.
+- Sample collection no longer overwrites two different samples with the same file name
+  (numeric suffix).
+- Tests: zip writer round trip, pack export → import with rename, archive path safety.
+
+## 2026-12-18 · main — OLED: SPECTRUM & HARMONICS view
+
+- SPECTRUM button in the OLED filter display header: the canvas shows the preset's spectrum +
+  harmonics 1–32 (offline engine render, `channel_analyze`, same note as PRESET GEN) instead
+  of the Z-Plane curve; header shows note / f0 / centroid. Re-analysis debounced (350 ms) and
+  only when synth / filter / envs / LFOs / matrix / FX / zones change. AMP ENV preview still
+  overrides it while ENV knobs move. Cutoff/res drag disabled in this view; state kept in
+  localStorage.
+- Spectrum drawing shared between PRESET GEN and the OLED (`paintSpectrum`).
+
 ## 2026-12-18 · main — EXPORT LIST: Program Change list format
 
 - EXPORT LIST (bank manager) now writes, per preset,

@@ -196,6 +196,7 @@ On the right of the OLED, a real-time spectral curve plots the interpolated 6/12
 
 - **Click and drag horizontally** across the filter canvas to sweep **Filter Cutoff** (`20 Hz – 20 kHz` logarithmic).
 - **Click and drag vertically** across the filter canvas to adjust **Resonance** (`0% – 95%`).
+- **SPECTRUM** (button in the display header) — switches the canvas to the preset's **spectrum** (top, log frequency, amber ticks on the note's harmonics, dashed centroid) and **harmonics 1–32** (bottom bars, odd amber / even cyan): one note rendered offline through the whole preset, as in PRESET GEN › SPECTRUM & HARMONICS (same analysis note). The header shows note, f0 and centroid. It re-analyses by itself shortly after a sound parameter changes; while the ENV knobs move the AMP envelope still appears, then the spectrum returns. Dragging is off in this view; click SPECTRUM again for the filter curve. The choice is remembered. Desktop app only.
 
 ### Parameter Knobs & MIDI A–P Knobs
 
@@ -450,6 +451,16 @@ Each preset can load up to **2 independent stereo insert processors** wired in s
 
 Each channel has a **24-slot Modulation Matrix** (`Coord 01` – `Coord 24`) modeled directly on the E-MU Emulator Cord engine, shown in 3 columns of 8 cords; each cord's **AMOUNT** is an encoder (drag vertically, `Shift` = fine, wheel = step, double-click = 0). Presets saved with 16 cords load with the extra 8 empty. Every slot links a **Source** to a **Destination** with a bipolar **Amount** (`-100%` to `+100%`).
 
+### Views: PATCH BAY · PIN MATRIX · CLASSIC
+The same 24 cords can be edited in three views (buttons in the page header; the visual mode you used last is remembered):
+- **PATCH BAY** — sources on the left, destinations on the right, a cable for each cord; drag the depth pill on the selected cable.
+- **PIN MATRIX** — a grid with sources as rows (`S01…`) and destinations as columns (`D01…`, plus `C01…` columns for each active cord, for cord-to-cord). A pin at a crossing is a cord: its size shows the depth, a hollow ring means a negative amount, `×2` marks two cords on the same crossing.
+  - Click an empty crossing to patch (first free cord, +45%); click a pin to select it (row and column are highlighted); double-click a pin to unpatch.
+  - Depth: drag a pin up/down, mouse wheel over it (`Shift` = ±10%), or the footer slider; **0** resets, **±** inverts, **UNPATCH** removes it.
+  - **SHOW USED / ALL**: only the sources and destinations in use, or the full catalog grouped by section.
+  - Removing a cord also removes the cords that were modulating it.
+- **CLASSIC** — the 3 × 8 cord table with source / amount encoder / destination per row.
+
 ### Available Sources (25)
 - **Performance**: `Velocity`, `KeyTrack`, `ModWheel CC1`, `Aftertouch`
 - **Envelopes**: `Env 1 (Amp)`, `Env 2 (Filter)`, `Env 3 (Aux)`
@@ -532,9 +543,16 @@ Click **BANKS & PRESETS** (or the OLED preset title) to open the full **Bank & P
 - **Import / Merge Banks**: Import external `.x3bank.json` or `.E4B` banks as a new bank or merge them into an existing bank.
 - **Save Preset to Bank**: Store edited or newly generated patches into the active bank with a custom name and category.
 
+### Sound Packs (`.z16`)
+A sound pack is one ready-to-share file holding a whole bank **and all its samples**.
+- **CREATE PACK**: Builds a pack from the active bank. Enter the pack name (defaults to the bank name), optional author and description, then **SAVE .Z16** and pick where to save it. Sample files are copied, samples coming from `.E4B` / `.SF2` sources are rendered to WAV. If some zone samples cannot be found, the toast reports how many.
+- **IMPORT PACK**: Pick a `.z16` (a plain `.zip` with the same layout is accepted too). The bar shows the pack name, preset and sample counts and author (hover for description and categories); edit the **bank name** to rename it, then **IMPORT**. The pack becomes a new bank (its samples go to `banks/<bank>_samples/`); if the name is taken, the field turns amber and a ` (2)` suffix is added. Categories used by the pack that you don't have are added to the category list.
+- **Format**: zip with `manifest.json` (name, author, description, counts, categories, app version), `bank.x3bank.json` and `bank_samples/`. Paths inside the archive cannot escape the import folder.
+
 ### Search, Category Filter & Bulk Category Assignment
 - **Find Search Input (Min. 3 Characters)**: Type 3 or more characters to instantly filter the preset list by preset name or category; click **Clear (`×`)** to reset.
 - **Category Filter Dropdown**: Filter the bank list to show **All Categories** or only presets matching a specific category. Works in combination with the text search.
+- **Source Filter Dropdown**: Show **All Sources** or only presets of one kind — **Synth** (oscillators, no samples), **E4B**, **SF2**, **SFZ** or **WAV** (WAV folder / other samples). Only the sources present in the bank are listed, with counts; each row shows a colored source tag. Combines with category, search and favorites. Presets saved before this version get their source from their samples (E4B / SF2 references) or their import category.
 - **Multi-Selection (`SELECT ALL` / `DESELECT ALL`)**:
   - Check individual presets, or hold **`Shift` + Click** to select a contiguous range.
   - **SELECT ALL** selects every preset currently visible under the active search/category filter.

@@ -609,4 +609,12 @@
   }
 
   window.Z16PatchBay = PatchMatrixBay;
+  // Shared source / destination catalog (after the host merge) for the other matrix views
+  window.Z16ModCatalog = {
+    sources: () => Z16_SOURCES,
+    dests: () => Z16_BASE_DESTS,
+    normalizeCoordId: normalizeCoordId,
+    getCoordIndex: getCoordIndex,
+    maxCords: MAX_CORDS
+  };
 })();

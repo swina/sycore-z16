@@ -22,6 +22,9 @@ pub struct PresetSummary {
     pub zone_count: usize,
     #[serde(default)]
     pub favorite: bool,
+    /// "synth" | "e4b" | "sf2" | "sfz" | "wav" (bank manager source filter)
+    #[serde(default)]
+    pub source: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -38,7 +41,15 @@ struct PresetMetaLite {
     #[serde(default)]
     category: String,
     #[serde(default)]
-    zones: Vec<serde::de::IgnoredAny>,
+    source: String,
+    #[serde(default)]
+    zones: Vec<ZoneMetaLite>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ZoneMetaLite {
+    #[serde(default)]
+    sample_path: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -74,6 +85,36 @@ pub struct MultiSetup {
     pub bus_config: BusMatrixConfig,
     pub macros: Vec<MacroControl>,
 }
+
+/// `manifest.json` at the root of a `.z16` sound pack (a zip holding the bank JSON and
+/// its samples).
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct PackManifest {
+    #[serde(default)]
+    pub format: String,
+    #[serde(default)]
+    pub version: u32,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub preset_count: usize,
+    #[serde(default)]
+    pub sample_count: usize,
+    #[serde(default)]
+    pub categories: Vec<String>,
+    #[serde(default)]
+    pub app_version: String,
+    /// Bank JSON inside the archive
+    #[serde(default)]
+    pub bank_file: String,
+}
+
+pub const PACK_FORMAT: &str = "sycore-z16-pack";
+pub const PACK_BANK_FILE: &str = "bank.x3bank.json";
 
 pub const FACTORY_BANK_ID: &str = "00_Factory_Bank";
 
@@ -952,6 +993,203 @@ impl BankManager {
         self.merge_programs_into_bank(&target_id, &programs, collect_samples)
     }
 
+    /// Builds a `.z16` sound pack from a bank: zip with `manifest.json`, `bank.x3bank.json`
+    /// and every sample (files copied, E4B/SF2 samples rendered to WAV) in `bank_samples/`.
+    /// Returns (written path, zones whose sample could not be found).
+    pub fn export_pack_to_path(
+        &self,
+        bank_id: &str,
+        dest_path: &Path,
+        name: &str,
+        author: &str,
+        description: &str,
+    ) -> Result<(String, usize), String> {
+        let mut bank = self.read_bank_by_id(bank_id)?;
+        let tmp = unique_temp_dir("sycore_pack_out");
+        fs::create_dir_all(&tmp).map_err(|e| format!("Failed to create temp folder: {}", e))?;
+        let result = (|| -> Result<usize, String> {
+            let json_path = tmp.join(PACK_BANK_FILE);
+            let samples_prefix = "bank_samples/";
+            let mut missing = 0usize;
+            let mut categories: Vec<String> = Vec::new();
+            for prog in &mut bank.presets {
+                rehydrate_program_samples(prog, &self.banks_dir);
+                collect_zone_samples(prog, &json_path)?;
+                missing += prog
+                    .zones
+                    .iter()
+                    .filter(|z| !z.sample_path.is_empty() && !z.sample_path.starts_with(samples_prefix))
+                    .count();
+                let cat = prog.category.trim();
+                if !cat.is_empty() && !categories.iter().any(|c| c.eq_ignore_ascii_case(cat)) {
+                    categories.push(cat.to_string());
+                }
+            }
+            let pack_name = if name.trim().is_empty() { bank.name.clone() } else { name.trim().to_string() };
+            bank.name = pack_name.clone();
+            let json = serde_json::to_string_pretty(&bank)
+                .map_err(|e| format!("Failed to serialize bank: {}", e))?;
+            fs::write(&json_path, json).map_err(|e| format!("Failed to write bank: {}", e))?;
+
+            let mut items: Vec<(String, PathBuf)> = vec![(PACK_BANK_FILE.to_string(), json_path)];
+            let samples_dir = tmp.join("bank_samples");
+            if let Ok(entries) = fs::read_dir(&samples_dir) {
+                let mut files: Vec<PathBuf> =
+                    entries.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect();
+                files.sort();
+                for f in files {
+                    let fname = f.file_name().and_then(|s| s.to_str()).unwrap_or("sample.wav").to_string();
+                    items.push((format!("{}{}", samples_prefix, fname), f));
+                }
+            }
+            let manifest = PackManifest {
+                format: PACK_FORMAT.to_string(),
+                version: 1,
+                name: pack_name,
+                author: author.trim().to_string(),
+                description: description.trim().to_string(),
+                preset_count: bank.presets.len(),
+                sample_count: items.len() - 1,
+                categories,
+                app_version: env!("CARGO_PKG_VERSION").to_string(),
+                bank_file: PACK_BANK_FILE.to_string(),
+            };
+            let manifest_path = tmp.join("manifest.json");
+            fs::write(
+                &manifest_path,
+                serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| format!("Failed to write manifest: {}", e))?;
+            items.insert(0, ("manifest.json".to_string(), manifest_path));
+            crate::zip_writer::write_zip(dest_path, &items)?;
+            Ok(missing)
+        })();
+        let _ = fs::remove_dir_all(&tmp);
+        Ok((dest_path.to_string_lossy().to_string(), result?))
+    }
+
+    /// Reads the manifest of a `.z16` pack (rebuilt from the bank JSON when absent).
+    pub fn read_pack_manifest(src_path: &Path) -> Result<PackManifest, String> {
+        let zip = crate::zip_reader::ZipArchive::open(src_path)?;
+        if let Some(e) = zip.entries.iter().find(|e| e.name == "manifest.json") {
+            if let Ok(m) = serde_json::from_slice::<PackManifest>(&zip.read(e)?) {
+                if m.format == PACK_FORMAT {
+                    return Ok(m);
+                }
+            }
+        }
+        let e = zip
+            .entries
+            .iter()
+            .find(|e| e.name.ends_with(".x3bank.json"))
+            .ok_or_else(|| "Not a SY.CORE Z-16 pack: no bank inside".to_string())?;
+        let meta: PresetBankMetaLite = serde_json::from_slice(&zip.read(e)?)
+            .map_err(|err| format!("Invalid bank JSON in pack: {}", err))?;
+        let mut categories: Vec<String> = Vec::new();
+        for p in &meta.presets {
+            let c = p.category.trim();
+            if !c.is_empty() && !categories.iter().any(|x| x.eq_ignore_ascii_case(c)) {
+                categories.push(c.to_string());
+            }
+        }
+        Ok(PackManifest {
+            format: PACK_FORMAT.to_string(),
+            version: 1,
+            name: if meta.name.trim().is_empty() { meta.id } else { meta.name },
+            preset_count: meta.presets.len(),
+            sample_count: zip.entries.iter().filter(|x| !x.name.ends_with('/') && !x.name.ends_with(".json")).count(),
+            categories,
+            bank_file: e.name.clone(),
+            ..Default::default()
+        })
+    }
+
+    /// Imports a `.z16` pack as a new bank named `bank_name` (pack name when empty; a
+    /// " (2)"-style suffix is added if a bank with that name exists). Samples are copied to
+    /// `banks/<id>_samples/`, unknown categories are added to the category list.
+    pub fn import_pack_from_path(
+        &mut self,
+        src_path: &Path,
+        bank_name: Option<&str>,
+    ) -> Result<(BankInfo, usize), String> {
+        let manifest = Self::read_pack_manifest(src_path)?;
+        let zip = crate::zip_reader::ZipArchive::open(src_path)?;
+        let tmp = unique_temp_dir("sycore_pack_in");
+        fs::create_dir_all(&tmp).map_err(|e| format!("Failed to create temp folder: {}", e))?;
+        let result = (|| -> Result<(BankInfo, usize), String> {
+            for entry in &zip.entries {
+                if entry.name.ends_with('/') {
+                    continue;
+                }
+                let Some(rel) = safe_archive_path(&entry.name) else {
+                    continue; // absolute or "..": never written outside the temp folder
+                };
+                let out = tmp.join(rel);
+                if let Some(parent) = out.parent() {
+                    fs::create_dir_all(parent).map_err(|e| format!("Failed to extract pack: {}", e))?;
+                }
+                fs::write(&out, zip.read(entry)?).map_err(|e| format!("Failed to extract pack: {}", e))?;
+            }
+            let bank_json = safe_archive_path(&manifest.bank_file)
+                .map(|r| tmp.join(r))
+                .filter(|p| p.is_file())
+                .ok_or_else(|| "Pack bank file is missing".to_string())?;
+            let text = fs::read_to_string(&bank_json).map_err(|e| format!("Failed to read pack bank: {}", e))?;
+            let bank: PresetBank =
+                serde_json::from_str(&text).map_err(|e| format!("Invalid bank JSON in pack: {}", e))?;
+            let json_dir = bank_json.parent().unwrap_or(&tmp).to_path_buf();
+            let mut programs = bank.presets;
+            for prog in &mut programs {
+                // absolute paths into the extracted folder, so the samples are copied as they are
+                for z in &mut prog.zones {
+                    if z.sample_path.is_empty() || z.sample_path.contains("#S") {
+                        continue;
+                    }
+                    let rel = Path::new(&z.sample_path);
+                    if rel.is_relative() {
+                        let abs = json_dir.join(rel);
+                        if abs.is_file() {
+                            z.sample_path = abs.to_string_lossy().to_string();
+                        }
+                    }
+                }
+                rehydrate_program_samples(prog, &json_dir);
+            }
+
+            let wanted = bank_name
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| if manifest.name.trim().is_empty() { bank.name.clone() } else { manifest.name.clone() });
+            let display = self.unique_bank_name(&wanted);
+            let id = self.create_bank(&display)?.id;
+
+            let mut cats_changed = false;
+            for prog in &programs {
+                let c = prog.category.trim();
+                if !c.is_empty() && !self.categories.iter().any(|x| x.eq_ignore_ascii_case(c)) {
+                    self.categories.push(c.to_string());
+                    cats_changed = true;
+                }
+            }
+            if cats_changed {
+                self.save_categories()?;
+            }
+            self.merge_programs_into_bank(&id, &programs, true)
+        })();
+        let _ = fs::remove_dir_all(&tmp);
+        result
+    }
+
+    /// `name`, or `name (2)`, `name (3)`… when a bank already has that display name.
+    fn unique_bank_name(&self, name: &str) -> String {
+        let existing: Vec<String> = self.list_banks().into_iter().map(|b| b.name).collect();
+        let taken = |n: &str| existing.iter().any(|e| e.eq_ignore_ascii_case(n));
+        if !taken(name) {
+            return name.to_string();
+        }
+        (2..).map(|i| format!("{} ({})", name, i)).find(|n| !taken(n)).unwrap()
+    }
+
     pub fn list_presets(&self) -> Vec<PresetSummary> {
         let favs = self.load_favorites();
         let mut out = self.list_presets_raw();
@@ -1017,6 +1255,12 @@ impl BankManager {
                     is_factory: is_fact_bank && idx < self.factory_presets.len(),
                     zone_count: prog.zones.len(),
                     favorite: false,
+                    source: crate::voice_engine::preset_source_kind(
+                        &prog.source,
+                        &prog.category,
+                        prog.zones.iter().map(|z| z.sample_path.as_str()),
+                    )
+                    .to_string(),
                 })
                 .collect();
         }
@@ -1032,6 +1276,7 @@ impl BankManager {
                 is_factory: true,
                 zone_count: prog.zones.len(),
                 favorite: false,
+                source: prog.source_kind().to_string(),
             })
             .collect()
     }
@@ -1268,8 +1513,22 @@ fn collect_zone_samples(prog: &mut ChannelProgram, target_json: &Path) -> Result
                 .file_name()
                 .and_then(|s| s.to_str())
                 .unwrap_or("sample.wav");
-            let dest = samples_dir.join(fname);
-            if dest != src {
+            // same file name from another folder: keep both (suffix), never overwrite
+            let src_len = fs::metadata(src).map(|m| m.len()).ok();
+            let mut fname = fname.to_string();
+            let mut dest = samples_dir.join(&fname);
+            let mut n = 2usize;
+            while dest != src && dest.is_file() && fs::metadata(&dest).map(|m| m.len()).ok() != src_len {
+                let p = Path::new(src.file_name().and_then(|s| s.to_str()).unwrap_or("sample.wav"));
+                let base = p.file_stem().and_then(|s| s.to_str()).unwrap_or("sample");
+                fname = match p.extension().and_then(|s| s.to_str()) {
+                    Some(ext) => format!("{}_{}.{}", base, n, ext),
+                    None => format!("{}_{}", base, n),
+                };
+                dest = samples_dir.join(&fname);
+                n += 1;
+            }
+            if dest != src && !dest.is_file() {
                 let _ = fs::copy(src, &dest);
             }
             z.sample_path = format!("{}_samples/{}", stem, fname);
@@ -1353,6 +1612,29 @@ fn copy_dir_no_overwrite(
             }
         }
     }
+}
+
+/// A fresh, not yet created folder under the system temp dir.
+fn unique_temp_dir(tag: &str) -> PathBuf {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    std::env::temp_dir().join(format!("{}_{}_{}", tag, std::process::id(), nanos))
+}
+
+/// Relative path of a zip entry, or None if it is absolute or climbs out with "..".
+fn safe_archive_path(name: &str) -> Option<PathBuf> {
+    let mut out = PathBuf::new();
+    for part in name.split(['/', '\\']) {
+        match part {
+            "" | "." => continue,
+            ".." => return None,
+            p if p.contains(':') => return None,
+            p => out.push(p),
+        }
+    }
+    if out.as_os_str().is_empty() { None } else { Some(out) }
 }
 
 fn sanitize_filename(name: &str) -> String {
@@ -1511,6 +1793,7 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
         sequence: Default::default(),
         seq_armed: false,
         seq_inherited: false,
+        source: "synth".to_string(),
     };
 
     // 2. Formant Choir Pad
@@ -1633,6 +1916,7 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
         sequence: Default::default(),
         seq_armed: false,
         seq_inherited: false,
+        source: "synth".to_string(),
     };
 
     // 3. Analog Sub Bass
@@ -1743,6 +2027,7 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
         sequence: Default::default(),
         seq_armed: false,
         seq_inherited: false,
+        source: "synth".to_string(),
     };
 
     // 4. Metallic FM Keys
@@ -1858,6 +2143,7 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
         sequence: Default::default(),
         seq_armed: false,
         seq_inherited: false,
+        source: "synth".to_string(),
     };
 
     vec![acid_lead, choir_pad, sub_bass, fm_keys]
@@ -1904,6 +2190,65 @@ mod transfer_tests {
         assert!(bm.transfer_presets(&a, &[0], &a, false).is_err());
         assert!(bm.transfer_presets(&a, &[9], &b, false).is_err());
         let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod pack_tests {
+    use super::*;
+    use crate::voice_engine::KeyZone;
+
+    #[test]
+    fn pack_export_then_import_with_rename() {
+        let dir = std::env::temp_dir().join(format!("sycore_pack_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("src")).unwrap();
+        let wav = dir.join("src").join("tone.wav");
+        let spec = hound::WavSpec { channels: 1, sample_rate: 44100, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+        let mut w = hound::WavWriter::create(&wav, spec).unwrap();
+        for i in 0..2000 {
+            w.write_sample(((i as f32 * 0.05).sin() * 12000.0) as i16).unwrap();
+        }
+        w.finalize().unwrap();
+
+        let mut bm = BankManager::new(dir.join("data"));
+        let a = bm.create_bank("My Bank").unwrap().id;
+        let mut p = ChannelProgram::default();
+        p.name = "Sampled".to_string();
+        p.category = "Ethnic".to_string();
+        p.zones = vec![KeyZone::from_sample(0, load_wav_file(&wav).unwrap(), 0, 127, 60)];
+        bm.save_preset_to_bank(&a, &p, false).unwrap();
+
+        let pack = dir.join("my.z16");
+        let (_, missing) = bm.export_pack_to_path(&a, &pack, "Cool Pack", "me", "test").unwrap();
+        assert_eq!(missing, 0);
+        let m = BankManager::read_pack_manifest(&pack).unwrap();
+        assert_eq!((m.name.as_str(), m.author.as_str(), m.preset_count, m.sample_count), ("Cool Pack", "me", 1, 1));
+        assert_eq!(m.categories, vec!["Ethnic".to_string()]);
+
+        // the source sample disappears: the pack must be self-contained
+        fs::remove_file(&wav).unwrap();
+        let (info, added) = bm.import_pack_from_path(&pack, Some("Renamed")).unwrap();
+        assert_eq!((info.name.as_str(), added), ("Renamed", 1));
+        let b = bm.read_bank_by_id(&info.id).unwrap();
+        let zp = &b.presets[0].zones[0].sample_path;
+        assert!(bm.banks_dir.join(zp).is_file(), "sample not copied: {}", zp);
+        assert!(bm.categories.iter().any(|c| c == "Ethnic"));
+
+        let (info2, _) = bm.import_pack_from_path(&pack, Some("renamed")).unwrap();
+        assert_eq!(info2.name, "renamed (2)");
+        let (info3, _) = bm.import_pack_from_path(&pack, None).unwrap();
+        assert_eq!(info3.name, "Cool Pack");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn archive_paths_cannot_escape() {
+        assert_eq!(safe_archive_path("bank_samples/a.wav"), Some(PathBuf::from("bank_samples").join("a.wav")));
+        assert_eq!(safe_archive_path("/abs/a.wav"), Some(PathBuf::from("abs").join("a.wav")));
+        assert_eq!(safe_archive_path("../evil.wav"), None);
+        assert_eq!(safe_archive_path("a/../../evil"), None);
+        assert_eq!(safe_archive_path("C:/Windows/x"), None);
     }
 }
 
