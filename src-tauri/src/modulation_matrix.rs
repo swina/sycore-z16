@@ -540,6 +540,9 @@ pub enum ModDest {
     AuxBSendScale,
     InsertFx1MixScale,
     InsertFx2MixScale,
+    /// SLIDE (portamento) time, on the SLIDE knob's curve: +/-100 % moves the knob position over
+    /// its whole range (0 ms .. 5 s), so a preset with SLIDE 0 can still glide through a cord.
+    SlideTime,
     /// E-MU Cord-to-Cord modulation: modulates the amount of Modulation Matrix Slot 01..16
     Coord01,
     Coord02,
@@ -766,6 +769,8 @@ pub struct ModTotals {
     pub synth_detune_cents: f32,
     pub synth_fm_amount: f32,
     pub synth_fm_ratio: f32,
+    /// SLIDE knob position offset (-1..1 of the 0..5 s curve)
+    pub slide_pos: f32,
     /// FX scale cords (Aux A, Aux B, Insert 1 mix, Insert 2 mix): product of their factors
     pub fx_scale: [f32; 4],
     pub fx_scale_on: [bool; 4],
@@ -836,6 +841,7 @@ fn apply_mod_dest(out: &mut ModTotals, dest: ModDest, v: f32) {
         ModDest::SynthDetune => out.synth_detune_cents += v * SYNTH_DETUNE_MOD_RANGE_CENTS,
         ModDest::SynthFmAmount => out.synth_fm_amount += v,
         ModDest::SynthFmRatio => out.synth_fm_ratio += v * SYNTH_FM_RATIO_MOD_RANGE,
+        ModDest::SlideTime => out.slide_pos += v,
         d => {
             if let Some((e, st)) = d.env_target() {
                 out.env[e].stage[st] += v * ENV_STAGE_MOD_RANGE[st];

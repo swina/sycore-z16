@@ -468,11 +468,12 @@ The same 24 cords can be edited in three views (buttons in the page header; the 
 - **Hardware Macros**: `MIDI A` through `MIDI P` (16 global macros)
 - **Sequencer**: `SEQ P1` through `SEQ P8` (per-step parameters of the part's sequence)
 
-### Available Destinations (32)
+### Available Destinations (33)
 - **Voice & Pitch**: `Pitch (±12 st)`, `Amp Level`, `Pan`, `Sample Start`
 - **Z-Plane Filter**: `Filter Cutoff`, `Filter Resonance`, `Filter Morph`, `Filter Drive`
 - **LFOs**: `LFO 1 Rate`, `LFO 2 Rate`
 - **Synth (SYNTH mode)**: `Synth Sub Level`, `Synth Noise Level`, `Synth Detune (±50 ct)`, `Synth FM Amount`, `Synth FM Ratio (±7.5x)`
+- **Slide**: `Slide Time (0..5 s)` — moves the SLIDE knob position (±100% = the whole OFF..5 s range), so a preset with SLIDE OFF can glide through a cord. Read at each note (e.g. `Velocity → Slide Time`: only hard notes glide) and while gliding (LFO / Mod Wheel change the speed). MIDI CC 65 Portamento Off still disables it.
 - **Effects**: `Master FX 1 Send (Aux A)`, `Master FX 2 Send (Aux B)`, `Preset FX 1 Mix`, `Preset FX 1 Param 1`, `Preset FX 2 Mix`, `Preset FX 2 Param 1`
 - **Cord-to-Cord**: `Coord 01 Amt` through `Coord 24 Amt`
 

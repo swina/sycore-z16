@@ -4005,6 +4005,7 @@ select:focus, input:focus { border-color: var(--amber); }
     ['Lfo1Delay', 'LFO 1 Delay'], ['Lfo2Delay', 'LFO 2 Delay'],
     ['SynthSub', 'Synth Sub Level'], ['SynthNoise', 'Synth Noise Level'], ['SynthDetune', 'Synth Detune (+/-50ct)'],
     ['SynthFmAmount', 'Synth FM Amount'], ['SynthFmRatio', 'Synth FM Ratio (+/-7.5x)'],
+    ['SlideTime', 'Slide Time (0..5 s)'],
     ...Array.from({ length: MOD_SLOT_COUNT }, (_, i) => [`Coord${String(i + 1).padStart(2, '0')}`, `Coord ${String(i + 1).padStart(2, '0')} Amt`]),
   ];
 
@@ -4018,7 +4019,7 @@ select:focus, input:focus { border-color: var(--amber); }
     InsertFx2Mix: 'PFX2 MIX', InsertFx2Param: 'PFX2 P1',
     Lfo1Delay: 'LFO1 DLY', Lfo2Delay: 'LFO2 DLY',
     Lfo1RateScale: 'LFO1 RT×', Lfo2RateScale: 'LFO2 RT×',
-    SynthSub: 'SUB', SynthNoise: 'NOISE', SynthDetune: 'DETUNE', SynthFmAmount: 'FM AMT', SynthFmRatio: 'FM RAT',
+    SynthSub: 'SUB', SynthNoise: 'NOISE', SynthDetune: 'DETUNE', SynthFmAmount: 'FM AMT', SynthFmRatio: 'FM RAT', SlideTime: 'SLIDE',
     ...Object.fromEntries(ENV_MOD_DESTS.map(([k, , short]) => [k, short])),
   };
   // VOICE & FILTER controls -> Modulation Matrix destinations they correspond to
@@ -4033,6 +4034,7 @@ select:focus, input:focus { border-color: var(--amber); }
     ['rng-synth-detune', ['SynthDetune']],
     ['rng-synth-fm', ['SynthFmAmount']],
     ['rng-synth-fmratio', ['SynthFmRatio']],
+    ['rng-synth-slide', ['SlideTime']],
     ...[0, 1, 2].flatMap((ei) => Object.entries(ENV_STAGE_KEYS).map(([k, st]) => [`er-${ei}-${k}`, [`Env${ei + 1}${st}`]])),
     ...[0, 1].flatMap((li) => [
       [`lfo-rate-${li}`, [`Lfo${li + 1}Rate`, `Lfo${li + 1}RateScale`]],

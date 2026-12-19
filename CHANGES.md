@@ -2,6 +2,15 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-19 · main — Mod matrix: SLIDE time destination
+
+- New destination `SlideTime` ("Slide Time (0..5 s)"): offset on the SLIDE knob curve
+  (±100 % = OFF..5 s), so presets with SLIDE OFF can glide through a cord. Evaluated at note-on
+  (decides whether the note glides: Velocity / Key / macros / wheel / aftertouch / SEQ) and per
+  voice while gliding (LFOs, envelopes, wheel change the speed). CC 65 Off still wins.
+- Available in CLASSIC, PATCH BAY and PIN MATRIX; mod dot on the SLIDE knob.
+- Test: `slide_time_cord_enables_and_scales_slide`.
+
 ## 2026-12-19 · main — Docs: VST3 / CLAP plugin plan
 
 - `docs/VST_PLUGIN_PLAN.md`: plan to ship the engine as a VST3 / CLAP plugin with nice-plug
