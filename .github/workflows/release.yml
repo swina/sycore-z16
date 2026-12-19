@@ -1,0 +1,114 @@
+name: Build Multi-Platform Standalone
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-tauri:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: 'macos-latest'
+            args: '--target universal-apple-darwin'
+            rust_targets: 'aarch64-apple-darwin,x86_64-apple-darwin'
+            artifact_name: 'sycore-z16-macos-universal'
+            bundle_path: |
+              src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+              src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app
+
+          - platform: 'ubuntu-22.04'
+            args: '--features jack'
+            rust_targets: 'x86_64-unknown-linux-gnu'
+            artifact_name: 'sycore-z16-linux-x64'
+            bundle_path: |
+              src-tauri/target/release/bundle/deb/*.deb
+              src-tauri/target/release/bundle/appimage/*.AppImage
+
+          - platform: 'windows-latest'
+            args: '--features asio'
+            rust_targets: 'x86_64-pc-windows-msvc'
+            artifact_name: 'sycore-z16-windows-x64-asio'
+            bundle_path: |
+              src-tauri/target/release/bundle/msi/*.msi
+              src-tauri/target/release/bundle/nsis/*.exe
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+
+      - name: Rust Cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      # Setup ASIO SDK e LIBCLANG_PATH per Windows
+      - name: Setup Steinberg ASIO SDK (Windows)
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: |
+          $asioOut = "$env:RUNNER_TEMP\asio_sdk_raw"
+          $asioDir = "$env:RUNNER_TEMP\asio_sdk"
+          New-Item -ItemType Directory -Force -Path $asioOut, $asioDir | Out-Null
+
+          # Scarica l'SDK ufficiale da Steinberg
+          Invoke-WebRequest -Uri "https://www.steinberg.net/asiosdk" -OutFile "$asioOut\asiosdk.zip"
+          Expand-Archive -Path "$asioOut\asiosdk.zip" -DestinationPath $asioOut -Force
+
+          # Sposta i contenuti della sottocartella versionata (es. asiosdk_2.3.3_...) nella root di $asioDir
+          $innerDir = Get-ChildItem -Path $asioOut -Directory | Select-Object -First 1
+          Copy-Item -Path "$($innerDir.FullName)\*" -Destination $asioDir -Recurse -Force
+
+          # Esporta le variabili d'ambiente per gli step successivi
+          echo "CPAL_ASIO_DIR=$asioDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          echo "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      # Dipendenze di sistema per Linux (Tauri v2 + WebKit + ALSA/JACK)
+      - name: Install Linux Dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libasound2-dev \
+            libjack-jackd2-dev
+
+      - name: Install Frontend Dependencies
+        run: npm install
+
+      - name: Build Tauri App
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          args: ${{ matrix.args }}
+          includeUpdaterJson: false
+
+      - name: Upload Platform Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: ${{ matrix.bundle_path }}
