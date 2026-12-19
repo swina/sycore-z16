@@ -395,6 +395,7 @@ Open the **PRESET FX** page to configure each preset's own Master FX send routin
 Every preset stores its own base send levels into the two global Master FX processors:
 
 - **Master FX 1 Send (Aux A — Stereo Chorus / Delay)**: `0% – 100%`
+  - The delay uses the same time on left and right (stereo width comes from the chorus modulation in opposite phase and the cross feedback), so a centered sound stays centered.
 - **Master FX 2 Send (Aux B — Algorithmic Reverb)**: `0% – 100%`
 
 Master FX 1 and 2 are **global** processors shared by all parts (their parameters are on the OUTPUT & BUS MATRIX page); each preset only stores how much of its sound it sends to them.

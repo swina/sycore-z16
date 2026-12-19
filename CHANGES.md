@@ -2,6 +2,18 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-20 · main — Fix: image leaning right (Master FX 1)
+
+- Every sound leaned slightly right, even with no preset FX: each preset sends 12 % to
+  Master FX 1 by default, and its delay had the right tap at 75 % of the left time, so the first
+  echo hit the right side ~87 ms earlier (precedence effect) and the right got +0.3 dB.
+  Now both sides use the same base time; width comes from the opposite-phase chorus modulation
+  and the cross feedback. Measured on a centered burst: L/R −0.03 dB (was −0.29), first echoes
+  within 2 ms (was 87 ms). Master FX 2 (reverb) was already balanced (−0.02 dB).
+- Test: `aux_balance_tests::master_fx_keep_a_centered_sound_centered`.
+- Not changed: the preset insert **Delay** still uses the 1 : 0.75 L/R times (ping-pong
+  character), which leans right the same way when used.
+
 ## 2026-12-19 · main — Mod matrix: SLIDE time destination
 
 - New destination `SlideTime` ("Slide Time (0..5 s)"): offset on the SLIDE knob curve

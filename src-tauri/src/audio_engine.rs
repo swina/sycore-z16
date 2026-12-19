@@ -556,10 +556,12 @@ impl AuxDelayChorus {
             * cfg.aux_a_chorus_depth.clamp(0.0, 1.0)
             * (self.sample_rate * 0.0035);
 
-        let delay_l = ((cfg.aux_a_time_ms.clamp(25.0, 1300.0) * 0.001 * self.sample_rate) + mod_s)
-            .clamp(16.0, (len - 4) as f32);
-        let delay_r = ((cfg.aux_a_time_ms.clamp(25.0, 1300.0) * 0.00075 * self.sample_rate) - mod_s)
-            .clamp(16.0, (len - 4) as f32);
+        // Same base time on both sides: a shorter tap on one side makes its echo arrive first
+        // and pulls the whole image that way (precedence effect). Width comes from the chorus
+        // modulation in opposite phase and the cross feedback.
+        let base = cfg.aux_a_time_ms.clamp(25.0, 1300.0) * 0.001 * self.sample_rate;
+        let delay_l = (base + mod_s).clamp(16.0, (len - 4) as f32);
+        let delay_r = (base - mod_s).clamp(16.0, (len - 4) as f32);
 
         let rd_l = self.read_interp(&self.buf_l, delay_l);
         let rd_r = self.read_interp(&self.buf_r, delay_r);
@@ -2838,4 +2840,41 @@ fn host_id_name(id: HostId) -> String {
 
 fn default_driver_name() -> String {
     host_id_name(cpal::default_host().id())
+}
+
+#[cfg(test)]
+mod aux_balance_tests {
+    use super::*;
+
+    /// A centered (L = R) burst must come back centered from both master FX: same energy and
+    /// the first echo at the same time on both sides (an earlier side pulls the image).
+    #[test]
+    fn master_fx_keep_a_centered_sound_centered() {
+        let sr = 48000.0;
+        let cfg = BusMatrixConfig::default();
+        let mut a = AuxDelayChorus::new(sr);
+        let mut b = AuxReverb::new(sr);
+        let n = (sr * 3.0) as usize;
+        let (mut al, mut ar, mut bl, mut br) = (0f64, 0f64, 0f64, 0f64);
+        let (mut fa_l, mut fa_r) = (None, None);
+        let mut seed = 1u32;
+        for i in 0..n {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            let x = if i < 4800 { ((seed >> 9) as f32 / 4194304.0 - 1.0) * 0.5 } else { 0.0 };
+            let (l, r) = a.process(x, x, &cfg);
+            al += (l * l) as f64;
+            ar += (r * r) as f64;
+            if fa_l.is_none() && l.abs() > 1e-3 { fa_l = Some(i); }
+            if fa_r.is_none() && r.abs() > 1e-3 { fa_r = Some(i); }
+            let (l, r) = b.process(x, x, &cfg);
+            bl += (l * l) as f64;
+            br += (r * r) as f64;
+        }
+        let db_a = 10.0 * (al / ar).log10();
+        let db_b = 10.0 * (bl / br).log10();
+        assert!(db_a.abs() < 0.15, "FX A L/R energy {db_a:.2} dB");
+        assert!(db_b.abs() < 0.15, "FX B L/R energy {db_b:.2} dB");
+        let gap_ms = (fa_l.unwrap() as f32 - fa_r.unwrap() as f32).abs() / sr * 1000.0;
+        assert!(gap_ms < 5.0, "FX A first echo L/R gap {gap_ms:.1} ms");
+    }
 }
