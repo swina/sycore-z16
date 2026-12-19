@@ -2,6 +2,12 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-19 · main — Docs: VST3 / CLAP plugin plan
+
+- `docs/VST_PLUGIN_PLAN.md`: plan to ship the engine as a VST3 / CLAP plugin with nice-plug
+  (NIH-plug successor): framework notes and licensing, `z16-core` workspace split, minimal
+  plugin, host integration, egui GUI, real-time constraints. Planning only, no code changes.
+
 ## 2026-12-19 · main — MOD MATRIX: PIN MATRIX view
 
 - New PIN MATRIX view (`web/pin_matrix.js`) next to PATCH BAY and CLASSIC: sources × destinations
