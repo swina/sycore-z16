@@ -162,8 +162,8 @@ html, body {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  margin-left: 6px;
-  min-width: 172px;
+  margin-left: 3px;
+  min-width: 55px;
   background: transparent;
   border: none;
   padding: 2px 4px;
@@ -177,7 +177,7 @@ html, body {
 }
 .brand-logo {
   font-family: var(--font-logo);
-  font-size: 18px;
+  font-size: 14px;
   font-weight: 800;
   letter-spacing: 0.12em;
   color: #e6edf5;
@@ -199,6 +199,7 @@ html, body {
 
 /* Channel OLED Box */
 .ch-oled {
+  min-width: 365px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -208,6 +209,8 @@ html, body {
   padding: 4px 8px;
   height: 44px;
   box-shadow: inset 0 2px 6px rgba(0,0,0,0.95);
+  border-radius:8px;
+  justify-content: space-between;
 }
 .ch-oled-lbl {
   font-family: var(--font-mono);
@@ -216,11 +219,21 @@ html, body {
   color: var(--amber);
   text-shadow: 0 0 8px rgba(255, 159, 28, 0.55);
 }
+
+.ch-oled-name {
+  width:250px;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--cyan);
+  text-shadow: 0 0 8px rgba(255, 159, 28, 0.55);
+}
+
 .ch-oled-num {
   font-family: var(--font-mono);
   font-size: 22px;
   font-weight: 700;
-  color: var(--amber-bright);
+  color: var(--cyan);
   text-shadow: 0 0 10px rgba(255, 159, 28, 0.65);
   width: 28px;
   text-align: center;
@@ -591,13 +604,13 @@ html, body {
   font-size: 27px;
   font-weight: 600;
   letter-spacing: 0.06em;
-  color: var(--amber-bright);
+  color: var(--cyan);
   text-shadow: 0 0 14px rgba(255, 159, 28, 0.55);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.oled-title-btn:hover .oled-title { color: #ffe0a3; }
+.oled-title-btn:hover .oled-title { color: #8addf7; }
 
 .oled-subline {
   display: flex;
@@ -2457,11 +2470,16 @@ select:focus, input:focus { border-color: var(--amber); }
       <div class="top-screws-col"><div class="screw"></div><div class="screw"></div></div>
 
       <button id="btn-brand-splash" type="button" class="brand-lockup" title="SY.CORE Z-16 — Click to re-open Intro Splash Screen">
-        <div class="brand-logo">SY.CORE <span class="brand-model">Z-16</span></div>
-        <div class="brand-sub">16-CH Z-PLANE SAMPLER</div>
+        <div class="brand-logo"><span class="brand-model">Z-16</span></div>
+        
       </button>
 
       <div class="ch-oled" title="Active MIDI Channel (1–16)">
+        <div class="ch-oled-arrows">
+          <button id="btn-preset-prev-top" class="oled-arrow" title="Next Preset">&#9650;</button>
+          <button id="btn-preset-next-top" class="oled-arrow" title="Previous Preset">&#9660;</button>
+        </div>
+        <div id="oled-preset-title-top" class="ch-oled-name"></div>
         <span class="ch-oled-lbl">CH</span>
         <span id="top-ch-num" class="ch-oled-num">1</span>
         <div class="ch-oled-arrows">
@@ -2487,7 +2505,7 @@ select:focus, input:focus { border-color: var(--amber); }
           <span class="silk-lbl">MON</span>
         </div>
         <span class="silk-lbl" style="text-align:left;">MIDI<br/>STATUS</span>
-        <button id="btn-top-midilearn" class="hw-btn" title="Arm MIDI Learn, then click or turn any Knob A–P">MIDI<br/>LEARN</button>
+        <button id="btn-top-midilearn" class="hw-btn" title="Arm MIDI Learn, then click or turn any Knob A–P">LEARN</button>
       </div>
 
       <div class="top-bpm" title="Current tempo (internal BPM or MIDI clock)">
@@ -2497,7 +2515,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
       <div class="master-fader-wrap">
         <span class="silk-lbl">MASTER <span id="val-master-gain" style="color:var(--amber);">100%</span></span>
-        <input id="rng-master-gain" class="master-fader" type="range" min="0" max="1.4" step="0.01" value="1" />
+        <input id="rng-master-gain" style="margin-top:4px;max-width:120px;" class="master-fader" type="range" min="0" max="1.4" step="0.01" value="1" />
       </div>
 
       <div class="top-tel" aria-live="off" title="Active Hardware Outputs, Polyphony Voices &amp; DSP CPU Load">
@@ -5190,6 +5208,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
     const pNum = String((activePresetIdx[selectedCh] || 0) + 1).padStart(2, '0');
     document.getElementById('oled-preset-title').textContent = `${pNum} ${presetDisplayName(selectedCh, p.name).toUpperCase()}`;
+    document.getElementById('oled-preset-title-top').textContent = `${pNum} ${presetDisplayName(selectedCh, p.name).toUpperCase()}`;
     updateOledFavorite();
 
     updateOledLayer();
@@ -7783,6 +7802,8 @@ select:focus, input:focus { border-color: var(--amber); }
     // Main Panel OLED Controls
     document.getElementById('btn-preset-prev').addEventListener('click', () => stepMainPreset(-1));
     document.getElementById('btn-preset-next').addEventListener('click', () => stepMainPreset(1));
+    document.getElementById('btn-preset-prev-top').addEventListener('click', () => stepMainPreset(-1));
+    document.getElementById('btn-preset-next-top').addEventListener('click', () => stepMainPreset(1));
     document.getElementById('oled-category').addEventListener('click', (e) => {
       e.stopPropagation();
       const menu = document.getElementById('oled-cat-menu');
