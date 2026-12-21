@@ -2,6 +2,22 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-22 · main — Preset Generator: ORGAN and DRUM/PERC categories
+
+- **Organ**: drawbar layout (OSC A 8' Sine / Square, OSC B sine at +12 / +19 / +24 st, SUB 16'),
+  narrow WIDTH, gate envelopes (2 ms attack = key click, full sustain, short release), LFO 1 ->
+  Pitch vibrato ~10 ct at 6–7 Hz, low resonance 12 dB LP12 / Ladder -> Peak Tilt, organ FX pools.
+- **Drum/Perc** (same name as the bank category): tone (Sine kick / tom, ENV 3 -> Pitch drop),
+  noise (hats / snares through HP24 / BP12), metal (inharmonic FM); one-shot envelopes scaled by
+  ENV LENGTH, ENV 2 -> cutoff, dry sends; the preset name follows the sound (Kick, Hat, Cowbell...).
+
+## 2026-12-22 · main — Preset Generator: LADDER 24 in Z-PLANE MORPH FOCUS
+
+- New focus **Analog Ladder 24**: frame A = LADDER 24, B = ladder or a touch of LP12 / Peak Tilt
+  (morph kept on the ladder side), resonance +0.15 (the ladder compresses it).
+- **Auto** now uses the ladder too: Bass / Dark (2 in 3), Acid (1 in 2), Warm / Vintage (mostly),
+  other sounds (1 in 3). RANDOMIZE can pick the ladder focus.
+
 ## 2026-12-22 · main — Synth: 4-point PolyBLEP (less aliasing on high notes)
 
 - Saw, Square / PWM and the saw of `Sub` use a 4-point PolyBLEP (`poly_blep4`, integrated cubic

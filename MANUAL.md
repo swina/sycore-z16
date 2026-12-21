@@ -582,7 +582,7 @@ Click **MANAGE CATS** inside the Bank & Preset Manager to open the inline Catego
 
 The **PRESET GEN** page generates complete, musical, stage-ready Z-Plane patches tailored to the currently selected channel—including oscillator/FM synthesis, Z-Plane Frame A/B morph pairs, tailored DADSR envelopes, dual LFOs, automatic `MIDI A–H` + Cord-to-Cord modulation, and matched dual Preset Insert FX + Master FX sends.
 
-### 14 Instrument Categories
+### 16 Instrument Categories
 
 | Category | Synthesis & Shaping Profile |
 |---|---|
@@ -600,12 +600,14 @@ The **PRESET GEN** page generates complete, musical, stage-ready Z-Plane patches
 | **Strings** | Ensemble detuned saw layers with slow bow attack and stereo chorus |
 | **FX/Atmos** | Experimental soundscapes, metallic comb sweeps, sample-and-hold motion |
 | **Metallic** | Inharmonic FM bell and comb-resonator percussion/textures |
+| **Organ** | Drawbar organ: OSC A 8' (Sine tonewheel or Square combo), OSC B sine at 4' / 2 2/3' / 2', SUB 16'; gate envelope with key click, LFO vibrato (MIDI A / Mod Wheel deepen it), low resonance, Chorus / Tremolo / Drive |
+| **Drum/Perc** | One-shot percussion: Sine kick / tom / conga with an ENV 3 pitch drop, Noise hat / shaker / snare / clap through HP / BP, FM cowbell / rim / clave; ENV LENGTH sets the decay, mostly dry; the name follows the sound |
 
 ### 9 Character Moods
 `Dark` · `Bright` · `Warm` · `Aggressive` · `Ethereal` · `Acid` · `Vintage` · `Cyber` · `Hypnotic`
 
 ### Generator Controls
-- **Z-Plane Morph Focus**: `Auto`, `Analog LP24 → Peak Tilt`, `Vocal Formant Morph`, `Acid Resonant → Phaser Notch`, `Metallic Comb → Bandpass`, or `HP24 Air → Classic LP12`.
+- **Z-Plane Morph Focus**: `Auto`, `Analog LP24 → Peak Tilt`, `Analog Ladder 24` (LADDER 24 on A, mostly pure ladder with a little LP12 / Peak Tilt colour, resonance a bit higher), `Vocal Formant Morph`, `Acid Resonant → Phaser Notch`, `Metallic Comb → Bandpass`, or `HP24 Air → Classic LP12`. `Auto` also picks the ladder for Bass, Dark, Acid, Warm and Vintage sounds and now and then elsewhere.
 - **Macro DNA Sliders**: **Evolving / Movement**, **Brightness / Cutoff**, **Resonance & Drive**, **Harmonic Density / FM**, and **Envelope Length**.
 - **Options**:
   - **Keep Loaded Samples** — Generates fresh Z-Plane filter, envelope, modulation, and FX architecture *on top of* your currently loaded `.E4B` / `.SFZ` / `.WAV` multisamples.
