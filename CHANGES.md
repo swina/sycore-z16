@@ -2,6 +2,16 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-21 · main — Local `--features asio` build uses the vendored SDK
+
+- `src-tauri/.cargo/config.toml` sets `CPAL_ASIO_DIR` to `vendor/asio_sdk`, so asio-sys no
+  longer downloads its own SDK into `%TEMP%`.
+- Vendored SDK: root-relative includes (`host/…`, `common/…`, `host/pc/…`) reduced to bare
+  file names, because asio-sys only puts `host`, `common` and `host/pc` on the include path
+  (fixes `C1083: Cannot open include file: 'host/pc/asiolist.h'`). CI's `CL=/I…` workaround is
+  no longer required but harmless.
+- Local prerequisite: LLVM (`libclang.dll`) for bindgen, e.g. `winget install LLVM.LLVM`.
+
 ## 2026-12-20 · main — MIDI A..P per channel; Master FX 1 = Reverb, FX 2 = Chorus/Delay
 
 - Fix: a CC mapped to a `MIDI A–P` macro moved that macro on **every** part (one global value

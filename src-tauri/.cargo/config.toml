@@ -1,0 +1,4 @@
+# Use the vendored Steinberg ASIO SDK for `--features asio` builds
+# (otherwise asio-sys downloads its own copy into %TEMP%).
+[env]
+CPAL_ASIO_DIR = { value = "vendor/asio_sdk", relative = true }
