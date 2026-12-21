@@ -2,6 +2,49 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-21 · main — Universal Bridge: Macro A–P scoped to a MIDI channel
+
+- Plugin Macro A–P reached all 16 channels. New plugin parameter **Macro CH** (All / CH 1–16):
+  *CH n* sends the macros only to the parts MIDI channel n reaches. Default All (as before).
+- IPC: the reserved `Request` word is now `param_channel` (0 = all). Layout unchanged, still v2.
+- MIDI Monitor now logs plugin macro changes (`DAW  Plugin Macro A = 64 -> MIDI A (CH 6 / all CH)`),
+  once per 7-bit value step. Note: Live device parameters carry no MIDI channel; for per-track
+  macros use the MIDI track's clip envelope *MIDI Ctrl → CC 20–35* (default CCs of MIDI A–P).
+
+## 2026-12-21 · main — Universal Bridge: Macro A–P parameters, Multi-Out default, MIDI IN paused
+
+Feedback from the first test in Ableton Live:
+- Plugin parameters **Macro A … Macro P** (automatable / MIDI-mappable in the DAW) → Z-16 macros
+  MIDI A–P on all parts. Only moved parameters are sent, so Z-16 keeps its values until then.
+  Protocol **v2**: `Request.params[16]` + `params_changed` mask (a v1 app is refused).
+- **Multi-Out 16** is now the default layout (Live has no layout choice): Out 1-2 + 7 stereo aux
+  ports, picked on other tracks with *Audio From → bridge track → Out 3-4 …*.
+- While the DAW is attached, Z-16 **ignores its hardware MIDI IN** (a keyboard reaching both Z-16
+  and Live could play twice, on its own channel as well as the routed one); it resumes on detach without
+  reselecting the port. MIDI Monitor logs the pause / resume.
+- Docs (`bridge/README.md`): Ableton Live multitimbral setup. Set the bridge track's Monitor to Off,
+  otherwise Live also feeds that track's input to the plugin on CH 1 (confirmed in test).
+
+## 2026-12-21 · main — Universal Bridge plugin (VST3 / CLAP) + Z-16 integration
+
+- New self-contained workspace `bridge/`: **Universal Bridge**, one VST3 + CLAP plugin (nice-plug)
+  built once and shipped with any standalone app. The plugin sends host MIDI, transport and
+  optional audio in over shared memory; the app renders each block **synchronously** (zero added
+  latency, offline bounce works). Layouts: Stereo, Multi-Out 16, Stereo In/Out.
+  Build: `cd bridge && cargo xtask bundle universal-bridge --release`.
+- `bridge/ipc` (`ubridge-ipc`): versioned `#[repr(C)]` protocol, app registry (16 slots, dead
+  pids reclaimed), app side `BridgeServer` + `BridgeHandler`, plugin side `Connection`.
+  Windows named mappings + events, Linux futex, macOS polling. Example `probe` acts as a host.
+  Docs: `bridge/README.md`.
+- Z-16 registers as `sycore-z16` (16 outputs) at start-up (`daw_bridge.rs`). On attach the own
+  audio stream closes and the engine renders on the DAW's clock; on detach (or host crash) the
+  last device reopens. Device changes made while attached are stored and applied on detach.
+- DAW MIDI goes through the same parser as MIDI IN (`MidiParser`, extracted from the midir
+  callback in `midi_router.rs`) and is sample-accurate: each block is split at every event.
+  Host tempo → BPM; host play/stop → MIDI Start/Stop + Clock (24 PPQN) for the sequencers.
+- Tests: `ubridge-ipc` round trip (events, transport, busy, detach, reconnect),
+  `daw_bridge::tests::clock_pulses_land_on_24ths_of_a_beat`.
+
 ## 2026-12-21 · main — Local `--features asio` build uses the vendored SDK
 
 - `src-tauri/.cargo/config.toml` sets `CPAL_ASIO_DIR` to `vendor/asio_sdk`, so asio-sys no

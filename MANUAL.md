@@ -653,6 +653,7 @@ Open **MIDI** to connect hardware MIDI keyboards, sequencers, or virtual MIDI po
 | **Channel Pressure** | `Aftertouch` source in Modulation Matrix |
 | **CC #0 / CC #32** | Bank Select MSB / LSB for the next Program Change |
 | **CC #5 (Portamento Time)** | SLIDE time of the parts on that MIDI channel (`0` = off … `127` = 5 s), overriding the preset's SLIDE |
+| **CC #7 (Volume)** | Set the volume on that MIDI channel (`0` = off … `127` = max) |
 | **CC #65 (Portamento On/Off)** | `0–63` turns SLIDE off, `64–127` back on |
 | **CC #64 (Sustain Pedal)** | Hold / damper pedal per part |
 | **CC #120 / CC #123** | All Sound Off / All Notes Off per part |

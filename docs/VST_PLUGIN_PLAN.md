@@ -1,6 +1,6 @@
 # SY.CORE Z-16 as a VST3 / CLAP plugin — plan (nice-plug)
 
-Status: **planning only, not started** (2026-12-19).
+Status: **planning only, not started** (2026-12-19). See also `bridge/README.md`: the **Universal Bridge** plugin (2026-12-21) already plays the standalone Z-16 inside a DAW via shared memory; a native plugin build remains the longer-term option.
 
 ## Why nice-plug
 
