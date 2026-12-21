@@ -32,33 +32,14 @@ jobs:
         with:
           workspaces: './src-tauri -> target'
 
-      - name: Setup Steinberg ASIO SDK
+      - name: Configure ASIO SDK Environment
         shell: pwsh
         run: |
-          $asioOut = "$env:RUNNER_TEMP\asio_sdk_raw"
-          $asioDir = "$env:RUNNER_TEMP\asio_sdk"
-          New-Item -ItemType Directory -Force -Path $asioOut, $asioDir | Out-Null
-
-          $zipPath = "$asioOut\asiosdk.zip"
-          Invoke-WebRequest -Uri "https://steinberg.net" -UserAgent "Mozilla/5.0" -OutFile $zipPath -MaximumRedirection 10
-
-          # Verifica che il file scaricato sia effettivamente uno ZIP (magic bytes PK)
-          $bytes = [System.IO.File]::ReadAllBytes($zipPath)
-          if ($bytes.Length -lt 4 -or $bytes[0] -ne 0x50 -or $bytes[1] -ne 0x4B) {
-            Write-Error "Il server Steinberg ha restituito una pagina HTML invece del file ZIP (dimensione: $($bytes.Length) byte)."
-            exit 1
-          }
-
-          Expand-Archive -Path $zipPath -DestinationPath $asioOut -Force
-
-          $innerDir = Get-ChildItem -Path $asioOut -Directory | Select-Object -First 1
-          Copy-Item -Path "$($innerDir.FullName)\*" -Destination $asioDir -Recurse -Force
-
+          $asioDir = "$env:GITHUB_WORKSPACE\src-tauri\vendor\asio_sdk"
           if (-not (Test-Path "$asioDir\common\asio.h")) {
-            Write-Error "File common\asio.h non trovato dopo l'estrazione."
+            Write-Error "File $asioDir\common\asio.h non trovato."
             exit 1
           }
-
           echo "CPAL_ASIO_DIR=$asioDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           echo "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           echo "CL=/I`"$asioDir`"" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
