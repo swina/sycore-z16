@@ -235,6 +235,7 @@ fn apply_multi_setup(audio: &AudioEngine, setup: bank_manager::MultiSetup) {
         audio.send(AudioCommand::SetMacroValue {
             index: i,
             value: m.value,
+            channels: audio_engine::ALL_PARTS,
         });
     }
 
@@ -617,7 +618,7 @@ fn macro_set_value(state: State<'_, AppState>, index: usize, value: f32) {
     if index < NUM_MACROS {
         state
             .audio
-            .send(AudioCommand::SetMacroValue { index, value });
+            .send(AudioCommand::SetMacroValue { index, value, channels: audio_engine::ALL_PARTS });
     }
 }
 

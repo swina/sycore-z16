@@ -62,7 +62,7 @@
 | **Step Sequencer** | One per part: up to 64 steps × 4 notes, 8 per-step parameters (P1–P8), generator, sync to external MIDI clock |
 | **Macro Controllers** | 16 global hardware macros (`MIDI A` – `MIDI P`, default CC#20–CC#35) with MIDI Learn |
 | **Per-Preset Insert FX** | 2 serial stereo insert slots per channel (8 DSP algorithms + Bypass) |
-| **Master Aux FX Buses** | 2 global stereo sends: **Master FX 1 (Aux A — Stereo Chorus/Delay)** & **Master FX 2 (Aux B — Algorithmic Reverb)** |
+| **Master Aux FX Buses** | 2 global stereo sends: **Master FX 1 (Aux A — Algorithmic Reverb)** & **Master FX 2 (Aux B — Stereo Chorus/Delay)** |
 | **Output Routing** | 8 stereo buses (`OUT 1/2` – `OUT 15/16`) + 8 mono direct outs (`MONO 1` – `MONO 8`) + optional 2-ch downmix |
 | **Sample Formats** | Native E-MU `.E4B` (EOS big-endian & Emulator X little-endian), `.SFZ`, and `.WAV` / `.FLAC` folders (loop points from the `smpl` chunk) |
 | **Audio Backends** | WASAPI (Windows default), ASIO (optional build), CoreAudio (macOS), ALSA / JACK (Linux) |
@@ -93,8 +93,8 @@
                     ├──► Dry Channel Mix (Volume / Pan / Mute / Solo)
                     │        └──► Assigned Output Bus (OUT 1/2..15/16 or MONO 1..8)
                     │
-                    ├──► Master FX 1 Send (Aux A) ──► Stereo Chorus / Delay ──► Selectable Return Bus
-                    └──► Master FX 2 Send (Aux B) ──► Algorithmic Reverb    ──► Selectable Return Bus
+                    ├──► Master FX 1 Send (Aux A) ──► Algorithmic Reverb    ──► Selectable Return Bus
+                    └──► Master FX 2 Send (Aux B) ──► Stereo Chorus / Delay ──► Selectable Return Bus
                                                                                      │
                                                                                      ▼
                                               [ Per-Bus Master Gain + Transparent Soft-Limiter ]
@@ -394,9 +394,10 @@ Open the **PRESET FX** page to configure each preset's own Master FX send routin
 
 Every preset stores its own base send levels into the two global Master FX processors:
 
-- **Master FX 1 Send (Aux A — Stereo Chorus / Delay)**: `0% – 100%`
+- **Master FX 1 Send (Aux A — Algorithmic Reverb)**: `0% – 100%` (default 18%)
+- **Master FX 2 Send (Aux B — Stereo Chorus / Delay)**: `0% – 100%` (default 12%)
   - The delay uses the same time on left and right (stereo width comes from the chorus modulation in opposite phase and the cross feedback), so a centered sound stays centered.
-- **Master FX 2 Send (Aux B — Algorithmic Reverb)**: `0% – 100%`
+- Banks and Multi-Setups saved when FX 1 was the Chorus / Delay and FX 2 the Reverb are converted on load: their sends and the cords aimed at them change place, so they sound the same.
 
 Master FX 1 and 2 are **global** processors shared by all parts (their parameters are on the OUTPUT & BUS MATRIX page); each preset only stores how much of its sound it sends to them.
 
@@ -499,8 +500,8 @@ The **OUTPUT & BUS MATRIX** page controls studio multi-channel audio routing and
   - **8 Stereo Buses**: `OUT 1/2`, `OUT 3/4`, `OUT 5/6`, `OUT 7/8`, `OUT 9/10`, `OUT 11/12`, `OUT 13/14`, `OUT 15/16`
   - **8 Mono Direct Outputs**: `MONO 1` through `MONO 8`
 - **Stereo Downmix Mode**: When using a standard 2-channel laptop or headphone interface, enable **Force Stereo Downmix (OUT 1/2)** to fold all active buses cleanly into stereo `MAIN 1/2` without losing channels assigned to `OUT 3/4`–`15/16`.
-- **Master FX 1 (Aux A — Stereo Chorus / Delay)**: Adjustable delay/chorus time, feedback, modulation depth, return level, and selectable stereo return bus (`MAIN 1/2` through `SUB 15/16`).
-- **Master FX 2 (Aux B — Algorithmic Reverb)**: Adjustable room size/decay, high-frequency damping, return level, and selectable stereo return bus.
+- **Master FX 1 (Aux A — Algorithmic Reverb)**: Adjustable room size/decay, high-frequency damping, return level, and selectable stereo return bus (`MAIN 1/2` through `SUB 15/16`).
+- **Master FX 2 (Aux B — Stereo Chorus / Delay)**: Adjustable delay/chorus time, feedback, modulation depth, return level, and selectable stereo return bus.
 - **Per-Bus Meters & Soft Limiter**: Each stereo bus has independent L/R level metering and a transparent soft-clipping limiter to prevent harsh digital overs.
 
 ---
@@ -518,7 +519,7 @@ The **KEYMAP & ZONES** page lets you inspect, edit, and build multisampled instr
 2. **SoundFont 2 (`IMPORT .SF2`)** — KEYMAP & ZONES and the Bank & Preset Manager:
    - Opens the same bank browser as `.E4B`: load one preset onto the part, or **MERGE TO BANK** (with sample extraction to WAV, so the bank doesn't need the `.sf2` any more).
    - Per zone: key / velocity ranges, root key, coarse / fine tune and sample pitch correction, attenuation, pan, sample start and loops. Linked stereo samples become one stereo zone.
-   - Articulation (taken from the zone that plays middle C, since a SY.CORE program has one articulation and SF2 one per zone): volume envelope → ENV 1, modulation envelope → ENV 2 (filter) and ENV 3 (pitch), the 2-pole resonant filter → Z-Plane `LP12 CLSC`, modulation LFO → LFO 1, vibrato LFO → LFO 2, chorus / reverb sends → Master FX 1 / 2.
+   - Articulation (taken from the zone that plays middle C, since a SY.CORE program has one articulation and SF2 one per zone): volume envelope → ENV 1, modulation envelope → ENV 2 (filter) and ENV 3 (pitch), the 2-pole resonant filter → Z-Plane `LP12 CLSC`, modulation LFO → LFO 1, vibrato LFO → LFO 2, reverb / chorus sends → Master FX 1 / 2.
    - SF2 default modulators in the Modulation Matrix: velocity → filter cutoff (unless the file switches it off), mod wheel and channel pressure → vibrato depth (cord-to-cord on the vibrato slot); custom modulators from velocity / mod wheel / pressure to cutoff, attenuation or pan are translated, the others are listed as warnings.
    - **BATCH .SF2 / .ZIP** — Pick several `.sf2` and / or `.zip` files at once (every `.sf2` inside a zip is used; macOS `__MACOSX` entries are skipped). Choose **one bank per .sf2** (named after the SoundFont) or **all into one new bank**. Every preset is merged with its samples extracted to WAV; a progress window shows file and preset, and a summary reports presets, banks and any file that failed.
 3. **`.SFZ` Instruments (`LOAD .SFZ`)**:
@@ -639,6 +640,7 @@ Open **MIDI** to connect hardware MIDI keyboards, sequencers, or virtual MIDI po
   1. Click **LEARN** on any macro slot (`MIDI A` – `MIDI P`), or use **MIDI LEARN** in the top bar and click a knob.
   2. Move any physical knob, fader, or encoder on your MIDI controller.
   3. SY.CORE Z-16 binds that CC number to the macro and saves it with your Multi-Setup.
+- **Per-channel macro values**: the CC ↔ macro binding is global, but the value moves only the parts listening to the MIDI channel the CC arrives on. A CC on MIDI channel 1 mapped to `MIDI K` changes `MIDI K` on the parts receiving channel 1 only; the other parts keep their own `MIDI K`. The on-screen `MIDI A–P` knobs and loading a Multi-Setup set the value on every part.
 - **EXPORT CC .JSON**: Saves all MIDI CC assignments and their routings as a JSON file.
 
 ### Standard MIDI Implementation Chart
@@ -654,7 +656,7 @@ Open **MIDI** to connect hardware MIDI keyboards, sequencers, or virtual MIDI po
 | **CC #65 (Portamento On/Off)** | `0–63` turns SLIDE off, `64–127` back on |
 | **CC #64 (Sustain Pedal)** | Hold / damper pedal per part |
 | **CC #120 / CC #123** | All Sound Off / All Notes Off per part |
-| **Any CC mapped to `MIDI A–P`** | Macro value (default CC #20–#35) |
+| **Any CC mapped to `MIDI A–P`** | Macro value (default CC #20–#35) on the parts listening to that MIDI channel |
 | **CC assigned to SEQ DENSITY** | Live sequencer density (`0–127` → `0–100%`) |
 | **Program Change (0–127)** | Loads a preset (with Bank Select) on every part listening to that MIDI channel whose **PC** box is ticked in the Mixer |
 | **MIDI Clock (`0xF8`)** | External BPM for tempo-synced LFOs; locks the sequencers when SEQ CLOCK = AUTO |

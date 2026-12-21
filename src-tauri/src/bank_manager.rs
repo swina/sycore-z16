@@ -32,6 +32,36 @@ pub struct PresetBank {
     pub id: String,
     pub name: String,
     pub presets: Vec<ChannelProgram>,
+    /// Master FX layout the presets were saved with (`FX_LAYOUT`); missing = 0 = old files.
+    #[serde(default)]
+    pub fx_layout: u32,
+}
+
+/// Master FX layout: 0 = FX1 Chorus/Delay + FX2 Reverb (files before Dec 2026),
+/// 1 = FX1 Reverb + FX2 Chorus/Delay.
+pub const FX_LAYOUT: u32 = 1;
+
+/// Swaps a preset saved with layout 0 to layout 1, so it keeps its sound: the two Master FX
+/// sends and the cords aimed at them change place.
+fn swap_master_fx_sends(prog: &mut ChannelProgram) {
+    let fx = &mut prog.fx;
+    std::mem::swap(&mut fx.master_fx1_send, &mut fx.master_fx2_send);
+    for slot in prog.mod_matrix.iter_mut() {
+        slot.dest = match slot.dest {
+            ModDest::AuxASend => ModDest::AuxBSend,
+            ModDest::AuxBSend => ModDest::AuxASend,
+            ModDest::AuxASendScale => ModDest::AuxBSendScale,
+            ModDest::AuxBSendScale => ModDest::AuxASendScale,
+            d => d,
+        };
+    }
+}
+
+fn migrate_bank_fx_layout(bank: &mut PresetBank) {
+    if bank.fx_layout < FX_LAYOUT {
+        bank.presets.iter_mut().for_each(swap_master_fx_sends);
+        bank.fx_layout = FX_LAYOUT;
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -84,6 +114,9 @@ pub struct MultiSetup {
     pub channels: Vec<MultiChannelEntry>,
     pub bus_config: BusMatrixConfig,
     pub macros: Vec<MacroControl>,
+    /// Master FX layout (`FX_LAYOUT`); missing = 0 = old files.
+    #[serde(default)]
+    pub fx_layout: u32,
 }
 
 /// `manifest.json` at the root of a `.z16` sound pack (a zip holding the bank JSON and
@@ -255,6 +288,7 @@ impl BankManager {
                 id: FACTORY_BANK_ID.to_string(),
                 name: "Factory Bank".to_string(),
                 presets: initial_presets,
+                fx_layout: FX_LAYOUT,
             };
             if let Ok(json) = serde_json::to_string_pretty(&bank) {
                 let _ = fs::write(&factory_bank_path, json);
@@ -472,6 +506,7 @@ impl BankManager {
         if bank.name.trim().is_empty() {
             bank.name = bank.id.clone();
         }
+        migrate_bank_fx_layout(&mut bank);
         Ok(bank)
     }
 
@@ -582,6 +617,7 @@ impl BankManager {
             id: id.clone(),
             name: display_name.clone(),
             presets: Vec::new(),
+            fx_layout: FX_LAYOUT,
         };
         let path = self.write_bank(&bank)?;
         self.set_active_bank(&id);
@@ -960,7 +996,8 @@ impl BankManager {
 
         // Accept either a full PresetBank (.x3bank.json) or a single ChannelProgram (.json)
         let (import_name, mut programs) =
-            if let Ok(bank) = serde_json::from_str::<PresetBank>(&text) {
+            if let Ok(mut bank) = serde_json::from_str::<PresetBank>(&text) {
+                migrate_bank_fx_layout(&mut bank);
                 (bank.name, bank.presets)
             } else if let Ok(single) = serde_json::from_str::<ChannelProgram>(&text) {
                 let n = single.name.clone();
@@ -1135,8 +1172,9 @@ impl BankManager {
                 .filter(|p| p.is_file())
                 .ok_or_else(|| "Pack bank file is missing".to_string())?;
             let text = fs::read_to_string(&bank_json).map_err(|e| format!("Failed to read pack bank: {}", e))?;
-            let bank: PresetBank =
+            let mut bank: PresetBank =
                 serde_json::from_str(&text).map_err(|e| format!("Invalid bank JSON in pack: {}", e))?;
+            migrate_bank_fx_layout(&mut bank);
             let json_dir = bank_json.parent().unwrap_or(&tmp).to_path_buf();
             let mut programs = bank.presets;
             for prog in &mut programs {
@@ -1373,6 +1411,7 @@ impl BankManager {
             channels: entries,
             bus_config: bus_config.clone(),
             macros,
+            fx_layout: FX_LAYOUT,
         };
         let json = serde_json::to_string_pretty(&setup)
             .map_err(|e| format!("Failed to serialize Multi-Setup: {}", e))?;
@@ -1404,6 +1443,7 @@ impl BankManager {
                 .collect(),
             bus_config: bus_config.clone(),
             macros,
+            fx_layout: FX_LAYOUT,
         };
         serde_json::to_string_pretty(&setup)
             .map_err(|e| format!("Failed to serialize Multi-Setup: {}", e))
@@ -1414,6 +1454,13 @@ impl BankManager {
             .map_err(|e| format!("Failed to read Multi-Setup '{}': {}", path.display(), e))?;
         let mut setup: MultiSetup = serde_json::from_str(&text)
             .map_err(|e| format!("Invalid Multi-Setup JSON: {}", e))?;
+        if setup.fx_layout < FX_LAYOUT {
+            for entry in &mut setup.channels {
+                swap_master_fx_sends(&mut entry.program);
+                std::mem::swap(&mut entry.mix.aux_a_send, &mut entry.mix.aux_b_send);
+            }
+            setup.fx_layout = FX_LAYOUT;
+        }
         let base_dir = path.parent().unwrap_or_else(|| Path::new("."));
         for entry in &mut setup.channels {
             rehydrate_program_samples(&mut entry.program, base_dir);
@@ -1769,8 +1816,8 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
         },
         mod_matrix: acid_slots,
         fx: PresetFxConfig {
-            master_fx1_send: 0.18,
-            master_fx2_send: 0.14,
+            master_fx1_send: 0.14,
+            master_fx2_send: 0.18,
             slot1: InsertFxSlot {
                 fx_type: InsertFxType::Drive,
                 enabled: true,
@@ -1892,8 +1939,8 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
         },
         mod_matrix: choir_slots,
         fx: PresetFxConfig {
-            master_fx1_send: 0.22,
-            master_fx2_send: 0.42,
+            master_fx1_send: 0.42,
+            master_fx2_send: 0.22,
             slot1: InsertFxSlot {
                 fx_type: InsertFxType::Chorus,
                 enabled: true,
@@ -2003,8 +2050,8 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
         lfo2: LfoParams::default(),
         mod_matrix: bass_slots,
         fx: PresetFxConfig {
-            master_fx1_send: 0.0,
-            master_fx2_send: 0.05,
+            master_fx1_send: 0.05,
+            master_fx2_send: 0.0,
             slot1: InsertFxSlot {
                 fx_type: InsertFxType::Drive,
                 enabled: true,
@@ -2119,8 +2166,8 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
         lfo2: LfoParams::default(),
         mod_matrix: fm_slots,
         fx: PresetFxConfig {
-            master_fx1_send: 0.24,
-            master_fx2_send: 0.30,
+            master_fx1_send: 0.30,
+            master_fx2_send: 0.24,
             slot1: InsertFxSlot {
                 fx_type: InsertFxType::Chorus,
                 enabled: true,
@@ -2267,5 +2314,56 @@ mod compact_list_tests {
         assert_eq!((e.no, e.msb, e.lsb, e.bank, e.program, e.category.as_str()), (134, 1, 0, 1, 6, "User"));
         let j = serde_json::to_string(&CompactPresetEntry::new(2, "Far Away", "Pad")).unwrap();
         assert_eq!(j, r#"{"category":"Pad","no":3,"name":"Far Away","msb":0,"lsb":0,"bank":0,"program":3}"#);
+    }
+}
+
+#[cfg(test)]
+mod fx_layout_tests {
+    use super::*;
+
+    /// A bank saved when FX1 was Chorus/Delay and FX2 Reverb keeps its sound when loaded:
+    /// sends and the cords aimed at them change place, and the bank is marked as migrated.
+    #[test]
+    fn old_bank_sends_follow_their_effect() {
+        let mut prog = ChannelProgram::default();
+        prog.fx.master_fx1_send = 0.10; // old FX1 = chorus/delay
+        prog.fx.master_fx2_send = 0.40; // old FX2 = reverb
+        prog.mod_matrix[0] = ModMatrixSlot { source: ModSource::MidiK, amount: 0.8, dest: ModDest::AuxASend };
+        prog.mod_matrix[1] = ModMatrixSlot { source: ModSource::MidiL, amount: 1.0, dest: ModDest::AuxBSendScale };
+        let json = serde_json::json!({ "id": "x", "name": "x", "presets": [prog] }).to_string();
+        let mut bank: PresetBank = serde_json::from_str(&json).unwrap();
+        assert_eq!(bank.fx_layout, 0);
+        migrate_bank_fx_layout(&mut bank);
+        let p = &bank.presets[0];
+        assert_eq!(bank.fx_layout, FX_LAYOUT);
+        assert_eq!((p.fx.master_fx1_send, p.fx.master_fx2_send), (0.40, 0.10));
+        assert_eq!(p.mod_matrix[0].dest, ModDest::AuxBSend);
+        assert_eq!(p.mod_matrix[1].dest, ModDest::AuxASendScale);
+        // a second load does not swap back
+        migrate_bank_fx_layout(&mut bank);
+        assert_eq!(bank.presets[0].fx.master_fx1_send, 0.40);
+    }
+
+    /// Old Multi-Setups name the Chorus/Delay "aux_a_*" and the Reverb "aux_b_*".
+    #[test]
+    fn old_bus_config_names_map_to_their_effect() {
+        let mut v = serde_json::to_value(BusMatrixConfig::default()).unwrap();
+        let o = v.as_object_mut().unwrap();
+        for k in ["dly_return_bus", "dly_level", "dly_time_ms", "dly_feedback", "dly_chorus_depth",
+                  "rev_return_bus", "rev_level", "rev_size", "rev_damp"] {
+            o.remove(k);
+        }
+        o.insert("aux_a_time_ms".into(), 500.0.into());
+        o.insert("aux_a_level".into(), 0.5.into());
+        o.insert("aux_a_return_bus".into(), 2.into());
+        o.insert("aux_a_feedback".into(), 0.2.into());
+        o.insert("aux_a_chorus_depth".into(), 0.1.into());
+        o.insert("aux_b_size".into(), 0.9.into());
+        o.insert("aux_b_level".into(), 0.6.into());
+        o.insert("aux_b_return_bus".into(), 3.into());
+        o.insert("aux_b_damp".into(), 0.3.into());
+        let c: BusMatrixConfig = serde_json::from_value(v).unwrap();
+        assert_eq!((c.dly_time_ms, c.dly_level, c.dly_return_bus), (500.0, 0.5, 2));
+        assert_eq!((c.rev_size, c.rev_level, c.rev_return_bus), (0.9, 0.6, 3));
     }
 }

@@ -450,17 +450,28 @@ pub struct BusMatrixConfig {
     pub bus_mutes: [bool; NUM_STEREO_BUSES],
     /// When true, buses exceeding physical device channel count downmix safely into MAIN 1/2.
     pub downmix_to_main: bool,
-    /// Aux FX A (Stereo Chorus + Ping-Pong Delay) return stereo bus index (0..7)
-    pub aux_a_return_bus: usize,
-    pub aux_a_level: f32,
-    pub aux_a_time_ms: f32,
-    pub aux_a_feedback: f32,
-    pub aux_a_chorus_depth: f32,
-    /// Aux FX B (Algorithmic Stereo Reverb) return stereo bus index (0..7)
-    pub aux_b_return_bus: usize,
-    pub aux_b_level: f32,
-    pub aux_b_size: f32,
-    pub aux_b_damp: f32,
+    // Settings are named by effect (Master FX 1 = Reverb, Master FX 2 = Chorus / Delay); the
+    // aliases read setups saved when the Chorus / Delay was "Aux A" and the Reverb "Aux B".
+    /// Master FX 2 (Stereo Chorus + Ping-Pong Delay) return stereo bus index (0..7)
+    #[serde(alias = "aux_a_return_bus")]
+    pub dly_return_bus: usize,
+    #[serde(alias = "aux_a_level")]
+    pub dly_level: f32,
+    #[serde(alias = "aux_a_time_ms")]
+    pub dly_time_ms: f32,
+    #[serde(alias = "aux_a_feedback")]
+    pub dly_feedback: f32,
+    #[serde(alias = "aux_a_chorus_depth")]
+    pub dly_chorus_depth: f32,
+    /// Master FX 1 (Algorithmic Stereo Reverb) return stereo bus index (0..7)
+    #[serde(alias = "aux_b_return_bus")]
+    pub rev_return_bus: usize,
+    #[serde(alias = "aux_b_level")]
+    pub rev_level: f32,
+    #[serde(alias = "aux_b_size")]
+    pub rev_size: f32,
+    #[serde(alias = "aux_b_damp")]
+    pub rev_damp: f32,
 }
 
 impl Default for BusMatrixConfig {
@@ -470,20 +481,23 @@ impl Default for BusMatrixConfig {
             bus_gains: [0.92; NUM_STEREO_BUSES],
             bus_mutes: [false; NUM_STEREO_BUSES],
             downmix_to_main: true,
-            aux_a_return_bus: 0,
-            aux_a_level: 0.72,
-            aux_a_time_ms: 340.0,
-            aux_a_feedback: 0.36,
-            aux_a_chorus_depth: 0.32,
-            aux_b_return_bus: 0,
-            aux_b_level: 0.78,
-            aux_b_size: 0.74,
-            aux_b_damp: 0.36,
+            dly_return_bus: 0,
+            dly_level: 0.72,
+            dly_time_ms: 340.0,
+            dly_feedback: 0.36,
+            dly_chorus_depth: 0.32,
+            rev_return_bus: 0,
+            rev_level: 0.78,
+            rev_size: 0.74,
+            rev_damp: 0.36,
         }
     }
 }
 
 // ==================== LOCK-FREE AUDIO COMMANDS ====================
+
+/// `SetMacroValue::channels` mask that reaches every part.
+pub const ALL_PARTS: u16 = 0xFFFF;
 
 #[derive(Debug)]
 pub enum AudioCommand {
@@ -493,6 +507,8 @@ pub enum AudioCommand {
     ModWheel { channel: usize, value: f32 },
     /// MIDI CC 5 Portamento Time, 0..1
     PortamentoTime { channel: usize, value: f32 },
+    /// MIDI CC 7 Channel Volume, 0..1
+    ChannelVolume { channel: usize, value: f32 },
     /// MIDI CC 65 Portamento On/Off
     PortamentoSwitch { channel: usize, on: bool },
     Aftertouch { channel: usize, value: f32 },
@@ -500,7 +516,8 @@ pub enum AudioCommand {
     AllNotesOff { channel: usize },
     Panic,
     SetBpm(f32),
-    SetMacroValue { index: usize, value: f32 },
+    /// `channels`: bit mask of the parts (0..15) that take the value; `ALL_PARTS` for every part.
+    SetMacroValue { index: usize, value: f32, channels: u16 },
     SetChannelProgram { channel: usize, program: Arc<ChannelProgram> },
     SetChannelMix { channel: usize, mix: ChannelMix },
     SetChannelFilter { channel: usize, filter: ZPlaneParams },
@@ -553,27 +570,27 @@ impl AuxDelayChorus {
         let len = self.buf_l.len();
         self.lfo_phase = (self.lfo_phase + 0.65 / self.sample_rate).fract();
         let mod_s = (self.lfo_phase * std::f32::consts::TAU).sin()
-            * cfg.aux_a_chorus_depth.clamp(0.0, 1.0)
+            * cfg.dly_chorus_depth.clamp(0.0, 1.0)
             * (self.sample_rate * 0.0035);
 
         // Same base time on both sides: a shorter tap on one side makes its echo arrive first
         // and pulls the whole image that way (precedence effect). Width comes from the chorus
         // modulation in opposite phase and the cross feedback.
-        let base = cfg.aux_a_time_ms.clamp(25.0, 1300.0) * 0.001 * self.sample_rate;
+        let base = cfg.dly_time_ms.clamp(25.0, 1300.0) * 0.001 * self.sample_rate;
         let delay_l = (base + mod_s).clamp(16.0, (len - 4) as f32);
         let delay_r = (base - mod_s).clamp(16.0, (len - 4) as f32);
 
         let rd_l = self.read_interp(&self.buf_l, delay_l);
         let rd_r = self.read_interp(&self.buf_r, delay_r);
 
-        let fb = cfg.aux_a_feedback.clamp(0.0, 0.88);
+        let fb = cfg.dly_feedback.clamp(0.0, 0.88);
         self.buf_l[self.write_pos] = (in_l + rd_r * fb).clamp(-2.0, 2.0);
         self.buf_r[self.write_pos] = (in_r + rd_l * fb).clamp(-2.0, 2.0);
         self.write_pos += 1;
         if self.write_pos >= len {
             self.write_pos = 0;
         }
-        let lvl = cfg.aux_a_level.clamp(0.0, 1.5);
+        let lvl = cfg.dly_level.clamp(0.0, 1.5);
         (rd_l * lvl, rd_r * lvl)
     }
 
@@ -689,8 +706,8 @@ impl AuxReverb {
 
     #[inline]
     fn process(&mut self, in_l: f32, in_r: f32, cfg: &BusMatrixConfig) -> (f32, f32) {
-        let fb = 0.55 + cfg.aux_b_size.clamp(0.0, 0.98) * 0.40;
-        let damp = cfg.aux_b_damp.clamp(0.0, 0.95);
+        let fb = 0.55 + cfg.rev_size.clamp(0.0, 0.98) * 0.40;
+        let damp = cfg.rev_damp.clamp(0.0, 0.95);
         let mono_in = (in_l + in_r) * 0.25;
 
         let mut sl = 0.0;
@@ -707,7 +724,7 @@ impl AuxReverb {
         for ap in &mut self.ap_r {
             sr = ap.process(sr);
         }
-        let lvl = cfg.aux_b_level.clamp(0.0, 1.5) * 0.42;
+        let lvl = cfg.rev_level.clamp(0.0, 1.5) * 0.42;
         (sl * lvl, sr * lvl)
     }
 }
@@ -1030,7 +1047,6 @@ struct RtDspState {
     ch_silent_samples: [u32; NUM_CHANNELS],
     ch_mod_counter: [u8; NUM_CHANNELS],
     ch_cached_mod: [ModTotals; NUM_CHANNELS],
-    macros: [f32; NUM_MACROS],
     bus_cfg: BusMatrixConfig,
     bpm: f32,
     sample_rate: f32,
@@ -1038,20 +1054,20 @@ struct RtDspState {
     workers: Vec<DspWorkerHandle>,
     ch_accum_buf: Vec<(f32, f32)>,
     bus_buf: Vec<(f32, f32)>,
-    aux_a_in_buf: Vec<(f32, f32)>,
-    aux_b_in_buf: Vec<(f32, f32)>,
+    dly_in_buf: Vec<(f32, f32)>,
+    rev_in_buf: Vec<(f32, f32)>,
     insert_fx1: Vec<InsertFxProcessor>,
     insert_fx2: Vec<InsertFxProcessor>,
     /// Preset AMP + LIMITER per channel (after the insert FX)
     limiters: Vec<crate::voice_engine::PresetLimiter>,
     ch_lfo1: [LfoState; NUM_CHANNELS],
     ch_lfo2: [LfoState; NUM_CHANNELS],
-    aux_a: AuxDelayChorus,
-    aux_a_asleep: bool,
-    aux_a_silent_samples: u32,
-    aux_b: AuxReverb,
-    aux_b_asleep: bool,
-    aux_b_silent_samples: u32,
+    dly: AuxDelayChorus,
+    dly_asleep: bool,
+    dly_silent_samples: u32,
+    rev: AuxReverb,
+    rev_asleep: bool,
+    rev_silent_samples: u32,
     cmd_rx: Receiver<AudioCommand>,
     prog_gc_tx: Sender<Arc<ChannelProgram>>,
     telemetry: Arc<SharedTelemetry>,
@@ -1096,6 +1112,7 @@ impl RtDspState {
                 seq_params: [0.0; 8],
                 porta_ms: -1.0,
                 porta_on: true,
+                macros: initial_macros,
             });
             ch_sustain_vec.push(ch.sustain);
             prog_vec.push(Arc::new(ch.program));
@@ -1131,7 +1148,6 @@ impl RtDspState {
             ch_silent_samples: [0; NUM_CHANNELS],
             ch_mod_counter: [0; NUM_CHANNELS],
             ch_cached_mod: std::array::from_fn(|_| ModTotals::default()),
-            macros: initial_macros,
             bus_cfg,
             bpm,
             sample_rate,
@@ -1139,8 +1155,8 @@ impl RtDspState {
             workers,
             ch_accum_buf: vec![(0.0, 0.0); NUM_CHANNELS * MAX_CHUNK_FRAMES],
             bus_buf: vec![(0.0, 0.0); NUM_STEREO_BUSES * MAX_CHUNK_FRAMES],
-            aux_a_in_buf: vec![(0.0, 0.0); MAX_CHUNK_FRAMES],
-            aux_b_in_buf: vec![(0.0, 0.0); MAX_CHUNK_FRAMES],
+            dly_in_buf: vec![(0.0, 0.0); MAX_CHUNK_FRAMES],
+            rev_in_buf: vec![(0.0, 0.0); MAX_CHUNK_FRAMES],
             insert_fx1: (0..NUM_CHANNELS)
                 .map(|_| InsertFxProcessor::new(sample_rate))
                 .collect(),
@@ -1152,12 +1168,12 @@ impl RtDspState {
                 .collect(),
             ch_lfo1: std::array::from_fn(|i| LfoState::new(0x1337_0001 + (i as u32) * 17)),
             ch_lfo2: std::array::from_fn(|i| LfoState::new(0x55AA_0003 + (i as u32) * 29)),
-            aux_a: AuxDelayChorus::new(sample_rate),
-            aux_a_asleep: true,
-            aux_a_silent_samples: 0,
-            aux_b: AuxReverb::new(sample_rate),
-            aux_b_asleep: true,
-            aux_b_silent_samples: 0,
+            dly: AuxDelayChorus::new(sample_rate),
+            dly_asleep: true,
+            dly_silent_samples: 0,
+            rev: AuxReverb::new(sample_rate),
+            rev_asleep: true,
+            rev_silent_samples: 0,
             cmd_rx,
             prog_gc_tx,
             telemetry,
@@ -1234,6 +1250,14 @@ impl RtDspState {
                         self.voice_pool.note_off(channel, note, sus);
                     }
                 }
+                AudioCommand::ChannelVolume { channel, value } => {
+                    if channel < NUM_CHANNELS {
+                        // Curva quadratica (value * value) per una risposta naturale del fader MIDI,
+                        // oppure usa `value.clamp(0.0, 1.0)` se nel mixer UI `mix.level` è già lineare.
+                        let v = value.clamp(0.0, 1.0);
+                        self.ch_ctrl[channel].mix.level = v * v;
+                    }
+                }
                 AudioCommand::PitchBend { channel, value } => {
                     if channel < NUM_CHANNELS {
                         self.ch_ctrl[channel].pitch_bend = value.clamp(-1.0, 1.0);
@@ -1290,10 +1314,14 @@ impl RtDspState {
                         .bpm_hundredths
                         .store((self.bpm * 100.0) as u32, Ordering::Relaxed);
                 }
-                AudioCommand::SetMacroValue { index, value } => {
+                AudioCommand::SetMacroValue { index, value, channels } => {
                     if index < NUM_MACROS {
                         let v = value.clamp(0.0, 1.0);
-                        self.macros[index] = v;
+                        for c in 0..NUM_CHANNELS {
+                            if channels & (1 << c) != 0 {
+                                self.ch_ctrl[c].macros[index] = v;
+                            }
+                        }
                         self.telemetry.macro_values[index]
                             .store((v * 10000.0) as u32, Ordering::Relaxed);
                         self.telemetry.macro_activity[index].store(10000, Ordering::Relaxed);
@@ -1485,7 +1513,7 @@ impl RtDspState {
             &self.programs[channel],
             &self.ch_ctrl[channel],
             self.ch_sustain[channel],
-            &self.macros,
+            &self.ch_ctrl[channel].macros,
             self.sample_rate,
         );
         self.ch_asleep[channel] = false;
@@ -1785,7 +1813,6 @@ impl RtDspState {
                 frames,
                 bpm: self.bpm,
                 sample_rate: self.sample_rate,
-                macros: self.macros,
                 ch_ctrl: self.ch_ctrl,
             };
 
@@ -1877,8 +1904,8 @@ impl RtDspState {
 
         // 2. PER-CHANNEL INSERT FX, CONTROL-RATE MOD MATRIX, PAN & BUS ROUTING (WITH IDLE SLEEP)
         let mut bus_active_mask: u8 = 0;
-        let mut any_aux_a_in = false;
-        let mut any_aux_b_in = false;
+        let mut any_dly_in = false;
+        let mut any_rev_in = false;
         let mut awake_ch_count: u8 = 0;
 
         let sr = self.sample_rate;
@@ -1970,7 +1997,7 @@ impl RtDspState {
                             env3: 0.0,
                             lfo1: lfo1_val,
                             lfo2: lfo2_val,
-                            macros: &self.macros,
+                            macros: &self.ch_ctrl[c].macros,
                             seq: &self.ch_ctrl[c].seq_params,
                             seq_routes: &self.programs[c].sequence.p_routes,
                         },
@@ -2034,24 +2061,25 @@ impl RtDspState {
                     }
                 }
 
-                let eff_aux_a = (mix.aux_a_send + ch_mod.aux_a_send).clamp(0.0, 1.0) * ch_mod.fx_scale_mul(0);
-                if eff_aux_a > 0.001 && pk > 1e-7 {
-                    if !any_aux_a_in {
-                        self.aux_a_in_buf[..frames].fill((0.0, 0.0));
-                        any_aux_a_in = true;
+                // Master FX 1 = Reverb (send A), Master FX 2 = Chorus + Delay (send B)
+                let eff_fx1 = (mix.aux_a_send + ch_mod.aux_a_send).clamp(0.0, 1.0) * ch_mod.fx_scale_mul(0);
+                if eff_fx1 > 0.001 && pk > 1e-7 {
+                    if !any_rev_in {
+                        self.rev_in_buf[..frames].fill((0.0, 0.0));
+                        any_rev_in = true;
                     }
-                    self.aux_a_in_buf[i].0 += l * eff_aux_a;
-                    self.aux_a_in_buf[i].1 += r * eff_aux_a;
+                    self.rev_in_buf[i].0 += l * eff_fx1;
+                    self.rev_in_buf[i].1 += r * eff_fx1;
                 }
 
-                let eff_aux_b = (mix.aux_b_send + ch_mod.aux_b_send).clamp(0.0, 1.0) * ch_mod.fx_scale_mul(1);
-                if eff_aux_b > 0.001 && pk > 1e-7 {
-                    if !any_aux_b_in {
-                        self.aux_b_in_buf[..frames].fill((0.0, 0.0));
-                        any_aux_b_in = true;
+                let eff_fx2 = (mix.aux_b_send + ch_mod.aux_b_send).clamp(0.0, 1.0) * ch_mod.fx_scale_mul(1);
+                if eff_fx2 > 0.001 && pk > 1e-7 {
+                    if !any_dly_in {
+                        self.dly_in_buf[..frames].fill((0.0, 0.0));
+                        any_dly_in = true;
                     }
-                    self.aux_b_in_buf[i].0 += l * eff_aux_b;
-                    self.aux_b_in_buf[i].1 += r * eff_aux_b;
+                    self.dly_in_buf[i].0 += l * eff_fx2;
+                    self.dly_in_buf[i].1 += r * eff_fx2;
                 }
             }
 
@@ -2076,86 +2104,86 @@ impl RtDspState {
             }
         }
 
-        // 3. MASTER AUX FX A (Chorus + Delay) & AUX FX B (Reverb) WITH IDLE AUTO-SLEEP
-        if any_aux_a_in {
-            self.aux_a_asleep = false;
-            self.aux_a_silent_samples = 0;
+        // 3. MASTER FX 2 (Chorus + Delay) & MASTER FX 1 (Reverb) WITH IDLE AUTO-SLEEP
+        if any_dly_in {
+            self.dly_asleep = false;
+            self.dly_silent_samples = 0;
         }
-        if !idle_sleep || !self.aux_a_asleep {
-            let ret_a = self.bus_cfg.aux_a_return_bus.min(NUM_STEREO_BUSES - 1);
-            let bus_bit = 1u8 << ret_a;
+        if !idle_sleep || !self.dly_asleep {
+            let ret_dly = self.bus_cfg.dly_return_bus.min(NUM_STEREO_BUSES - 1);
+            let bus_bit = 1u8 << ret_dly;
             if (bus_active_mask & bus_bit) == 0 {
-                let b_base = ret_a * MAX_CHUNK_FRAMES;
+                let b_base = ret_dly * MAX_CHUNK_FRAMES;
                 self.bus_buf[b_base..b_base + frames].fill((0.0, 0.0));
                 bus_active_mask |= bus_bit;
             }
-            let b_base = ret_a * MAX_CHUNK_FRAMES;
-            let mut aux_a_pk = 0.0f32;
+            let b_base = ret_dly * MAX_CHUNK_FRAMES;
+            let mut dly_pk = 0.0f32;
             for i in 0..frames {
-                let (in_l, in_r) = if any_aux_a_in {
-                    self.aux_a_in_buf[i]
+                let (in_l, in_r) = if any_dly_in {
+                    self.dly_in_buf[i]
                 } else {
                     (0.0, 0.0)
                 };
-                let (ol, or) = self.aux_a.process(in_l, in_r, &self.bus_cfg);
+                let (ol, or) = self.dly.process(in_l, in_r, &self.bus_cfg);
                 let pk = ol.abs().max(or.abs());
-                if pk > aux_a_pk {
-                    aux_a_pk = pk;
+                if pk > dly_pk {
+                    dly_pk = pk;
                 }
                 self.bus_buf[b_base + i].0 += ol;
                 self.bus_buf[b_base + i].1 += or;
             }
-            if !any_aux_a_in && idle_sleep {
-                if aux_a_pk < 1e-6 {
-                    self.aux_a_silent_samples =
-                        self.aux_a_silent_samples.saturating_add(frames as u32);
-                    if self.aux_a_silent_samples >= (sr * 2.0) as u32 {
-                        self.aux_a_asleep = true;
+            if !any_dly_in && idle_sleep {
+                if dly_pk < 1e-6 {
+                    self.dly_silent_samples =
+                        self.dly_silent_samples.saturating_add(frames as u32);
+                    if self.dly_silent_samples >= (sr * 2.0) as u32 {
+                        self.dly_asleep = true;
                     }
                 } else {
-                    self.aux_a_silent_samples = 0;
+                    self.dly_silent_samples = 0;
                 }
             }
         }
 
-        if any_aux_b_in {
-            self.aux_b_asleep = false;
-            self.aux_b_silent_samples = 0;
+        if any_rev_in {
+            self.rev_asleep = false;
+            self.rev_silent_samples = 0;
         }
-        if !idle_sleep || !self.aux_b_asleep {
-            let ret_b = self.bus_cfg.aux_b_return_bus.min(NUM_STEREO_BUSES - 1);
-            let bus_bit = 1u8 << ret_b;
+        if !idle_sleep || !self.rev_asleep {
+            let ret_rev = self.bus_cfg.rev_return_bus.min(NUM_STEREO_BUSES - 1);
+            let bus_bit = 1u8 << ret_rev;
             if (bus_active_mask & bus_bit) == 0 {
-                let b_base = ret_b * MAX_CHUNK_FRAMES;
+                let b_base = ret_rev * MAX_CHUNK_FRAMES;
                 self.bus_buf[b_base..b_base + frames].fill((0.0, 0.0));
                 bus_active_mask |= bus_bit;
             }
-            let b_base = ret_b * MAX_CHUNK_FRAMES;
-            let mut aux_b_pk = 0.0f32;
+            let b_base = ret_rev * MAX_CHUNK_FRAMES;
+            let mut rev_pk = 0.0f32;
             for i in 0..frames {
-                let (in_l, in_r) = if any_aux_b_in {
-                    self.aux_b_in_buf[i]
+                let (in_l, in_r) = if any_rev_in {
+                    self.rev_in_buf[i]
                 } else {
                     (0.0, 0.0)
                 };
-                let (ol, or) = self.aux_b.process(in_l, in_r, &self.bus_cfg);
+                let (ol, or) = self.rev.process(in_l, in_r, &self.bus_cfg);
                 let pk = ol.abs().max(or.abs());
-                if pk > aux_b_pk {
-                    aux_b_pk = pk;
+                if pk > rev_pk {
+                    rev_pk = pk;
                 }
                 self.bus_buf[b_base + i].0 += ol;
                 self.bus_buf[b_base + i].1 += or;
             }
-            if !any_aux_b_in && idle_sleep {
-                if aux_b_pk < 1e-6 {
-                    self.aux_b_silent_samples =
-                        self.aux_b_silent_samples.saturating_add(frames as u32);
-                    if self.aux_b_silent_samples >= (sr * 3.5) as u32 {
-                        self.aux_b.flush_denormals();
-                        self.aux_b_asleep = true;
+            if !any_rev_in && idle_sleep {
+                if rev_pk < 1e-6 {
+                    self.rev_silent_samples =
+                        self.rev_silent_samples.saturating_add(frames as u32);
+                    if self.rev_silent_samples >= (sr * 3.5) as u32 {
+                        self.rev.flush_denormals();
+                        self.rev_asleep = true;
                     }
                 } else {
-                    self.aux_b_silent_samples = 0;
+                    self.rev_silent_samples = 0;
                 }
             }
         }

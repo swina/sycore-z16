@@ -2846,7 +2846,7 @@ select:focus, input:focus { border-color: var(--amber); }
         <div class="fx-top-grid">
           <div class="panel-box">
             <div class="panel-head">
-              <span class="panel-title">MASTER FX 1 SEND &mdash; AUX A (CHORUS / DELAY)</span>
+              <span class="panel-title">MASTER FX 1 SEND &mdash; AUX A (ALGORITHMIC REVERB)</span>
               <span id="badge-fx-send1-cord" class="fx-cord-badge">UNASSIGNED</span>
             </div>
             <div class="param-row">
@@ -2869,7 +2869,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
           <div class="panel-box">
             <div class="panel-head">
-              <span class="panel-title">MASTER FX 2 SEND &mdash; AUX B (ALGORITHMIC REVERB)</span>
+              <span class="panel-title">MASTER FX 2 SEND &mdash; AUX B (CHORUS / DELAY)</span>
               <span id="badge-fx-send2-cord" class="fx-cord-badge">UNASSIGNED</span>
             </div>
             <div class="param-row">
@@ -3155,7 +3155,22 @@ select:focus, input:focus { border-color: var(--amber); }
         <div class="param-grid-2">
           <div class="panel-box">
             <div class="panel-head">
-              <span class="panel-title">AUX FX A — STEREO CHORUS &amp; PING-PONG DELAY</span>
+              <span class="panel-title">MASTER FX 1 — ALGORITHMIC STEREO REVERB</span>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span class="silk-lbl">RETURN BUS</span>
+                <select id="sel-auxb-bus"></select>
+              </div>
+            </div>
+            <div class="param-grid-3">
+              <div class="param-row"><div class="param-label"><span>RETURN LEVEL</span><b id="val-auxb-lvl">78%</b></div><input id="rng-auxb-lvl" class="param-slider phosphor" type="range" min="0" max="1.5" step="0.01" value="0.78" /></div>
+              <div class="param-row"><div class="param-label"><span>ROOM SIZE</span><b id="val-auxb-size">74%</b></div><input id="rng-auxb-size" class="param-slider cyan" type="range" min="0.1" max="0.96" step="0.01" value="0.74" /></div>
+              <div class="param-row"><div class="param-label"><span>HF DAMPING</span><b id="val-auxb-damp">36%</b></div><input id="rng-auxb-damp" class="param-slider" type="range" min="0" max="0.92" step="0.01" value="0.36" /></div>
+            </div>
+          </div>
+
+          <div class="panel-box">
+            <div class="panel-head">
+              <span class="panel-title">MASTER FX 2 — STEREO CHORUS &amp; PING-PONG DELAY</span>
               <div style="display:flex;align-items:center;gap:6px;">
                 <span class="silk-lbl">RETURN BUS</span>
                 <select id="sel-auxa-bus"></select>
@@ -3166,21 +3181,6 @@ select:focus, input:focus { border-color: var(--amber); }
               <div class="param-row"><div class="param-label"><span>DELAY TIME</span><b id="val-auxa-time">340 ms</b></div><input id="rng-auxa-time" class="param-slider cyan" type="range" min="30" max="1200" step="5" value="340" /></div>
               <div class="param-row"><div class="param-label"><span>FEEDBACK</span><b id="val-auxa-fb">36%</b></div><input id="rng-auxa-fb" class="param-slider" type="range" min="0" max="0.86" step="0.01" value="0.36" /></div>
               <div class="param-row"><div class="param-label"><span>CHORUS DEPTH</span><b id="val-auxa-ch">32%</b></div><input id="rng-auxa-ch" class="param-slider cyan" type="range" min="0" max="1" step="0.01" value="0.32" /></div>
-            </div>
-          </div>
-
-          <div class="panel-box">
-            <div class="panel-head">
-              <span class="panel-title">AUX FX B — ALGORITHMIC STEREO REVERB</span>
-              <div style="display:flex;align-items:center;gap:6px;">
-                <span class="silk-lbl">RETURN BUS</span>
-                <select id="sel-auxb-bus"></select>
-              </div>
-            </div>
-            <div class="param-grid-3">
-              <div class="param-row"><div class="param-label"><span>RETURN LEVEL</span><b id="val-auxb-lvl">78%</b></div><input id="rng-auxb-lvl" class="param-slider phosphor" type="range" min="0" max="1.5" step="0.01" value="0.78" /></div>
-              <div class="param-row"><div class="param-label"><span>ROOM SIZE</span><b id="val-auxb-size">74%</b></div><input id="rng-auxb-size" class="param-slider cyan" type="range" min="0.1" max="0.96" step="0.01" value="0.74" /></div>
-              <div class="param-row"><div class="param-label"><span>HF DAMPING</span><b id="val-auxb-damp">36%</b></div><input id="rng-auxb-damp" class="param-slider" type="range" min="0" max="0.92" step="0.01" value="0.36" /></div>
             </div>
           </div>
         </div>
@@ -4179,8 +4179,8 @@ select:focus, input:focus { border-color: var(--amber); }
 
   function defaultPresetFx() {
     return {
-      master_fx1_send: 0.15,
-      master_fx2_send: 0.18,
+      master_fx1_send: 0.18,
+      master_fx2_send: 0.15,
       slot1: { fx_type: 'Off', enabled: false, mix: 0.35, param1: 0.5, param2: 0.5, param3: 0.5 },
       slot2: { fx_type: 'Off', enabled: false, mix: 0.30, param1: 0.5, param2: 0.5, param3: 0.5 },
       amp_gain_db: 0,
@@ -4192,8 +4192,8 @@ select:focus, input:focus { border-color: var(--amber); }
   function ensureProgramFx(prog) {
     if (!prog) return defaultPresetFx();
     if (!prog.fx) prog.fx = defaultPresetFx();
-    if (typeof prog.fx.master_fx1_send !== 'number') prog.fx.master_fx1_send = 0.15;
-    if (typeof prog.fx.master_fx2_send !== 'number') prog.fx.master_fx2_send = 0.18;
+    if (typeof prog.fx.master_fx1_send !== 'number') prog.fx.master_fx1_send = 0.18;
+    if (typeof prog.fx.master_fx2_send !== 'number') prog.fx.master_fx2_send = 0.15;
     if (!prog.fx.slot1) prog.fx.slot1 = defaultPresetFx().slot1;
     if (!prog.fx.slot2) prog.fx.slot2 = defaultPresetFx().slot2;
     if (typeof prog.fx.amp_gain_db !== 'number') prog.fx.amp_gain_db = 0;
@@ -4363,8 +4363,8 @@ select:focus, input:focus { border-color: var(--amber); }
           { source: 'MidiL', amount: 1.0, dest: 'AuxBSendScale' },
         ]),
         fx: {
-          master_fx1_send: 0.18,
-          master_fx2_send: 0.14,
+          master_fx1_send: 0.14,
+          master_fx2_send: 0.18,
           slot1: { fx_type: 'Drive', enabled: true, mix: 0.42, param1: 0.54, param2: 0.68, param3: 0.55 },
           slot2: { fx_type: 'Delay', enabled: true, mix: 0.24, param1: 0.36, param2: 0.40, param3: 0.62 },
         },
@@ -4388,8 +4388,8 @@ select:focus, input:focus { border-color: var(--amber); }
           { source: 'MidiL', amount: 1.0, dest: 'AuxBSendScale' },
         ]),
         fx: {
-          master_fx1_send: 0.24,
-          master_fx2_send: 0.42,
+          master_fx1_send: 0.42,
+          master_fx2_send: 0.24,
           slot1: { fx_type: 'Chorus', enabled: true, mix: 0.48, param1: 0.22, param2: 0.62, param3: 0.72 },
           slot2: { fx_type: 'Phaser', enabled: true, mix: 0.28, param1: 0.14, param2: 0.46, param3: 0.40 },
         },
@@ -4412,8 +4412,8 @@ select:focus, input:focus { border-color: var(--amber); }
           { source: 'MidiL', amount: 1.0, dest: 'AuxBSendScale' },
         ]),
         fx: {
-          master_fx1_send: 0.04,
-          master_fx2_send: 0.02,
+          master_fx1_send: 0.02,
+          master_fx2_send: 0.04,
           slot1: { fx_type: 'Drive', enabled: true, mix: 0.36, param1: 0.48, param2: 0.42, param3: 0.58 },
           slot2: { fx_type: 'EqTilt', enabled: true, mix: 0.72, param1: 0.68, param2: 0.44, param3: 0.46 },
         },
@@ -4436,8 +4436,8 @@ select:focus, input:focus { border-color: var(--amber); }
           { source: 'MidiL', amount: 1.0, dest: 'AuxBSendScale' },
         ]),
         fx: {
-          master_fx1_send: 0.22,
-          master_fx2_send: 0.30,
+          master_fx1_send: 0.30,
+          master_fx2_send: 0.22,
           slot1: { fx_type: 'Tremolo', enabled: true, mix: 0.38, param1: 0.28, param2: 0.54, param3: 0.80 },
           slot2: { fx_type: 'Delay', enabled: true, mix: 0.26, param1: 0.44, param2: 0.38, param3: 0.68 },
         },
@@ -4475,8 +4475,8 @@ select:focus, input:focus { border-color: var(--amber); }
         bus_gains: [0.92, 0.92, 0.92, 0.92, 0.92, 0.92, 0.92, 0.92],
         bus_mutes: [false, false, false, false, false, false, false, false],
         downmix_to_main: true,
-        aux_a_return_bus: 0, aux_a_level: 0.72, aux_a_time_ms: 340, aux_a_feedback: 0.36, aux_a_chorus_depth: 0.32,
-        aux_b_return_bus: 0, aux_b_level: 0.78, aux_b_size: 0.74, aux_b_damp: 0.36,
+        dly_return_bus: 0, dly_level: 0.72, dly_time_ms: 340, dly_feedback: 0.36, dly_chorus_depth: 0.32,
+        rev_return_bus: 0, rev_level: 0.78, rev_size: 0.74, rev_damp: 0.36,
       },
       banks: [{ id: factoryBankId, name: 'Factory Bank', preset_count: factory.length, file_path: 'memory://00_Factory_Bank.x3bank.json', is_factory: true }],
       active_bank_id: factoryBankId,
@@ -5699,16 +5699,16 @@ select:focus, input:focus { border-color: var(--amber); }
   // ==================== RENDER PART MIXER (16-ROW TABLE) ====================
   const AUX_COMBO_PRESETS = [
     { id: 'dry', label: 'DRY (0% / 0%)', a: 0.0, b: 0.0 },
-    { id: 'a_light', label: 'AUX A 25% (Delay)', a: 0.25, b: 0.0 },
-    { id: 'a_med', label: 'AUX A 55% (Delay)', a: 0.55, b: 0.0 },
-    { id: 'a_wet', label: 'AUX A 85% (Delay)', a: 0.85, b: 0.0 },
-    { id: 'b_light', label: 'AUX B 25% (Reverb)', a: 0.0, b: 0.25 },
-    { id: 'b_med', label: 'AUX B 55% (Reverb)', a: 0.0, b: 0.55 },
-    { id: 'b_wet', label: 'AUX B 85% (Reverb)', a: 0.0, b: 0.85 },
-    { id: 'ab_light', label: 'A+B Light (20/25%)', a: 0.20, b: 0.25 },
-    { id: 'ab_studio', label: 'A+B Studio (40/50%)', a: 0.40, b: 0.50 },
-    { id: 'ab_lush', label: 'A+B Lush (65/75%)', a: 0.65, b: 0.75 },
-    { id: 'ab_max', label: 'A+B Hall (85/95%)', a: 0.85, b: 0.95 },
+    { id: 'a_light', label: 'FX1 25% (Reverb)', a: 0.25, b: 0.0 },
+    { id: 'a_med', label: 'FX1 55% (Reverb)', a: 0.55, b: 0.0 },
+    { id: 'a_wet', label: 'FX1 85% (Reverb)', a: 0.85, b: 0.0 },
+    { id: 'b_light', label: 'FX2 25% (Delay)', a: 0.0, b: 0.25 },
+    { id: 'b_med', label: 'FX2 55% (Delay)', a: 0.0, b: 0.55 },
+    { id: 'b_wet', label: 'FX2 85% (Delay)', a: 0.0, b: 0.85 },
+    { id: 'ab_light', label: 'FX1+2 Light (25/20%)', a: 0.25, b: 0.20 },
+    { id: 'ab_studio', label: 'FX1+2 Studio (50/40%)', a: 0.50, b: 0.40 },
+    { id: 'ab_lush', label: 'FX1+2 Lush (75/65%)', a: 0.75, b: 0.65 },
+    { id: 'ab_max', label: 'FX1+2 Hall (95/85%)', a: 0.95, b: 0.85 },
   ];
 
   function matchAuxPresetId(a, b) {
@@ -5819,7 +5819,7 @@ select:focus, input:focus { border-color: var(--amber); }
           <input id="ch-pan-${idx}" class="param-slider cyan" type="range" min="-1" max="1" step="0.02" value="${ch.mix.pan}" title="Double-click to center Pan" />
           <span id="ch-pan-v-${idx}" class="mx-val">${panTxt}</span>
         </div>
-        <select id="ch-aux-${idx}" class="mx-aux-sel" title="Aux FX A (Chorus/Delay) &amp; Aux FX B (Reverb) Send Preset">${auxOpts}</select>
+        <select id="ch-aux-${idx}" class="mx-aux-sel" title="Master FX 1 (Reverb) &amp; Master FX 2 (Chorus/Delay) Send Preset">${auxOpts}</select>
         <button id="ch-e-${idx}" class="ch-btn${idx === selectedCh ? ' edit-on' : ''}" title="Edit CH ${idx + 1} in Main Panel">EDIT</button>
       `;
       rack.appendChild(row);
@@ -6593,23 +6593,23 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('bus-hw-summary').textContent = `${hwCh} PHYSICAL OUTPUT CHANNELS (${hwInfo.active_device})`;
     document.getElementById('chk-bus-downmix').checked = Boolean(cfg.downmix_to_main);
 
-    document.getElementById('sel-auxa-bus').value = String(cfg.aux_a_return_bus);
-    document.getElementById('rng-auxa-lvl').value = String(cfg.aux_a_level);
-    document.getElementById('val-auxa-lvl').textContent = `${Math.round(cfg.aux_a_level * 100)}%`;
-    document.getElementById('rng-auxa-time').value = String(cfg.aux_a_time_ms);
-    document.getElementById('val-auxa-time').textContent = `${Math.round(cfg.aux_a_time_ms)} ms`;
-    document.getElementById('rng-auxa-fb').value = String(cfg.aux_a_feedback);
-    document.getElementById('val-auxa-fb').textContent = `${Math.round(cfg.aux_a_feedback * 100)}%`;
-    document.getElementById('rng-auxa-ch').value = String(cfg.aux_a_chorus_depth);
-    document.getElementById('val-auxa-ch').textContent = `${Math.round(cfg.aux_a_chorus_depth * 100)}%`;
+    document.getElementById('sel-auxa-bus').value = String(cfg.dly_return_bus);
+    document.getElementById('rng-auxa-lvl').value = String(cfg.dly_level);
+    document.getElementById('val-auxa-lvl').textContent = `${Math.round(cfg.dly_level * 100)}%`;
+    document.getElementById('rng-auxa-time').value = String(cfg.dly_time_ms);
+    document.getElementById('val-auxa-time').textContent = `${Math.round(cfg.dly_time_ms)} ms`;
+    document.getElementById('rng-auxa-fb').value = String(cfg.dly_feedback);
+    document.getElementById('val-auxa-fb').textContent = `${Math.round(cfg.dly_feedback * 100)}%`;
+    document.getElementById('rng-auxa-ch').value = String(cfg.dly_chorus_depth);
+    document.getElementById('val-auxa-ch').textContent = `${Math.round(cfg.dly_chorus_depth * 100)}%`;
 
-    document.getElementById('sel-auxb-bus').value = String(cfg.aux_b_return_bus);
-    document.getElementById('rng-auxb-lvl').value = String(cfg.aux_b_level);
-    document.getElementById('val-auxb-lvl').textContent = `${Math.round(cfg.aux_b_level * 100)}%`;
-    document.getElementById('rng-auxb-size').value = String(cfg.aux_b_size);
-    document.getElementById('val-auxb-size').textContent = `${Math.round(cfg.aux_b_size * 100)}%`;
-    document.getElementById('rng-auxb-damp').value = String(cfg.aux_b_damp);
-    document.getElementById('val-auxb-damp').textContent = `${Math.round(cfg.aux_b_damp * 100)}%`;
+    document.getElementById('sel-auxb-bus').value = String(cfg.rev_return_bus);
+    document.getElementById('rng-auxb-lvl').value = String(cfg.rev_level);
+    document.getElementById('val-auxb-lvl').textContent = `${Math.round(cfg.rev_level * 100)}%`;
+    document.getElementById('rng-auxb-size').value = String(cfg.rev_size);
+    document.getElementById('val-auxb-size').textContent = `${Math.round(cfg.rev_size * 100)}%`;
+    document.getElementById('rng-auxb-damp').value = String(cfg.rev_damp);
+    document.getElementById('val-auxb-damp').textContent = `${Math.round(cfg.rev_damp * 100)}%`;
 
     const grid = document.getElementById('bus-grid');
     grid.innerHTML = '';
@@ -6622,8 +6622,8 @@ select:focus, input:focus { border-color: var(--amber); }
           assigned.push(`CH${String(ci + 1).padStart(2, '0')}`);
         }
       });
-      if (cfg.aux_a_return_bus === b) assigned.push('FX-A');
-      if (cfg.aux_b_return_bus === b) assigned.push('FX-B');
+      if (cfg.rev_return_bus === b) assigned.push('FX1-REV');
+      if (cfg.dly_return_bus === b) assigned.push('FX2-DLY');
 
       const card = document.createElement('div');
       card.className = `bus-card${isHw ? ' hw-active' : ''}`;
@@ -8264,15 +8264,15 @@ select:focus, input:focus { border-color: var(--amber); }
     });
     const wireAux = () => {
       const c = rackState.bus_config;
-      c.aux_a_return_bus = parseInt(document.getElementById('sel-auxa-bus').value, 10);
-      c.aux_a_level = parseFloat(document.getElementById('rng-auxa-lvl').value);
-      c.aux_a_time_ms = parseFloat(document.getElementById('rng-auxa-time').value);
-      c.aux_a_feedback = parseFloat(document.getElementById('rng-auxa-fb').value);
-      c.aux_a_chorus_depth = parseFloat(document.getElementById('rng-auxa-ch').value);
-      c.aux_b_return_bus = parseInt(document.getElementById('sel-auxb-bus').value, 10);
-      c.aux_b_level = parseFloat(document.getElementById('rng-auxb-lvl').value);
-      c.aux_b_size = parseFloat(document.getElementById('rng-auxb-size').value);
-      c.aux_b_damp = parseFloat(document.getElementById('rng-auxb-damp').value);
+      c.dly_return_bus = parseInt(document.getElementById('sel-auxa-bus').value, 10);
+      c.dly_level = parseFloat(document.getElementById('rng-auxa-lvl').value);
+      c.dly_time_ms = parseFloat(document.getElementById('rng-auxa-time').value);
+      c.dly_feedback = parseFloat(document.getElementById('rng-auxa-fb').value);
+      c.dly_chorus_depth = parseFloat(document.getElementById('rng-auxa-ch').value);
+      c.rev_return_bus = parseInt(document.getElementById('sel-auxb-bus').value, 10);
+      c.rev_level = parseFloat(document.getElementById('rng-auxb-lvl').value);
+      c.rev_size = parseFloat(document.getElementById('rng-auxb-size').value);
+      c.rev_damp = parseFloat(document.getElementById('rng-auxb-damp').value);
       pushBusConfig(); renderBusMatrix();
     };
     ['sel-auxa-bus', 'sel-auxb-bus'].forEach((id) => document.getElementById(id).addEventListener('change', wireAux));

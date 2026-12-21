@@ -413,8 +413,8 @@ impl Default for ChannelMix {
             fine_tune: 0,
             mute: false,
             solo: false,
-            aux_a_send: 0.12,
-            aux_b_send: 0.18,
+            aux_a_send: 0.18,
+            aux_b_send: 0.12,
             latch: false,
             latch_hold: default_latch_hold(),
             latch_mode: LatchMode::Fifo,
@@ -474,19 +474,19 @@ impl Default for InsertFxSlot {
 }
 
 fn default_master_fx1_send() -> f32 {
-    0.12
+    0.18
 }
 
 fn default_master_fx2_send() -> f32 {
-    0.18
+    0.12
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct PresetFxConfig {
-    /// Master FX 1 (Aux A — Stereo Chorus / Delay) Send saved with preset
+    /// Master FX 1 (Aux A — Algorithmic Stereo Reverb) Send saved with preset
     #[serde(default = "default_master_fx1_send")]
     pub master_fx1_send: f32,
-    /// Master FX 2 (Aux B — Algorithmic Stereo Reverb) Send saved with preset
+    /// Master FX 2 (Aux B — Stereo Chorus / Delay) Send saved with preset
     #[serde(default = "default_master_fx2_send")]
     pub master_fx2_send: f32,
     /// Per-preset Insert FX Slot 1 (processed before Slot 2)
@@ -737,6 +737,9 @@ pub struct ChannelCtrl {
     pub porta_ms: f32,
     /// MIDI CC 65 Portamento On/Off; true until an Off is received
     pub porta_on: bool,
+    /// MIDI A..P controller values (0..1) seen by this part: a learned CC moves only the parts
+    /// that receive its MIDI channel; the UI knobs / Multi-Setups move every part.
+    pub macros: [f32; NUM_MACROS],
 }
 
 impl ChannelCtrl {
@@ -767,7 +770,6 @@ pub struct BlockRenderCtx {
     pub frames: usize,
     pub bpm: f32,
     pub sample_rate: f32,
-    pub macros: [f32; NUM_MACROS],
     pub ch_ctrl: [ChannelCtrl; NUM_CHANNELS],
 }
 
@@ -1053,7 +1055,7 @@ impl VoiceShard {
                         env3: e3,
                         lfo1: l1,
                         lfo2: l2,
-                        macros: &ctx.macros,
+                        macros: &ctrl.macros,
                         seq: &ctrl.seq_params,
                         seq_routes: &prog.sequence.p_routes,
                     };
@@ -2515,7 +2517,7 @@ mod mono_slide_tests {
         prog.synth.voice_mode = mode;
         prog.synth.slide_ms = slide_ms;
         prog.synth.slide_mode = slide_mode;
-        let ctrl = ChannelCtrl { pitch_bend: 0.0, mod_wheel: 0.0, aftertouch: 0.0, mix: ChannelMix::default(), seq_params: [0.0; 8], porta_ms: -1.0, porta_on: true };
+        let ctrl = ChannelCtrl { pitch_bend: 0.0, mod_wheel: 0.0, aftertouch: 0.0, mix: ChannelMix::default(), seq_params: [0.0; 8], porta_ms: -1.0, porta_on: true, macros: [0.0; NUM_MACROS] };
         (pool, prog, ctrl)
     }
 

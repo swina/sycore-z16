@@ -9,7 +9,7 @@
     "build:jack": "tauri build --features jack",
     "check": "cargo check --manifest-path src-tauri/Cargo.toml",
     "test": "cargo test --manifest-path src-tauri/Cargo.toml",
-    "tauri": "npx @tauri-apps/cli@2" 
+    "tauri": "npx @tauri-apps/cli@2 build" 
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"

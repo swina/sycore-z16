@@ -55,6 +55,7 @@ pub fn render_note(program: &ChannelProgram, note: u8, frames: usize) -> Vec<(f3
         seq_params: [0.5; 8],
         porta_ms: -1.0,
         porta_on: false,
+        macros: [0.0; NUM_MACROS],
     };
     let macros = [0.0f32; NUM_MACROS];
     let (gc_tx, _gc_rx) = crossbeam_channel::unbounded();
@@ -65,7 +66,6 @@ pub fn render_note(program: &ChannelProgram, note: u8, frames: usize) -> Vec<(f3
         frames: BLOCK,
         bpm: 120.0,
         sample_rate: SR,
-        macros,
         ch_ctrl: [ctrl; NUM_CHANNELS],
     };
     let mut out = Vec::with_capacity(frames + BLOCK);

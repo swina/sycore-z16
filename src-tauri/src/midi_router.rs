@@ -402,6 +402,7 @@ impl MidiRouter {
                                 let _ = cmd_tx.try_send(AudioCommand::SetMacroValue {
                                     index: idx,
                                     value: norm,
+                                    channels: parts,
                                 });
                                 telemetry.push_midi_log(
                                     ch_num,
@@ -426,6 +427,12 @@ impl MidiRouter {
                                         let _ = cmd_tx.try_send(AudioCommand::PortamentoTime { channel: p, value: norm });
                                     });
                                     cc_note = format!("Portamento Time {:.0} ms", crate::voice_engine::slide_ms_from_pos(norm));
+                                }
+                                7 => {
+                                    each_part(parts, |p| {
+                                        let _ = cmd_tx.try_send(AudioCommand::ChannelVolume { channel: p, value: norm });
+                                    });
+                                    cc_note = format!("Volume {:.0}%", norm * 100.0);
                                 }
                                 65 => {
                                     each_part(parts, |p| {
@@ -455,6 +462,7 @@ impl MidiRouter {
                                     let _ = cmd_tx.try_send(AudioCommand::SetMacroValue {
                                         index: m,
                                         value: norm,
+                                        channels: parts,
                                     });
                                     matched_macros.push(format!("MIDI {}", (b'A' + (m as u8)) as char));
                                 }

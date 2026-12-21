@@ -2,6 +2,24 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-20 · main — MIDI A..P per channel; Master FX 1 = Reverb, FX 2 = Chorus/Delay
+
+- Fix: a CC mapped to a `MIDI A–P` macro moved that macro on **every** part (one global value
+  per letter), e.g. `MIDI K → Master FX 2` sent on CH 1 also changed CH 2. Each part now has its
+  own macro values (`ChannelCtrl::macros`); `SetMacroValue` carries a part mask: a CC reaches
+  only the parts listening to its MIDI channel (like the other CCs), the UI knobs and Multi-Setups
+  reach all parts. MIDI Learn stays global (letter ↔ CC#).
+- Master FX swapped: **FX 1 (send A) = Algorithmic Reverb**, **FX 2 (send B) = Chorus + Delay**.
+  Default sends 18 % / 12 %. Bus settings renamed by effect (`rev_*`, `dly_*`) with serde
+  aliases for the old `aux_a_*` / `aux_b_*` names; UI labels, bus page (reverb first), mixer
+  send presets and SF2 import (reverb → FX 1, chorus → FX 2) updated.
+- Migration: banks and Multi-Setups carry `fx_layout`; files without it (layout 0) swap their
+  sends and the `AuxA/BSend(Scale)` cords on load, so old presets sound the same. Factory
+  presets and built-in templates swapped accordingly. Single-preset `.json` files have no marker
+  and are read as the new layout.
+- Tests: `fx_layout_tests::old_bank_sends_follow_their_effect`,
+  `fx_layout_tests::old_bus_config_names_map_to_their_effect`.
+
 ## 2026-12-20 · main — Fix: image leaning right (Master FX 1)
 
 - Every sound leaned slightly right, even with no preset FX: each preset sends 12 % to

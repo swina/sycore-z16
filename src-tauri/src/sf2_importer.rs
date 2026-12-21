@@ -619,12 +619,12 @@ fn apply_articulation(prog: &mut ChannelProgram, g: &[i32; NUM_GENS], custom: &[
     }
     prog.mod_matrix = matrix;
 
-    // reverb / chorus sends (0.1 % units); 0 keeps the engine defaults
+    // reverb -> Master FX 1, chorus -> Master FX 2 (0.1 % units); 0 keeps the engine defaults
     if g[G_CHORUS] > 0 {
-        prog.fx.master_fx1_send = (g[G_CHORUS] as f32 / 1000.0).clamp(0.0, 1.0);
+        prog.fx.master_fx2_send = (g[G_CHORUS] as f32 / 1000.0).clamp(0.0, 1.0);
     }
     if g[G_REVERB] > 0 {
-        prog.fx.master_fx2_send = (g[G_REVERB] as f32 / 1000.0).clamp(0.0, 1.0);
+        prog.fx.master_fx1_send = (g[G_REVERB] as f32 / 1000.0).clamp(0.0, 1.0);
     }
 }
 
