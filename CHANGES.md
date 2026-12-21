@@ -10,7 +10,8 @@ Every change, newest first, with date and branch.
   file names, because asio-sys only puts `host`, `common` and `host/pc` on the include path
   (fixes `C1083: Cannot open include file: 'host/pc/asiolist.h'`). CI's `CL=/I…` workaround is
   no longer required but harmless.
-- Local prerequisite: LLVM (`libclang.dll`) for bindgen, e.g. `winget install LLVM.LLVM`.
+  
+> **Local prerequisite: LLVM (`libclang.dll`) for bindgen, e.g. `winget install LLVM.LLVM`**.
 
 ## 2026-12-20 · main — MIDI A..P per channel; Master FX 1 = Reverb, FX 2 = Chorus/Delay
 
