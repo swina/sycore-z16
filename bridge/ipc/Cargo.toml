@@ -1,0 +1,19 @@
+[package]
+name = "ubridge-ipc"
+version = "0.1.0"
+edition = "2021"
+description = "Universal Bridge: shared-memory protocol between the Universal Bridge VST3/CLAP plugin and a standalone app"
+publish = false
+
+[dependencies]
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Memory",
+    "Win32_System_Threading",
+] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

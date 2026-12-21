@@ -1,0 +1,12 @@
+[package]
+name = "universal-bridge"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+nice-plug = "=0.4.2"
+ubridge-ipc = { path = "../ipc" }

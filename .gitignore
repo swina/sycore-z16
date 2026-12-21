@@ -1,5 +1,6 @@
 node_modules/
 src-tauri/target/
+bridge/target/
 src-tauri/gen/
 *.log
 .env*

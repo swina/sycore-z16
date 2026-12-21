@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = ["ipc", "plugin", "xtask"]
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
