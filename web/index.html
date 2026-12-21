@@ -3587,6 +3587,7 @@ select:focus, input:focus { border-color: var(--amber); }
                 <select id="sel-gen-zplane">
                   <option value="auto">Auto (Category + Mood)</option>
                   <option value="analog">Analog LP24 &rarr; Peak Tilt</option>
+                  <option value="ladder">Analog Ladder 24 (warm resonance)</option>
                   <option value="formant">Vocal Formant Morph (Ah/Ee/Oo)</option>
                   <option value="acid">Acid Resonant &rarr; Phaser Notch</option>
                   <option value="metallic">Metallic Comb &rarr; Bandpass</option>
@@ -10715,7 +10716,7 @@ select:focus, input:focus { border-color: var(--amber); }
   const GEN_CATEGORIES = [
     'Pad', 'Lead', 'Bass', 'Keys', 'Electric Piano', 'Piano',
     'Pluck', 'Drone', 'Arp/Seq', 'Brass', 'Choir', 'Strings',
-    'FX/Atmos', 'Metallic',
+    'FX/Atmos', 'Metallic', 'Organ', 'Drum/Perc',
   ];
   const GEN_MOODS = [
     'Dark', 'Bright', 'Warm', 'Aggressive', 'Ethereal', 'Acid', 'Vintage', 'Cyber', 'Hypnotic',
@@ -10746,6 +10747,9 @@ select:focus, input:focus { border-color: var(--amber); }
     Strings: ['Ensemble', 'Strings', 'Solina', 'Chamber', 'Bow', 'Arco'],
     'FX/Atmos': ['Telemetry', 'Atmos', 'Sweep', 'Transmission', 'Rift', 'Pulse'],
     Metallic: ['Comb', 'Anvil', 'Gong', 'Chime', 'Alloy', 'Resonator'],
+    Organ: ['Drawbar', 'Tonewheel', 'Combo Organ', 'Gospel Organ', 'Pipe Organ', 'Chapel'],
+    // Drum/Perc: the noun follows the sound (see the DRUM/PERC shaping in buildGeneratedProgram)
+    'Drum/Perc': ['Perc', 'Hit', 'Drum'],
   };
 
   const genState = {
@@ -10792,6 +10796,10 @@ select:focus, input:focus { border-color: var(--amber); }
       Strings: ['Saw'],
       'FX/Atmos': ['FmBell', 'Noise', 'Saw'],
       Metallic: ['FmBell', 'Square', 'Saw'],
+      // Sine = tonewheel, Square = combo organ
+      Organ: ['Sine', 'Sine', 'Square'],
+      // Sine = kick / tom, Noise = hat / snare, FM = cowbell / rim
+      'Drum/Perc': ['Sine', 'Noise', 'Noise', 'FmBell'],
     };
     let waveform = pick(catWaves[cat] || ['Saw']);
     if (mood === 'Acid' && (cat === 'Bass' || cat === 'Lead' || cat === 'Arp/Seq')) waveform = pick(['Saw', 'Square']);
@@ -10849,6 +10857,10 @@ select:focus, input:focus { border-color: var(--amber); }
     if (genState.zplane === 'analog') {
       frame_a = pick(['Lp24Resonant', 'Lp12Classic']);
       frame_b = pick(['PeakTilt', 'Lp24Resonant', 'Bp12Vocal']);
+    } else if (genState.zplane === 'ladder') {
+      // mostly pure ladder; sometimes a little LP12 / Peak Tilt colour on the B side
+      frame_a = 'Ladder';
+      frame_b = pick(['Ladder', 'Ladder', 'Lp12Classic', 'PeakTilt']);
     } else if (genState.zplane === 'formant') {
       frame_a = pick(['FormantAh', 'FormantOo']);
       frame_b = pick(['FormantEe', 'FormantAh', 'Bp12Vocal']);
@@ -10880,25 +10892,28 @@ select:focus, input:focus { border-color: var(--amber); }
         frame_b = pick(['PeakTilt', 'Lp12Classic']);
       } else if (cat === 'Choir') { frame_a = 'FormantAh'; frame_b = pick(['FormantEe', 'FormantOo']); }
       else if (cat === 'Metallic') { frame_a = 'CombMetallic'; frame_b = pick(['PhaserNotch', 'Lp12Classic']); }
+      else if (cat === 'Organ') { frame_a = pick(['Lp12Classic', 'Ladder']); frame_b = 'PeakTilt'; }
+      else if (cat === 'Drum/Perc') { frame_a = waveform === 'Noise' ? pick(['Hp24Resonant', 'Bp12Vocal']) : pick(['Ladder', 'Lp24Resonant']); frame_b = 'Lp12Classic'; }
       else if (cat === 'FX/Atmos') { frame_a = pick(['PhaserNotch', 'CombMetallic', 'Hp24Resonant']); frame_b = pick(['FormantEe', 'Bp12Vocal', 'CombMetallic']); }
       // analog: low-pass pairs; vocal / phaser colours only as the B side of a few moods
-      else if (mood === 'Acid') { frame_a = 'Lp24Resonant'; frame_b = pick(['Lp12Classic', 'PeakTilt']); }
+      else if (mood === 'Acid') { frame_a = pick(['Lp24Resonant', 'Ladder']); frame_b = pick(['Lp12Classic', 'PeakTilt']); }
       else if (mood === 'Ethereal') { frame_a = pick(['Lp12Classic', 'Lp24Resonant']); frame_b = pick(['FormantOo', 'Bp12Vocal', 'Lp12Classic']); }
       else if (mood === 'Cyber' || mood === 'Aggressive') { frame_a = 'Lp24Resonant'; frame_b = pick(['PeakTilt', 'Bp12Vocal', 'Lp12Classic']); }
       else if (mood === 'Hypnotic') { frame_a = pick(['Lp24Resonant', 'Lp12Classic']); frame_b = pick(['PhaserNotch', 'Lp12Classic']); }
-      else if (mood === 'Dark' || cat === 'Bass') { frame_a = 'Lp24Resonant'; frame_b = pick(['Lp12Classic', 'FormantOo']); }
-      else { frame_a = pick(['Lp24Resonant', 'Lp12Classic']); frame_b = pick(['Lp12Classic', 'PeakTilt', 'Lp24Resonant']); }
+      else if (mood === 'Dark' || cat === 'Bass') { frame_a = pick(['Lp24Resonant', 'Ladder', 'Ladder']); frame_b = pick(['Lp12Classic', 'FormantOo']); }
+      else if (mood === 'Warm' || mood === 'Vintage') { frame_a = pick(['Ladder', 'Ladder', 'Lp12Classic']); frame_b = pick(['Ladder', 'Lp12Classic', 'PeakTilt']); }
+      else { frame_a = pick(['Lp24Resonant', 'Lp12Classic', 'Ladder']); frame_b = pick(['Lp12Classic', 'PeakTilt', 'Lp24Resonant']); }
     }
 
     const moodCutBias = { Dark: -0.22, Bright: 0.22, Warm: -0.06, Aggressive: 0.14, Ethereal: 0.08, Acid: -0.04, Vintage: -0.08, Cyber: 0.16, Hypnotic: 0.0 }[mood] || 0;
     const catCutBase = {
       Bass: 0.28, Drone: 0.42, Pad: 0.52, Choir: 0.58, Strings: 0.62, Brass: 0.55,
       Lead: 0.58, Keys: 0.66, 'Electric Piano': 0.61, Piano: 0.64,
-      Pluck: 0.60, 'Arp/Seq': 0.56, 'FX/Atmos': 0.54, Metallic: 0.68,
+      Pluck: 0.60, 'Arp/Seq': 0.56, 'FX/Atmos': 0.54, Metallic: 0.68, Organ: 0.78, 'Drum/Perc': 0.62,
     }[cat] || 0.55;
     const cutNorm = clamp(catCutBase * 0.55 + bri * 0.45 + moodCutBias + rand(-0.06, 0.06), 0.14, 0.94);
     const cutoff_hz = Math.round(sliderToCutoff(cutNorm));
-    const resonance = isPiano
+    let resonance = isPiano
       ? clamp(0.05 + grit * 0.16 + rand(-0.02, 0.03), 0.04, 0.28)
       : isEP
       ? clamp(0.08 + grit * 0.24 + (mood === 'Acid' ? 0.16 : 0) + rand(-0.03, 0.04), 0.05, 0.46)
@@ -10908,7 +10923,11 @@ select:focus, input:focus { border-color: var(--amber); }
       : isEP
       ? clamp(0.14 + grit * 0.36 + (mood === 'Warm' || mood === 'Vintage' || mood === 'Aggressive' ? 0.12 : 0) + rand(-0.03, 0.05), 0.06, 0.68)
       : clamp((mood === 'Aggressive' || mood === 'Acid' ? 0.22 : 0.06) + grit * 0.30 + (mood === 'Warm' ? 0.08 : 0) + rand(-0.03, 0.04), 0.02, 0.60);
-    const morph = isEP || isPiano ? clamp(rand(-0.55, 0.20), -0.85, 0.65) : clamp(rand(-0.75, 0.65), -0.95, 0.95);
+    // the ladder compresses its resonance: the LADDER focus can sit higher without whistling
+    if (genState.zplane === 'ladder' && !isPiano && !isEP) resonance = Number(clamp(resonance + 0.15, 0.2, 0.88).toFixed(3));
+    let morph = isEP || isPiano ? clamp(rand(-0.55, 0.20), -0.85, 0.65) : clamp(rand(-0.75, 0.65), -0.95, 0.95);
+    // LADDER on A with another frame on B: stay mostly on the ladder (B only colours it)
+    if (frame_a === 'Ladder' && frame_b !== 'Ladder') morph = Number(rand(-1.0, -0.45).toFixed(3));
     const poles = isPiano ? 6 : isEP ? (den > 0.55 ? 12 : 6) : ((den > 0.32 || cat === 'Bass' || mood === 'Acid') ? 12 : 6);
 
     // 3. DADSR Envelopes scaled by Category & Envelope Length
@@ -10928,6 +10947,8 @@ select:focus, input:focus { border-color: var(--amber); }
       'Arp/Seq': { a: 2, d: 220, s: 0.18, r: 180, fa: 2, fd: 210, fs: 0.10 },
       'FX/Atmos': { a: 680, d: 1800, s: 0.65, r: 2100, fa: 900, fd: 2200, fs: 0.35 },
       Metallic: { a: 2, d: 1100, s: 0.16, r: 850, fa: 3, fd: 720, fs: 0.12 },
+      Organ: { a: 2, d: 80, s: 1.0, r: 70, fa: 1, fd: 120, fs: 1.0 },
+      'Drum/Perc': { a: 1, d: 220, s: 0.0, r: 150, fa: 1, fd: 110, fs: 0.0 },
     };
     const ep = envProfiles[cat] || envProfiles.Pad;
     const env1 = {
@@ -11142,6 +11163,9 @@ select:focus, input:focus { border-color: var(--amber); }
       Drone: [['Phaser', 'Delay'], ['Chorus', 'Delay'], ['Chorus', 'Phaser']],
       'FX/Atmos': [['Phaser', 'Delay'], ['Flanger', 'Delay'], ['Bitcrush', 'Delay']],
       Metallic: [['Delay', 'Phaser'], ['Chorus', 'Delay'], ['Bitcrush', 'Delay']],
+      // Tremolo = rotating-speaker-like amplitude movement, Drive = overdriven organ
+      Organ: [['Chorus', 'Drive'], ['Tremolo', 'Drive'], ['Chorus', 'EqTilt'], ['Phaser', 'Drive']],
+      'Drum/Perc': [['Drive', 'EqTilt'], ['Bitcrush', 'EqTilt'], ['EqTilt', 'Delay'], ['Drive', 'Phaser']],
     };
     const [fx1Type, fx2Type] = pick(fxPools[cat] || [['Chorus', 'Delay']]);
     const mkGenSlot = (fxType, intensity) => {
@@ -11173,7 +11197,7 @@ select:focus, input:focus { border-color: var(--amber); }
       }
       return slot;
     };
-    const isDryCat = cat === 'Bass';
+    const isDryCat = cat === 'Bass' || cat === 'Drum/Perc';
     const isWetCat = cat === 'Pad' || cat === 'Choir' || cat === 'Drone' || cat === 'Strings';
     const fx = {
       master_fx1_send: Number(clamp(
@@ -11235,6 +11259,61 @@ select:focus, input:focus { border-color: var(--amber); }
       fx,
       zones: [],
     };
+    // ORGAN / DRUM-PERC: shape the generic result into the instrument
+    const OFF = () => ({ source: 'Off', amount: 0, dest: 'Off' });
+    const r2 = (v, d = 2) => Number(v.toFixed(d));
+    if (cat === 'Organ') {
+      const s = generated.synth;
+      // drawbars: OSC A 8' (Sine tonewheel / Square combo), OSC B sine at 4' / 2 2/3' / 2', SUB 16'
+      Object.assign(s, {
+        osc_b_waveform: 'Sine', osc_b_semi: pick([12, 12, 19, 24]), osc_b_level: r2(rand(0.35, 0.75)),
+        stereo_width: r2(rand(0.1, 0.3)), sub_level: r2(rand(0.25, 0.6), 3), detune_cents: r2(rand(0.5, 2.5), 1),
+        noise_level: 0, fm_amount: 0, analog_drift: r2(rand(0.04, 0.12)), pulse_width: 0.5,
+      });
+      const f = generated.filter;
+      f.morph = r2(rand(-1.0, -0.6), 3);
+      f.resonance = r2(rand(0.02, 0.12), 3);
+      f.poles = 6;
+      // gate: instant on (the fast attack is the key click), full sustain, short release
+      generated.env1 = { ...generated.env1, delay_ms: 0, attack_ms: 2, hold_ms: 0, decay_ms: 60, sustain: 1.0, release_ms: r2(rand(40, 110), 1) };
+      generated.env2 = { ...generated.env2, delay_ms: 0, attack_ms: 1, hold_ms: 0, decay_ms: 120, sustain: 1.0, release_ms: 80 };
+      // vibrato / chorus: LFO 1 -> Pitch, about +-10 ct at 6-7 Hz (MIDI A / Mod Wheel deepen it)
+      generated.lfo1 = { ...generated.lfo1, wave: 'Sine', rate_hz: r2(rand(5.8, 7.0)), sync_to_clock: false, delay_ms: 0, key_sync: false };
+      const m = generated.mod_matrix;
+      [0, 2, 3, 4, 5].forEach((i) => { m[i] = OFF(); });
+      m[0] = { source: 'Lfo1', amount: r2(rand(0.006, 0.012), 3), dest: 'Pitch' };
+      m[2] = { source: 'KeyTrack', amount: 0.3, dest: 'FilterCutoff' };
+    } else if (cat === 'Drum/Perc') {
+      const s = generated.synth;
+      const kind = waveform === 'Noise' ? 'noise' : waveform === 'FmBell' ? 'metal' : 'tone';
+      Object.assign(s, {
+        osc_b_waveform: null, osc_b_semi: 0, osc_b_level: 1, stereo_width: 0.2, pulse_width: 0.5,
+        voice_mode: 'Poly', slide_ms: 0, analog_drift: r2(rand(0.05, 0.2)),
+        detune_cents: kind === 'tone' ? r2(rand(0, 3), 1) : s.detune_cents,
+        sub_level: kind === 'tone' ? r2(rand(0.3, 0.7), 3) : 0,
+        noise_level: kind === 'noise' ? 0 : r2(rand(0.03, 0.22), 3),
+        fm_amount: kind === 'metal' ? r2(rand(0.35, 0.7), 3) : 0,
+        fm_ratio: kind === 'metal' ? pick([1.41, 2.75, 3.5, 5.25]) : s.fm_ratio,
+      });
+      // one-shot: no sustain; ENV LENGTH scales the decay
+      const dec = (kind === 'tone' ? rand(160, 520) : kind === 'noise' ? rand(50, 260) : rand(120, 600)) * (0.6 + elen * 0.8);
+      generated.env1 = { ...generated.env1, delay_ms: 0, attack_ms: 1, hold_ms: Math.round(rand(0, 8)), decay_ms: r2(dec, 1), sustain: 0, release_ms: r2(dec * 0.6, 1) };
+      generated.env2 = { ...generated.env2, delay_ms: 0, attack_ms: 1, hold_ms: 0, decay_ms: r2(dec * 0.5, 1), sustain: 0, release_ms: r2(dec * 0.4, 1) };
+      // ENV 3 = fast pitch drop (kick / tom "thump")
+      generated.env3 = { ...generated.env3, delay_ms: 0, attack_ms: 1, hold_ms: 0, decay_ms: r2(rand(25, 90), 1), sustain: 0, release_ms: 40 };
+      const f = generated.filter;
+      f.cutoff_hz = Math.round(kind === 'noise' ? rand(2500, 9000) : rand(600, 3500));
+      f.resonance = r2(rand(0.1, 0.45), 3);
+      f.morph = r2(rand(-1.0, -0.4), 3);
+      const m = generated.mod_matrix;
+      [0, 2, 3, 4, 5].forEach((i) => { m[i] = OFF(); });
+      if (kind !== 'noise') m[0] = { source: 'Env3', amount: r2(kind === 'tone' ? rand(0.25, 0.6) : rand(0.08, 0.25)), dest: 'Pitch' };
+      m[2] = { source: 'Env2', amount: r2(rand(0.4, 0.7)), dest: 'FilterCutoff' };
+      m[3] = { source: 'Velocity', amount: 0.25, dest: 'FilterCutoff' };
+      const nouns = { tone: ['Kick', 'Tom', 'Conga', 'Sub Kick'], noise: ['Hat', 'Shaker', 'Snare', 'Clap'], metal: ['Cowbell', 'Rim', 'Clave', 'Zap'] }[kind];
+      generated.name = `${pick(GEN_NAME_ADJS[mood] || ['Z-Plane'])} ${pick(nouns)}`;
+    }
+
     // the DEFAULT PRESET FX template (TEMPLATES...) replaces the generated FX and FX controllers
     const tpl = defaultFxTemplate();
     if (tpl) applyFxTemplateToProgram(generated, tpl);
@@ -11592,7 +11671,7 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('btn-gen-surprise').addEventListener('click', () => {
       genState.category = pick(GEN_CATEGORIES);
       genState.mood = pick(GEN_MOODS);
-      genState.zplane = pick(['auto', 'analog', 'formant', 'acid', 'metallic', 'air']);
+      genState.zplane = pick(['auto', 'analog', 'ladder', 'formant', 'acid', 'metallic', 'air']);
       genState.evolving = Number(rand(0.15, 0.95).toFixed(2));
       genState.brightness = Number(rand(0.2, 0.9).toFixed(2));
       genState.grit = Number(rand(0.15, 0.85).toFixed(2));
