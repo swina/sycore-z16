@@ -2,6 +2,76 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-22 · main — Synth: 4-point PolyBLEP (less aliasing on high notes)
+
+- Saw, Square / PWM and the saw of `Sub` use a 4-point PolyBLEP (`poly_blep4`, integrated cubic
+  B-spline residual, 2 samples on each side of the edge) instead of the 2-point one. Alias power
+  of a 2.5 kHz saw (folded harmonics 10–19) drops below 25 % of before (test); the fundamental is
+  unchanged (< 0.5 dB). Slight roll-off of the top octave of the edge spectrum (~-1 dB at sr/8).
+  Above sr/4 it falls back to 2-point. Same cost class, no oversampling.
+- Narrow PW is clamped so the two edges' 4-sample corrections do not overlap.
+- 2 new tests (edge values / continuity, alias reduction vs 2-point).
+
+## 2026-12-22 · main — UI: filter header, default PRESET FX template, LOAD MULTI in the mixer
+
+- VOICE & FILTER: the graph header is now **FILTER WAVEFORM** with only the effective cutoff
+  (the 6 / 12-pole readout is in the POLES selector); no wrapping, no page scroll.
+- PRESET FX **TEMPLATES**: **SET DEFAULT** / UNSET DEFAULT (one default, `is_default` in
+  `templates.json`, kept when the template is overwritten). The PRESET GENERATOR applies the
+  default template (FX + FX controllers) to every generated preset. Shared helper
+  `applyFxTemplateToProgram` (APPLY uses it too).
+- MIXER: **LOAD MULTI** next to SAVE MULTI (same loader as AUDIO > LOAD MULTI-SETUP).
+
+## 2026-12-22 · main — Synth: oscillator stereo WIDTH
+
+- OSC A / OSC B were always split 90 / 10 left / right: with OSC B on its own wave or semitones the
+  two oscillators sounded like two separate instruments, one per side. New **WIDTH**
+  (`SynthConfig.stereo_width`): 0 = both in the center (unison), 1 = the old split.
+- Default / older presets: 1 (unchanged; keeps same-wave detune free of tremolo, test pinned).
+  In the UI, giving OSC B its own wave or semitones on a 100 % patch sets WIDTH to 25 %.
+  Generator: 15–40 % on Saw + Pulse layers.
+- OSC encoders in KNOBS mode: 2 rows of 5.
+
+## 2026-12-22 · main — Synth: independent OSC B + PWM
+
+- **OSC B** gets its own waveform (`= A` / Saw / Square / Sine; applies when OSC A is Saw, Square or
+  Sine), **B LEVEL** (0–100 %) and **B SEMI** (−24..+24 st, on top of DETUNE).
+- **PW** pulse width for the Square oscillators (5–95 %, DC-free, band-limited edges kept apart on
+  high notes). New mod destinations **Synth Pulse Width** (±45 %, LFO → PWM) and **Synth OSC B Level**.
+- Older presets load as before (OSC B = A, level 100 %, 0 st, PW 50 %: identical Square).
+- UI: OSC A / OSC B selectors side by side; OSC sliders in one 3-column grid (SUB NOISE DRIFT /
+  DETUNE FM AMT FM RATIO / PW B LEVEL B SEMI), so the panel does not grow. The preset generator
+  sometimes layers Saw + Pulse on pads / strings / leads.
+- 4 new tests (PW 50 % = old Square, no DC on narrow pulses, old-preset defaults, OSC B rules).
+
+## 2026-12-21 · main — Voice page: SLIDE row under the Z-Plane graph
+
+- VOICE / SLIDE MODE / CURVE and the SLIDE control moved from the OSC panel to one row under
+  the Z-Plane graph, so the Voice & Filter page fits without scrolling. SLIDE stays a compact
+  knob in KNOBS mode. Same controls and IDs, no behavior change.
+
+## 2026-12-21 · main — Synth: ANALOG DRIFT
+
+- New OSC control **DRIFT** (`SynthConfig.analog_drift`, 0..1): per voice, each oscillator's
+  pitch wanders on smoothed random targets (0.2–0.6 s, up to ±6 ct, A and B independent), a
+  per-note tuning tolerance (±3 ct), and a per-voice cutoff offset (±0.15 oct, voice-card spread).
+  Sub and FM follow osc A. Internal synth only (not samples). Updated at control rate, no extra
+  per-sample cost.
+- Presets without the field load with 0 (sound unchanged); `SynthConfig::default()` (new
+  sounds, factory presets) = 0.25; the preset generator picks 0.1–0.7 by mood / category.
+- 2 new tests (off at 0, bounded wander, A/B independent).
+
+## 2026-12-21 · main — Filter: LADDER 24 (analog ladder, ZDF)
+
+- New filter model **LADDER 24** (`FilterModel::Ladder`): 4-pole transistor ladder, zero-delay
+  feedback (TPT), `tanh` inside the feedback loop. High resonance compresses and blooms instead
+  of the linear biquad "whistle", and self-oscillates at the top, bounded. Half the bass loss is
+  given back. Cutoff and resonance ramp per sample (no 32-sample steps), 2x oversampled.
+- POLES 6 = 2-pole tap (12 dB/oct); DRIVE = input saturation. Morph to / from any Z-Plane frame
+  crossfades the two filters. Existing presets are unchanged.
+- UI: in the A/B frame list, with its own curve in the filter graph. 5 new tests (slope, 12 dB
+  tap, resonance peak, bounded self-oscillation, morph).
+
 ## 2026-12-21 · main — Universal Bridge: Macro A–P scoped to a MIDI channel
 
 - Plugin Macro A–P reached all 16 channels. New plugin parameter **Macro CH** (All / CH 1–16):

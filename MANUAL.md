@@ -245,7 +245,7 @@ Click **MIXER** in the navigation bar to view all 16 parts (`CH 01` – `CH 16`)
 | **AUX** | Send preset to Master FX 1 (Aux A) and Master FX 2 (Aux B) |
 | **EDIT** | Selects the part and opens the Main Panel |
 
-Buttons above the table: **PRESET GENERATOR**, **SAVE MULTI** (saves the whole 16-part setup—presets, mix, MIDI IN, buses, Master FX and `MIDI A–P` CCs—as a Multi-Setup file) and **BACK TO MAIN PANEL**.
+Buttons above the table: **PRESET GENERATOR**, **LOAD MULTI** (recalls a saved Multi-Setup: all 16 parts, mix, buses, BPM and macros), **SAVE MULTI** (saves the whole 16-part setup—presets, mix, MIDI IN, buses, Master FX and `MIDI A–P` CCs—as a Multi-Setup file) and **BACK TO MAIN PANEL**.
 
 ### Layers: Several Parts on One MIDI IN
 
@@ -322,9 +322,13 @@ Each channel operates either in **Internal Synth Mode** or **Sample Mode** (auto
 - **Waveforms**: `Saw`, `Square`, `Sine`, `Sub`, `Noise`, `FmBell`
 - **Oscillator / Voice Controls**:
   - **DETUNE** (`0–50 ct`) — Two oscillators detuned in opposite directions, osc A mostly left and osc B mostly right: the detune is heard as stereo width and slow movement. In mono the two oscillators beat (the classic "fat" analog sound); keep it low (3–10 ct) for basses and leads.
+  - **OSC A / OSC B** — OSC B can have its own waveform (`Saw`, `Pulse / Square`, `Sine`; `= A` = same as OSC A) when OSC A is Saw, Square or Sine (Sub / Noise / FM Bell are combined modes and ignore it). Saw + Pulse is the classic layered analog pad / brass. **B LEVEL** (`0–100 %`) sets OSC B's level, **B SEMI** (`−24..+24`) its coarse tune (7 = fifth, 12 = octave), on top of DETUNE.
+  - **WIDTH** (`0–100 %`) — Stereo placement of the two oscillators. `100 %` = OSC A mostly left, OSC B mostly right: a same-wave detune is heard as width, without tremolo (the default, and how older presets sound). `0 %` = both in the center, blended into one unison sound: use it when OSC B has its own wave or semitones (otherwise you hear two separate sounds, one per side). Giving OSC B its own wave or semitones on a 100 % patch sets WIDTH to 25 % automatically. At low WIDTH a same-wave detune beats like the classic mono "fat" sound.
+  - **PW** (`5–95 %`) — Pulse width of the Square oscillators (50 % = square, narrower = thinner, nasal). For classic **PWM** route an LFO to `Synth Pulse Width` (±100 % = ±45 %) in the Modulation Matrix; `Synth OSC B Level` is also a destination.
+  - **DRIFT** (`0–100 %`) — Analog drift: each oscillator's pitch wanders slowly and randomly (up to ±6 ct, independently for A and B), every note gets a small tuning tolerance (±3 ct) and each voice a slightly different cutoff (±0.15 oct), like the voice cards of a polysynth. 15–35 % = subtle warmth, 50 %+ = vintage / tape feel, 0 = perfectly stable. Presets saved before this control load with 0 (unchanged sound); new and factory sounds start at 25 %.
   - **Sub Oscillator Level** — Blends a warm one-octave-down fundamental sub layer.
   - **FM Index / Ratio** — Controls frequency-modulation harmonic brightness (key for metallic bells, chimes, and Electric Piano tines).
-- **Anti-aliasing**: Saw and Square are band-limited (PolyBLEP); the FM index is automatically limited on high notes so the sidebands stay below Nyquist; the filter **DRIVE** saturation is anti-aliased (ADAA). For the cleanest top end, run at `88.2` or `96 kHz`.
+- **Anti-aliasing**: Saw, Square / PWM and the saw of `Sub` are band-limited with a 4-point PolyBLEP (integrated cubic B-spline: 2 samples corrected on each side of every edge), which keeps high notes far cleaner than the classic 2-point version and slightly softens the very top; the FM index is automatically limited on high notes so the sidebands stay below Nyquist; the filter **DRIVE** saturation is anti-aliased (ADAA). For the cleanest top end, run at `88.2` or `96 kHz`.
   - **Coarse Tune / Fine Tune** — Global pitch transposition in semitones and cents.
   - **VOICE: POLY / MONO** — POLY plays chords; MONO plays one note at a time with last-note priority: a key pressed while another is held moves the voice without retriggering the envelopes (legato), and releasing it returns to the key still held.
   - **SLIDE** (`OFF` to `5 s`) — Portamento time: the pitch glides to each new note. The knob is fine at short times (same scale as MIDI CC 5). Typical values:
@@ -338,7 +342,7 @@ Each channel operates either in **Internal Synth Mode** or **Sample Mode** (auto
     | FX / risers / ambient | 1–5 s | Sirens, slow pitch movements on pads and drones |
   - **CURVE** (slide curve) — **EXP** (exponential): fast at first, slowing into the note (TB-303 / Minimoog, most natural). **LINEAR**: constant speed for the whole glide (808, modern FX).
   - **SLIDE MODE** — **ALWAYS**: every note slides from the previous one. **LEGATO**: only overlapping notes slide (and tied sequencer steps — MONO + SLIDE LEGATO + the Acid Slide style gives classic acid slides).
-  - VOICE, SLIDE and SLIDE MODE work in SYNTH and SAMPLE mode and are saved with the preset.
+  - VOICE, SLIDE and SLIDE MODE work in SYNTH and SAMPLE mode and are saved with the preset. VOICE / SLIDE MODE / CURVE and the SLIDE control sit on one row under the Z-Plane graph.
 
 ### Z-Plane Morphable Filter Models
 
@@ -356,6 +360,7 @@ SY.CORE Z-16's signature Z-Plane filter continuously interpolates pole/zero filt
 | **6-Stage Phaser Notch** | `PHASER 6S` | Deep comb-like moving phase notches when swept via Cutoff or Morph |
 | **Metallic Comb** | `METL COMB` | Resonant metallic bell/karplus overtones and sci-fi ring textures |
 | **Peak Tilt EQ** | `PEAK TILT` | Musical spectral tilt for natural acoustic instruments (Piano, E. Piano, Strings) |
+| **Analog Ladder** | `LADDER 24` | Warm 4-pole transistor ladder: high resonance compresses and blooms instead of whistling, self-oscillates at the top. `POLES 6` = 12 dB/oct. DRIVE saturates the input. Morphs against any other frame by crossfade |
 
 > **Sound Design Tip:** Assign `LFO 1` or `MIDI B` to **Filter Morph** (`FilterMorph`) with `FORMNT AH` on Frame A and `FORMNT EE` or `PHASER 6S` on Frame B to create classic E-MU evolving vocal and spectral sweeps.
 
@@ -379,7 +384,7 @@ Each channel also provides **LFO 1** and **LFO 2**:
 The **KNOBS / SLIDERS** switch (top right of the page) shows the controls as sliders or as rotary encoders. In **KNOBS** mode each encoder shows the parameter name above and its value below, packed in grids:
 
 - **FILTER** — `MORPH A↔B`, `CUTOFF`, `RESONANCE`, `DRIVE` on one row.
-- **OSC** — `SUB`, `NOISE`, `DETUNE`, `FM AMT`, `FM RATIO` in 3 columns.
+- **OSC** — `SUB`, `NOISE`, `DRIFT`, `DETUNE`, `WIDTH`, `FM AMT`, `FM RATIO`, `PW`, `B LEVEL`, `B SEMI`: 2 rows of 5 encoders (3 columns of sliders).
 - **ENV 1–3** — 6 encoders in 3 columns × 2 rows; **LFO 1–2** — `RATE` and `DELAY` side by side.
 
 Encoders: drag vertically (`Shift` = fine), mouse wheel = step, double-click = reset. Parameters routed in the Modulation Matrix show a dot. The choice is remembered and also applies to **PRESET FX**.
@@ -421,6 +426,7 @@ So the **BASE** is the level you get with the controller fully up, and turning t
 
 - A template holds the Master FX 1 / 2 sends, both insert FX slots (type, on / off, mix, parameters), AMP & LIMITER, and the **controllers** assigned to them (sends, insert mix and parameter cords, scale or additive).
 - **SAVE CURRENT** stores the settings under the typed name (an existing name is updated). Click a template to select it (its name fills the field), **APPLY TO CH** (or double-click) replaces the part's FX settings and FX controllers; the other matrix cords stay. **DELETE** asks for a second click.
+- **SET DEFAULT** marks the selected template (★ DEFAULT, one at a time): the **PRESET GENERATOR** applies it to every preset it creates, in place of its own FX and FX controllers. **UNSET DEFAULT** lets the generator pick FX again.
 - Templates are kept in `templates.json` in the data folder and are available to every preset and bank.
 
 ### Preset AMP & Limiter
