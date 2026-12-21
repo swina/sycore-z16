@@ -15,6 +15,17 @@ pub enum FilterModel {
     PhaserNotch,
     CombMetallic,
     PeakTilt,
+    /// Analog-style 4-pole transistor ladder (ZDF / TPT, tanh in the feedback loop, 2x
+    /// oversampled): resonance compresses and blooms instead of whistling, self-oscillates at
+    /// the top. POLES 6 = 2-pole tap (12 dB/oct). Morphs against any other frame by crossfade.
+    Ladder,
+}
+
+impl FilterModel {
+    #[inline]
+    fn is_ladder(self) -> bool {
+        matches!(self, FilterModel::Ladder)
+    }
 }
 
 impl Default for FilterModel {
@@ -301,6 +312,8 @@ fn build_frame(model: FilterModel, cutoff: f32, res: f32, sr: f32) -> [BiquadCoe
             s[4] = BiquadCoeffs::peaking(cutoff * 1.85, cq, g * 0.85, sr);
             s[5] = BiquadCoeffs::peaking((cutoff * 2.75).min(sr * 0.43), cq, g * 0.7, sr);
         }
+        // the ladder is not a biquad chain: see `Ladder`
+        FilterModel::Ladder => {}
         FilterModel::PeakTilt => {
             s[0] = BiquadCoeffs::peaking(cutoff, 1.4 + res * 9.0, 8.0 + res * 10.0, sr);
             s[1] = BiquadCoeffs::lowshelf(cutoff * 0.5, 4.0 + res * 3.0, sr);
@@ -331,6 +344,9 @@ pub struct ZPlaneFilter {
     active_stages: usize,
     drive_gain: f32,
     enabled: bool,
+    ladder: Ladder,
+    /// 0 = biquad chain only, 1 = ladder only, in between = crossfade (morph to / from LADDER)
+    ladder_mix: f32,
 }
 
 impl Default for ZPlaneFilter {
@@ -347,11 +363,14 @@ impl ZPlaneFilter {
             active_stages: ZPLANE_STAGES,
             drive_gain: 1.0,
             enabled: true,
+            ladder: Ladder::default(),
+            ladder_mix: 0.0,
         }
     }
 
     pub fn reset(&mut self) {
         self.states = [StageState::default(); ZPLANE_STAGES];
+        self.ladder.reset();
     }
 
     /// Recomputes morphed 6/12-pole biquad coefficients at control rate (zero allocations).
@@ -374,6 +393,23 @@ impl ZPlaneFilter {
         let drv = drive.clamp(0.0, 1.0);
         self.drive_gain = 1.0 + drv * 4.5;
         self.active_stages = if params.poles <= 6 { 3 } else { ZPLANE_STAGES };
+
+        let (a_lad, b_lad) = (params.frame_a.is_ladder(), params.frame_b.is_ladder());
+        self.ladder_mix = match (a_lad, b_lad) {
+            (true, true) => 1.0,
+            (true, false) => 1.0 - t,
+            (false, true) => t,
+            (false, false) => 0.0,
+        };
+        if a_lad || b_lad {
+            self.ladder.update(cutoff, res, drv, params.poles <= 6, sample_rate);
+            if a_lad != b_lad {
+                // one ladder frame: the biquad chain plays the other frame, crossfaded by MORPH
+                let other = if a_lad { params.frame_b } else { params.frame_a };
+                self.coeffs = build_frame(other, cutoff, res, sample_rate);
+            }
+            return;
+        }
 
         let fa = build_frame(params.frame_a, cutoff, res, sample_rate);
         if (t <= 0.0001) || (params.frame_a == params.frame_b) {
@@ -406,10 +442,26 @@ impl ZPlaneFilter {
 
     /// Processes one stereo sample pair lock-free with optional inter-stage Z-Plane saturation.
     #[inline]
-    pub fn process_stereo(&mut self, mut l: f32, mut r: f32) -> (f32, f32) {
+    pub fn process_stereo(&mut self, l: f32, r: f32) -> (f32, f32) {
         if !self.enabled {
             return (l, r);
         }
+        let mix = self.ladder_mix;
+        if mix >= 0.9999 {
+            let (ll, lr) = self.ladder.process(l, r);
+            return (ll.clamp(-4.0, 4.0), lr.clamp(-4.0, 4.0));
+        }
+        let (bl, br) = self.process_biquads(l, r);
+        if mix > 0.0001 {
+            let (ll, lr) = self.ladder.process(l, r);
+            let u = 1.0 - mix;
+            return ((bl * u + ll * mix).clamp(-4.0, 4.0), (br * u + lr * mix).clamp(-4.0, 4.0));
+        }
+        (bl, br)
+    }
+
+    #[inline]
+    fn process_biquads(&mut self, mut l: f32, mut r: f32) -> (f32, f32) {
         let drive = self.drive_gain;
         let stages = self.active_stages;
         for i in 0..stages {
@@ -443,6 +495,208 @@ impl ZPlaneFilter {
             }
         }
         (l.clamp(-4.0, 4.0), r.clamp(-4.0, 4.0))
+    }
+}
+
+// ---------------------------------------------------------------- ladder
+
+/// Samples between two `update` calls (the voice's control rate): cutoff and resonance ramp
+/// linearly across them, so sweeps are continuous instead of stepping every 32 samples.
+const LADDER_RAMP: u32 = 32;
+/// Part of the ladder's bass loss given back (0 = classic thin-at-high-resonance, 1 = none).
+const LADDER_BASS_COMP: f32 = 0.5;
+
+#[derive(Debug, Clone, Copy, Default)]
+struct LadderChan {
+    s: [f32; 4],
+    x_prev: f32,
+}
+
+/// 4-pole transistor ladder, zero-delay feedback (TPT one-poles, Zavalishin). The feedback is
+/// solved linearly for the instant, then saturated: resonance is compressed by the tanh as in
+/// the analog circuit. Runs at 2x the sample rate (linear-interpolated in, averaged out).
+#[derive(Debug, Clone, Copy, Default)]
+struct Ladder {
+    l: LadderChan,
+    r: LadderChan,
+    g: f32,
+    g_step: f32,
+    k: f32,
+    k_step: f32,
+    ramp: u32,
+    g_target: f32,
+    k_target: f32,
+    drive_in: f32,
+    two_pole: bool,
+    primed: bool,
+}
+
+impl Ladder {
+    fn reset(&mut self) {
+        self.l = LadderChan::default();
+        self.r = LadderChan::default();
+        self.primed = false;
+        self.ramp = 0;
+    }
+
+    fn update(&mut self, cutoff: f32, res: f32, drive: f32, two_pole: bool, sr: f32) {
+        let fs = 2.0 * sr;
+        let fc = cutoff.clamp(20.0, sr * 0.45);
+        self.g_target = (PI * fc / fs).tan();
+        // 4.0 = self-oscillation threshold of the linear ladder; the tanh keeps it bounded
+        self.k_target = res.clamp(0.0, 1.0) * 4.15;
+        self.drive_in = 1.0 + drive.clamp(0.0, 1.0) * 3.0;
+        self.two_pole = two_pole;
+        if !self.primed {
+            self.primed = true;
+            self.g = self.g_target;
+            self.k = self.k_target;
+            self.ramp = 0;
+        } else {
+            self.g_step = (self.g_target - self.g) / LADDER_RAMP as f32;
+            self.k_step = (self.k_target - self.k) / LADDER_RAMP as f32;
+            self.ramp = LADDER_RAMP;
+        }
+    }
+
+    #[inline]
+    fn process(&mut self, l: f32, r: f32) -> (f32, f32) {
+        if self.ramp > 0 {
+            self.ramp -= 1;
+            if self.ramp == 0 {
+                self.g = self.g_target;
+                self.k = self.k_target;
+            } else {
+                self.g += self.g_step;
+                self.k += self.k_step;
+            }
+        }
+        let (g, k, d, two) = (self.g, self.k, self.drive_in, self.two_pole);
+        let out_gain = 1.0 / d.sqrt();
+        (
+            Self::run_2x(&mut self.l, l, g, k, d, two) * out_gain,
+            Self::run_2x(&mut self.r, r, g, k, d, two) * out_gain,
+        )
+    }
+
+    #[inline]
+    fn run_2x(c: &mut LadderChan, x: f32, g: f32, k: f32, d: f32, two: bool) -> f32 {
+        let mid = 0.5 * (c.x_prev + x);
+        c.x_prev = x;
+        let a = Self::tick(&mut c.s, mid * d, g, k, two);
+        let b = Self::tick(&mut c.s, x * d, g, k, two);
+        0.5 * (a + b)
+    }
+
+    #[inline]
+    fn tick(s: &mut [f32; 4], x: f32, g: f32, k: f32, two: bool) -> f32 {
+        let gg = g / (1.0 + g); // TPT one-pole gain G
+        let b = 1.0 / (1.0 + g);
+        let g2 = gg * gg;
+        let g4 = g2 * g2;
+        // y4 = G^4 u + S  (S: the states' contribution through the 4 stages)
+        let big_s = g2 * gg * b * s[0] + g2 * b * s[1] + gg * b * s[2] + b * s[3];
+        // u = x - k (y4 - comp x), solved for the instant, then saturated
+        let u = (x * (1.0 + k * LADDER_BASS_COMP) - k * big_s) / (1.0 + k * g4);
+        let mut inp = tanh_fast(u);
+        let mut y2 = 0.0;
+        for (i, st) in s.iter_mut().enumerate() {
+            let v = (inp - *st) * gg;
+            let y = v + *st;
+            *st = (y + v).clamp(-8.0, 8.0);
+            if st.abs() < 1e-20 {
+                *st = 0.0;
+            }
+            inp = y;
+            if i == 1 {
+                y2 = y;
+            }
+        }
+        if two { y2 } else { inp }
+    }
+}
+
+/// Rational tanh approximation (Pade 3/2): exact slope at 0, reaches +-1 at +-3 and clips there.
+#[inline]
+fn tanh_fast(x: f32) -> f32 {
+    let x = x.clamp(-3.0, 3.0);
+    let x2 = x * x;
+    x * (27.0 + x2) / (27.0 + 9.0 * x2)
+}
+
+#[cfg(test)]
+mod ladder_tests {
+    use super::*;
+    const SR: f32 = 48000.0;
+
+    fn ladder(cutoff: f32, res: f32, poles: u8) -> ZPlaneFilter {
+        let p = ZPlaneParams { frame_a: FilterModel::Ladder, frame_b: FilterModel::Ladder, poles, ..ZPlaneParams::default() };
+        let mut f = ZPlaneFilter::new();
+        f.update(&p, cutoff, res, -1.0, 0.0, SR);
+        f
+    }
+
+    fn sine_rms(f: &mut ZPlaneFilter, hz: f32, amp: f32) -> f32 {
+        let n = 48000;
+        let mut acc = 0.0f64;
+        for i in 0..n {
+            let x = (2.0 * PI * hz * i as f32 / SR).sin() * amp;
+            let (y, _) = f.process_stereo(x, x);
+            if i >= n / 2 {
+                acc += (y as f64) * (y as f64);
+            }
+        }
+        ((acc / (n / 2) as f64).sqrt()) as f32
+    }
+
+    #[test]
+    fn passes_lows_cuts_highs_24db() {
+        let pass = sine_rms(&mut ladder(1000.0, 0.0, 12), 100.0, 0.1);
+        let stop = sine_rms(&mut ladder(1000.0, 0.0, 12), 8000.0, 0.1);
+        assert!(pass > 0.06, "pass {pass}");
+        // 3 octaves above cutoff: ~-72 dB ideal, well past -40 dB
+        assert!(stop < pass * 0.01, "pass {pass} stop {stop}");
+    }
+
+    #[test]
+    fn two_pole_tap_is_gentler() {
+        let s24 = sine_rms(&mut ladder(1000.0, 0.0, 12), 4000.0, 0.1);
+        let s12 = sine_rms(&mut ladder(1000.0, 0.0, 6), 4000.0, 0.1);
+        assert!(s12 > s24 * 4.0, "12 dB {s12} 24 dB {s24}");
+    }
+
+    #[test]
+    fn resonance_peaks_at_cutoff() {
+        let flat = sine_rms(&mut ladder(1000.0, 0.0, 12), 1000.0, 0.05);
+        let res = sine_rms(&mut ladder(1000.0, 0.85, 12), 1000.0, 0.05);
+        assert!(res > flat * 3.0, "flat {flat} res {res}");
+    }
+
+    #[test]
+    fn self_oscillation_is_bounded() {
+        let mut f = ladder(800.0, 0.98, 12);
+        let (mut peak, mut late_peak) = (0.0f32, 0.0f32);
+        for i in 0..96000 {
+            let x = if i == 0 { 0.5 } else { 0.0 };
+            let (y, r) = f.process_stereo(x, x);
+            assert!(y.is_finite() && r.is_finite());
+            peak = peak.max(y.abs());
+            if i > 90000 {
+                late_peak = late_peak.max(y.abs());
+            }
+        }
+        assert!(peak < 1.5, "peak {peak}");
+        assert!(late_peak > 0.05, "should keep ringing at the top, {late_peak}");
+    }
+
+    #[test]
+    fn morph_crossfades_to_biquad_frame() {
+        let p = ZPlaneParams { frame_a: FilterModel::Ladder, frame_b: FilterModel::Lp12Classic, ..ZPlaneParams::default() };
+        let mut f = ZPlaneFilter::new();
+        f.update(&p, 1000.0, 0.3, 0.0, 0.0, SR);
+        assert!((f.ladder_mix - 0.5).abs() < 1e-4);
+        let y = sine_rms(&mut f, 200.0, 0.1);
+        assert!(y > 0.03 && y.is_finite());
     }
 }
 
