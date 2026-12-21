@@ -223,6 +223,9 @@ pub struct SharedTelemetry {
     pub active_voices: AtomicU32,
     pub awake_channels: AtomicU8,
     pub idle_sleep_enabled: AtomicBool,
+    /// Universal Bridge attached: the DAW is the only MIDI source, the hardware MIDI IN is ignored
+    /// (a keyboard reaching both Z-16 and the DAW would play twice).
+    pub midi_in_muted: AtomicBool,
     pub bpm_hundredths: AtomicU32,
     pub active_hw_channels: AtomicU16,
     pub ch_peaks: [AtomicU32; NUM_CHANNELS],
@@ -268,6 +271,7 @@ impl SharedTelemetry {
             active_voices: AtomicU32::new(0),
             awake_channels: AtomicU8::new(0),
             idle_sleep_enabled: AtomicBool::new(idle_sleep),
+            midi_in_muted: AtomicBool::new(false),
             bpm_hundredths: AtomicU32::new(12000),
             active_hw_channels: AtomicU16::new(2),
             ch_peaks: std::array::from_fn(|_| AtomicU32::new(0)),
@@ -2398,6 +2402,8 @@ pub struct AudioEngine {
     /// Control-plane shadow mirror of all 16 channels & bus config for UI reads and stream restarts.
     pub shadow_channels: Mutex<[ChannelRuntime; NUM_CHANNELS]>,
     pub shadow_bus_cfg: Mutex<BusMatrixConfig>,
+    /// A DAW drives the engine through the Universal Bridge: no own audio stream.
+    bridged: std::sync::atomic::AtomicBool,
 }
 
 impl AudioEngine {
@@ -2456,6 +2462,7 @@ impl AudioEngine {
             }),
             shadow_channels: Mutex::new(initial_channels),
             shadow_bus_cfg: Mutex::new(BusMatrixConfig::default()),
+            bridged: std::sync::atomic::AtomicBool::new(false),
         };
 
         let _ = engine.configure(None, None, 48000, 256);
@@ -2592,6 +2599,19 @@ impl AudioEngine {
         requested_sr: u32,
         requested_buf: u32,
     ) -> Result<AudioHardwareInfo, String> {
+        if self.is_bridged() {
+            // remembered and applied when the DAW lets go
+            let mut holder = self.stream_holder.lock().unwrap();
+            if let Some(d) = driver_name {
+                holder.driver = d;
+            }
+            if let Some(d) = device_name {
+                holder.device = d;
+            }
+            holder.sample_rate = requested_sr;
+            holder.buffer_size = requested_buf;
+            return Err("Audio is driven by the DAW (Universal Bridge): the device applies when the plugin is removed".to_string());
+        }
         // Drop existing stream first so audio device & old DSP worker threads release cleanly
         let (eff_threads, app_max_cores) = {
             let mut holder = self.stream_holder.lock().unwrap();
@@ -2846,6 +2866,84 @@ impl AudioEngine {
         }
 
         Ok(self.get_hardware_info())
+    }
+
+    pub fn is_bridged(&self) -> bool {
+        self.bridged.load(Ordering::Acquire)
+    }
+
+    /// Universal Bridge attached: closes the own audio stream and hands out an engine rendered by
+    /// the DAW's clock (`channels` interleaved outputs at `sample_rate`).
+    pub fn bridge_attach(&self, sample_rate: u32, channels: usize, max_frames: usize) -> BridgeRenderer {
+        let channels = channels.clamp(1, 16);
+        self.bridged.store(true, Ordering::Release);
+        self.telemetry.midi_in_muted.store(true, Ordering::Release);
+        let (eff_threads, app_max_cores) = {
+            let mut holder = self.stream_holder.lock().unwrap();
+            holder._stream = None;
+            holder.status = format!("Universal Bridge · DAW ({} CH OUT @ {} Hz)", channels, sample_rate);
+            (holder.effective_dsp_threads as usize, holder.cpu_cfg.app_max_cores as usize)
+        };
+        let mut initial_macros = [0.0f32; NUM_MACROS];
+        for (i, slot) in initial_macros.iter_mut().enumerate() {
+            *slot = (self.telemetry.macro_values[i].load(Ordering::Relaxed) as f32) / 10000.0;
+        }
+        let bpm = (self.telemetry.bpm_hundredths.load(Ordering::Relaxed) as f32) / 100.0;
+        let rx = self.cmd_rx_template.lock().unwrap().clone().unwrap();
+        let rt = RtDspState::new(
+            self.shadow_channels.lock().unwrap().clone(),
+            initial_macros,
+            self.shadow_bus_cfg.lock().unwrap().clone(),
+            bpm,
+            sample_rate as f32,
+            channels,
+            eff_threads,
+            app_max_cores,
+            logical_cpu_cores() as usize,
+            rx,
+            self.sample_gc_tx.clone(),
+            self.prog_gc_tx.clone(),
+            Arc::clone(&self.telemetry),
+        );
+        self.telemetry.active_hw_channels.store(channels as u16, Ordering::Relaxed);
+        BridgeRenderer { rt, channels, scratch: vec![0.0; max_frames.max(1) * channels] }
+    }
+
+    /// The DAW let go: reopen the last (or last requested) audio device. Drop the
+    /// [`BridgeRenderer`] first so only one engine reads the command queue.
+    pub fn bridge_detach(&self) {
+        self.bridged.store(false, Ordering::Release);
+        self.telemetry.midi_in_muted.store(false, Ordering::Release);
+        let (driver, device, sr, buf) = {
+            let h = self.stream_holder.lock().unwrap();
+            (h.driver.clone(), h.device.clone(), h.sample_rate, h.buffer_size)
+        };
+        if let Err(e) = self.configure(Some(driver), Some(device), sr, buf) {
+            eprintln!("[SY.CORE Z-16] Could not reopen audio after bridge: {}", e);
+            let _ = self.configure(None, None, sr, buf);
+        }
+    }
+}
+
+/// The engine as rendered by the Universal Bridge (DAW clock instead of an audio device).
+pub struct BridgeRenderer {
+    rt: RtDspState,
+    channels: usize,
+    scratch: Vec<f32>,
+}
+
+impl BridgeRenderer {
+    pub fn channels(&self) -> usize {
+        self.channels
+    }
+
+    /// Renders `frames` (pending commands applied first) and returns them interleaved.
+    pub fn render(&mut self, frames: usize) -> &[f32] {
+        let n = (frames * self.channels).min(self.scratch.len());
+        let out = &mut self.scratch[..n];
+        out.fill(0.0);
+        self.rt.render_block_f32(out);
+        out
     }
 }
 

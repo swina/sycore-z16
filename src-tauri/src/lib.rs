@@ -1,6 +1,7 @@
 mod analyzer;
 mod audio_engine;
 mod bank_manager;
+mod daw_bridge;
 mod e4b_importer;
 mod midi_router;
 mod modulation_matrix;
@@ -164,6 +165,8 @@ pub struct AppState {
     pub bank: Arc<Mutex<BankManager>>,
     pub default_data_dir: PathBuf,
     pub loaded_e4b: Mutex<Option<ParsedE4bBank>>,
+    /// Universal Bridge registration (a DAW plugin can drive the engine); `None` if it failed.
+    pub _bridge: Option<ubridge_ipc::BridgeServer>,
 }
 
 fn snapshot_rack_parts(
@@ -2249,6 +2252,11 @@ pub fn run() {
             let audio = Arc::new(AudioEngine::new(initial_channels, initial_cpu_cfg));
 
             let (pc_tx, pc_rx) = bounded::<(usize, u16, u8)>(64);
+            let bridge_parser = midi_router::MidiParser::new(
+                audio.cmd_tx.clone(),
+                pc_tx.clone(),
+                Arc::clone(&audio.telemetry),
+            );
             let midi = Arc::new(MidiRouter::new(
                 audio.cmd_tx.clone(),
                 pc_tx,
@@ -2355,12 +2363,25 @@ pub fn run() {
                 }
             });
 
+            // Universal Bridge: register so the DAW plugin can attach (after the device restore)
+            let bridge = match ubridge_ipc::BridgeServer::start(
+                ubridge_ipc::AppInfo::new(daw_bridge::APP_ID, daw_bridge::DISPLAY_NAME, daw_bridge::NUM_OUTPUTS),
+                daw_bridge::Z16Bridge::new(Arc::clone(&audio), bridge_parser),
+            ) {
+                Ok(b) => Some(b),
+                Err(e) => {
+                    eprintln!("Universal Bridge unavailable: {}", e);
+                    None
+                }
+            };
+
             app.manage(AppState {
                 audio,
                 midi,
                 bank,
                 default_data_dir,
                 loaded_e4b: Mutex::new(None),
+                _bridge: bridge,
             });
             Ok(())
         })

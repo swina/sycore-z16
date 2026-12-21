@@ -23,6 +23,8 @@ crossbeam-channel = "0.5"
 hound = "3.5"
 claxon = "0.4"
 flate2 = "1"
+# Universal Bridge (DAW plugin <-> standalone), shared-memory protocol
+ubridge-ipc = { path = "../bridge/ipc" }
 
 [features]
 default = ["custom-protocol"]
