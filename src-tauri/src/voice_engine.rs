@@ -286,6 +286,34 @@ pub struct SynthConfig {
     /// SLIDE curve: EXPONENTIAL (fast, then slowing down: TB-303 / Minimoog) or LINEAR
     #[serde(default)]
     pub slide_curve: SlideCurve,
+    /// ANALOG DRIFT 0..1: slow random pitch wander per oscillator, per-note tuning tolerance
+    /// and voice-to-voice cutoff spread. Missing in older presets = 0 (unchanged sound).
+    #[serde(default)]
+    pub analog_drift: f32,
+    /// OSC B waveform: None = same as OSC A. Only Saw / Square / Sine; applies when OSC A is
+    /// one of those (Sub / Noise / FM Bell are combined modes of their own).
+    #[serde(default)]
+    pub osc_b_waveform: Option<SynthWaveform>,
+    /// OSC B level 0..1 (older presets: 1)
+    #[serde(default = "default_one")]
+    pub osc_b_level: f32,
+    /// OSC B coarse tune in semitones (-24..+24), on top of DETUNE
+    #[serde(default)]
+    pub osc_b_semi: f32,
+    /// PULSE WIDTH of the Square oscillators, 0.05..0.95 (older presets: 0.5)
+    #[serde(default = "default_half")]
+    pub pulse_width: f32,
+    /// WIDTH 0..1: 0 = both oscillators in the center (unison), 1 = OSC A mostly left and OSC B
+    /// mostly right (90 / 10, older presets).
+    #[serde(default = "default_one")]
+    pub stereo_width: f32,
+}
+
+fn default_one() -> f32 {
+    1.0
+}
+fn default_half() -> f32 {
+    0.5
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -338,6 +366,13 @@ impl Default for SynthConfig {
             slide_ms: 0.0,
             slide_mode: SlideMode::Always,
             slide_curve: SlideCurve::Exponential,
+            analog_drift: 0.25,
+            osc_b_waveform: None,
+            osc_b_level: 1.0,
+            osc_b_semi: 0.0,
+            pulse_width: 0.5,
+            // 1 = split: same-wave detune heard as width, no tremolo (see `osc_split`)
+            stereo_width: 1.0,
         }
     }
 }
@@ -820,6 +855,28 @@ struct Voice {
     glide_semi: f32,
     /// SLIDE: offset when the glide began (LINEAR curve speed)
     glide_start: f32,
+    drift: AnalogDrift,
+}
+
+/// Slow pitch wander of each oscillator at ANALOG DRIFT 1 (cents, peak).
+const DRIFT_WANDER_CENTS: f32 = 6.0;
+/// Fixed tuning offset per note and oscillator at ANALOG DRIFT 1 (cents, peak).
+const DRIFT_TUNE_CENTS: f32 = 3.0;
+/// Voice-to-voice cutoff spread at ANALOG DRIFT 1 (octaves, peak).
+const DRIFT_CUTOFF_OCT: f32 = 0.15;
+/// Time constant of the wander toward each new random target (s).
+const DRIFT_SLEW_S: f32 = 0.35;
+
+/// Analog drift of one voice (all values -1..1, scaled by ANALOG DRIFT when used): a random
+/// walk per oscillator (smoothed random targets every 0.2-0.6 s), a tuning offset drawn at
+/// note-on (oscillator tolerance) and a cutoff offset per note (voice-card spread).
+#[derive(Debug, Clone, Copy, Default)]
+struct AnalogDrift {
+    val: [f32; 2],
+    tgt: [f32; 2],
+    timer: [f32; 2],
+    tune: [f32; 2],
+    cutoff: f32,
 }
 
 impl Voice {
@@ -867,7 +924,47 @@ impl Voice {
             is_stealing: false,
             glide_semi: 0.0,
             glide_start: 0.0,
+            drift: AnalogDrift::default(),
         }
+    }
+
+    fn drift_note_on(&mut self) {
+        for i in 0..2 {
+            self.drift.tune[i] = self.next_noise();
+            self.drift.val[i] = self.next_noise() * 0.5;
+            self.drift.tgt[i] = self.next_noise();
+            self.drift.timer[i] = 0.2 + 0.2 * (self.next_noise() + 1.0);
+        }
+        self.drift.cutoff = self.next_noise();
+    }
+
+    fn drift_advance(&mut self, dt: f32) {
+        let k = (dt / DRIFT_SLEW_S).min(1.0);
+        for i in 0..2 {
+            self.drift.timer[i] -= dt;
+            if self.drift.timer[i] <= 0.0 {
+                self.drift.tgt[i] = self.next_noise();
+                self.drift.timer[i] = 0.2 + 0.2 * (self.next_noise() + 1.0);
+            }
+            self.drift.val[i] += (self.drift.tgt[i] - self.drift.val[i]) * k;
+        }
+    }
+
+    /// Frequency ratios of oscillator A (with sub / FM) and B for an ANALOG DRIFT amount.
+    #[inline]
+    fn drift_ratios(&self, amt: f32) -> (f32, f32) {
+        if amt <= 1e-4 {
+            return (1.0, 1.0);
+        }
+        let d = &self.drift;
+        let cents = |i: usize| amt * (d.tune[i] * DRIFT_TUNE_CENTS + d.val[i] * DRIFT_WANDER_CENTS);
+        (2.0f32.powf(cents(0) / 1200.0), 2.0f32.powf(cents(1) / 1200.0))
+    }
+
+    /// Cutoff multiplier of this voice for an ANALOG DRIFT amount.
+    #[inline]
+    fn drift_cutoff_mul(&self, amt: f32) -> f32 {
+        if amt <= 1e-4 { 1.0 } else { 2.0f32.powf(self.drift.cutoff * amt * DRIFT_CUTOFF_OCT) }
     }
 
     #[inline]
@@ -997,6 +1094,16 @@ impl VoiceShard {
                 + v.zone_tune_semi;
             let mut syn = SynthEffective::new(&prog.synth, &v.cached_mod);
             let mut detune_ratio = syn.detune_ratio;
+            // ANALOG DRIFT: internal synth only
+            let drift_amt = if v.sample.is_none() { prog.synth.analog_drift.clamp(0.0, 1.0) } else { 0.0 };
+            let (mut dr_a, mut dr_b) = v.drift_ratios(drift_amt);
+            // OSC B: own waveform only when both are basic waves (Saw / Square / Sine)
+            let wave_a = prog.synth.waveform;
+            let wave_b = match prog.synth.osc_b_waveform {
+                Some(w) if is_basic_wave(w) && is_basic_wave(wave_a) => w,
+                _ => wave_a,
+            };
+            let (osc_main, osc_cross) = osc_split(prog.synth.stereo_width);
 
             let mut total_semi = base_semi + v.cached_mod.pitch_semitones + v.glide_semi;
             let mut amp_mod = (1.0 + v.cached_mod.amp_level).clamp(0.0, 2.0);
@@ -1012,10 +1119,10 @@ impl VoiceShard {
                     * ((sample.sample_rate as f64) / (sample_rate as f64));
             } else {
                 let freq = 440.0 * 2.0f32.powf((((v.note as f32) - 69.0) + total_semi) / 12.0);
-                inc_a = (freq * detune_ratio / sample_rate).clamp(0.0, 0.48);
-                inc_b = (freq / detune_ratio / sample_rate).clamp(0.0, 0.48);
-                inc_sub = (freq * 0.5 / sample_rate).clamp(0.0, 0.48);
-                inc_fm = (freq * syn.fm_ratio / sample_rate).clamp(0.0, 0.48);
+                inc_a = (freq * detune_ratio * dr_a / sample_rate).clamp(0.0, 0.48);
+                inc_b = (freq / detune_ratio * syn.osc_b_ratio * dr_b / sample_rate).clamp(0.0, 0.48);
+                inc_sub = (freq * 0.5 * dr_a / sample_rate).clamp(0.0, 0.48);
+                inc_fm = (freq * syn.fm_ratio * dr_a / sample_rate).clamp(0.0, 0.48);
             }
 
             for frame_idx in 0..frames {
@@ -1064,9 +1171,14 @@ impl VoiceShard {
                     v.update_mod_params(prog);
                     syn = SynthEffective::new(&prog.synth, &v.cached_mod);
                     detune_ratio = syn.detune_ratio;
+                    if drift_amt > 0.0 {
+                        v.drift_advance(dt_ctrl);
+                        (dr_a, dr_b) = v.drift_ratios(drift_amt);
+                    }
 
                     let cutoff = (prog.filter.cutoff_hz
-                        * 2.0f32.powf(v.cached_mod.filter_cutoff_oct))
+                        * 2.0f32.powf(v.cached_mod.filter_cutoff_oct)
+                        * v.drift_cutoff_mul(drift_amt))
                     .clamp(20.0, 20000.0);
                     v.filter.update(
                         &prog.filter,
@@ -1106,10 +1218,10 @@ impl VoiceShard {
                     } else {
                         let freq =
                             440.0 * 2.0f32.powf((((v.note as f32) - 69.0) + total_semi) / 12.0);
-                        inc_a = (freq * detune_ratio / sample_rate).clamp(0.0, 0.48);
-                        inc_b = (freq / detune_ratio / sample_rate).clamp(0.0, 0.48);
-                        inc_sub = (freq * 0.5 / sample_rate).clamp(0.0, 0.48);
-                        inc_fm = (freq * syn.fm_ratio / sample_rate).clamp(0.0, 0.48);
+                        inc_a = (freq * detune_ratio * dr_a / sample_rate).clamp(0.0, 0.48);
+                        inc_b = (freq / detune_ratio * syn.osc_b_ratio * dr_b / sample_rate).clamp(0.0, 0.48);
+                        inc_sub = (freq * 0.5 * dr_a / sample_rate).clamp(0.0, 0.48);
+                        inc_fm = (freq * syn.fm_ratio * dr_a / sample_rate).clamp(0.0, 0.48);
                     }
                 }
                 v.mod_counter = (v.mod_counter + 1) & 31;
@@ -1154,28 +1266,15 @@ impl VoiceShard {
                     v.phase_sub = (v.phase_sub + inc_sub).fract();
 
                     let (osc_l, osc_r) = match prog.synth.waveform {
-                        SynthWaveform::Saw => {
-                            let a = 2.0 * v.phase_a - 1.0 - poly_blep(v.phase_a, inc_a);
-                            let b = 2.0 * v.phase_b - 1.0 - poly_blep(v.phase_b, inc_b);
-                            (a * OSC_MAIN + b * OSC_CROSS, b * OSC_MAIN + a * OSC_CROSS)
-                        }
-                        SynthWaveform::Square => {
-                            let sq_a = (if v.phase_a < 0.5 { 1.0 } else { -1.0 })
-                                + poly_blep(v.phase_a, inc_a)
-                                - poly_blep((v.phase_a + 0.5).fract(), inc_a);
-                            let sq_b = (if v.phase_b < 0.5 { 1.0 } else { -1.0 })
-                                + poly_blep(v.phase_b, inc_b)
-                                - poly_blep((v.phase_b + 0.5).fract(), inc_b);
-                            ((sq_a * OSC_MAIN + sq_b * OSC_CROSS) * 0.8, (sq_b * OSC_MAIN + sq_a * OSC_CROSS) * 0.8)
-                        }
-                        SynthWaveform::Sine => {
-                            let a = (v.phase_a * TAU).sin();
-                            let b = (v.phase_b * TAU).sin();
-                            (a * OSC_MAIN + b * OSC_CROSS, b * OSC_MAIN + a * OSC_CROSS)
+                        SynthWaveform::Saw | SynthWaveform::Square | SynthWaveform::Sine => {
+                            let pw = syn.pulse_width;
+                            let a = basic_osc(wave_a, v.phase_a, inc_a, pw);
+                            let b = basic_osc(wave_b, v.phase_b, inc_b, pw) * syn.osc_b_level;
+                            (a * osc_main + b * osc_cross, b * osc_main + a * osc_cross)
                         }
                         SynthWaveform::Sub => {
                             let a = (v.phase_sub * TAU).sin();
-                            let b = (2.0 * v.phase_a - 1.0 - poly_blep(v.phase_a, inc_a)) * 0.28;
+                            let b = (2.0 * v.phase_a - 1.0 - poly_blep4(v.phase_a, inc_a)) * 0.28;
                             (a * 0.8 + b, a * 0.8 + b)
                         }
                         SynthWaveform::Noise => {
@@ -1193,7 +1292,7 @@ impl VoiceShard {
                             let fm_mod = (v.phase_fm * TAU).sin() * mod_idx;
                             let a = (v.phase_a * TAU + fm_mod).sin();
                             let b = (v.phase_b * TAU + fm_mod * 0.85).sin();
-                            (a * OSC_MAIN + b * OSC_CROSS, b * OSC_MAIN + a * OSC_CROSS)
+                            (a * osc_main + b * osc_cross, b * osc_main + a * osc_cross)
                         }
                     };
 
@@ -1564,6 +1663,7 @@ impl VoicePool {
         v.phase_b = 0.0;
         v.phase_sub = 0.0;
         v.phase_fm = 0.0;
+        v.drift_note_on();
 
         v.env1.trigger(&prog.env1);
         v.env2.trigger(&prog.env2);
@@ -1630,7 +1730,10 @@ impl VoicePool {
         }
         v.update_pan_gains();
 
-        let cutoff = (prog.filter.cutoff_hz * 2.0f32.powf(v.cached_mod.filter_cutoff_oct))
+        let drift_amt = if v.sample.is_none() { prog.synth.analog_drift.clamp(0.0, 1.0) } else { 0.0 };
+        let cutoff = (prog.filter.cutoff_hz
+            * 2.0f32.powf(v.cached_mod.filter_cutoff_oct)
+            * v.drift_cutoff_mul(drift_amt))
             .clamp(20.0, 20000.0);
         v.filter.update(
             &prog.filter,
@@ -1730,6 +1833,10 @@ struct SynthEffective {
     detune_ratio: f32,
     fm_amount: f32,
     fm_ratio: f32,
+    pulse_width: f32,
+    osc_b_level: f32,
+    /// OSC B coarse tune as a frequency ratio
+    osc_b_ratio: f32,
 }
 
 impl SynthEffective {
@@ -1742,6 +1849,13 @@ impl SynthEffective {
             detune_ratio: if cents.abs() > 0.001 { 2.0f32.powf(cents / 1200.0) } else { 1.0 },
             fm_amount: (s.fm_amount + m.synth_fm_amount).clamp(0.0, 1.0),
             fm_ratio: (s.fm_ratio + m.synth_fm_ratio).clamp(0.25, 16.0),
+            pulse_width: (s.pulse_width + m.synth_pw).clamp(0.05, 0.95),
+            osc_b_level: (s.osc_b_level + m.synth_osc_b_level).clamp(0.0, 1.0),
+            osc_b_ratio: if s.osc_b_semi.abs() > 0.001 {
+                2.0f32.powf(s.osc_b_semi.clamp(-24.0, 24.0) / 12.0)
+            } else {
+                1.0
+            },
         }
     }
 }
@@ -1749,8 +1863,13 @@ impl SynthEffective {
 /// Two-oscillator stereo split: osc A mostly left, osc B mostly right. Detuned oscillators
 /// beat; mixed equally in each channel that beating is an LFO-like tremolo (6-8 dB). Kept
 /// mostly apart, each side stays steady and the detune is heard as width / movement.
-const OSC_MAIN: f32 = 0.9;
-const OSC_CROSS: f32 = 0.1;
+/// WIDTH sets the split: 0 -> 0.5 / 0.5 (unison in the center: the oscillators blend, and a
+/// detuned pair beats like the classic mono "fat" sound), 1 -> 0.9 / 0.1.
+#[inline]
+fn osc_split(width: f32) -> (f32, f32) {
+    let main = 0.5 + 0.4 * width.clamp(0.0, 1.0);
+    (main, 1.0 - main)
+}
 
 /// Anti-aliasing for phase-modulation FM: limits the modulation index so the significant
 /// sidebands (Carson: carrier + (index + 1) x modulator) stay below ~0.9 x Nyquist.
@@ -1763,6 +1882,64 @@ fn fm_index_limited(index: f32, inc_carrier: f32, inc_mod: f32) -> f32 {
     }
     let max_index = ((BAND_LIMIT - inc_carrier) / inc_mod - 1.0).max(0.0);
     index.min(max_index)
+}
+
+#[inline]
+fn is_basic_wave(w: SynthWaveform) -> bool {
+    matches!(w, SynthWaveform::Saw | SynthWaveform::Square | SynthWaveform::Sine)
+}
+
+/// One band-limited oscillator sample (Saw / Square with PULSE WIDTH / Sine), phase 0..1.
+#[inline]
+fn basic_osc(w: SynthWaveform, phase: f32, inc: f32, pw: f32) -> f32 {
+    match w {
+        SynthWaveform::Square => {
+            // keep the two edges' 4-sample corrections from overlapping on high notes
+            let pw = pw.clamp((4.0 * inc).min(0.5), (1.0 - 4.0 * inc).max(0.5));
+            let raw = if phase < pw { 1.0 } else { -1.0 };
+            let edges = poly_blep4(phase, inc) - poly_blep4((phase + 1.0 - pw).fract(), inc);
+            // remove the DC of an asymmetric pulse (mean = 2 pw - 1), 0.8 = old Square level
+            (raw + edges - (2.0 * pw - 1.0)) * 0.8
+        }
+        SynthWaveform::Sine => (phase * TAU).sin(),
+        _ => 2.0 * phase - 1.0 - poly_blep4(phase, inc),
+    }
+}
+
+/// 4-point PolyBLEP: residual of the integrated cubic B-spline, correcting 2 samples on each side
+/// of the discontinuity (the 2-point version corrects 1). Aliasing on high notes is far lower;
+/// the top octave is rolled off slightly (about -1 dB at sr/8, -3.6 dB at sr/4 on the edge
+/// spectrum), which also softens the "digital" top. Same sign convention as `poly_blep`
+/// (unit = a jump of 2). Above sr/4 the 4-sample windows would overlap: 2-point fallback.
+#[inline]
+fn poly_blep4(t: f32, dt: f32) -> f32 {
+    if dt <= 0.0 {
+        return 0.0;
+    }
+    if dt > 0.25 {
+        return poly_blep(t, dt);
+    }
+    // 1 - C(a) for a >= 0, C = CDF of the centered cubic B-spline (support -2..2)
+    #[inline]
+    fn tail(a: f32) -> f32 {
+        if a < 1.0 {
+            let a2 = a * a;
+            0.5 - (4.0 * a - 2.0 * a2 * a + 0.75 * a2 * a2) / 6.0
+        } else if a < 2.0 {
+            let b = 2.0 - a;
+            let b2 = b * b;
+            b2 * b2 / 24.0
+        } else {
+            0.0
+        }
+    }
+    if t < 2.0 * dt {
+        -2.0 * tail(t / dt) // just after the wrap
+    } else if t > 1.0 - 2.0 * dt {
+        2.0 * tail((1.0 - t) / dt) // just before the wrap
+    } else {
+        0.0
+    }
 }
 
 #[inline]
@@ -2688,5 +2865,152 @@ mod source_kind_tests {
         assert_eq!(k("", "SFZ", ["piano/c4.flac"].into_iter()), "sfz");
         assert_eq!(k("", "E4B", ["Bank_samples/a.wav"].into_iter()), "e4b");
         assert_eq!(k("", "Keys", ["a.wav"].into_iter()), "wav");
+    }
+}
+
+#[cfg(test)]
+mod drift_tests {
+    use super::*;
+
+    #[test]
+    fn drift_is_off_at_zero() {
+        let mut v = Voice::new(7);
+        v.drift_note_on();
+        assert_eq!(v.drift_ratios(0.0), (1.0, 1.0));
+        assert_eq!(v.drift_cutoff_mul(0.0), 1.0);
+    }
+
+    #[test]
+    fn drift_wanders_within_range_and_oscillators_differ() {
+        let mut v = Voice::new(12345);
+        v.drift_note_on();
+        let max_cents = DRIFT_TUNE_CENTS + DRIFT_WANDER_CENTS;
+        let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+        let mut apart = 0.0f32;
+        let dt = 32.0 / 48000.0;
+        for _ in 0..(48000 * 10 / 32) {
+            v.drift_advance(dt);
+            let (a, b) = v.drift_ratios(1.0);
+            let ca = 1200.0 * a.log2();
+            let cb = 1200.0 * b.log2();
+            assert!(ca.abs() <= max_cents + 0.01 && cb.abs() <= max_cents + 0.01);
+            lo = lo.min(ca);
+            hi = hi.max(ca);
+            apart = apart.max((ca - cb).abs());
+        }
+        assert!(hi - lo > 2.0, "A should wander, range {}", hi - lo);
+        assert!(apart > 1.0, "A and B should drift independently, {apart}");
+        let m = v.drift_cutoff_mul(1.0);
+        assert!(m > 2.0f32.powf(-DRIFT_CUTOFF_OCT) - 1e-4 && m < 2.0f32.powf(DRIFT_CUTOFF_OCT) + 1e-4);
+    }
+}
+
+#[cfg(test)]
+mod osc_b_pwm_tests {
+    use super::*;
+
+    #[test]
+    fn square_at_half_width_matches_classic_square() {
+        let inc = 220.0 / 48000.0;
+        let mut ph = 0.0f32;
+        for _ in 0..2000 {
+            ph = (ph + inc).fract();
+            let classic = ((if ph < 0.5 { 1.0 } else { -1.0 }) + poly_blep4(ph, inc)
+                - poly_blep4((ph + 0.5).fract(), inc))
+                * 0.8;
+            assert!((basic_osc(SynthWaveform::Square, ph, inc, 0.5) - classic).abs() < 1e-4);
+        }
+    }
+
+    #[test]
+    fn narrow_pulse_has_no_dc_and_stays_bounded() {
+        for &pw in &[0.1f32, 0.25, 0.75, 0.9] {
+            let inc: f32 = 110.0 / 48000.0;
+            let n = (1.0 / inc).round() as usize * 20;
+            let (mut ph, mut sum, mut peak) = (0.0f32, 0.0f64, 0.0f32);
+            for _ in 0..n {
+                ph = (ph + inc).fract();
+                let y = basic_osc(SynthWaveform::Square, ph, inc, pw);
+                sum += y as f64;
+                peak = peak.max(y.abs());
+            }
+            assert!((sum / n as f64).abs() < 0.01, "pw {pw} dc {}", sum / n as f64);
+            assert!(peak < 1.8, "pw {pw} peak {peak}");
+        }
+    }
+
+    #[test]
+    fn old_presets_get_osc_b_defaults() {
+        let json = r#"{"use_samples":false,"waveform":"Saw","sub_level":0.2,"noise_level":0.0,
+            "detune_cents":10.0,"fm_amount":0.0,"fm_ratio":2.0}"#;
+        let s: SynthConfig = serde_json::from_str(json).unwrap();
+        assert!(s.osc_b_waveform.is_none());
+        assert_eq!((s.osc_b_level, s.osc_b_semi, s.pulse_width, s.analog_drift), (1.0, 0.0, 0.5, 0.0));
+        assert_eq!(s.stereo_width, 1.0);
+        let (m, c) = osc_split(1.0);
+        assert!((m - 0.9).abs() < 1e-6 && (c - 0.1).abs() < 1e-6, "width 1 = old 90 / 10 split");
+        assert_eq!(osc_split(0.0), (0.5, 0.5));
+    }
+
+    #[test]
+    fn osc_b_only_overrides_basic_waves() {
+        assert!(is_basic_wave(SynthWaveform::Square));
+        assert!(!is_basic_wave(SynthWaveform::FmBell));
+        assert!(!is_basic_wave(SynthWaveform::Sub));
+    }
+}
+
+#[cfg(test)]
+mod blep4_tests {
+    use super::*;
+    const SR: f32 = 48000.0;
+
+    /// Power at an integer frequency over exactly 1 s (no leakage), Goertzel.
+    fn power_at(x: &[f32], hz: f32) -> f64 {
+        let w = 2.0 * std::f64::consts::PI * hz as f64 / SR as f64;
+        let c = 2.0 * w.cos();
+        let (mut s1, mut s2) = (0.0f64, 0.0f64);
+        for &v in x {
+            let s0 = v as f64 + c * s1 - s2;
+            s2 = s1;
+            s1 = s0;
+        }
+        s1 * s1 + s2 * s2 - c * s1 * s2
+    }
+
+    fn saw(f: f32, four: bool) -> Vec<f32> {
+        let inc = f / SR;
+        let mut ph = 0.0f32;
+        (0..SR as usize)
+            .map(|_| {
+                ph = (ph + inc).fract();
+                let b = if four { poly_blep4(ph, inc) } else { poly_blep(ph, inc) };
+                2.0 * ph - 1.0 - b
+            })
+            .collect()
+    }
+
+    #[test]
+    fn residual_is_continuous_and_matches_edge_values() {
+        // right at the wrap: +1 before, -1 after (half the jump of 2), as the 2-point version
+        let dt = 0.01;
+        assert!((poly_blep4(1.0 - 1e-7, dt) - 1.0).abs() < 1e-3);
+        assert!((poly_blep4(1e-7, dt) + 1.0).abs() < 1e-3);
+        // fades to 0 at 2 samples
+        assert!(poly_blep4(2.0 * dt - 1e-6, dt).abs() < 1e-4);
+        assert!(poly_blep4(1.0 - 2.0 * dt + 1e-6, dt).abs() < 1e-4);
+    }
+
+    #[test]
+    fn far_less_aliasing_than_two_point() {
+        let f = 2500.0; // harmonics 10..19 fold to 23000, 20500 ... 500 Hz (between harmonics)
+        let aliases: Vec<f32> = (10..20).map(|k| SR - k as f32 * f).collect();
+        let (a2, a4) = (saw(f, false), saw(f, true));
+        let al2: f64 = aliases.iter().map(|&h| power_at(&a2, h)).sum();
+        let al4: f64 = aliases.iter().map(|&h| power_at(&a4, h)).sum();
+        assert!(al4 < al2 * 0.25, "alias power 2-pt {al2:e} 4-pt {al4:e}");
+        // the fundamental stays (within 0.5 dB)
+        let (f2, f4) = (power_at(&a2, f), power_at(&a4, f));
+        assert!((10.0 * (f4 / f2).log10()).abs() < 0.5);
     }
 }

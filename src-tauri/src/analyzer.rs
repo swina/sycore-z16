@@ -355,6 +355,7 @@ mod tests {
         for wave in [SynthWaveform::Saw, SynthWaveform::Square, SynthWaveform::Sine] {
             let mut p = synth(wave);
             p.synth.detune_cents = 10.0;
+            p.synth.stereo_width = 1.0; // the split is what keeps each channel steady
             let w = wobble_db(&p, 48);
             assert!(w < 3.5, "{wave:?}: {w} dB of beating on one channel");
         }

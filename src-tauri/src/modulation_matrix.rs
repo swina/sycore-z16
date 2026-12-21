@@ -533,6 +533,10 @@ pub enum ModDest {
     SynthDetune,
     SynthFmAmount,
     SynthFmRatio,
+    /// PULSE WIDTH of the Square oscillators: +/-100 % = +/-45 % of the cycle (LFO -> PWM)
+    SynthPulseWidth,
+    /// OSC B LEVEL offset (0..1)
+    SynthOscBLevel,
     /// FX amount scaling (PRESET FX controllers): the BASE send / mix is the level at the
     /// controller's maximum; AMOUNT is the range. +100%: controller 0 -> no effect, max -> BASE;
     /// negative: inverted (controller max -> less effect).
@@ -769,6 +773,9 @@ pub struct ModTotals {
     pub synth_detune_cents: f32,
     pub synth_fm_amount: f32,
     pub synth_fm_ratio: f32,
+    /// Pulse width offset (fraction of the cycle) and OSC B level offset
+    pub synth_pw: f32,
+    pub synth_osc_b_level: f32,
     /// SLIDE knob position offset (-1..1 of the 0..5 s curve)
     pub slide_pos: f32,
     /// FX scale cords (Aux A, Aux B, Insert 1 mix, Insert 2 mix): product of their factors
@@ -808,6 +815,8 @@ impl ModTotals {
 
 /// SynthDetune at +/-100 % adds +/-50 cents (the DETUNE knob's full range)
 pub const SYNTH_DETUNE_MOD_RANGE_CENTS: f32 = 50.0;
+/// SynthPulseWidth at +/-100 % moves the pulse width by +/-0.45 (from 50 %: 5 % .. 95 %)
+const SYNTH_PW_MOD_RANGE: f32 = 0.45;
 /// SynthFmRatio at +/-100 % adds +/-7.5 (the FM RATIO knob's full range, 0.5..8)
 pub const SYNTH_FM_RATIO_MOD_RANGE: f32 = 7.5;
 
@@ -841,6 +850,8 @@ fn apply_mod_dest(out: &mut ModTotals, dest: ModDest, v: f32) {
         ModDest::SynthDetune => out.synth_detune_cents += v * SYNTH_DETUNE_MOD_RANGE_CENTS,
         ModDest::SynthFmAmount => out.synth_fm_amount += v,
         ModDest::SynthFmRatio => out.synth_fm_ratio += v * SYNTH_FM_RATIO_MOD_RANGE,
+        ModDest::SynthPulseWidth => out.synth_pw += v * SYNTH_PW_MOD_RANGE,
+        ModDest::SynthOscBLevel => out.synth_osc_b_level += v,
         ModDest::SlideTime => out.slide_pos += v,
         d => {
             if let Some((e, st)) = d.env_target() {
