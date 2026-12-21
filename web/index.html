@@ -1414,8 +1414,8 @@ select:focus, input:focus { border-color: var(--amber); }
 }
 /* FILTER: MORPH + CUTOFF / RESONANCE / DRIVE on one row of 4 */
 #view-voice.ctrl-mode-knobs .knob-zone.flt { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-/* OSC: SUB / NOISE / DETUNE / FM AMT / FM RATIO in 3 columns */
-#view-voice.ctrl-mode-knobs .knob-zone.osc { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+/* OSC: 10 encoders, 2 rows of 5 in KNOBS mode (3 columns of sliders in SLIDERS mode) */
+#view-voice.ctrl-mode-knobs .knob-zone.osc { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 #view-voice.ctrl-mode-knobs .knob-zone > .param-grid-2,
 #view-voice.ctrl-mode-knobs .knob-zone > .param-grid-3 { display: contents; }
 .knob-zone { display: flex; flex-direction: column; gap: 8px; }
@@ -1425,6 +1425,9 @@ select:focus, input:focus { border-color: var(--amber); }
 .gen-an-readouts b { color: var(--phosphor); font-weight: 600; }
 .gen-an-readouts b.warn { color: #f87171; }
 .osc-voice-row select { width: 100%; font-size: 10px; padding: 2px 3px; }
+/* VOICE / SLIDE MODE / CURVE + SLIDE on one row under the Z-Plane graph */
+.slide-zone { display: grid; grid-template-columns: 1fr 1fr 1fr 1.6fr; gap: 6px; align-items: end; margin-top: 6px; }
+.slide-zone > .osc-voice-row { display: contents; }
 #view-voice.ctrl-mode-knobs .knob-zone.osc { row-gap: 2px; }
 /* ENV: 6 encoders in 3 columns x 2 rows; LFO: RATE + DELAY side by side */
 #view-voice.ctrl-mode-knobs #env-lfo-container .param-grid-3 { row-gap: 4px; }
@@ -2727,6 +2730,7 @@ select:focus, input:focus { border-color: var(--amber); }
           <span class="panel-title">16-CHANNEL MULTITIMBRAL PART MIXER (CH 01 – CH 16)</span>
           <div style="display:flex;gap:6px;">
             <button id="btn-mx-gen-multi" class="hw-btn active" style="padding:3px 9px;" data-page="gen">PRESET GENERATOR</button>
+            <button id="btn-mx-load-multi" class="hw-btn" style="padding:3px 9px;" title="Load a Multi-Setup (.json): BPM, bus matrix, macros and all 16 parts">LOAD MULTI</button>
             <button id="btn-mx-save-multi" class="hw-btn phosphor" style="padding:3px 9px;">SAVE MULTI</button>
             <button id="btn-mx-back" class="hw-btn" data-page="main" style="padding:3px 9px;">BACK TO MAIN PANEL</button>
           </div>
@@ -2754,9 +2758,9 @@ select:focus, input:focus { border-color: var(--amber); }
         <div class="voice-top-grid">
           <div class="panel-box">
             <div class="panel-head">
-              <span class="panel-title">Z-PLANE SPECTRAL MORPH &amp; WAVEFORM</span>
+              <span class="panel-title" style="white-space:nowrap;">FILTER WAVEFORM</span>
               <div style="display:flex;align-items:center;gap:8px;">
-                <span id="viz-readout" class="mono" style="font-size:10px;color:var(--phosphor);">12-POLE</span>
+                <span id="viz-readout" class="mono" style="font-size:10px;color:var(--phosphor);white-space:nowrap;" title="Effective cutoff (with modulation)">920 Hz</span>
                 <div class="ctrl-style-switch" data-ctrl-switch="voice" title="Switch Voice &amp; Filter controls between Rotary Knobs and Sliders">
                   <button type="button" class="ctrl-style-btn" data-ctrl-mode="knobs">KNOBS</button>
                   <button type="button" class="ctrl-style-btn active" data-ctrl-mode="sliders">SLIDERS</button>
@@ -2766,6 +2770,15 @@ select:focus, input:focus { border-color: var(--amber); }
             <div class="canvas-wrap">
               <canvas id="zplane-canvas" width="520" height="175"></canvas>
               <div id="zplane-hud" class="canvas-hud">FRAME A &rarr; FRAME B</div>
+            </div>
+            <!-- VOICE / SLIDE: under the graph, so the page fits without scrolling -->
+            <div class="slide-zone">
+            <div class="osc-voice-row">
+              <div class="param-row"><div class="param-label"><span>VOICE</span></div><select id="sel-synth-voice" title="POLY: chords · MONO: one note, last-note priority, legato on overlapping notes"><option value="Poly">POLY</option><option value="Mono">MONO</option></select></div>
+              <div class="param-row"><div class="param-label"><span>SLIDE MODE</span></div><select id="sel-synth-slidemode" title="ALWAYS: every note slides from the previous one · LEGATO: only overlapping notes (and tied sequencer steps)"><option value="Always">ALWAYS</option><option value="Legato">LEGATO</option></select></div>
+              <div class="param-row"><div class="param-label"><span>CURVE</span></div><select id="sel-synth-slidecurve" title="EXPONENTIAL: fast, then slowing into the note (TB-303 / Minimoog) · LINEAR: constant speed (808, modern FX)"><option value="Exponential">EXP</option><option value="Linear">LINEAR</option></select></div>
+            </div>
+            <div class="param-row"><div class="param-label"><span>SLIDE</span><b id="val-synth-slide">OFF</b></div><input id="rng-synth-slide" class="param-slider cyan" type="range" min="0" max="1" step="0.001" value="0" title="SLIDE (portamento) time, OFF to 5 s (fine at short times; same scale as MIDI CC 5). Legato 20–60 ms · lead 80–180 · acid 100–200 · 808 250–500 · FX 1–5 s" /></div>
             </div>
           </div>
 
@@ -2802,8 +2815,9 @@ select:focus, input:focus { border-color: var(--amber); }
               <span class="panel-title">OSC / SAMPLER ENGINE</span>
               <button id="btn-src-mode" class="hw-btn phosphor" style="padding:2px 8px;">SYNTH</button>
             </div>
+            <div class="param-grid-2">
             <div class="param-row">
-              <div class="param-label"><span>WAVEFORM</span><b id="val-zone-badge">0 ZONES</b></div>
+              <div class="param-label"><span>OSC A</span><b id="val-zone-badge">0 ZONES</b></div>
               <select id="sel-synth-wave">
                 <option value="Saw">Analog Dual Saw</option>
                 <option value="Square">Pulse / Square</option>
@@ -2813,20 +2827,21 @@ select:focus, input:focus { border-color: var(--amber); }
                 <option value="FmBell">Metallic FM Bell</option>
               </select>
             </div>
-            <div class="param-grid-3 osc-voice-row">
-              <div class="param-row"><div class="param-label"><span>VOICE</span></div><select id="sel-synth-voice" title="POLY: chords · MONO: one note, last-note priority, legato on overlapping notes"><option value="Poly">POLY</option><option value="Mono">MONO</option></select></div>
-              <div class="param-row"><div class="param-label"><span>SLIDE MODE</span></div><select id="sel-synth-slidemode" title="ALWAYS: every note slides from the previous one · LEGATO: only overlapping notes (and tied sequencer steps)"><option value="Always">ALWAYS</option><option value="Legato">LEGATO</option></select></div>
-              <div class="param-row"><div class="param-label"><span>CURVE</span></div><select id="sel-synth-slidecurve" title="EXPONENTIAL: fast, then slowing into the note (TB-303 / Minimoog) · LINEAR: constant speed (808, modern FX)"><option value="Exponential">EXP</option><option value="Linear">LINEAR</option></select></div>
+            <div class="param-row"><div class="param-label"><span>OSC B</span></div><select id="sel-synth-oscb" title="OSC B waveform (Saw / Square / Sine). '= A' keeps both oscillators on OSC A's wave. Used when OSC A is Saw, Square or Sine; Sub / Noise / FM Bell are combined modes."><option value="Same">= A</option><option value="Saw">Saw</option><option value="Square">Pulse / Square</option><option value="Sine">Sine</option></select></div>
             </div>
             <div class="knob-zone osc">
-            <div class="param-grid-2">
+            <div class="param-grid-3">
               <div class="param-row"><div class="param-label"><span>SUB</span><b id="val-synth-sub">32%</b></div><input id="rng-synth-sub" class="param-slider phosphor" type="range" min="0" max="1" step="0.01" value="0.32" /></div>
               <div class="param-row"><div class="param-label"><span>NOISE</span><b id="val-synth-noise">4%</b></div><input id="rng-synth-noise" class="param-slider phosphor" type="range" min="0" max="1" step="0.01" value="0.04" /></div>
+              <div class="param-row"><div class="param-label"><span>DRIFT</span><b id="val-synth-drift">25%</b></div><input id="rng-synth-drift" class="param-slider phosphor" type="range" min="0" max="1" step="0.01" value="0.25" title="ANALOG DRIFT: slow random pitch wander of each oscillator (up to ±9 ct), per-note tuning tolerance and voice-to-voice cutoff spread. 15–35 % subtle warmth · 50 %+ vintage / detuned tape feel · 0 = digital-stable" /></div>
               <div class="param-row"><div class="param-label"><span>DETUNE</span><b id="val-synth-detune">14 ct</b></div><input id="rng-synth-detune" class="param-slider cyan" type="range" min="0" max="50" step="0.5" value="14" /></div>
+              <div class="param-row"><div class="param-label"><span>WIDTH</span><b id="val-synth-width">100%</b></div><input id="rng-synth-width" class="param-slider cyan" type="range" min="0" max="1" step="0.01" value="1" title="Stereo WIDTH of the two oscillators: 100 % = OSC A left / OSC B right (detune heard as width, no tremolo) · 0 % = both in the center, blended as one unison sound. Lower it when OSC B has its own wave or semitones." /></div>
               <div class="param-row"><div class="param-label"><span>FM AMT</span><b id="val-synth-fm">0%</b></div><input id="rng-synth-fm" class="param-slider" type="range" min="0" max="1" step="0.01" value="0" /></div>
+              <div class="param-row"><div class="param-label"><span>FM RATIO</span><b id="val-synth-fmratio">2.00x</b></div><input id="rng-synth-fmratio" class="param-slider" type="range" min="0.5" max="8" step="0.25" value="2" /></div>
+              <div class="param-row"><div class="param-label"><span>PW</span><b id="val-synth-pw">50%</b></div><input id="rng-synth-pw" class="param-slider cyan" type="range" min="0.05" max="0.95" step="0.01" value="0.5" title="PULSE WIDTH of the Square oscillators (5–95 %, 50 % = square). Route an LFO to Synth Pulse Width for classic PWM." /></div>
+              <div class="param-row"><div class="param-label"><span>B LEVEL</span><b id="val-synth-blevel">100%</b></div><input id="rng-synth-blevel" class="param-slider phosphor" type="range" min="0" max="1" step="0.01" value="1" title="OSC B level" /></div>
+              <div class="param-row"><div class="param-label"><span>B SEMI</span><b id="val-synth-bsemi">0 st</b></div><input id="rng-synth-bsemi" class="param-slider" type="range" min="-24" max="24" step="1" value="0" title="OSC B coarse tune in semitones (−24..+24): 7 = fifth, 12 = octave. Added to DETUNE." /></div>
             </div>
-            <div class="param-row"><div class="param-label"><span>FM RATIO</span><b id="val-synth-fmratio">2.00x</b></div><input id="rng-synth-fmratio" class="param-slider" type="range" min="0.5" max="8" step="0.25" value="2" /></div>
-            <div class="param-row"><div class="param-label"><span>SLIDE</span><b id="val-synth-slide">OFF</b></div><input id="rng-synth-slide" class="param-slider cyan" type="range" min="0" max="1" step="0.001" value="0" title="SLIDE (portamento) time, OFF to 5 s (fine at short times; same scale as MIDI CC 5). Legato 20–60 ms · lead 80–180 · acid 100–200 · 808 250–500 · FX 1–5 s" /></div>
             </div>
           </div>
         </div>
@@ -3805,6 +3820,7 @@ select:focus, input:focus { border-color: var(--amber); }
     </div>
     <div class="modal-foot">
       <button id="btn-tpl-delete" class="hw-btn danger" disabled>DELETE</button>
+      <button id="btn-tpl-default" class="hw-btn" disabled title="DEFAULT: this PRESET FX template is applied to every preset the GENERATOR creates (one default at a time)">SET DEFAULT</button>
       <button id="btn-tpl-apply" class="hw-btn active" disabled>APPLY TO CH</button>
     </div>
   </div>
@@ -3972,6 +3988,7 @@ select:focus, input:focus { border-color: var(--amber); }
     ['PhaserNotch', 'PHASER 6S'],
     ['CombMetallic', 'METL COMB'],
     ['PeakTilt', 'PEAK TILT'],
+    ['Ladder', 'LADDER 24'],
   ];
 
   const SYNTH_WAVES = ['Saw', 'Square', 'Sine', 'Sub', 'Noise', 'FmBell'];
@@ -4023,6 +4040,7 @@ select:focus, input:focus { border-color: var(--amber); }
     ['Lfo1Delay', 'LFO 1 Delay'], ['Lfo2Delay', 'LFO 2 Delay'],
     ['SynthSub', 'Synth Sub Level'], ['SynthNoise', 'Synth Noise Level'], ['SynthDetune', 'Synth Detune (+/-50ct)'],
     ['SynthFmAmount', 'Synth FM Amount'], ['SynthFmRatio', 'Synth FM Ratio (+/-7.5x)'],
+    ['SynthPulseWidth', 'Synth Pulse Width (+/-45%)'], ['SynthOscBLevel', 'Synth OSC B Level'],
     ['SlideTime', 'Slide Time (0..5 s)'],
     ...Array.from({ length: MOD_SLOT_COUNT }, (_, i) => [`Coord${String(i + 1).padStart(2, '0')}`, `Coord ${String(i + 1).padStart(2, '0')} Amt`]),
   ];
@@ -4037,7 +4055,7 @@ select:focus, input:focus { border-color: var(--amber); }
     InsertFx2Mix: 'PFX2 MIX', InsertFx2Param: 'PFX2 P1',
     Lfo1Delay: 'LFO1 DLY', Lfo2Delay: 'LFO2 DLY',
     Lfo1RateScale: 'LFO1 RT×', Lfo2RateScale: 'LFO2 RT×',
-    SynthSub: 'SUB', SynthNoise: 'NOISE', SynthDetune: 'DETUNE', SynthFmAmount: 'FM AMT', SynthFmRatio: 'FM RAT', SlideTime: 'SLIDE',
+    SynthSub: 'SUB', SynthNoise: 'NOISE', SynthDetune: 'DETUNE', SynthFmAmount: 'FM AMT', SynthFmRatio: 'FM RAT', SynthPulseWidth: 'PW', SynthOscBLevel: 'B LVL', SlideTime: 'SLIDE',
     ...Object.fromEntries(ENV_MOD_DESTS.map(([k, , short]) => [k, short])),
   };
   // VOICE & FILTER controls -> Modulation Matrix destinations they correspond to
@@ -4052,6 +4070,8 @@ select:focus, input:focus { border-color: var(--amber); }
     ['rng-synth-detune', ['SynthDetune']],
     ['rng-synth-fm', ['SynthFmAmount']],
     ['rng-synth-fmratio', ['SynthFmRatio']],
+    ['rng-synth-pw', ['SynthPulseWidth']],
+    ['rng-synth-blevel', ['SynthOscBLevel']],
     ['rng-synth-slide', ['SlideTime']],
     ...[0, 1, 2].flatMap((ei) => Object.entries(ENV_STAGE_KEYS).map(([k, st]) => [`er-${ei}-${k}`, [`Env${ei + 1}${st}`]])),
     ...[0, 1].flatMap((li) => [
@@ -5113,7 +5133,7 @@ select:focus, input:focus { border-color: var(--amber); }
     tplDeleteArmed = false;
     document.getElementById('tpl-title').textContent = kind === 'fx' ? 'PRESET FX TEMPLATES' : 'MODULATION MATRIX TEMPLATES';
     document.getElementById('tpl-hint').textContent = kind === 'fx'
-      ? 'Saves the Master FX sends, both insert FX slots, AMP & LIMITER and the controllers assigned to them. APPLY replaces this preset\'s FX and FX controllers; the other matrix cords stay.'
+      ? 'Saves the Master FX sends, both insert FX slots, AMP & LIMITER and the controllers assigned to them. APPLY replaces this preset\'s FX and FX controllers; the other matrix cords stay. The DEFAULT template is applied to every generated preset.'
       : 'Saves all 24 cords (cord-to-cord included). APPLY replaces this preset\'s whole matrix.';
     document.getElementById('inp-tpl-name').value = '';
     renderTemplates();
@@ -5125,7 +5145,7 @@ select:focus, input:focus { border-color: var(--amber); }
     const el = document.getElementById('tpl-list');
     el.innerHTML = list.length
       ? list.map((t, i) => `<div class="modal-row tpl-row${i === tplSel ? ' sel' : ''}" data-tpl="${i}" title="Double-click to apply">
-          <span class="nm">${escapeHtml(t.name)}</span>
+          <span class="nm">${t.is_default ? '<b style="color:var(--phosphor);" title="Applied to every generated preset">&#9733; DEFAULT</b> ' : ''}${escapeHtml(t.name)}</span>
           <span class="sum">${escapeHtml(tplSummary(tplKind, t))}</span>
           <span class="dt">${escapeHtml((t.created || '').slice(0, 10))}</span>
         </div>`).join('')
@@ -5134,6 +5154,10 @@ select:focus, input:focus { border-color: var(--amber); }
     const del = document.getElementById('btn-tpl-delete');
     del.disabled = !has;
     del.textContent = tplDeleteArmed ? 'CONFIRM DELETE' : 'DELETE';
+    const defBtn = document.getElementById('btn-tpl-default');
+    defBtn.style.display = tplKind === 'fx' ? '' : 'none';
+    defBtn.disabled = !has;
+    defBtn.textContent = has && list[tplSel].is_default ? 'UNSET DEFAULT' : 'SET DEFAULT';
     const apply = document.getElementById('btn-tpl-apply');
     apply.disabled = !has;
     apply.textContent = `APPLY TO CH ${String(selectedCh + 1).padStart(2, '0')}`;
@@ -5148,6 +5172,7 @@ select:focus, input:focus { border-color: var(--amber); }
       : { name, created: new Date().toISOString(), slots: tplClone(prog.mod_matrix) };
     const list = presetTemplates[tplKind];
     const at = list.findIndex((t) => t.name.toLowerCase() === name.toLowerCase());
+    if (at >= 0 && list[at].is_default) entry.is_default = true;
     if (at >= 0) list[at] = entry; else list.push(entry);
     list.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
     tplSel = list.indexOf(entry);
@@ -5157,6 +5182,31 @@ select:focus, input:focus { border-color: var(--amber); }
     showToast(at >= 0 ? `Template "${name}" updated` : `Template "${name}" saved`);
   }
 
+  /** Puts a PRESET FX template on `prog`: its FX and controllers replace the preset's FX and FX
+   *  controller cords; the other cords stay. Returns { changed: Set of slot indexes, dropped }. */
+  function applyFxTemplateToProgram(prog, t) {
+    const changed = new Set();
+    let dropped = 0;
+    prog.fx = tplClone(t.fx);
+    ensureProgramFx(prog);
+    const mat = ensureModMatrix(prog);
+    for (let i = 0; i < MOD_SLOT_COUNT; i++) {
+      if (mat[i] && mat[i].source !== 'Off' && FX_CORD_DESTS.has(mat[i].dest)) {
+        mat[i] = { source: 'Off', amount: 0, dest: 'Off' };
+        changed.add(i);
+      }
+    }
+    for (const c of t.cords || []) {
+      const free = mat.findIndex((sl) => !sl || sl.source === 'Off' || sl.dest === 'Off');
+      if (free < 0) { dropped++; continue; }
+      mat[free] = tplClone(c);
+      changed.add(free);
+    }
+    return { changed, dropped };
+  }
+  /** The PRESET FX template marked DEFAULT (applied to generated presets), or null. */
+  const defaultFxTemplate = () => presetTemplates.fx.find((t) => t.is_default) || null;
+
   function applyTemplate() {
     const t = presetTemplates[tplKind][tplSel];
     if (!t) return;
@@ -5165,22 +5215,10 @@ select:focus, input:focus { border-color: var(--amber); }
     const changed = new Set();
     let dropped = 0;
     if (tplKind === 'fx') {
-      prog.fx = tplClone(t.fx);
-      ensureProgramFx(prog);
       // this preset's FX controllers are replaced by the template's
-      ensureModMatrix(prog);
-      for (let i = 0; i < MOD_SLOT_COUNT; i++) {
-        if (mat[i] && mat[i].source !== 'Off' && FX_CORD_DESTS.has(mat[i].dest)) {
-          mat[i] = { source: 'Off', amount: 0, dest: 'Off' };
-          changed.add(i);
-        }
-      }
-      for (const c of t.cords || []) {
-        const free = mat.findIndex((sl) => !sl || sl.source === 'Off' || sl.dest === 'Off');
-        if (free < 0) { dropped++; continue; }
-        mat[free] = tplClone(c);
-        changed.add(free);
-      }
+      const r = applyFxTemplateToProgram(prog, t);
+      r.changed.forEach((i) => changed.add(i));
+      dropped = r.dropped;
       pushChannelFx();
     } else {
       ensureModMatrix(prog);
@@ -5189,7 +5227,7 @@ select:focus, input:focus { border-color: var(--amber); }
         changed.add(i);
       }
     }
-    if (IS_TAURI) changed.forEach((i) => invoke('channel_set_mod_slot', { channel: selectedCh, slotIdx: i, slot: mat[i] }));
+    if (IS_TAURI) changed.forEach((i) => invoke('channel_set_mod_slot', { channel: selectedCh, slotIdx: i, slot: prog.mod_matrix[i] }));
     syncAllViewsFromChannel();
     syncPresetFxView();
     document.getElementById('modal-templates').classList.remove('open');
@@ -5515,6 +5553,7 @@ select:focus, input:focus { border-color: var(--amber); }
         input.closest('#env-lfo-container') ||
         input.closest('.fx-mod-row') ||
         input.closest('.knob-zone.osc') ||
+        input.closest('.slide-zone') ||
         input.closest('#view-mod')
       );
 
@@ -5962,6 +6001,26 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('val-synth-fm').textContent = `${Math.round(p.synth.fm_amount * 100)}%`;
     document.getElementById('rng-synth-fmratio').value = String(p.synth.fm_ratio);
     document.getElementById('val-synth-fmratio').textContent = `${p.synth.fm_ratio.toFixed(2)}x`;
+    const drift = Number(p.synth.analog_drift) || 0;
+    document.getElementById('rng-synth-drift').value = String(drift);
+    document.getElementById('val-synth-drift').textContent = `${Math.round(drift * 100)}%`;
+    const basicWave = (w) => w === 'Saw' || w === 'Square' || w === 'Sine';
+    const oscB = p.synth.osc_b_waveform || 'Same';
+    const oscBSel = document.getElementById('sel-synth-oscb');
+    oscBSel.value = oscB;
+    oscBSel.disabled = !basicWave(p.synth.waveform);
+    const pw = Number.isFinite(Number(p.synth.pulse_width)) && p.synth.pulse_width != null ? Number(p.synth.pulse_width) : 0.5;
+    const bLevel = p.synth.osc_b_level != null ? Number(p.synth.osc_b_level) : 1;
+    const bSemi = Number(p.synth.osc_b_semi) || 0;
+    document.getElementById('rng-synth-pw').value = String(pw);
+    document.getElementById('val-synth-pw').textContent = `${Math.round(pw * 100)}%`;
+    document.getElementById('rng-synth-blevel').value = String(bLevel);
+    document.getElementById('val-synth-blevel').textContent = `${Math.round(bLevel * 100)}%`;
+    document.getElementById('rng-synth-bsemi').value = String(bSemi);
+    const width = p.synth.stereo_width != null ? Number(p.synth.stereo_width) : 1;
+    document.getElementById('rng-synth-width').value = String(width);
+    document.getElementById('val-synth-width').textContent = `${Math.round(width * 100)}%`;
+    document.getElementById('val-synth-bsemi').textContent = `${bSemi > 0 ? '+' : ''}${Math.round(bSemi)} st`;
     const slideMs = Number(p.synth.slide_ms) || 0;
     document.getElementById('sel-synth-voice').value = p.synth.voice_mode || 'Poly';
     document.getElementById('sel-synth-slidemode').value = p.synth.slide_mode || 'Always';
@@ -6369,6 +6428,8 @@ select:focus, input:focus { border-color: var(--amber); }
     const notch = (f, f0, q) => -22 * Math.exp(-Math.pow(Math.log2(f / Math.max(20, f0)), 2) * q * 5.0);
     switch (model) {
       case 'Lp24Resonant': return (ratio > 1 ? -24 * Math.log2(ratio) : 0) + peak(freqHz, cutoff, 1.5 + res * 8, res * 16);
+      // analog ladder: 24 dB/oct, softer compressed peak, passband dips a little with resonance
+      case 'Ladder': return (ratio > 1 ? -24 * Math.log2(ratio) : 0) - res * 4.4 * (ratio < 0.7 ? 1 : 0) + peak(freqHz, cutoff, 2.2 + res * 7, res * 14);
       case 'Lp12Classic': return (ratio > 1 ? -12 * Math.log2(ratio) : 0) + peak(freqHz, cutoff, 1.2 + res * 6, res * 12);
       case 'Hp24Resonant': return (ratio < 1 ? -24 * Math.log2(1 / ratio) : 0) + peak(freqHz, cutoff, 1.5 + res * 8, res * 15);
       case 'Bp12Vocal': return -14 * Math.abs(Math.log2(ratio)) + peak(freqHz, cutoff, 2 + res * 6, 4 + res * 10);
@@ -6480,7 +6541,7 @@ select:focus, input:focus { border-color: var(--amber); }
       const lblA = (FILTER_MODELS.find((m) => m[0] === f.frame_a) || [f.frame_a, f.frame_a])[1];
       const lblB = (FILTER_MODELS.find((m) => m[0] === f.frame_b) || [f.frame_b, f.frame_b])[1];
       document.getElementById('zplane-hud').textContent = `A: ${lblA} -> B: ${lblB} | MORPH ${Math.round(effMorph * 100)}%`;
-      document.getElementById('viz-readout').textContent = `${f.poles}-POLE  ${fmtHz(effCut)}`;
+      document.getElementById('viz-readout').textContent = fmtHz(effCut); // poles: in the POLES selector
     }
   }
 
@@ -7795,6 +7856,7 @@ select:focus, input:focus { border-color: var(--amber); }
       } catch (err) { showToast(String(err), true); }
     };
     document.getElementById('btn-audio-loadmulti').addEventListener('click', doLoadMulti);
+    document.getElementById('btn-mx-load-multi').addEventListener('click', doLoadMulti);
     document.getElementById('btn-mx-save-multi').addEventListener('click', () => openSaveModal('multi'));
     document.getElementById('btn-audio-savemulti').addEventListener('click', () => openSaveModal('multi'));
     document.getElementById('btn-audio-savepreset').addEventListener('click', () => openSaveModal('preset'));
@@ -7982,6 +8044,19 @@ select:focus, input:focus { border-color: var(--amber); }
       s.detune_cents = parseFloat(document.getElementById('rng-synth-detune').value);
       s.fm_amount = parseFloat(document.getElementById('rng-synth-fm').value);
       s.fm_ratio = parseFloat(document.getElementById('rng-synth-fmratio').value);
+      s.analog_drift = parseFloat(document.getElementById('rng-synth-drift').value);
+      const oscB = document.getElementById('sel-synth-oscb').value;
+      // OSC B made different (own wave / semitones) on a split patch: blend to the center
+      const bSemiNew = parseFloat(document.getElementById('rng-synth-bsemi').value);
+      const widthEl = document.getElementById('rng-synth-width');
+      if ((oscB !== 'Same' || bSemiNew !== 0) && !s.osc_b_waveform && !s.osc_b_semi && parseFloat(widthEl.value) >= 0.99) {
+        widthEl.value = '0.25';
+      }
+      s.stereo_width = parseFloat(widthEl.value);
+      s.osc_b_waveform = oscB === 'Same' ? null : oscB;
+      s.osc_b_level = parseFloat(document.getElementById('rng-synth-blevel').value);
+      s.osc_b_semi = parseFloat(document.getElementById('rng-synth-bsemi').value);
+      s.pulse_width = parseFloat(document.getElementById('rng-synth-pw').value);
       s.voice_mode = document.getElementById('sel-synth-voice').value;
       s.slide_ms = slideMsFromPos(parseFloat(document.getElementById('rng-synth-slide').value));
       s.slide_mode = document.getElementById('sel-synth-slidemode').value;
@@ -7994,8 +8069,8 @@ select:focus, input:focus { border-color: var(--amber); }
       pushSynth();
     });
     document.getElementById('sel-synth-wave').addEventListener('change', pushSynth);
-    ['sel-synth-voice', 'sel-synth-slidemode', 'sel-synth-slidecurve'].forEach((id) => document.getElementById(id).addEventListener('change', pushSynth));
-    ['rng-synth-sub', 'rng-synth-noise', 'rng-synth-detune', 'rng-synth-fm', 'rng-synth-fmratio', 'rng-synth-slide'].forEach((id) =>
+    ['sel-synth-voice', 'sel-synth-slidemode', 'sel-synth-slidecurve', 'sel-synth-oscb'].forEach((id) => document.getElementById(id).addEventListener('change', pushSynth));
+    ['rng-synth-sub', 'rng-synth-noise', 'rng-synth-detune', 'rng-synth-fm', 'rng-synth-fmratio', 'rng-synth-slide', 'rng-synth-drift', 'rng-synth-pw', 'rng-synth-blevel', 'rng-synth-bsemi', 'rng-synth-width'].forEach((id) =>
       document.getElementById(id).addEventListener('input', pushSynth)
     );
 
@@ -8148,6 +8223,16 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('btn-tpl-save').addEventListener('click', saveTemplate);
     document.getElementById('inp-tpl-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveTemplate(); });
     document.getElementById('btn-tpl-apply').addEventListener('click', applyTemplate);
+    document.getElementById('btn-tpl-default').addEventListener('click', () => {
+      const t = presetTemplates.fx[tplSel];
+      if (tplKind !== 'fx' || !t) return;
+      const on = !t.is_default;
+      presetTemplates.fx.forEach((x) => { delete x.is_default; });
+      if (on) t.is_default = true;
+      templatesPersist();
+      renderTemplates();
+      showToast(on ? `"${t.name}" is the default PRESET FX for generated presets` : 'No default PRESET FX template: the generator picks its own FX');
+    });
     document.getElementById('tpl-list').addEventListener('click', (e) => {
       const row = e.target.closest('[data-tpl]');
       if (!row) return;
@@ -11113,7 +11198,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
     const name = `${pick(GEN_NAME_ADJS[mood] || ['Z-Plane'])} ${pick(GEN_NAME_NOUNS[cat] || [cat])}`;
 
-    return {
+    const generated = {
       name,
       category: cat,
       synth: {
@@ -11124,6 +11209,12 @@ select:focus, input:focus { border-color: var(--amber); }
         detune_cents: Number(detune_cents.toFixed(1)),
         fm_amount: Number(fm_amount.toFixed(3)),
         fm_ratio,
+        // analog drift: more on vintage / pads, little on FM bells and pianos
+        // OSC B: sometimes Saw + Pulse on pads / strings / leads (classic layered analog)
+        ...(waveform === 'Saw' && (cat === 'Pad' || cat === 'Strings' || cat === 'Lead') && Math.random() < 0.35
+          ? { osc_b_waveform: 'Square', stereo_width: Number(rand(0.15, 0.4).toFixed(2)), pulse_width: Number(rand(0.28, 0.46).toFixed(2)), osc_b_level: Number(rand(0.55, 0.9).toFixed(2)), osc_b_semi: cat === 'Lead' && Math.random() < 0.3 ? 12 : 0 }
+          : { osc_b_waveform: null, stereo_width: 1, pulse_width: 0.5, osc_b_level: 1, osc_b_semi: 0 }),
+        analog_drift: Number(clamp((mood === 'Vintage' ? 0.45 : cat === 'Pad' || cat === 'Strings' ? 0.32 : 0.2) + (waveform === 'FmBell' || isPiano ? -0.12 : 0) + rand(-0.05, 0.08), 0, 0.7).toFixed(2)),
       },
       filter: {
         enabled: true,
@@ -11144,6 +11235,10 @@ select:focus, input:focus { border-color: var(--amber); }
       fx,
       zones: [],
     };
+    // the DEFAULT PRESET FX template (TEMPLATES...) replaces the generated FX and FX controllers
+    const tpl = defaultFxTemplate();
+    if (tpl) applyFxTemplateToProgram(generated, tpl);
+    return generated;
   }
 
   function mutateCurrentProgram() {
