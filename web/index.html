@@ -1856,6 +1856,99 @@ select:focus, input:focus { border-color: var(--amber); }
 /* MIDI & AUDIO SETTINGS PAGES */
 .settings-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1; }
 .macro-cc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+/* ==================== DRUM MACHINE ==================== */
+#view-drums { --dm-on: #a78bfa; --dm-acc: #facc15; }
+.dm-panel { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
+.dm-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.dm-preset { font-size: 10px; color: var(--dm-on); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-head-tools { display: flex; gap: 5px; align-items: center; margin-left: auto; flex-wrap: wrap; }
+.dm-head-tools select { font-size: 10px; }
+#view-drums .hw-btn { padding: 3px 8px; font-size: 10px; }
+#view-drums .hw-btn.on { border-color: var(--dm-on); color: var(--dm-on); box-shadow: 0 0 6px rgba(167,139,250,0.45); }
+#view-drums .hw-btn.learning { border-color: var(--amber); color: var(--amber); background: rgba(255,159,28,0.12); }
+.dm-sep { width: 1px; height: 18px; background: #26303c; margin: 0 2px; }
+.dm-transport { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 5px 6px; background: #070a0e; border: 1px solid #1e2630; border-radius: 3px; }
+.dm-tabs { display: flex; gap: 3px; }
+.dm-tab { position: relative; min-width: 34px; padding: 3px 6px; font: 700 10px var(--font-mono); background: #0b1016; color: var(--text-1); border: 1px solid #26303c; border-radius: 2px; cursor: pointer; text-align: center; }
+.dm-tab small { display: block; font-size: 7px; font-weight: 500; color: var(--text-2); max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-tab.sel { border-color: var(--dm-on); color: #fff; }
+.dm-tab.playing { box-shadow: inset 0 -3px 0 var(--phosphor); }
+.dm-tab.pending { animation: dm-pulse 0.5s infinite alternate; }
+.dm-tab.learning { border-color: var(--amber); }
+@keyframes dm-pulse { from { background: #0b1016; } to { background: rgba(167,139,250,0.35); } }
+.dm-play { min-width: 74px; }
+.dm-play.on { border-color: var(--phosphor) !important; color: var(--phosphor) !important; }
+.dm-play.ending { border-color: var(--amber) !important; color: var(--amber) !important; }
+#dm-fill.armed { animation: dm-pulse 0.5s infinite alternate; }
+#dm-fill.active { border-color: var(--cyan); color: var(--cyan); box-shadow: 0 0 6px rgba(34,211,238,0.5); }
+.dm-chk { display: inline-flex; align-items: center; gap: 3px; font: 600 9px var(--font-mono); color: var(--text-1); cursor: pointer; user-select: none; }
+#dm-autofill-bars { width: 44px; font-size: 10px; }
+.dm-pos { margin-left: auto; font-size: 11px; color: var(--phosphor); min-width: 80px; text-align: right; }
+.dm-chain-row { display: flex; gap: 4px; align-items: center; font: 600 9px var(--font-mono); color: var(--text-2); }
+.dm-chain-row button { min-width: 30px; padding: 2px 6px; font: 700 10px var(--font-mono); background: #0b1016; color: var(--text-1); border: 1px solid #26303c; border-radius: 2px; cursor: pointer; }
+.dm-chain-row button.cur { border-color: #60a5fa; box-shadow: 0 0 6px rgba(96,165,250,0.6); }
+.dm-grid-wrap { display: flex; flex-direction: column; gap: 3px; flex: 1; min-height: 0; overflow: auto; }
+.dm-row { display: grid; grid-template-columns: 440px 1fr; gap: 8px; align-items: center; padding-bottom:6px; }
+.dm-ruler-lbl { font: 700 10px var(--font-mono); color: var(--dm-on); }
+.dm-steps { display: grid; grid-template-columns: repeat(16, 1fr); gap: 3px; padding-left:4px; }
+.dm-steps > span { font: 600 9px var(--font-mono); color: var(--text-2); text-align: center; }
+.dm-steps > span.cur { color: #fff; }
+.dm-steps > *:nth-child(4n+1) { margin-left: 4px; }
+.dm-trk { display: grid; grid-template-columns: 84px 48px 42px 22px 22px 22px 22px 84px 32px 22px 26px; gap: 3px; align-items: center; }
+.dm-trk input[type=text] { font: 600 10px var(--font-mono); padding: 1px 3px; min-width: 0; background: transparent; border: 1px solid transparent; color: var(--text-main); }
+.dm-trk input[type=text]:focus { border-color: #26303c; }
+.dm-trk select, .dm-trk input[type=number] { font-size: 9px; padding: 1px; min-width: 0; width: 100%; }
+.dm-trk input[type=range] { -webkit-appearance: none; appearance: none; min-width: 0; width: 100%; height: 6px; margin: 0; background: linear-gradient(90deg, var(--dm-on) 0 var(--v, 85%), #1c242e var(--v, 85%) 100%); border-radius: 3px; cursor: ew-resize; }
+.dm-trk input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 8px; height: 14px; border-radius: 2px; background: #e6edf5; border: 1px solid #0b1016; }
+.dm-trk .dm-volv { font: 600 9px var(--font-mono); color: var(--text-1); text-align: right; }
+.dm-step.tied { background: rgba(167,139,250,0.16); border-color: rgba(167,139,250,0.35); }
+.dm-step .tiebar { position: absolute; left: 50%; bottom: 2px; height: 3px; width: calc(var(--tie) * (100% + 3px)); background: #824795; opacity: 0.85; border-radius: 2px; pointer-events: none; z-index: 2; }
+.dm-trk button { font: 700 9px var(--font-mono); padding: 1px 0; min-width: 0; background: #0b1016; color: var(--text-1); border: 1px solid #26303c; border-radius: 2px; cursor: pointer; }
+.dm-trk button.m-on { color: #fff; background: var(--red); border-color: var(--red); }
+.dm-trk button.s-on { color: #000; background: var(--amber); border-color: var(--amber); }
+.dm-trk button.len-short { color: var(--dm-on); border-color: var(--dm-on); }
+.dm-step { position: relative; height: 22px; background: #11161d; border: 1px solid #222b36; border-radius: 3px; cursor: pointer; padding: 0; }
+.dm-step.beat { border-left-color: #4a5566; }
+.dm-step.on { background: var(--dm-on); border-color: var(--dm-on); box-shadow: 0 0 6px rgba(167,139,250,0.5); }
+.dm-step.on.acc { background: var(--dm-acc); border-color: var(--dm-acc); box-shadow: 0 0 6px rgba(250,204,21,0.5); }
+.dm-step.v30 { opacity: 0.3; } .dm-step.v50 { opacity: 0.5; } .dm-step.v75 { opacity: 0.75; }
+.dm-step.cur { outline: 2px solid #fff; outline-offset: -2px; opacity: 1; }
+.dm-step.beyond { opacity: 0.15; cursor: default; }
+.dm-step .rat { position: absolute; top: 0; right: 2px; font: 700 8px var(--font-mono); color: #000; }
+.dm-grid-fill .dm-step.on { background: var(--cyan); border-color: var(--cyan); }
+.dm-footer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 4px; border-top: 1px solid #1e2630; }
+.dm-f { display: flex; align-items: center; gap: 4px; font: 600 9px var(--font-mono); color: var(--text-1); }
+.dm-f input[type=range] { width: 90px; }
+.dm-f input[type=number] { width: 44px; font-size: 10px; }
+.dm-f b { color: var(--phosphor); min-width: 30px; }
+.dm-seg { display: inline-flex; }
+.dm-seg button { font: 700 9px var(--font-mono); padding: 2px 6px; background: #0b1016; color: var(--text-1); border: 1px solid #26303c; cursor: pointer; }
+.dm-seg button.on { color: #000; background: var(--dm-on); border-color: var(--dm-on); }
+.dm-pop { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: #0b1016; border: 1px solid var(--dm-on); border-radius: 4px; box-shadow: 0 6px 18px rgba(0,0,0,0.7); font: 600 9px var(--font-mono); color: var(--text-1); }
+.dm-pop-row { display: flex; align-items: center; gap: 6px; }
+.dm-pop-row b { color: var(--phosphor); min-width: 24px; }
+.dm-pop .hw-btn.on { border-color: var(--dm-acc); color: var(--dm-acc); }
+.dm-eu-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; font: 600 10px var(--font-mono); color: var(--text-1); }
+.dm-eu-grid input[type=number] { width: 56px; }
+.dm-eu-tracks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+/* KEYBOARD SPLIT */
+.split-top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.split-top select { width: 70px; font-size: 10px; }
+.split-hint { font-size: 9px; color: var(--text-2); line-height: 1.25; }
+.split-bar { position: relative; height: 14px; background: #05080b; border: 1px solid #1f2935; border-radius: 2px; margin-bottom: 6px; overflow: hidden; }
+.split-bar .seg { position: absolute; top: 0; bottom: 0; opacity: 0.55; font: 700 8px var(--font-mono); color: #000; display: flex; align-items: center; justify-content: center; }
+.split-bar .c-mark { position: absolute; top: 0; bottom: 0; width: 1px; background: #2a3646; }
+.split-rows { display: flex; flex-direction: column; gap: 6px; }
+.split-row { display: grid; grid-template-columns: 64px 74px 74px 1fr; gap: 6px; align-items: center; padding: 5px 6px; background: #070a0e; border: 1px solid #1e2630; border-left: 3px solid var(--sp-col); border-radius: 3px; }
+.split-row.off { opacity: 0.45; }
+.split-row select { font-size: 10px; padding: 1px 2px; width: 100%; }
+.split-row .sp-name { font: 700 10px var(--font-mono); color: var(--sp-col); display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.split-parts { display: grid; grid-template-columns: repeat(16, 1fr); gap: 2px; }
+.split-parts button { font: 600 8px var(--font-mono); padding: 2px 0; min-width: 0; background: #0b1016; color: var(--text-2); border: 1px solid #1f2935; border-radius: 2px; cursor: pointer; }
+.split-parts button.on { background: var(--sp-col); color: #000; border-color: var(--sp-col); }
+.split-latch { grid-column: 1 / -1; display: grid; grid-template-columns: 90px 80px 70px 1fr; gap: 6px; align-items: center; }
+.split-latch .hw-btn { padding: 2px 6px; font-size: 9px; }
+.split-latch .hw-btn.armed { border-color: var(--amber); color: var(--amber); background: rgba(255,159,28,0.1); }
 .macro-cc-card { background: #090c10; border: 1px solid #232c38; padding: 6px 8px; border-radius: 2px; display: flex; flex-direction: column; gap: 4px; }
 .macro-cc-card.learning { border-color: var(--amber); background: rgba(255,159,28,0.1); }
 .midi-led-grid { display: grid; grid-template-columns: repeat(16, 1fr); gap: 4px; }
@@ -2538,6 +2631,7 @@ select:focus, input:focus { border-color: var(--amber); }
         <button class="nav-btn" data-page="fx">PRESET FX</button>
         <button class="nav-btn" data-page="matrix">MOD MATRIX</button>
         <button class="nav-btn" data-page="gen">PRESET GEN</button>
+        <button class="nav-btn" data-page="drums" title="Drum Machine: 11 tracks x 16 steps, 8 patterns, fill, chain">DRUMS</button>
         <button id="btn-nav-banks" class="nav-btn" data-page="banks" title="Banks &amp; Presets: load a preset into the current MIDI CH">BANKS &amp; PRESETS</button>
         <button id="btn-part-mixer" class="nav-btn" data-page="mixer">MIXER</button>
         <button class="nav-btn" data-page="keymap">KEYMAP &amp; ZONES</button>
@@ -3287,6 +3381,83 @@ select:focus, input:focus { border-color: var(--amber); }
       </section>
 
       <!-- ==================== VIEW 7: MIDI SETTINGS ==================== -->
+      <!-- ==================== VIEW: DRUM MACHINE ==================== -->
+      <section id="view-drums" class="page-view">
+        <div class="panel-box dm-panel">
+          <div class="dm-head">
+            <span class="panel-title">DRUM MACHINE</span>
+            <span id="dm-preset-name" class="mono dm-preset" title="Preset loaded">—</span>
+            <div class="dm-head-tools">
+              <select id="dm-style" title="Style for GENERATE (right-click: MIDI Learn is on the transport controls)"></select>
+              <button id="dm-complex" class="hw-btn" title="SIMPLE: the style's basic groove · COMPLEX: the full style with variation and extra drum elements">COMPLEX</button>
+              <button id="dm-gen" class="hw-btn phosphor" title="Write a new pattern in the style (every track is rewritten)">GENERATE</button>
+              <button id="dm-gen-fill-to" class="hw-btn" title="→FILL: GENERATE writes the fill pattern instead of the selected pattern">→FILL</button>
+              <div class="dm-f" title="GROOVE: how much GENERATE / EUCLIDEAN / HUMANIZE shape the velocity (metric dynamics, phrasing, jitter), the accents and (COMPLEX) the ghost notes · 0 = as written"><span>GROOVE</span><input id="dm-humanize" type="range" min="0" max="1" step="0.01" style="width:70px;" /><b id="dm-humanize-v">50%</b></div>
+              <button id="dm-humanize-btn" class="hw-btn" title="HUMANIZE the shown pattern (or fill) with GROOVE: velocity and accents, plus ghost notes in COMPLEX">HUMANIZE</button>
+              <span class="dm-sep"></span>
+              <button id="dm-euclid" class="hw-btn" title="Euclidean rhythm generator (Bjorklund)">EUCLIDEAN</button>
+              <button id="dm-regen" class="hw-btn" title="Euclidean again with the same settings" style="display:none;">REGEN</button>
+              <button id="dm-import" class="hw-btn" title="Import a MIDI file: up to 8 bars, from the selected pattern on">IMPORT MIDI</button>
+              <span class="dm-sep"></span>
+              <button id="dm-presets" class="hw-btn" title="Save / load Drum Machine presets (all 8 patterns, tracks and settings)">PRESETS</button>
+              <button id="dm-kit" class="hw-btn" title="Build the Z16 Synth Kit (11 synthesized one-shots) on the drum part">SYNTH KIT</button>
+              <button id="dm-copy" class="hw-btn" title="Copy the selected pattern to another slot">COPY</button>
+              <button id="dm-clear" class="hw-btn" title="Clear every step of the selected pattern">CLEAR</button>
+              <button id="dm-init" class="hw-btn danger" title="Clear all 8 patterns, the fill and the chain">INIT</button>
+            </div>
+          </div>
+
+          <div class="dm-transport">
+            <div id="dm-tabs" class="dm-tabs"></div>
+            <button id="dm-play" class="hw-btn dm-play" title="PLAY / STOP (right-click: MIDI Learn)">▶ PLAY</button>
+            <label class="dm-chk" title="STOP@END: STOP waits for the end of the bar (press again: stops at once)"><input id="dm-stopend" type="checkbox" />STOP@END</label>
+            <label class="dm-chk" id="dm-stopfill-wrap" title="+FILL: the ending is a fill"><input id="dm-stopfill" type="checkbox" />+FILL</label>
+            <span class="dm-sep"></span>
+            <button id="dm-fill" class="hw-btn" title="FILL (right-click: MIDI Learn)">FILL</button>
+            <button id="dm-fillmode" class="hw-btn" title="NOW: the fill plays at once to the end of this bar · BAR: armed, then the whole next bar">BAR</button>
+            <span class="dm-sep"></span>
+            <label class="dm-chk" title="SYNC RETRIG: pattern changes while playing wait for the next bar"><input id="dm-sync" type="checkbox" />SYNC RETRIG</label>
+            <button id="dm-chain" class="hw-btn" title="CHAIN: play the chain slots in order, one bar each">CHAIN</button>
+            <button id="dm-autofill" class="hw-btn" title="AUTOFILL: a fill every N bars">AUTOFILL</button>
+            <input id="dm-autofill-bars" type="number" min="1" max="128" value="4" title="Bars between fills" />
+            <label class="dm-chk" title="NEW: each autofill is a newly generated fill (off: the fill pattern)"><input id="dm-autofill-new" type="checkbox" />NEW</label>
+            <label class="dm-chk" title="TRANSPORT (two-way): MIDI Start / Stop and the DAW start / stop the Drum Machine, and its PLAY / STOP start / stop the parts' sequencers in Transport trigger mode, on the same downbeat"><input id="dm-follow" type="checkbox" />TRANSPORT</label>
+            <span id="dm-pos" class="mono dm-pos">STOP</span>
+          </div>
+          <div id="dm-chain-row" class="dm-chain-row" style="display:none;"></div>
+
+          <div class="dm-grid-wrap">
+            <div class="dm-row dm-ruler">
+              <span class="dm-ruler-lbl" id="dm-grid-title">PATTERN A</span>
+              <div class="dm-steps" id="dm-ruler"></div>
+            </div>
+            <div id="dm-grid"></div>
+          </div>
+
+          <div class="dm-footer">
+            <div class="dm-f"><span>SWING</span><input id="dm-swing" type="range" min="0" max="0.5" step="0.01" /><b id="dm-swing-v">0%</b></div>
+            <div class="dm-f"><span>MASTER</span><input id="dm-master" type="range" min="0" max="1" step="0.01" /><b id="dm-master-v">90%</b></div>
+            <div class="dm-f"><span>TRANSP</span><input id="dm-transp" type="number" min="-24" max="48" step="1" title="Semitones added to every track's note (match how your kit is mapped)" /></div>
+            <span class="dm-sep"></span>
+            <button id="dm-repeat" class="hw-btn" title="REPEAT: every step retriggered (right-click: MIDI Learn, held)">REPEAT</button>
+            <div id="dm-repeat-div" class="dm-seg"><button data-div="2">÷2</button><button data-div="3">÷3</button><button data-div="4">÷4</button></div>
+            <span class="dm-sep"></span>
+            <button id="dm-edit-fill" class="hw-btn" title="Edit the fill pattern in the grid">EDIT FILL</button>
+            <select id="dm-fill-kind" title="Fill archetype for GEN"><option value="">Random</option></select>
+            <button id="dm-fill-gen" class="hw-btn" title="Generate a new fill pattern">GEN</button>
+            <div class="dm-f"><span>STEPS</span><input id="dm-fill-lo" type="number" min="1" max="16" /><span>–</span><input id="dm-fill-hi" type="number" min="1" max="16" /></div>
+            <button id="dm-fill-save" class="hw-btn" title="Write the fill's steps in this range into the selected pattern">SAVE TO PATTERN</button>
+          </div>
+        </div>
+
+        <div id="dm-pop" class="dm-pop" style="display:none;">
+          <div class="dm-pop-row"><span>VELOCITY</span><input id="dm-pop-vel" type="range" min="1" max="127" /><b id="dm-pop-vel-v">100</b></div>
+          <div class="dm-pop-row"><span>TIE</span><input id="dm-pop-tie" type="range" min="0" max="16" step="1" title="Hold the note: in beats (4 steps = 1 beat). A new hit of the same sound cuts it" /><b id="dm-pop-tie-v">OFF</b></div>
+          <div class="dm-pop-row"><button id="dm-pop-acc" class="hw-btn">ACCENT</button>
+            <div class="dm-seg" id="dm-pop-rat"><button data-r="1">1</button><button data-r="2">2</button><button data-r="3">3</button><button data-r="4">4</button></div></div>
+        </div>
+      </section>
+
       <section id="view-midi" class="page-view">
         <div class="settings-grid-2">
           <div class="panel-box">
@@ -3329,12 +3500,32 @@ select:focus, input:focus { border-color: var(--amber); }
             </div>
           </div>
 
+          <div style="display:flex;flex-direction:column;gap:12px;min-height:0;">
           <div class="panel-box">
             <div class="panel-head">
               <span class="panel-title">MACRO CONTROLLERS MIDI A – MIDI P (CC MAPPING &amp; MIDI LEARN)</span>
               <button id="btn-midi-cc-export" class="hw-btn" title="Export all MIDI CC assignments as a .json file" style="padding:3px 8px;">EXPORT CC .JSON</button>
             </div>
             <div id="macro-cc-grid" class="macro-cc-grid"></div>
+          </div>
+
+          <div class="panel-box">
+            <div class="panel-head">
+              <span class="panel-title">KEYBOARD SPLIT (MAX 3)</span>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <button id="btn-split-on" class="hw-btn" style="padding:3px 8px;" title="KEYBOARD SPLIT on: the keyboard's MIDI channel plays the splits below (by note range) instead of the parts' MIDI IN">SPLIT: OFF</button>
+                <button id="btn-split-import" class="hw-btn" style="padding:3px 8px;" title="Load a keyboard split (.json)">IMPORT</button>
+                <button id="btn-split-export" class="hw-btn" style="padding:3px 8px;" title="Save this keyboard split as a .json file">EXPORT</button>
+              </div>
+            </div>
+            <div class="split-top">
+              <div class="param-label"><span>KEYBOARD MIDI CH</span></div>
+              <select id="sel-split-ch" title="MIDI channel of the keyboard that is split"></select>
+              <span class="mono split-hint">Notes of this channel play by range; bend, wheel, sustain and CCs reach every split's parts.</span>
+            </div>
+            <div id="split-bar" class="split-bar" title="The 128 MIDI notes: each split's range"></div>
+            <div id="split-rows" class="split-rows"></div>
+          </div>
           </div>
         </div>
       </section>
@@ -3801,6 +3992,46 @@ select:focus, input:focus { border-color: var(--amber); }
     <div class="modal-foot">
       <button id="btn-seq-regen-params" class="hw-btn phosphor" title="New values for every P that is ticked">REGENERATE TICKED</button>
       <button id="btn-seq-params-done" class="hw-btn active">DONE</button>
+    </div>
+  </div>
+</div>
+
+<div id="modal-dm-euclid" class="modal-backdrop">
+  <div class="modal-card" style="width:520px;max-width:94vw;">
+    <div class="modal-head">
+      <span class="modal-title">EUCLIDEAN GENERATOR</span>
+      <button id="dm-eu-close" class="hw-btn" style="padding:3px 9px;">CLOSE</button>
+    </div>
+    <div class="modal-body">
+      <div class="dm-eu-grid">
+        <label>STEPS <input id="dm-eu-steps" type="number" min="1" max="16" value="16" /></label>
+        <label>PULSES <input id="dm-eu-pulses" type="number" min="0" max="16" value="5" /></label>
+        <label>ROTATION <input id="dm-eu-rot" type="number" min="0" max="15" value="0" /></label>
+        <label>VELOCITY <input id="dm-eu-vel" type="number" min="1" max="127" value="100" /></label>
+        <label class="dm-chk"><input id="dm-eu-acc" type="checkbox" />ACCENT</label>
+      </div>
+      <div class="mono" style="font-size:9px;color:var(--text-2);">Each selected track gets its own pattern: pulses and rotation vary around these settings, so the rhythms interlock. STEPS also sets the track length.</div>
+      <div id="dm-eu-tracks" class="dm-eu-tracks"></div>
+    </div>
+    <div class="modal-foot">
+      <button id="dm-eu-go" class="hw-btn phosphor">GENERATE</button>
+    </div>
+  </div>
+</div>
+
+<div id="modal-dm-presets" class="modal-backdrop">
+  <div class="modal-card" style="width:560px;max-width:94vw;">
+    <div class="modal-head">
+      <span class="modal-title">DRUM MACHINE PRESETS</span>
+      <button id="dm-pr-close" class="hw-btn" style="padding:3px 9px;">CLOSE</button>
+    </div>
+    <div class="modal-body">
+      <div style="display:flex;gap:6px;">
+        <input id="dm-pr-name" type="text" placeholder="Preset name..." maxlength="60" style="flex:1;" />
+        <button id="dm-pr-save" class="hw-btn active">SAVE</button>
+      </div>
+      <div id="dm-pr-list" class="modal-list" style="max-height:320px;"></div>
+      <div class="mono" style="font-size:9px;color:var(--text-2);">A preset holds the 8 patterns, the fill, the tracks (part, note, volume, mute / solo), chain and settings. Click to load; the amber icon overwrites, the red one deletes.</div>
     </div>
   </div>
 </div>
@@ -4624,6 +4855,7 @@ select:focus, input:focus { border-color: var(--amber); }
     if (pageId === 'routing') renderBusMatrix();
     if (pageId === 'midi') renderMidiMacroCards();
     if (pageId === 'gen') { syncGenView(); genAnalyze(); }
+    if (pageId === 'drums') renderDrums();
     if (pageId === 'seq') renderSeqView();
     if (pageId === 'matrix') syncPatchBay();
     if (pageId === 'banks' && !keepLoaderTarget) prepareLoaderView(selectedCh);
@@ -5089,6 +5321,1008 @@ select:focus, input:focus { border-color: var(--amber); }
     }
     updateOledFavorite();
     showToast(was ? `"${pr.name}" removed from favorites` : `"${pr.name}" added to favorites`);
+  }
+
+  // ==================== DRUM MACHINE ====================
+  // 11 tracks x 16 steps, 8 patterns A–H, fill, chain, autofill, repeater. Each track plays a note
+  // on a part (default part 10, GM map): the engine runs the timing; this page edits the state,
+  // generates patterns (styles, Euclidean) and saves through the backend (drum_set autosaves).
+  const DM_TRACKS = 11, DM_STEPS = 16, DM_PATTERNS = 8;
+  const DM_LETTERS = 'ABCDEFGH';
+  const DM_FILL_KINDS = ['Snare Roll', 'Tom Cascade', 'Kick Frenzy', 'HH Frenzy', 'Broken', 'Crash & Build'];
+  const DM_TRACK_NAMES = ['Kick', 'Snare', 'Clap', 'Closed HH', 'Open HH', 'Low Tom', 'High Tom', 'Cymbal', 'Rim Shot', 'Cowbell', 'Tambourine'];
+  const DM_TRACK_NOTES = [36, 38, 39, 42, 46, 45, 50, 49, 37, 56, 54];
+  const DL_PLAY = 0, DL_FILL = 1, DL_REPEAT = 2, DL_PATTERN_A = 3;
+  // style pattern letters -> track
+  const DM_KEYS = { K: 0, S: 1, C: 2, H: 3, O: 4, L: 5, T: 6, Y: 7, R: 8, B: 9, A: 10 };
+  const DM_CORE = new Set([0, 1, 2, 3, 4, 7]);
+  const dmStep = (on = false, vel = 100, accent = false, ratchet = 1, tie = 0) => ({ on, vel, accent, ratchet, tie });
+  /** TIE label: 16ths shown in beats. */
+  const dmTieLabel = (n) => {
+    if (!n) return 'OFF';
+    const b = n / 4;
+    const frac = { 0.25: '¼', 0.5: '½', 0.75: '¾' };
+    const whole = Math.floor(b), rest = b - whole;
+    return `${whole ? whole : ''}${frac[rest] || ''} beat${b > 1 ? 's' : ''}`;
+  };
+  const dmEmptySteps = () => Array.from({ length: DM_TRACKS }, () => Array.from({ length: DM_STEPS }, () => dmStep()));
+
+  // 20 styles: variants of per-track strings (x hit · X accent · o soft · g ghost · 2/3 ratchet · - rest),
+  // variation (ghost notes, accent promotion, ratchets, velocity jitter) and the family for COMPLEX.
+  const DM_STYLES = {
+    House: { fam: 'four', v: [0.05, 0.12, 0.04, 8], vars: [
+      { K: 'x---x---x---x---', C: '----x-------x---', H: 'x-x-x-x-x-x-x-x-', O: '--o---o---o---o-' },
+      { K: 'x---x---x---x---', S: '----x-------x---', H: 'xoxoxoxoxoxoxoxo', O: '--x---x---x---x-' },
+      { K: 'x---x---x---x--o', C: '----x-------x---', O: '--x---x---x---x-', R: '---o------o-----' }] },
+    Techno: { fam: 'four', v: [0.04, 0.1, 0.06, 6], vars: [
+      { K: 'X---x---x---x---', C: '----x-------x---', H: '--x---x---x---x-', R: 'o--o--o---o--o--' },
+      { K: 'x---x---x---x---', H: 'xoxoxoxoxoxoxoxo', O: '--x---x---x---x-', Y: 'x---------------' },
+      { K: 'x---x---x---x-x-', S: '----o-------o---', H: '-ox--ox--ox--ox-' }] },
+    HipHop: { fam: 'groove', v: [0.12, 0.15, 0.05, 14], vars: [
+      { K: 'x------x-x------', S: '----x-------x---', H: 'x-x-x-x-x-x-x-x-' },
+      { K: 'x--x------x-----', S: '----x--g----x---', H: 'x-x-x-x-x-x-x-xo', O: '-------------o--' },
+      { K: 'x-----x---x-x---', C: '----x-------x---', H: 'x-xox-xox-xox-xo' }] },
+    Trap: { fam: 'groove', v: [0.04, 0.1, 0.25, 10], vars: [
+      { K: 'x-----x---x-----', S: '--------x-------', H: 'x-x-x-x-x-x-x2x-' },
+      { K: 'x--x----x-----x-', C: '--------x-------', H: 'x-xxx-x-x-x3x-x-', O: '-----------o----' },
+      { K: 'x-----xx--x-----', S: '--------x-------', H: 'xxx-x-x-xx-x3x-x' }] },
+    Acid: { fam: 'four', v: [0.05, 0.15, 0.06, 8], vars: [
+      { K: 'x---x---x---x---', C: '----x-------x---', H: 'xxxxxxxxxxxxxxxx', O: '--o---o---o---o-' },
+      { K: 'x---x---x---x---', S: '----x-------x---', H: 'x-xxx-xxx-xxx-xx' }] },
+    Funk: { fam: 'groove', v: [0.22, 0.18, 0.04, 16], vars: [
+      { K: 'x--x--x---x--x--', S: '----x--g-g--x--g', H: 'xxxxxxxxxxxxxxxx' },
+      { K: 'x-x----x--x-----', S: '----x-g--g-gx---', H: 'xoxoxoxoxoxoxoxo', O: '-------o--------' }] },
+    Jazz: { fam: 'jazz', v: [0.3, 0.12, 0.02, 22], vars: [
+      { Y: 'x--x-xx--x-xx--x', K: 'o-------o-------', H: '----x-------x---', S: '---g----g--g---g' },
+      { Y: 'x---x-xx---x-x-x', K: 'g-----g---g-----', H: '----x-------x---', S: '-g----g---g--g--' }] },
+    Ambient: { fam: 'ambient', v: [0.06, 0.05, 0.02, 18], vars: [
+      { K: 'x-------------o-', R: '------o---------', Y: 'o---------------', H: '--g---g---g---g-' },
+      { K: 'o-------o-------', A: '----g-------g---', L: '-----------o----' }] },
+    'Drum&Bass': { fam: 'rock', v: [0.12, 0.12, 0.08, 12], vars: [
+      { K: 'x---------x-----', S: '----x-------x---', H: 'x-x-x-x-x-x-x-x-' },
+      { K: 'x-----x---x-----', S: '----x--g-g--x---', H: 'xxxxxxxxxxxxxxxx', Y: 'x---------------' }] },
+    Minimal: { fam: 'four', v: [0.05, 0.08, 0.03, 8], vars: [
+      { K: 'x---x---x---x---', R: '---x------x---x-', H: '--x---x---x---x-' },
+      { K: 'x---x---x---x---', C: '------------x---', H: '--o---o---o---o-', R: '-x------x-----x-' }] },
+    Latin: { fam: 'latin', v: [0.08, 0.15, 0.03, 12], vars: [
+      { K: 'x--x--x-x--x--x-', R: 'x--x--x---x-x---', B: 'x-x-xx-x-x-xx-x-', H: 'xoxoxoxoxoxoxoxo' },
+      { K: 'x---x---x---x---', R: '--x--x----x--x--', B: 'x-xx-x-xx-xx-x-x', L: '------x-------x-' }] },
+    Industrial: { fam: 'rock', v: [0.05, 0.2, 0.08, 10], vars: [
+      { K: 'x-x---x-x-x---x-', S: '----x-------x---', H: 'x-x-x-x-x-x-x-x-', L: '-------------x-x' },
+      { K: 'xx--x---xx--x---', C: '----x-------x--x', T: '--x-------x-----', Y: 'x---------------' }] },
+    Reggae: { fam: 'groove', v: [0.1, 0.1, 0.03, 12], vars: [
+      { K: '--------x-------', R: '--------x-------', H: 'x-x-x-x-x-x-x-x-' },
+      { K: '----x-------x---', S: '----x-------x---', H: '--x---x---x---x-', O: '------------o---' }] },
+    Pop: { fam: 'groove', v: [0.06, 0.1, 0.02, 10], vars: [
+      { K: 'x-----x-x-------', S: '----x-------x---', H: 'x-x-x-x-x-x-x-x-' },
+      { K: 'x-------x-x-----', C: '----x-------x---', H: 'x-x-x-x-x-x-x-x-', O: '--------------o-' }] },
+    Rock: { fam: 'rock', v: [0.06, 0.12, 0.02, 10], vars: [
+      { K: 'x-----x-x-------', S: '----x-------x---', H: 'x-x-x-x-x-x-x-x-', Y: 'x---------------' },
+      { K: 'x-x-----x-x-----', S: '----x-------x---', H: 'xxxxxxxxxxxxxxxx' }] },
+    Electronic: { fam: 'four', v: [0.05, 0.12, 0.05, 8], vars: [
+      { K: 'x---x---x--x----', C: '----x-------x---', H: 'x-x-x-x-x-x-x-x-', O: '------o-------o-' },
+      { K: 'x--x--x---x-----', S: '----x-------x---', H: 'xoxoxoxoxoxoxoxo' }] },
+    EDM: { fam: 'four', v: [0.02, 0.06, 0.04, 4], vars: [
+      { K: 'x---x---x---x---', C: '----x-------x---', H: 'x-x-x-x-x-x-x-x-', O: '--x---x---x---x-' },
+      { K: 'x---x---x---x---', C: '----x-------x---', O: '--x---x---x---x-', Y: 'x---------------' }] },
+    Urban: { fam: 'groove', v: [0.1, 0.12, 0.08, 12], vars: [
+      { K: 'x--x-----x-x----', S: '----x-------x---', H: 'xxxxxxxxxxxxxxxx' },
+      { K: 'x------xx-------', C: '----x-------x---', H: 'x-x-x-x-x-x-x3x-' }] },
+    Arpeggio: { fam: 'four', v: [0.04, 0.1, 0.05, 6], vars: [
+      { K: 'x---x---x---x---', H: 'xxxxxxxxxxxxxxxx', R: '--x--x--x--x--x-' },
+      { K: 'x---x---x---x---', S: '----o-------o---', H: 'xoxoxoxoxoxoxoxo', T: '---o---o---o---o' }] },
+    'Berlin School': { fam: 'ambient', v: [0.04, 0.08, 0.04, 8], vars: [
+      { K: 'x-------x-------', H: 'xoxoxoxoxoxoxoxo', L: '------x-------x-', T: '---x-------x----' },
+      { K: 'x---------x-----', H: 'xxxxxxxxxxxxxxxx', R: '----o-------o---' }] },
+  };
+
+  let dmCfg = null;
+  let dmTel = null;
+  let dmEditFill = false;
+  let dmGenToFill = false;
+  let dmLearn = [];
+  let dmLearnArmed = null;
+  let dmEuLast = null;
+  let dmPushTimer = null;
+  let dmPopAt = null;
+  let dmCopyArmed = false;
+  let dmInitArmed = 0;
+  let dmStepEls = [];
+  let dmRulerEls = [];
+
+  function dmDefaultCfg() {
+    const pat = () => ({ name: '', steps: dmEmptySteps(), lengths: Array(DM_TRACKS).fill(16) });
+    const c = {
+      tracks: DM_TRACK_NAMES.map((name, i) => ({ name, part: 9, note: DM_TRACK_NOTES[i], volume: 0.85, mute: false, solo: false })),
+      patterns: Array.from({ length: DM_PATTERNS }, pat),
+      fill: dmEmptySteps(), active: 0, chain: Array(8).fill(-1), chain_on: false,
+      autofill_on: false, autofill_bars: 4, autofill_new: true, swing: 0, master: 0.9,
+      repeat_on: false, repeat_div: 2, transpose: 0, sync_retrig: true, follow_transport: true,
+      fill_mode: 'Bar', stop_at_end: false, stop_with_fill: false, style: 'House', complex: true,
+      fill_range: [1, 16], preset_name: '', humanize: 0.5,
+    };
+    [0, 4, 8, 12].forEach((s) => { c.patterns[0].steps[0][s] = dmStep(true, 110); });
+    [4, 12].forEach((s) => { c.patterns[0].steps[1][s] = dmStep(true, 105); });
+    for (let s = 0; s < 16; s += 2) c.patterns[0].steps[3][s] = dmStep(true, s % 4 ? 70 : 92);
+    return c;
+  }
+
+  async function dmLoad() {
+    if (IS_TAURI) {
+      try { dmCfg = await invoke('drum_get'); } catch (_) { dmCfg = dmDefaultCfg(); }
+      try { dmLearn = await invoke('drum_learn_get'); } catch (_) { dmLearn = []; }
+    } else {
+      dmCfg = dmDefaultCfg();
+    }
+  }
+  /** Sends the state (debounced): the engine plays it, the backend autosaves it. */
+  function dmPush(now = false) {
+    clearTimeout(dmPushTimer);
+    const go = () => { if (IS_TAURI) invoke('drum_set', { config: dmCfg }).catch((e) => showToast(String(e), true)); };
+    if (now) go(); else dmPushTimer = setTimeout(go, 120);
+  }
+  const dmSteps = () => (dmEditFill ? dmCfg.fill : dmCfg.patterns[dmCfg.active].steps);
+  const dmLen = (t) => (dmEditFill ? 16 : dmCfg.patterns[dmCfg.active].lengths[t]);
+  const dmPlaying = () => Boolean(dmTel && dmTel.playing);
+  const dmLearnOf = (action) => dmLearn.find((l) => l.action === action);
+  const dmLearnTitle = (action) => {
+    const l = dmLearnOf(action);
+    if (!l) return ' · right-click: MIDI Learn';
+    const src = l.kind === 0 ? `${midiNoteName(l.number)} (#${l.number})` : `CC#${l.number}`;
+    return ` · MIDI: ${src} CH ${l.channel + 1} (right-click: learn again · Alt+right-click: forget)`;
+  };
+
+  function renderDrums() {
+    if (!dmCfg) return;
+    const c = dmCfg;
+    document.getElementById('dm-preset-name').textContent = c.preset_name || '—';
+    // style + generator
+    const st = document.getElementById('dm-style');
+    if (!st.options.length) st.innerHTML = Object.keys(DM_STYLES).map((k) => `<option value="${k}">${k}</option>`).join('');
+    st.value = DM_STYLES[c.style] ? c.style : 'House';
+    const cx = document.getElementById('dm-complex');
+    cx.textContent = c.complex ? 'COMPLEX' : 'SIMPLE';
+    cx.classList.toggle('on', c.complex);
+    document.getElementById('dm-gen-fill-to').classList.toggle('on', dmGenToFill);
+    const hz = c.humanize == null ? 0.5 : c.humanize;
+    document.getElementById('dm-humanize').value = String(hz);
+    document.getElementById('dm-humanize-v').textContent = `${Math.round(hz * 100)}%`;
+    document.getElementById('dm-regen').style.display = dmEuLast ? '' : 'none';
+    // tabs
+    document.getElementById('dm-tabs').innerHTML = c.patterns.map((p, i) => {
+      const a = DL_PATTERN_A + i;
+      return `<div class="dm-tab${i === c.active ? ' sel' : ''}${dmLearnArmed === a ? ' learning' : ''}" data-tab="${i}" title="Pattern ${DM_LETTERS[i]}${p.name ? ` · ${escapeHtml(p.name)}` : ''} · double-click: rename${dmLearnTitle(a)}">${DM_LETTERS[i]}<small>${escapeHtml(p.name || '')}</small></div>`;
+    }).join('');
+    // transport
+    document.getElementById('dm-play').title = `PLAY / STOP${dmLearnTitle(DL_PLAY)}`;
+    document.getElementById('dm-play').classList.toggle('learning', dmLearnArmed === DL_PLAY);
+    document.getElementById('dm-fill').title = `FILL${dmLearnTitle(DL_FILL)}`;
+    document.getElementById('dm-fill').classList.toggle('learning', dmLearnArmed === DL_FILL);
+    document.getElementById('dm-repeat').title = `REPEAT: every step retriggered${dmLearnTitle(DL_REPEAT)} (MIDI: while held)`;
+    document.getElementById('dm-repeat').classList.toggle('learning', dmLearnArmed === DL_REPEAT);
+    document.getElementById('dm-stopend').checked = c.stop_at_end;
+    document.getElementById('dm-stopfill').checked = c.stop_with_fill;
+    document.getElementById('dm-stopfill-wrap').style.display = c.stop_at_end ? '' : 'none';
+    document.getElementById('dm-fillmode').textContent = c.fill_mode === 'Now' ? 'NOW' : 'BAR';
+    document.getElementById('dm-sync').checked = c.sync_retrig;
+    document.getElementById('dm-chain').classList.toggle('on', c.chain_on);
+    document.getElementById('dm-autofill').classList.toggle('on', c.autofill_on);
+    document.getElementById('dm-autofill-bars').value = String(c.autofill_bars);
+    document.getElementById('dm-autofill-new').checked = c.autofill_new;
+    document.getElementById('dm-follow').checked = c.follow_transport;
+    const chainRow = document.getElementById('dm-chain-row');
+    chainRow.style.display = c.chain_on ? '' : 'none';
+    chainRow.innerHTML = '<span>CHAIN</span>' + c.chain.map((p, i) =>
+      `<button data-chain="${i}" title="Click: next pattern · right-click: empty">${p >= 0 ? DM_LETTERS[p] : '·'}</button>`).join('') +
+      '<button data-chain-clear="1" title="Empty all slots">CLR</button>';
+    // footer
+    document.getElementById('dm-swing').value = String(c.swing);
+    document.getElementById('dm-swing-v').textContent = `${Math.round(c.swing * 100)}%`;
+    document.getElementById('dm-master').value = String(c.master);
+    document.getElementById('dm-master-v').textContent = `${Math.round(c.master * 100)}%`;
+    document.getElementById('dm-transp').value = String(c.transpose);
+    document.getElementById('dm-repeat').classList.toggle('on', c.repeat_on);
+    document.querySelectorAll('#dm-repeat-div button').forEach((b) => b.classList.toggle('on', Number(b.dataset.div) === c.repeat_div));
+    document.getElementById('dm-edit-fill').classList.toggle('on', dmEditFill);
+    const fk = document.getElementById('dm-fill-kind');
+    if (fk.options.length < 2) fk.innerHTML += DM_FILL_KINDS.map((k, i) => `<option value="${i}">${k}</option>`).join('');
+    document.getElementById('dm-fill-lo').value = String(c.fill_range[0]);
+    document.getElementById('dm-fill-hi').value = String(c.fill_range[1]);
+    renderDrumGrid();
+    dmApplyTelemetry();
+  }
+
+  function dmStepClass(s, i, len) {
+    let cls = 'dm-step';
+    if (i % 4 === 0) cls += ' beat';
+    if (i >= len) return `${cls} beyond`;
+    if (s.on) {
+      cls += ' on';
+      if (s.accent) cls += ' acc';
+      if (s.vel <= 30) cls += ' v30'; else if (s.vel <= 50) cls += ' v50'; else if (s.vel <= 100) cls += ' v75';
+    }
+    return cls;
+  }
+
+  function renderDrumGrid() {
+    const c = dmCfg;
+    const steps = dmSteps();
+    document.getElementById('dm-grid-title').textContent = dmEditFill ? 'FILL PATTERN' : `PATTERN ${DM_LETTERS[c.active]}${c.patterns[c.active].name ? ` · ${c.patterns[c.active].name}` : ''}`;
+    const ruler = document.getElementById('dm-ruler');
+    ruler.innerHTML = Array.from({ length: DM_STEPS }, (_, i) => `<span>${i + 1}</span>`).join('');
+    dmRulerEls = Array.from(ruler.children);
+    const grid = document.getElementById('dm-grid');
+    grid.classList.toggle('dm-grid-fill', dmEditFill);
+    grid.innerHTML = c.tracks.map((t, ti) => {
+      const len = dmLen(ti);
+      const parts = Array.from({ length: 16 }, (_, p) => `<option value="${p}"${p === t.part ? ' selected' : ''}>P${p + 1}</option>`).join('');
+      // steps covered by a tie (shaded)
+      const tied = new Set();
+      steps[ti].forEach((s, i) => { if (s.on && s.tie > 0 && i < len) for (let k = 1; k < s.tie && i + k < len; k++) tied.add(i + k); });
+      const cells = steps[ti].map((s, i) => {
+        const tieSteps = s.on && s.tie > 0 && i < len ? Math.min(s.tie, len - i) - 1 : 0;
+        const inner = (s.on && s.ratchet > 1 && i < len ? `<span class="rat">${s.ratchet}</span>` : '')
+          + (tieSteps > 0 ? `<span class="tiebar" style="--tie:${tieSteps};"></span>` : '');
+        const cls = dmStepClass(s, i, len) + (!s.on && tied.has(i) ? ' tied' : '');
+        return `<button class="${cls}" data-t="${ti}" data-s="${i}" title="${s.on ? `Vel ${s.vel}${s.accent ? ' · accent' : ''}${s.ratchet > 1 ? ` · ×${s.ratchet}` : ''}${s.tie ? ` · tie ${dmTieLabel(s.tie)}` : ''} · right-click: edit` : 'Click: on'}">${inner}</button>`;
+      }).join('');
+      return `<div class="dm-row" data-t="${ti}">
+        <div class="dm-trk">
+          <input type="text" data-k="name" value="${escapeHtml(t.name)}" maxlength="24" title="Track name" />
+          <select data-k="part" title="Part this track plays">${parts}</select>
+          <input type="number" data-k="note" min="0" max="127" value="${t.note}" title="MIDI note (${midiNoteName(t.note)}); TRANSP is added" />
+          <button data-a="load" title="Load a sample (WAV / FLAC) on this note of the part">⤓</button>
+          <button data-a="prev" title="Preview">▶</button>
+          <button data-a="mute" class="${t.mute ? 'm-on' : ''}" title="Mute">M</button>
+          <button data-a="solo" class="${t.solo ? 's-on' : ''}" title="Solo (stacks)">S</button>
+          <input type="range" data-k="volume" min="0" max="1" step="0.01" value="${t.volume}" style="--v:${Math.round(t.volume * 100)}%;" title="Volume: drag, mouse wheel (±2 %), double-click = 85 %" />
+          <span class="dm-volv" data-volv="${ti}">${Math.round(t.volume * 100)}%</span>
+          <button data-a="rnd" title="Randomize the velocity of this row's steps (70–127)">⚄</button>
+          <button data-a="len" class="${len < 16 ? 'len-short' : ''}" style="margin-right:3px;" title="Steps of this track (polymetry): click +1, right-click −1, wheel"${dmEditFill ? ' disabled' : ''}>${len}</button>
+        </div>
+        <div class="dm-steps">${cells}</div>
+      </div>`;
+    }).join('');
+    dmStepEls = c.tracks.map((_, ti) => Array.from(grid.querySelectorAll(`.dm-step[data-t="${ti}"]`)));
+  }
+
+  /** Playhead, tab states, transport lamps (every telemetry frame while on the page). */
+  function dmApplyTelemetry() {
+    const d = dmTel;
+    if (!d || !dmCfg) return;
+    const playBtn = document.getElementById('dm-play');
+    playBtn.textContent = d.playing ? (d.stop_pending ? '■ ENDING…' : '■ STOP') : '▶ PLAY';
+    playBtn.classList.toggle('on', d.playing && !d.stop_pending);
+    playBtn.classList.toggle('ending', d.playing && d.stop_pending);
+    const fillBtn = document.getElementById('dm-fill');
+    fillBtn.classList.toggle('armed', d.fill === 1);
+    fillBtn.classList.toggle('active', d.fill === 2);
+    document.querySelectorAll('#dm-tabs .dm-tab').forEach((el) => {
+      const i = Number(el.dataset.tab);
+      el.classList.toggle('playing', d.playing && d.pattern === i);
+      el.classList.toggle('pending', d.playing && d.pending === i);
+      if (dmCopyArmed) el.classList.add('pending');
+    });
+    document.querySelectorAll('#dm-chain-row [data-chain]').forEach((el) =>
+      el.classList.toggle('cur', d.playing && dmCfg.chain_on && Number(el.dataset.chain) === d.chain_pos));
+    document.getElementById('dm-pos').textContent = d.playing
+      ? `${DM_LETTERS[d.pattern]} · ${d.bars + 1}.${Math.floor(d.step / 4) + 1}.${(d.step % 4) + 1}${d.fill === 2 ? ' FILL' : ''}`
+      : 'STOP';
+    const showing = d.playing && (dmEditFill ? d.fill === 2 : d.pattern === dmCfg.active && d.fill !== 2);
+    dmRulerEls.forEach((el, i) => el.classList.toggle('cur', showing && i === d.step));
+    dmStepEls.forEach((row, t) => {
+      const cur = showing ? d.track_step[t] : -1;
+      row.forEach((el, i) => el.classList.toggle('cur', i === cur));
+    });
+  }
+
+  function dmTelemetry(dm) {
+    if (!dm) return;
+    dmTel = dm;
+    const armed = dm.learn_armed == null ? null : dm.learn_armed;
+    if (armed !== dmLearnArmed) {
+      const finished = dmLearnArmed != null && armed == null;
+      dmLearnArmed = armed;
+      if (finished && IS_TAURI) {
+        invoke('drum_learn_get').then((m) => { dmLearn = m; if (activePage === 'drums') renderDrums(); }).catch(() => {});
+      } else if (activePage === 'drums') renderDrums();
+    }
+    if (activePage === 'drums') dmApplyTelemetry();
+  }
+
+  // ---------- generators ----------
+  function dmParseRow(str, complex) {
+    return Array.from({ length: DM_STEPS }, (_, i) => {
+      const ch = str[i] || '-';
+      if (ch === '-' || (!complex && ch === 'g')) return dmStep();
+      const vel = { x: 110, X: 124, o: 74, g: 46, 2: 104, 3: 104 }[ch] || 100;
+      return dmStep(true, vel, ch === 'X', complex && (ch === '2' || ch === '3') ? Number(ch) : 1);
+    });
+  }
+
+  /** A pattern in a style: SIMPLE = the core groove; COMPLEX = full style, variation, enrichment. */
+  /** Metric weight of a 16th in the bar: 1 downbeat · .9 half bar · .8 beats · .65 8ths · .5 16ths. */
+  const dmWeight = (i) => (i % 16 === 0 ? 1 : i % 8 === 0 ? 0.9 : i % 4 === 0 ? 0.8 : i % 2 === 0 ? 0.65 : 0.5);
+
+  /**
+   * GROOVE: makes a pattern breathe like a drummer. `amount` 0..1 (0 = untouched).
+   * - velocity: metric dynamics (beats strong, 16ths soft; hats alternate more), a slight push on
+   *   the backbeat, a random walk per track (phrasing) and the style's jitter
+   * - accents: on downbeats / backbeats by the style's accent rate, now and then a syncopated one
+   *   on the hats; a bar never gets more than 4
+   * - ghost notes (`ghosts`): soft snare ghosts where a drummer plays them (around the backbeat, on
+   *   the "a" of the beats), hat ghosts in the gaps of 8th-note hats, rare kick ghosts next to kicks
+   */
+  function dmHumanize(steps, styleName, amount, ghosts) {
+    const a = Math.max(0, Math.min(1, Number(amount) || 0));
+    if (a <= 0) return steps;
+    const style = DM_STYLES[styleName] || DM_STYLES.House;
+    const [ghost, acc, , jit] = style.v;
+    const clampV = (v) => Math.max(1, Math.min(127, Math.round(v)));
+    const isHat = (t) => t === 3 || t === 4 || t === 10;
+    let accents = 0;
+    steps.forEach((row) => row.forEach((s) => { if (s.on && s.accent) accents++; }));
+    // velocity + accents on the notes written
+    steps.forEach((row, t) => {
+      let walk = 0;
+      row.forEach((s, i) => {
+        walk = Math.max(-1, Math.min(1, walk * 0.7 + rand(-0.6, 0.6)));
+        if (!s.on) return;
+        const w = dmWeight(i);
+        const depth = isHat(t) ? 0.45 : t === 0 ? 0.2 : 0.3;
+        let v = s.vel * (1 - a * depth * (1 - w));
+        if ((t === 1 || t === 2) && (i === 4 || i === 12)) v += 6 * a; // backbeat push
+        v += walk * 6 * a + rand(-jit, jit) * (0.4 + a);
+        s.vel = clampV(v);
+        if (!s.accent && accents < 4) {
+          const strong = w >= 0.8 && (t <= 2 || t === 7);
+          const synco = isHat(t) && w <= 0.65 && Math.random() < 0.07 * a;
+          if ((strong && Math.random() < acc * (0.5 + a)) || synco) { s.accent = true; accents++; }
+        }
+      });
+    });
+    if (!ghosts) return steps;
+    const g = ghost * (0.4 + 1.6 * a);
+    const on = (t, i) => steps[t][((i % 16) + 16) % 16].on;
+    // snare ghosts: around the backbeat and on the "a" of the beats, max 4 per bar
+    if (steps[1].some((s) => s.on)) {
+      let n = 0;
+      const order = Array.from({ length: 16 }, (_, i) => i).sort(() => Math.random() - 0.5);
+      for (const i of order) {
+        if (n >= 4 || on(1, i) || dmWeight(i) >= 0.8) continue;
+        const nearBack = [3, 5, 11, 13].includes(i) ? 1.6 : i % 4 === 3 ? 1.2 : i % 2 === 1 ? 0.8 : 0.35;
+        if (Math.random() < g * nearBack) { Object.assign(steps[1][i], dmStep(true, clampV(rand(26, 48) + 6 * a))); n++; }
+      }
+    }
+    // hat ghosts in the gaps of 8th-note hats
+    const hats = steps[3];
+    const eighths = hats.filter((s, i) => s.on && i % 2 === 0).length >= 4 && hats.filter((s, i) => s.on && i % 2 === 1).length <= 1;
+    if (eighths) hats.forEach((s, i) => { if (!s.on && i % 2 === 1 && Math.random() < g * 0.9) Object.assign(s, dmStep(true, clampV(rand(30, 52)))); });
+    // kick ghosts next to a kick (the "and" before / after), rare
+    steps[0].forEach((s, i) => {
+      if (s.on || dmWeight(i) > 0.65) return;
+      if ((on(0, i - 1) || on(0, i + 1)) && !on(0, i - 2) && Math.random() < g * 0.35) Object.assign(s, dmStep(true, clampV(rand(48, 70))));
+    });
+    return steps;
+  }
+
+  function dmStylePattern(styleName, complex, amount = 0.5) {
+    const style = DM_STYLES[styleName] || DM_STYLES.House;
+    const variant = pick(style.vars);
+    const steps = dmEmptySteps();
+    for (const [k, str] of Object.entries(variant)) {
+      const t = DM_KEYS[k];
+      if (t === undefined || (!complex && !DM_CORE.has(t))) continue;
+      steps[t] = dmParseRow(str, complex);
+    }
+    if (!complex) return dmHumanize(steps, styleName, amount, false);
+    const rat = style.v[2];
+    const empty = (t) => !steps[t].some((s) => s.on);
+    // ratchets on hats
+    [3, 4].forEach((t) => steps[t].forEach((s) => { if (s.on && s.ratchet === 1 && Math.random() < rat) s.ratchet = pick([2, 2, 3]); }));
+    // enrichment by family, on empty tracks only
+    const add = (t, str, velMul = 1) => {
+      if (!empty(t)) return;
+      steps[t] = dmParseRow(str, true).map((s) => (s.on ? { ...s, vel: Math.round(s.vel * velMul) } : s));
+    };
+    switch (style.fam) {
+      case 'four': add(10, pick(['--o---o---o---o-', '-o-o-o-o-o-o-o-o']), 0.8); add(8, pick(['----------x-----', '---o------o-----'])); break;
+      case 'latin': add(9, 'x-x-xx-x-x-xx-x-', 0.75); add(8, 'x--x--x---x-x---'); break;
+      case 'groove': add(8, '---x------x-----', 0.85); add(9, '--------x-------', 0.7); add(10, '-o-o-o-o-o-o-o-o', 0.6); break;
+      case 'rock':
+        if (empty(7)) steps[7][0] = dmStep(true, 118, true);
+        if (Math.random() < 0.6) { steps[6][13] = dmStep(true, 100); steps[5][14] = dmStep(true, 104); steps[5][15] = dmStep(true, 110); }
+        break;
+      case 'jazz': add(8, '----o-------o---', 0.8); break;
+      case 'ambient':
+        if (empty(5)) for (let k = 0; k < 2; k++) steps[5][Math.floor(rand(0, 16))] = dmStep(true, Math.round(rand(50, 72)));
+        if (empty(6)) steps[6][Math.floor(rand(0, 16))] = dmStep(true, Math.round(rand(48, 70)));
+        break;
+      default: break;
+    }
+    return dmHumanize(steps, styleName, amount, true);
+  }
+
+  function dmGenerate() {
+    const steps = dmStylePattern(dmCfg.style, dmCfg.complex, dmCfg.humanize);
+    if (dmGenToFill) {
+      dmCfg.fill = steps;
+      dmEditFill = true;
+    } else {
+      const p = dmCfg.patterns[dmCfg.active];
+      p.steps = steps;
+      p.lengths = Array(DM_TRACKS).fill(16);
+      // the slot takes the style's name unless the user named it
+      if (!p.name || DM_STYLES[p.name.replace(/ \d+$/, '')]) p.name = dmCfg.style.slice(0, 16);
+    }
+    dmPush();
+    renderDrums();
+    showToast(`${dmCfg.style} (${dmCfg.complex ? 'complex' : 'simple'}) -> ${dmGenToFill ? 'FILL' : `pattern ${DM_LETTERS[dmCfg.active]}`}`);
+  }
+
+  function bjorklund(steps, pulses) {
+    pulses = Math.max(0, Math.min(steps, pulses));
+    const out = [];
+    let bucket = 0;
+    for (let i = 0; i < steps; i++) {
+      bucket += pulses;
+      if (bucket >= steps) { bucket -= steps; out.push(true); } else out.push(false);
+    }
+    // rotate so the first hit is on step 1
+    const first = out.indexOf(true);
+    return first > 0 ? out.slice(first).concat(out.slice(0, first)) : out;
+  }
+
+  function dmEuclid(set) {
+    const steps = dmSteps();
+    for (const t of set.tracks) {
+      // each track its own variation of the settings, so the rhythms interlock
+      const pulses = Math.max(0, Math.min(set.steps, set.pulses + Math.round(rand(-2, 2))));
+      const rot = (set.rot + Math.floor(rand(0, set.steps))) % set.steps;
+      const pat = bjorklund(set.steps, pulses);
+      steps[t] = Array.from({ length: DM_STEPS }, (_, i) => {
+        if (i >= set.steps) return dmStep();
+        const on = pat[(i - rot + set.steps * 4) % set.steps];
+        return on ? dmStep(true, set.vel, set.acc) : dmStep();
+      });
+      if (!dmEditFill) dmCfg.patterns[dmCfg.active].lengths[t] = set.steps;
+    }
+    dmHumanize(steps, dmCfg.style, dmCfg.humanize, false);
+    dmEuLast = set;
+    dmPush();
+    renderDrums();
+  }
+
+  function dmOpenEuclid() {
+    const names = dmCfg.tracks.map((t, i) => `<label class="dm-chk"><input type="checkbox" data-eu="${i}"${i === 0 || i === 3 || i === 8 ? ' checked' : ''} />${escapeHtml(t.name)}</label>`).join('');
+    document.getElementById('dm-eu-tracks').innerHTML = names;
+    document.getElementById('modal-dm-euclid').classList.add('open');
+  }
+
+  async function dmOpenPresets() {
+    let names = [];
+    if (IS_TAURI) { try { names = await invoke('drum_presets_list'); } catch (e) { showToast(String(e), true); } }
+    document.getElementById('dm-pr-name').value = dmCfg.preset_name || '';
+    document.getElementById('dm-pr-list').innerHTML = names.length
+      ? names.map((n) => `<div class="modal-row" data-pr="${escapeHtml(n)}" style="cursor:pointer;">
+          <span class="nm" style="flex:1;">${escapeHtml(n)}</span>
+          <button class="hw-btn" data-pr-over="${escapeHtml(n)}" title="Overwrite with the current state" style="color:var(--amber);padding:1px 6px;">💾</button>
+          <button class="hw-btn danger" data-pr-del="${escapeHtml(n)}" title="Delete" style="padding:1px 6px;">🗑</button>
+        </div>`).join('')
+      : '<div class="modal-row" style="color:var(--text-2);justify-content:center;">No presets yet: name the current state and SAVE</div>';
+    document.getElementById('modal-dm-presets').classList.add('open');
+  }
+
+  async function dmSavePreset(name) {
+    if (!IS_TAURI) { showToast('Drum presets are saved in the desktop build'); return; }
+    try {
+      dmCfg = await invoke('drum_preset_save', { name, config: dmCfg });
+      showToast(`PRESET SAVED: ${dmCfg.preset_name}`);
+      renderDrums();
+      dmOpenPresets();
+    } catch (e) { showToast(String(e), true); }
+  }
+
+  function dmOpenPop(t, s, x, y) {
+    const st = dmSteps()[t][s];
+    if (!st.on) return;
+    dmPopAt = { t, s };
+    const pop = document.getElementById('dm-pop');
+    document.getElementById('dm-pop-vel').value = String(st.vel);
+    document.getElementById('dm-pop-vel-v').textContent = String(st.vel);
+    document.getElementById('dm-pop-acc').classList.toggle('on', st.accent);
+    document.getElementById('dm-pop-tie').value = String(st.tie || 0);
+    document.getElementById('dm-pop-tie-v').textContent = dmTieLabel(st.tie || 0);
+    document.querySelectorAll('#dm-pop-rat button').forEach((b) => b.classList.toggle('on', Number(b.dataset.r) === st.ratchet));
+    pop.style.display = 'flex';
+    pop.style.left = `${Math.min(x, window.innerWidth - 220)}px`;
+    pop.style.top = `${Math.min(y, window.innerHeight - 120)}px`;
+  }
+  function dmPopStep() { return dmPopAt ? dmSteps()[dmPopAt.t][dmPopAt.s] : null; }
+  function dmShowVol(input, v) {
+    input.style.setProperty('--v', `${Math.round(v * 100)}%`);
+    const lbl = input.parentElement.querySelector('.dm-volv');
+    if (lbl) lbl.textContent = `${Math.round(v * 100)}%`;
+  }
+
+  function dmLearnClick(e, action) {
+    e.preventDefault();
+    if (!IS_TAURI) return;
+    if (e.altKey) {
+      invoke('drum_learn_clear', { action }).then((m) => { dmLearn = m; renderDrums(); showToast('MIDI Learn forgotten'); });
+      return;
+    }
+    const arm = dmLearnArmed === action ? null : action;
+    invoke('drum_learn_arm', { action: arm });
+    dmLearnArmed = arm;
+    renderDrums();
+    if (arm != null) showToast('MIDI Learn: play a note or move a controller');
+  }
+
+  function dmTransportPlay() {
+    if (!IS_TAURI) return;
+    if (!dmPlaying()) invoke('drum_transport', { play: true, selected: dmCfg.active });
+    else if (dmCfg.stop_at_end) invoke('drum_stop_at_end', { withFill: dmCfg.stop_with_fill, now: dmCfg.fill_mode === 'Now' });
+    else invoke('drum_transport', { play: false, selected: dmCfg.active });
+  }
+
+  function dmSelectTab(i) {
+    if (dmCopyArmed) {
+      dmCopyArmed = false;
+      if (i !== dmCfg.active) {
+        dmCfg.patterns[i] = JSON.parse(JSON.stringify(dmCfg.patterns[dmCfg.active]));
+        dmPush();
+        showToast(`Pattern ${DM_LETTERS[dmCfg.active]} copied to ${DM_LETTERS[i]}`);
+      }
+      renderDrums();
+      return;
+    }
+    dmCfg.active = i;
+    dmEditFill = false;
+    if (IS_TAURI) invoke('drum_select', { pattern: i, quantized: dmCfg.sync_retrig });
+    dmPush();
+    renderDrums();
+  }
+
+  function dmRenameTab(i) {
+    const tab = document.querySelector(`#dm-tabs [data-tab="${i}"]`);
+    if (!tab) return;
+    tab.innerHTML = `<input type="text" maxlength="16" value="${escapeHtml(dmCfg.patterns[i].name || '')}" style="width:70px;font-size:9px;" />`;
+    const inp = tab.querySelector('input');
+    inp.focus();
+    inp.select();
+    const done = () => { dmCfg.patterns[i].name = inp.value.trim().slice(0, 16); dmPush(); renderDrums(); };
+    inp.addEventListener('blur', done, { once: true });
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { inp.value = dmCfg.patterns[i].name || ''; inp.blur(); } e.stopPropagation(); });
+  }
+
+  async function initDrums() {
+    if (!document.getElementById('view-drums')) return;
+    await dmLoad();
+    const $ = (id) => document.getElementById(id);
+    // header
+    $('dm-style').addEventListener('change', (e) => { dmCfg.style = e.target.value; dmPush(); });
+    $('dm-complex').addEventListener('click', () => { dmCfg.complex = !dmCfg.complex; dmPush(); renderDrums(); });
+    $('dm-gen').addEventListener('click', dmGenerate);
+    $('dm-humanize').addEventListener('input', (e) => { dmCfg.humanize = Number(e.target.value); $('dm-humanize-v').textContent = `${Math.round(dmCfg.humanize * 100)}%`; dmPush(); });
+    $('dm-humanize-btn').addEventListener('click', () => {
+      dmHumanize(dmSteps(), dmCfg.style, dmCfg.humanize == null ? 0.5 : dmCfg.humanize, dmCfg.complex);
+      dmPush(); renderDrums();
+      showToast(`Humanized (${dmCfg.style} groove, ${Math.round((dmCfg.humanize ?? 0.5) * 100)}%)`);
+    });
+    $('dm-gen-fill-to').addEventListener('click', () => { dmGenToFill = !dmGenToFill; renderDrums(); });
+    $('dm-euclid').addEventListener('click', dmOpenEuclid);
+    $('dm-regen').addEventListener('click', () => { if (dmEuLast) dmEuclid(dmEuLast); });
+    $('dm-import').addEventListener('click', async () => {
+      if (!IS_TAURI) { showToast('MIDI import runs in the desktop build'); return; }
+      try {
+        const bars = await invoke('drum_import_midi');
+        if (!bars) return;
+        let n = 0;
+        for (let b = 0; b < bars.length && dmCfg.active + b < DM_PATTERNS; b++, n++) {
+          const p = dmCfg.patterns[dmCfg.active + b];
+          p.steps = bars[b];
+          p.lengths = Array(DM_TRACKS).fill(16);
+          p.name = `MIDI ${b + 1}`;
+        }
+        dmEditFill = false;
+        dmPush();
+        renderDrums();
+        showToast(`MIDI imported: ${n} bar(s) from pattern ${DM_LETTERS[dmCfg.active]}`);
+      } catch (e) { showToast(String(e), true); }
+    });
+    $('dm-presets').addEventListener('click', dmOpenPresets);
+    $('dm-kit').addEventListener('click', async () => {
+      if (!IS_TAURI) { showToast('The synth kit is built in the desktop build'); return; }
+      // the part most tracks play
+      const counts = {};
+      dmCfg.tracks.forEach((t) => { counts[t.part] = (counts[t.part] || 0) + 1; });
+      const part = Number(Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0]);
+      try {
+        const snap = await invoke('drum_synth_kit', { part });
+        rackState.channels[part] = snap;
+        syncAllViewsFromChannel();
+        showToast(`Z16 Synth Kit built on part ${part + 1}`);
+      } catch (e) { showToast(String(e), true); }
+    });
+    $('dm-copy').addEventListener('click', () => { dmCopyArmed = !dmCopyArmed; renderDrums(); if (dmCopyArmed) showToast(`Copy ${DM_LETTERS[dmCfg.active]}: click the target tab`); });
+    $('dm-clear').addEventListener('click', () => {
+      if (dmEditFill) dmCfg.fill = dmEmptySteps();
+      else { dmCfg.patterns[dmCfg.active].steps = dmEmptySteps(); dmCfg.patterns[dmCfg.active].lengths = Array(DM_TRACKS).fill(16); }
+      dmPush(); renderDrums();
+    });
+    $('dm-init').addEventListener('click', (e) => {
+      if (Date.now() - dmInitArmed > 3000) { dmInitArmed = Date.now(); e.target.textContent = 'CLEAR ALL? YES'; setTimeout(() => { e.target.textContent = 'INIT'; }, 3000); return; }
+      dmInitArmed = 0;
+      e.target.textContent = 'INIT';
+      dmCfg.patterns = Array.from({ length: DM_PATTERNS }, () => ({ name: '', steps: dmEmptySteps(), lengths: Array(DM_TRACKS).fill(16) }));
+      dmCfg.fill = dmEmptySteps();
+      dmCfg.chain = Array(8).fill(-1);
+      dmCfg.active = 0;
+      dmCfg.preset_name = '';
+      dmPush(); renderDrums();
+    });
+    // transport
+    $('dm-tabs').addEventListener('click', (e) => { const t = e.target.closest('[data-tab]'); if (t && !e.target.matches('input')) dmSelectTab(Number(t.dataset.tab)); });
+    $('dm-tabs').addEventListener('dblclick', (e) => { const t = e.target.closest('[data-tab]'); if (t) dmRenameTab(Number(t.dataset.tab)); });
+    $('dm-tabs').addEventListener('contextmenu', (e) => { const t = e.target.closest('[data-tab]'); if (t) dmLearnClick(e, DL_PATTERN_A + Number(t.dataset.tab)); });
+    $('dm-play').addEventListener('click', dmTransportPlay);
+    $('dm-play').addEventListener('contextmenu', (e) => dmLearnClick(e, DL_PLAY));
+    $('dm-stopend').addEventListener('change', (e) => { dmCfg.stop_at_end = e.target.checked; dmPush(); renderDrums(); });
+    $('dm-stopfill').addEventListener('change', (e) => { dmCfg.stop_with_fill = e.target.checked; dmPush(); });
+    $('dm-fill').addEventListener('click', () => { if (IS_TAURI) invoke('drum_fill', { now: dmCfg.fill_mode === 'Now' }); });
+    $('dm-fill').addEventListener('contextmenu', (e) => dmLearnClick(e, DL_FILL));
+    $('dm-fillmode').addEventListener('click', () => { dmCfg.fill_mode = dmCfg.fill_mode === 'Now' ? 'Bar' : 'Now'; dmPush(); renderDrums(); });
+    $('dm-sync').addEventListener('change', (e) => { dmCfg.sync_retrig = e.target.checked; dmPush(); });
+    $('dm-chain').addEventListener('click', () => { dmCfg.chain_on = !dmCfg.chain_on; dmPush(); renderDrums(); });
+    $('dm-autofill').addEventListener('click', () => { dmCfg.autofill_on = !dmCfg.autofill_on; dmPush(); renderDrums(); });
+    $('dm-autofill-bars').addEventListener('change', (e) => { dmCfg.autofill_bars = Math.max(1, Math.min(128, Number(e.target.value) || 4)); dmPush(); });
+    $('dm-autofill-new').addEventListener('change', (e) => { dmCfg.autofill_new = e.target.checked; dmPush(); });
+    $('dm-follow').addEventListener('change', (e) => { dmCfg.follow_transport = e.target.checked; dmPush(); });
+    $('dm-chain-row').addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.chainClear) dmCfg.chain = Array(8).fill(-1);
+      else { const i = Number(b.dataset.chain); const v = dmCfg.chain[i]; dmCfg.chain[i] = v >= DM_PATTERNS - 1 ? -1 : v + 1; }
+      dmPush(); renderDrums();
+    });
+    $('dm-chain-row').addEventListener('contextmenu', (e) => { const b = e.target.closest('[data-chain]'); if (!b) return; e.preventDefault(); dmCfg.chain[Number(b.dataset.chain)] = -1; dmPush(); renderDrums(); });
+    // grid
+    const grid = $('dm-grid');
+    grid.addEventListener('click', (e) => {
+      const st = e.target.closest('.dm-step');
+      const row = e.target.closest('.dm-row');
+      if (st) {
+        const t = Number(st.dataset.t), s = Number(st.dataset.s);
+        if (s >= dmLen(t)) return;
+        const step = dmSteps()[t][s];
+        if (step.on) step.on = false; else Object.assign(step, dmStep(true, step.vel || 100, step.accent, step.ratchet || 1, step.tie || 0));
+        dmPush();
+        renderDrumGrid();
+        dmApplyTelemetry();
+        return;
+      }
+      const btn = e.target.closest('button[data-a]');
+      if (!btn || !row) return;
+      const t = Number(row.dataset.t);
+      const tr = dmCfg.tracks[t];
+      switch (btn.dataset.a) {
+        case 'load':
+          if (!IS_TAURI) { showToast('Sample loading runs in the desktop build'); return; }
+          invoke('drum_load_sample', { track: t }).then((snap) => {
+            if (!snap) return;
+            rackState.channels[snap.index] = snap;
+            syncAllViewsFromChannel();
+            showToast(`${tr.name}: sample on ${midiNoteName(Math.max(0, Math.min(127, tr.note + dmCfg.transpose)))} of part ${snap.index + 1}`);
+          }).catch((er) => showToast(String(er), true));
+          return;
+        case 'prev': {
+          if (!IS_TAURI) return;
+          const note = Math.max(0, Math.min(127, tr.note + dmCfg.transpose));
+          invoke('channel_trigger_note', { channel: tr.part, note, velocity: 120, noteOn: true, direct: true });
+          setTimeout(() => invoke('channel_trigger_note', { channel: tr.part, note, velocity: 0, noteOn: false, direct: true }), 450);
+          return;
+        }
+        case 'mute': tr.mute = !tr.mute; break;
+        case 'solo': tr.solo = !tr.solo; break;
+        case 'rnd':
+          dmSteps()[t].forEach((s) => { if (s.on) s.vel = Math.round(rand(70, 127)); });
+          break;
+        case 'len': {
+          const p = dmCfg.patterns[dmCfg.active];
+          p.lengths[t] = p.lengths[t] >= 16 ? 1 : p.lengths[t] + 1;
+          break;
+        }
+        default: return;
+      }
+      dmPush();
+      renderDrumGrid();
+      dmApplyTelemetry();
+    });
+    grid.addEventListener('contextmenu', (e) => {
+      const st = e.target.closest('.dm-step');
+      const lenBtn = e.target.closest('button[data-a="len"]');
+      if (st) { e.preventDefault(); dmOpenPop(Number(st.dataset.t), Number(st.dataset.s), e.clientX, e.clientY); return; }
+      if (lenBtn && !dmEditFill) {
+        e.preventDefault();
+        const t = Number(e.target.closest('.dm-row').dataset.t);
+        const p = dmCfg.patterns[dmCfg.active];
+        p.lengths[t] = p.lengths[t] <= 1 ? 16 : p.lengths[t] - 1;
+        dmPush(); renderDrumGrid(); dmApplyTelemetry();
+      }
+    });
+    grid.addEventListener('wheel', (e) => {
+      const lenBtn = e.target.closest('button[data-a="len"]');
+      if (!lenBtn || dmEditFill) return;
+      e.preventDefault();
+      const t = Number(e.target.closest('.dm-row').dataset.t);
+      const p = dmCfg.patterns[dmCfg.active];
+      p.lengths[t] = Math.max(1, Math.min(16, p.lengths[t] + (e.deltaY < 0 ? 1 : -1)));
+      dmPush(); renderDrumGrid(); dmApplyTelemetry();
+    }, { passive: false });
+    grid.addEventListener('change', (e) => {
+      const el = e.target;
+      const row = el.closest('.dm-row');
+      if (!row || !el.dataset.k) return;
+      const tr = dmCfg.tracks[Number(row.dataset.t)];
+      if (el.dataset.k === 'name') tr.name = el.value.slice(0, 24);
+      else if (el.dataset.k === 'part') tr.part = Number(el.value);
+      else if (el.dataset.k === 'note') tr.note = Math.max(0, Math.min(127, Number(el.value) || 0));
+      dmPush();
+    });
+    grid.addEventListener('input', (e) => {
+      if (e.target.dataset.k !== 'volume') return;
+      const tr = dmCfg.tracks[Number(e.target.closest('.dm-row').dataset.t)];
+      tr.volume = Number(e.target.value);
+      dmShowVol(e.target, tr.volume);
+      dmPush();
+    });
+    grid.addEventListener('wheel', (e) => {
+      if (e.target.dataset.k !== 'volume') return;
+      e.preventDefault();
+      const tr = dmCfg.tracks[Number(e.target.closest('.dm-row').dataset.t)];
+      tr.volume = Math.max(0, Math.min(1, Math.round((tr.volume + (e.deltaY < 0 ? 0.02 : -0.02)) * 100) / 100));
+      e.target.value = String(tr.volume);
+      dmShowVol(e.target, tr.volume);
+      dmPush();
+    }, { passive: false });
+    grid.addEventListener('dblclick', (e) => {
+      if (e.target.dataset.k !== 'volume') return;
+      const tr = dmCfg.tracks[Number(e.target.closest('.dm-row').dataset.t)];
+      tr.volume = 0.85;
+      e.target.value = '0.85';
+      dmShowVol(e.target, tr.volume);
+      dmPush();
+    });
+    // step popover
+    $('dm-pop-vel').addEventListener('input', (e) => { const s = dmPopStep(); if (!s) return; s.vel = Number(e.target.value); $('dm-pop-vel-v').textContent = String(s.vel); dmPush(); renderDrumGrid(); dmApplyTelemetry(); });
+    $('dm-pop-tie').addEventListener('input', (e) => {
+      const s = dmPopStep(); if (!s) return;
+      s.tie = Number(e.target.value);
+      $('dm-pop-tie-v').textContent = dmTieLabel(s.tie);
+      dmPush(); renderDrumGrid(); dmApplyTelemetry();
+    });
+    $('dm-pop-acc').addEventListener('click', () => { const s = dmPopStep(); if (!s) return; s.accent = !s.accent; $('dm-pop-acc').classList.toggle('on', s.accent); dmPush(); renderDrumGrid(); dmApplyTelemetry(); });
+    $('dm-pop-rat').addEventListener('click', (e) => {
+      const b = e.target.closest('button'); const s = dmPopStep(); if (!b || !s) return;
+      s.ratchet = Number(b.dataset.r);
+      document.querySelectorAll('#dm-pop-rat button').forEach((x) => x.classList.toggle('on', x === b));
+      dmPush(); renderDrumGrid(); dmApplyTelemetry();
+    });
+    document.addEventListener('mousedown', (e) => { if (!e.target.closest('#dm-pop')) { $('dm-pop').style.display = 'none'; dmPopAt = null; } });
+    // footer
+    $('dm-swing').addEventListener('input', (e) => { dmCfg.swing = Number(e.target.value); $('dm-swing-v').textContent = `${Math.round(dmCfg.swing * 100)}%`; dmPush(); });
+    $('dm-master').addEventListener('input', (e) => { dmCfg.master = Number(e.target.value); $('dm-master-v').textContent = `${Math.round(dmCfg.master * 100)}%`; dmPush(); });
+    $('dm-transp').addEventListener('change', (e) => { dmCfg.transpose = Math.max(-24, Math.min(48, Number(e.target.value) || 0)); dmPush(); });
+    $('dm-repeat').addEventListener('click', () => { dmCfg.repeat_on = !dmCfg.repeat_on; dmPush(); renderDrums(); });
+    $('dm-repeat').addEventListener('contextmenu', (e) => dmLearnClick(e, DL_REPEAT));
+    $('dm-repeat-div').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; dmCfg.repeat_div = Number(b.dataset.div); dmPush(); renderDrums(); });
+    $('dm-edit-fill').addEventListener('click', () => { dmEditFill = !dmEditFill; renderDrums(); });
+    $('dm-fill-gen').addEventListener('click', async () => {
+      const k = $('dm-fill-kind').value;
+      if (IS_TAURI) {
+        try { dmCfg.fill = await invoke('drum_gen_fill', { kind: k === '' ? null : Number(k) }); } catch (e) { showToast(String(e), true); return; }
+      }
+      dmEditFill = true;
+      dmPush(); renderDrums();
+      showToast(`New fill: ${k === '' ? 'random' : DM_FILL_KINDS[Number(k)]}`);
+    });
+    $('dm-fill-lo').addEventListener('change', (e) => { dmCfg.fill_range[0] = Math.max(1, Math.min(16, Number(e.target.value) || 1)); dmPush(); });
+    $('dm-fill-hi').addEventListener('change', (e) => { dmCfg.fill_range[1] = Math.max(1, Math.min(16, Number(e.target.value) || 16)); dmPush(); });
+    $('dm-fill-save').addEventListener('click', () => {
+      const [lo, hi] = [Math.min(...dmCfg.fill_range), Math.max(...dmCfg.fill_range)];
+      const p = dmCfg.patterns[dmCfg.active];
+      for (let t = 0; t < DM_TRACKS; t++) for (let s = lo - 1; s < hi; s++) p.steps[t][s] = { ...dmCfg.fill[t][s] };
+      dmEditFill = false;
+      dmPush(); renderDrums();
+      showToast(`Fill steps ${lo}–${hi} written into pattern ${DM_LETTERS[dmCfg.active]}`);
+    });
+    // euclid modal
+    $('dm-eu-close').addEventListener('click', () => $('modal-dm-euclid').classList.remove('open'));
+    $('dm-eu-go').addEventListener('click', () => {
+      const steps = Math.max(1, Math.min(16, Number($('dm-eu-steps').value) || 16));
+      const set = {
+        steps,
+        pulses: Math.max(0, Math.min(steps, Number($('dm-eu-pulses').value) || 0)),
+        rot: Math.max(0, Number($('dm-eu-rot').value) || 0) % steps,
+        vel: Math.max(1, Math.min(127, Number($('dm-eu-vel').value) || 100)),
+        acc: $('dm-eu-acc').checked,
+        tracks: Array.from(document.querySelectorAll('#dm-eu-tracks [data-eu]:checked')).map((x) => Number(x.dataset.eu)),
+      };
+      if (!set.tracks.length) { showToast('Select at least one track', true); return; }
+      $('modal-dm-euclid').classList.remove('open');
+      dmEuclid(set);
+    });
+    // presets modal
+    $('dm-pr-close').addEventListener('click', () => $('modal-dm-presets').classList.remove('open'));
+    $('dm-pr-save').addEventListener('click', () => { const n = $('dm-pr-name').value.trim(); if (!n) { showToast('Name the preset', true); return; } dmSavePreset(n); });
+    $('dm-pr-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('dm-pr-save').click(); e.stopPropagation(); });
+    $('dm-pr-list').addEventListener('click', async (e) => {
+      const over = e.target.closest('[data-pr-over]');
+      const del = e.target.closest('[data-pr-del]');
+      const row = e.target.closest('[data-pr]');
+      if (over) { dmSavePreset(over.dataset.prOver); return; }
+      if (del) {
+        try { await invoke('drum_preset_delete', { name: del.dataset.prDel }); showToast('Preset deleted'); dmOpenPresets(); } catch (er) { showToast(String(er), true); }
+        return;
+      }
+      if (row && IS_TAURI) {
+        try {
+          dmCfg = await invoke('drum_preset_load', { name: row.dataset.pr });
+          dmEditFill = false;
+          $('modal-dm-presets').classList.remove('open');
+          renderDrums();
+          showToast(`Preset "${dmCfg.preset_name}" loaded`);
+        } catch (er) { showToast(String(er), true); }
+      }
+    });
+    renderDrums();
+  }
+
+  // ==================== KEYBOARD SPLIT (MIDI page) ====================
+  // Up to 3 note ranges of one MIDI channel, each to its own parts, each with LATCH (FIFO / BLOCK,
+  // up to 5 notes) that a MIDI CC can switch (MIDI Learn). The engine plays it; saved by the backend.
+  const SPLIT_COLORS = ['#14f1b2', '#22d3ee', '#ff9f1c'];
+  const SPLIT_NO_CC = 255;
+  let splitCfg = {
+    enabled: false, midi_in: 1,
+    splits: [
+      { enabled: true, lo: 0, hi: 59, parts: 1, latch: false, latch_mode: 'Fifo', latch_hold: 1, latch_cc: SPLIT_NO_CC },
+      { enabled: true, lo: 60, hi: 127, parts: 2, latch: false, latch_mode: 'Fifo', latch_hold: 1, latch_cc: SPLIT_NO_CC },
+      { enabled: false, lo: 0, hi: 127, parts: 4, latch: false, latch_mode: 'Fifo', latch_hold: 1, latch_cc: SPLIT_NO_CC },
+    ],
+  };
+  let splitLearnArmed = null;
+  let splitLoaded = !IS_TAURI; // telemetry must not save over the stored split before split_get
+
+  async function splitLoad() {
+    if (IS_TAURI) {
+      try { splitCfg = await invoke('split_get'); splitLoaded = true; } catch (_) {}
+    }
+    renderSplit();
+  }
+  async function splitPush() {
+    if (IS_TAURI) {
+      try { splitCfg = await invoke('split_set', { config: splitCfg }); } catch (e) { showToast(String(e), true); }
+    }
+    renderSplit();
+  }
+  const noteOptions = (sel) => Array.from({ length: 128 }, (_, n) =>
+    `<option value="${n}"${n === sel ? ' selected' : ''}>${midiNoteName(n)} (${n})</option>`).join('');
+
+  function renderSplit() {
+    const onBtn = document.getElementById('btn-split-on');
+    if (!onBtn) return;
+    onBtn.textContent = splitCfg.enabled ? 'SPLIT: ON' : 'SPLIT: OFF';
+    onBtn.classList.toggle('active', splitCfg.enabled);
+    const chSel = document.getElementById('sel-split-ch');
+    if (!chSel.options.length) chSel.innerHTML = Array.from({ length: 16 }, (_, i) => `<option value="${i + 1}">CH ${String(i + 1).padStart(2, '0')}</option>`).join('');
+    chSel.value = String(splitCfg.midi_in);
+    // range bar
+    const bar = document.getElementById('split-bar');
+    let html = '';
+    for (let c = 0; c <= 120; c += 12) html += `<div class="c-mark" style="left:${(c / 128) * 100}%;" title="${midiNoteName(c)}"></div>`;
+    splitCfg.splits.forEach((sp, i) => {
+      if (!sp.enabled) return;
+      const lo = Math.min(sp.lo, sp.hi), hi = Math.max(sp.lo, sp.hi);
+      const top = (i * 100) / 3;
+      html += `<div class="seg" style="left:${(lo / 128) * 100}%;width:${((hi - lo + 1) / 128) * 100}%;top:${top}%;bottom:auto;height:${100 / 3}%;background:${SPLIT_COLORS[i]};">${i + 1}</div>`;
+    });
+    bar.innerHTML = html;
+    // rows
+    document.getElementById('split-rows').innerHTML = splitCfg.splits.map((sp, i) => {
+      const parts = Array.from({ length: 16 }, (_, p) =>
+        `<button type="button" data-sp="${i}" data-part="${p}" class="${sp.parts & (1 << p) ? 'on' : ''}" title="Part ${p + 1}">${p + 1}</button>`).join('');
+      const cc = sp.latch_cc != null && sp.latch_cc !== SPLIT_NO_CC ? `CC#${String(sp.latch_cc).padStart(2, '0')}` : 'NO CC';
+      const armed = splitLearnArmed === i;
+      return `<div class="split-row${sp.enabled ? '' : ' off'}" style="--sp-col:${SPLIT_COLORS[i]};">
+        <label class="sp-name"><input type="checkbox" data-sp="${i}" data-k="enabled"${sp.enabled ? ' checked' : ''} />SPLIT ${i + 1}</label>
+        <select data-sp="${i}" data-k="lo" title="Lowest note">${noteOptions(sp.lo)}</select>
+        <select data-sp="${i}" data-k="hi" title="Highest note">${noteOptions(sp.hi)}</select>
+        <div class="split-parts" title="Parts this range plays (one or more)">${parts}</div>
+        <div class="split-latch">
+          <button type="button" class="hw-btn${sp.latch ? ' active' : ''}" data-sp="${i}" data-act="latch" title="LATCH: notes stay on after the key is released">LATCH: ${sp.latch ? 'ON' : 'OFF'}</button>
+          <select data-sp="${i}" data-k="latch_mode" title="FIFO: a new note releases the oldest · BLOCK: new notes are ignored while HOLD notes are latched"><option value="Fifo"${sp.latch_mode === 'Fifo' ? ' selected' : ''}>FIFO</option><option value="Block"${sp.latch_mode === 'Block' ? ' selected' : ''}>BLOCK</option></select>
+          <select data-sp="${i}" data-k="latch_hold" title="Notes the LATCH holds">${[1, 2, 3, 4, 5].map((h) => `<option value="${h}"${h === sp.latch_hold ? ' selected' : ''}>HOLD ${h}</option>`).join('')}</select>
+          <div style="display:flex;gap:4px;align-items:center;">
+            <button type="button" class="hw-btn${armed ? ' armed' : ''}" data-sp="${i}" data-act="learn" title="MIDI Learn: move a controller to switch this split's LATCH (on the press, >= 64)">${armed ? 'MOVE A CC…' : `LEARN · ${cc}`}</button>
+            ${sp.latch_cc != null && sp.latch_cc !== SPLIT_NO_CC ? `<button type="button" class="hw-btn" data-sp="${i}" data-act="clearcc" title="Forget the LATCH CC">✕</button>` : ''}
+          </div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function initSplitUi() {
+    const rows = document.getElementById('split-rows');
+    if (!rows) return;
+    document.getElementById('btn-split-on').addEventListener('click', () => { splitCfg.enabled = !splitCfg.enabled; splitPush(); });
+    document.getElementById('sel-split-ch').addEventListener('change', (e) => { splitCfg.midi_in = Number(e.target.value); splitPush(); });
+    rows.addEventListener('change', (e) => {
+      const el = e.target;
+      const i = Number(el.dataset.sp);
+      const k = el.dataset.k;
+      if (!k || !splitCfg.splits[i]) return;
+      const sp = splitCfg.splits[i];
+      if (k === 'enabled') sp.enabled = el.checked;
+      else if (k === 'latch_mode') sp.latch_mode = el.value;
+      else sp[k] = Number(el.value);
+      splitPush();
+    });
+    rows.addEventListener('click', (e) => {
+      const el = e.target.closest('button');
+      if (!el) return;
+      const i = Number(el.dataset.sp);
+      const sp = splitCfg.splits[i];
+      if (!sp) return;
+      if (el.dataset.part != null) {
+        sp.parts ^= 1 << Number(el.dataset.part);
+        splitPush();
+      } else if (el.dataset.act === 'latch') {
+        sp.latch = !sp.latch;
+        if (IS_TAURI) invoke('split_latch', { split: i, on: sp.latch });
+        renderSplit();
+      } else if (el.dataset.act === 'learn') {
+        const arm = splitLearnArmed === i ? null : i;
+        splitLearnArmed = arm;
+        if (IS_TAURI) invoke('split_arm_learn', { split: arm });
+        renderSplit();
+      } else if (el.dataset.act === 'clearcc') {
+        sp.latch_cc = SPLIT_NO_CC;
+        splitPush();
+      }
+    });
+    document.getElementById('btn-split-export').addEventListener('click', async () => {
+      if (!IS_TAURI) { showToast('Keyboard split export runs in the desktop build'); return; }
+      try { const p = await invoke('split_export_dialog'); if (p) showToast(`Keyboard split saved to ${p}`); } catch (e) { showToast(String(e), true); }
+    });
+    document.getElementById('btn-split-import').addEventListener('click', async () => {
+      if (!IS_TAURI) { showToast('Keyboard split import runs in the desktop build'); return; }
+      try {
+        const c = await invoke('split_import_dialog');
+        if (c) { splitCfg = c; renderSplit(); showToast('Keyboard split loaded'); }
+      } catch (e) { showToast(String(e), true); }
+    });
+    splitLoad();
+  }
+
+  /** Telemetry: LATCH states (also switched by MIDI CC), learned CCs, learn armed. */
+  function splitTelemetry(f) {
+    if (!f.split_latch_on || !splitLoaded) return;
+    let changed = false, learned = false;
+    for (let i = 0; i < 3; i++) {
+      const sp = splitCfg.splits[i];
+      if (sp.latch !== f.split_latch_on[i]) { sp.latch = f.split_latch_on[i]; changed = true; }
+      const cc = f.split_ccs[i] == null ? SPLIT_NO_CC : f.split_ccs[i];
+      if (sp.latch_cc !== cc) { sp.latch_cc = cc; changed = true; learned = true; }
+    }
+    const armed = f.split_learn_armed == null ? null : f.split_learn_armed;
+    if (armed !== splitLearnArmed) { splitLearnArmed = armed; changed = true; }
+    if (learned && armed == null && IS_TAURI) {
+      // keep the learned CC in keyboard_split.json
+      invoke('split_set', { config: splitCfg }).then((c) => { splitCfg = c; }).catch(() => {});
+    }
+    if (changed && activePage === 'midi') renderSplit();
   }
 
   // ==================== TEMPLATES (PRESET FX + controllers, MODULATION MATRIX) ====================
@@ -7787,6 +9021,8 @@ select:focus, input:focus { border-color: var(--amber); }
       if (mr) mr.style.height = `${Math.min(100, Math.round(f.bus_peaks_r[b] * 100))}%`;
     }
 
+    splitTelemetry(f);
+    dmTelemetry(f.dm);
     if (f.learn_armed_macro !== learnArmed) {
       learnArmed = f.learn_armed_macro;
       refreshAllKnobs();
@@ -8217,6 +9453,8 @@ select:focus, input:focus { border-color: var(--amber); }
     });
     // Templates (PRESET FX, MODULATION MATRIX)
     templatesLoad();
+    initSplitUi();
+    initDrums();
     document.getElementById('btn-fx-templates').addEventListener('click', () => openTemplates('fx'));
     document.getElementById('btn-mod-templates').addEventListener('click', () => openTemplates('matrix'));
     document.getElementById('btn-mod-templates-bay')?.addEventListener('click', () =>  openTemplates('matrix'));
