@@ -37,6 +37,7 @@
 11. [Keymap & Sample Zones (`.E4B`, `.SF2`, `.SFZ`, `.WAV`)](#11-keymap--sample-zones-e4b-sf2-sfz-wav)
 12. [Bank, Preset & Category Manager](#12-bank-preset--category-manager)
 13. [Parametric Z-Plane Preset Generator](#13-parametric-z-plane-preset-generator)
+13b. [Drum Machine](#13b-drum-machine)
 14. [MIDI Settings, MIDI Learn & Default CC Chart](#14-midi-settings-midi-learn--default-cc-chart)
 15. [Audio Settings & Multi-Channel Hardware I/O](#15-audio-settings--multi-channel-hardware-io)
 16. [Factory Bank Reference & Data Storage](#16-factory-bank-reference--data-storage)
@@ -636,6 +637,16 @@ The generator favours an analog character: saw / square / sub oscillators with l
 
 ---
 
+## 13b. Drum Machine
+
+The **DRUMS** page is a step-sequenced drum section: **11 tracks × 16 steps** (velocity, accent, ratchet, per-track length), **8 patterns A–H** with quantized switching, **Chain**, **Fill / Autofill**, **Stop@end**, **Repeater**, **Swing**, a **style generator** (20 styles, Simple / Complex), a **Euclidean** generator, **MIDI file import**, **presets** and **MIDI Learn**.
+
+- Each track plays a MIDI note on a part (default part 10, GM drum map), so the drums use the Z-16's parts, mixer, FX and outputs. **SYNTH KIT** builds the synthesized **Z16 Synth Kit** on the drum part; **⤓** loads your own sample per track.
+- It runs sample-accurate in the audio engine on the internal BPM or the external MIDI clock, and follows MIDI Start / Stop and the DAW transport.
+- The state is saved automatically; presets go in `drum_presets/`.
+
+Full reference: [`docs/DRUM_MACHINE.md`](docs/DRUM_MACHINE.md).
+
 ## 14. MIDI Settings, MIDI Learn & Default CC Chart
 
 Open **MIDI** to connect hardware MIDI keyboards, sequencers, or virtual MIDI ports (such as loopMIDI or IAC Driver):
@@ -650,6 +661,15 @@ Open **MIDI** to connect hardware MIDI keyboards, sequencers, or virtual MIDI po
   3. SY.CORE Z-16 binds that CC number to the macro and saves it with your Multi-Setup.
 - **Per-channel macro values**: the CC ↔ macro binding is global, but the value moves only the parts listening to the MIDI channel the CC arrives on. A CC on MIDI channel 1 mapped to `MIDI K` changes `MIDI K` on the parts receiving channel 1 only; the other parts keep their own `MIDI K`. The on-screen `MIDI A–P` knobs and loading a Multi-Setup set the value on every part.
 - **EXPORT CC .JSON**: Saves all MIDI CC assignments and their routings as a JSON file.
+
+### Keyboard Split
+
+The **KEYBOARD SPLIT** panel (MIDI page) divides one keyboard into up to **3 note ranges**, each playing its own parts:
+
+- **SPLIT: ON / OFF** switches it. **KEYBOARD MIDI CH** is the keyboard's MIDI channel: its notes play by range instead of going to the parts' MIDI IN; its bend, wheel, aftertouch, sustain and CCs reach every split's parts. Other MIDI channels work as usual.
+- Each **SPLIT 1–3** has an on / off box, the **lowest** and **highest** note of its range, and the **parts** it plays (click 1–16, more than one = a layer). Ranges may overlap: a note in two ranges plays both. The bar above shows the ranges over the 128 notes.
+- **LATCH** per split: notes stay on after the key is released. **FIFO** = a new note releases the oldest, **BLOCK** = new notes are ignored while **HOLD** (1–5) notes are latched. LATCH OFF releases the latched notes. **LEARN** + move a controller (button, pedal) assigns a CC that switches the split's LATCH on each press (value ≥ 64); **✕** forgets it. The part's own LATCH (Mixer) still applies on top.
+- The split is saved automatically (`keyboard_split.json` in the data folder) and restored at the next launch. **EXPORT** / **IMPORT** save and load it as a `.json` file.
 
 ### Standard MIDI Implementation Chart
 

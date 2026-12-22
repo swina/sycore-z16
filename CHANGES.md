@@ -2,6 +2,67 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-22 · main — Drum Machine: PLAY drives the transport
+
+- With **TRANSPORT** on, the sync is two-way: the drum PLAY / STOP (button, MIDI Learn, STOP@END at
+  the bar end) also starts / stops the parts' sequencers in Transport trigger mode (SEQ armed),
+  from step 1 on the drums' downbeat. MIDI Start / Stop and the DAW still drive both.
+
+## 2026-12-22 · main — Drum Machine: TIE, usable track volume
+
+- Per-step **TIE** (`DmStep.tie`, 16ths, shown in beats ¼–4): the note is held that long (last
+  ratchet hit); a new hit of the same part / note cuts the held one first (choke). Popover slider,
+  a hold bar over the tied steps in the grid, step tooltips. Test added.
+- Track **volume** was squeezed to a few pixels: fixed-width thin slider with fill, % readout,
+  mouse wheel ±2 %, double-click = 85 %; track controls column widened.
+
+## 2026-12-22 · main — Drum Machine: GROOVE / HUMANIZE
+
+- Generation now humanizes musically (`dmHumanize`): metric velocity dynamics (hats alternate
+  more), backbeat push, per-track phrasing walk, style jitter; accents on downbeats / backbeats and
+  rare syncopated hat accents (max 4 per bar); in COMPLEX, ghost notes placed where a drummer plays
+  them (snare around the backbeat and on the "a", hat ghosts in 8th-note gaps, rare kick ghosts),
+  density by style.
+- **GROOVE** amount (0–100 %, `DrumConfig.humanize`, saved) and a **HUMANIZE** button for the shown
+  pattern / fill. SIMPLE gets velocity and accents (no ghosts); EUCLIDEAN gets velocity and accents.
+
+## 2026-12-22 · main — DRUM MACHINE (workstation)
+
+- New **DRUMS** page: 11 tracks x 16 steps (velocity, accent, ratchet 1–4, per-track length /
+  polymetry), 8 patterns A–H (quantized switch with SYNC RETRIG, names, copy / clear / init),
+  CHAIN (8 slots), FILL (NOW / BAR, edit, 6 archetypes, save range to pattern), AUTOFILL every N
+  bars (new fill each time), STOP@END (+FILL), REPEAT ÷2/÷3/÷4, SWING, MASTER, TRANSP,
+  mute / solo / volume, velocity randomize, preview.
+- Sound: each track plays a note on a part (default part 10, GM map). **SYNTH KIT** renders the
+  procedural Z16 Synth Kit (11 one-shots -> WAV in `kits/`, one key zone per track); **⤓** loads a
+  sample per track as a key zone.
+- Engine: `drum_machine.rs` (config, allocation-free sample-accurate runtime on the internal / MIDI
+  clock, fill generator, follows MIDI Start / Stop and the DAW transport); commands
+  `SetDrumPlay` (old box to a GC thread), `DrumTransport/Toggle/StopAtEnd/Fill/Select/RepeatHold`;
+  telemetry for the playhead.
+- `drum_kit.rs`: synth kit rendering, MIDI file (SMF 0/1) import quantized to 16ths (up to 8 bars).
+- Generators in the UI: 20 styles (Simple / Complex with family enrichment), Euclidean (Bjorklund,
+  per-track variation, REGEN).
+- Presets (`drum_presets/`), autosave (`drum_machine.json`), MIDI Learn of PLAY, FILL, REPEAT
+  (hold) and tabs A–H (`drum_learn.json`).
+- Fix: a new audio renderer (device change, DAW bridge attach) started with the default
+  KEYBOARD SPLIT; it now restores the last split (and the Drum Machine).
+- Docs: `docs/DRUM_MACHINE.md` rewritten for Z-16 (the original brief kept as
+  `docs/DRUM_MACHINE_SPEC.md`), MANUAL section 13b. 10 new Rust tests.
+
+## 2026-12-22 · main — MIDI: KEYBOARD SPLIT
+
+- New **KEYBOARD SPLIT** panel on the MIDI page: up to 3 note ranges of one keyboard MIDI channel,
+  each to one or more parts (ranges may overlap). The keyboard channel's notes go through the
+  splits; its other messages reach every split's parts; other channels unchanged.
+- Per-split **LATCH**: FIFO / BLOCK, HOLD 1–5, LATCH off releases; **MIDI Learn** of a CC that
+  toggles it (rising edge >= 64). LATCH state and CCs shown live (telemetry), MIDI Monitor logs.
+- Saved in `keyboard_split.json` (restored at launch); **EXPORT / IMPORT** `.json`.
+- Engine: `keyboard_split.rs` (config + allocation-free LATCH runtime), commands
+  `SetKeyboardSplit` / `SplitNoteOn` / `SplitNoteOff` / `SplitLatch`; parser routes the keyboard
+  channel and the LATCH CCs. Tauri: `split_get/set/latch/arm_learn/export_dialog/import_dialog`.
+- 5 new tests (ranges, layers, FIFO, BLOCK + HOLD cap, old JSON defaults).
+
 ## 2026-12-22 · main — Preset Generator: ORGAN and DRUM/PERC categories
 
 - **Organ**: drawbar layout (OSC A 8' Sine / Square, OSC B sine at +12 / +19 / +24 st, SUB 16'),
