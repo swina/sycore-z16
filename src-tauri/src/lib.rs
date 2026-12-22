@@ -2,7 +2,12 @@ mod analyzer;
 mod audio_engine;
 mod bank_manager;
 mod daw_bridge;
+mod drum_kit;
+mod drum_machine;
 mod e4b_importer;
+mod keyboard_split;
+use keyboard_split::KeyboardSplit;
+use drum_machine::DrumConfig;
 mod midi_router;
 mod modulation_matrix;
 mod sequencer;
@@ -167,6 +172,341 @@ pub struct AppState {
     pub loaded_e4b: Mutex<Option<ParsedE4bBank>>,
     /// Universal Bridge registration (a DAW plugin can drive the engine); `None` if it failed.
     pub _bridge: Option<ubridge_ipc::BridgeServer>,
+    /// KEYBOARD SPLIT configuration (kept in `keyboard_split.json`)
+    pub keyboard_split: Mutex<KeyboardSplit>,
+    /// DRUM MACHINE state (autosaved in `drum_machine.json`)
+    pub drum: Mutex<DrumConfig>,
+}
+
+// ==================== DRUM MACHINE ====================
+
+const DRUM_FILE: &str = "drum_machine.json";
+const DRUM_LEARN_FILE: &str = "drum_learn.json";
+const DRUM_PRESETS_DIR: &str = "drum_presets";
+
+/// Sends the Drum Machine to the engine (and the MIDI thread's settings).
+fn apply_drum(audio: &AudioEngine, cfg: &DrumConfig) {
+    audio.telemetry.dm_fill_now.store(cfg.fill_mode == drum_machine::FillMode::Now, Ordering::Relaxed);
+    audio.telemetry.dm_sync_retrig.store(cfg.sync_retrig, Ordering::Relaxed);
+    audio.send(AudioCommand::SetDrumPlay(Box::new(cfg.to_play())));
+}
+
+fn store_drum(state: &AppState, cfg: DrumConfig) -> Result<DrumConfig, String> {
+    let cfg = cfg.sanitize();
+    apply_drum(&state.audio, &cfg);
+    *lock_unpoisoned(&state.drum) = cfg.clone();
+    let json = serde_json::to_string(&cfg).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&state.default_data_dir).map_err(|e| e.to_string())?;
+    std::fs::write(state.default_data_dir.join(DRUM_FILE), json).map_err(|e| format!("Failed to save the drum machine: {}", e))?;
+    Ok(cfg)
+}
+
+fn drum_preset_path(state: &AppState, name: &str) -> Result<PathBuf, String> {
+    let clean: String = name.trim().chars().filter(|c| !"\\/:*?\"<>|".contains(*c)).collect();
+    if clean.is_empty() {
+        return Err("Name the preset".to_string());
+    }
+    Ok(state.default_data_dir.join(DRUM_PRESETS_DIR).join(format!("{}.json", clean)))
+}
+
+#[tauri::command]
+fn drum_get(state: State<'_, AppState>) -> DrumConfig {
+    lock_unpoisoned(&state.drum).clone()
+}
+
+#[tauri::command]
+fn drum_set(state: State<'_, AppState>, config: DrumConfig) -> Result<DrumConfig, String> {
+    store_drum(&state, config)
+}
+
+/// PLAY (from `selected`; while an ending is armed: calls it off) / STOP now.
+#[tauri::command]
+fn drum_transport(state: State<'_, AppState>, play: bool, selected: u8) {
+    state.audio.send(AudioCommand::DrumTransport { play, selected });
+}
+
+#[tauri::command]
+fn drum_stop_at_end(state: State<'_, AppState>, with_fill: bool, now: bool) {
+    state.audio.send(AudioCommand::DrumStopAtEnd { with_fill, now });
+}
+
+#[tauri::command]
+fn drum_fill(state: State<'_, AppState>, now: bool) {
+    state.audio.send(AudioCommand::DrumFill { now });
+}
+
+#[tauri::command]
+fn drum_select(state: State<'_, AppState>, pattern: u8, quantized: bool) {
+    state.audio.send(AudioCommand::DrumSelect { pattern, quantized });
+}
+
+/// A new one-bar fill of archetype `kind` (0..5; anything else = random).
+#[tauri::command]
+fn drum_gen_fill(kind: Option<u8>) -> drum_machine::DmSteps {
+    let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(1) | 1;
+    drum_machine::gen_fill(kind.map_or(usize::MAX, |k| k as usize), &mut drum_machine::Rng(seed))
+}
+
+#[tauri::command]
+fn drum_presets_list(state: State<'_, AppState>) -> Vec<String> {
+    let dir = state.default_data_dir.join(DRUM_PRESETS_DIR);
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.filter_map(|e| e.ok())
+                .filter_map(|e| {
+                    let p = e.path();
+                    (p.extension().and_then(|x| x.to_str()) == Some("json"))
+                        .then(|| p.file_stem().and_then(|s| s.to_str()).map(|s| s.to_string()))
+                        .flatten()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort_by_key(|n| n.to_lowercase());
+    names
+}
+
+#[tauri::command]
+fn drum_preset_save(state: State<'_, AppState>, name: String, config: DrumConfig) -> Result<DrumConfig, String> {
+    let path = drum_preset_path(&state, &name)?;
+    let mut cfg = config.sanitize();
+    cfg.preset_name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
+    std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
+    std::fs::write(&path, serde_json::to_string_pretty(&cfg).map_err(|e| e.to_string())?)
+        .map_err(|e| format!("Failed to save the preset: {}", e))?;
+    store_drum(&state, cfg)
+}
+
+#[tauri::command]
+fn drum_preset_load(state: State<'_, AppState>, name: String) -> Result<DrumConfig, String> {
+    let path = drum_preset_path(&state, &name)?;
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("Failed to read the preset: {}", e))?;
+    let mut cfg: DrumConfig = serde_json::from_str(&text).map_err(|e| format!("Not a drum machine preset: {}", e))?;
+    cfg.preset_name = name;
+    store_drum(&state, cfg)
+}
+
+#[tauri::command]
+fn drum_preset_delete(state: State<'_, AppState>, name: String) -> Result<(), String> {
+    let path = drum_preset_path(&state, &name)?;
+    std::fs::remove_file(&path).map_err(|e| format!("Failed to delete: {}", e))
+}
+
+/// Builds the Z16 Synth Kit on `part`: one key zone per Drum Machine track playing that part.
+#[tauri::command]
+async fn drum_synth_kit(state: State<'_, AppState>, part: usize) -> Result<ChannelSnapshot, String> {
+    if part >= NUM_CHANNELS {
+        return Err("Invalid part".to_string());
+    }
+    let cfg = lock_unpoisoned(&state.drum).clone();
+    let notes: [u8; drum_machine::DM_TRACKS] = std::array::from_fn(|i| cfg.tracks[i].note);
+    let dir = state.default_data_dir.join("kits").join(drum_kit::SYNTH_KIT_NAME);
+    let zones = tauri::async_runtime::spawn_blocking(move || drum_kit::build_synth_kit(&dir, &notes))
+        .await
+        .map_err(|e| format!("Kit task failed: {}", e))??;
+    let program = drum_kit::drum_program(drum_kit::SYNTH_KIT_NAME, zones);
+    let _ = apply_channel_program(&state.audio, part, program);
+    let chs = lock_unpoisoned(&state.audio.shadow_channels);
+    Ok(ChannelSnapshot { index: part, program: chs[part].program.clone(), mix: chs[part].mix })
+}
+
+/// Loads a sample (WAV / FLAC) for a track: a key zone on the track's note in its part.
+#[tauri::command]
+async fn drum_load_sample(app: AppHandle, state: State<'_, AppState>, track: usize) -> Result<Option<ChannelSnapshot>, String> {
+    if track >= drum_machine::DM_TRACKS {
+        return Err("Invalid track".to_string());
+    }
+    let (part, note, name) = {
+        let cfg = lock_unpoisoned(&state.drum);
+        let t = &cfg.tracks[track];
+        (t.part as usize, (t.note as i16 + cfg.transpose as i16).clamp(0, 127) as u8, t.name.clone())
+    };
+    let app_clone = app.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app_clone.dialog().file().add_filter("Audio sample", &["wav", "flac"]).blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("Dialog error: {}", e))?;
+    let Some(file_path) = picked else { return Ok(None) };
+    let path = file_path.into_path().map_err(|e| format!("Invalid path: {}", e))?;
+    let (sample, _) = voice_engine::load_sample_file(&path)?;
+    let mut program = lock_unpoisoned(&state.audio.shadow_channels)[part].program.clone();
+    if program.zones.is_empty() {
+        // a synth preset on the part: start a drum kit there
+        program = drum_kit::drum_program("Drum Kit", Vec::new());
+    }
+    drum_kit::set_note_zone(&mut program, note, sample);
+    if let Some(z) = program.zones.last_mut() {
+        z.name = format!("{} · {}", name, z.name);
+    }
+    let _ = apply_channel_program(&state.audio, part, program);
+    let chs = lock_unpoisoned(&state.audio.shadow_channels);
+    Ok(Some(ChannelSnapshot { index: part, program: chs[part].program.clone(), mix: chs[part].mix }))
+}
+
+/// Imports a MIDI file: up to 8 bars, quantized to 16ths, mapped to the tracks by note.
+#[tauri::command]
+async fn drum_import_midi(app: AppHandle, state: State<'_, AppState>) -> Result<Option<Vec<drum_machine::DmSteps>>, String> {
+    let app_clone = app.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app_clone.dialog().file().add_filter("MIDI file", &["mid", "midi"]).blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("Dialog error: {}", e))?;
+    let Some(file_path) = picked else { return Ok(None) };
+    let path = file_path.into_path().map_err(|e| format!("Invalid path: {}", e))?;
+    let bytes = std::fs::read(&path).map_err(|e| format!("Failed to read: {}", e))?;
+    let (ppq, notes) = drum_kit::parse_smf(&bytes)?;
+    if notes.is_empty() {
+        return Err("The MIDI file has no notes".to_string());
+    }
+    let track_notes: [u8; drum_machine::DM_TRACKS] = {
+        let cfg = lock_unpoisoned(&state.drum);
+        std::array::from_fn(|i| cfg.tracks[i].note)
+    };
+    Ok(Some(drum_kit::notes_to_patterns(ppq, &notes, &track_notes, drum_machine::DM_PATTERNS)))
+}
+
+/// MIDI Learn: arm an action (`None` disarms).
+#[tauri::command]
+fn drum_learn_arm(state: State<'_, AppState>, action: Option<u8>) {
+    let v = action.filter(|&a| a < drum_machine::DL_ACTIONS).map_or(-1, |a| a as i32);
+    state.audio.telemetry.dm_learn_armed.store(v, Ordering::Relaxed);
+}
+
+/// The learned controls (saved to `drum_learn.json`).
+#[tauri::command]
+fn drum_learn_get(state: State<'_, AppState>) -> Vec<drum_machine::DmLearn> {
+    let map = state.audio.telemetry.dm_learn.lock().map(|m| m.clone()).unwrap_or_default();
+    if let Ok(json) = serde_json::to_string_pretty(&map) {
+        let _ = std::fs::write(state.default_data_dir.join(DRUM_LEARN_FILE), json);
+    }
+    map
+}
+
+#[tauri::command]
+fn drum_learn_clear(state: State<'_, AppState>, action: u8) -> Vec<drum_machine::DmLearn> {
+    if let Ok(mut m) = state.audio.telemetry.dm_learn.lock() {
+        m.retain(|l| l.action != action);
+        state.audio.telemetry.dm_learn_any.store(!m.is_empty(), Ordering::Relaxed);
+    }
+    drum_learn_get(state)
+}
+
+const KEYBOARD_SPLIT_FILE: &str = "keyboard_split.json";
+
+/// Clamps a KEYBOARD SPLIT configuration to valid values.
+fn sanitize_split(mut cfg: KeyboardSplit) -> KeyboardSplit {
+    cfg.midi_in = cfg.midi_in.clamp(1, 16);
+    for s in cfg.splits.iter_mut() {
+        s.lo = s.lo.min(127);
+        s.hi = s.hi.min(127);
+        s.latch_hold = s.latch_hold.clamp(1, keyboard_split::SPLIT_LATCH_MAX as u8);
+        if s.latch_cc > 127 {
+            s.latch_cc = keyboard_split::NO_CC;
+        }
+    }
+    cfg
+}
+
+/// Sends a KEYBOARD SPLIT configuration to the MIDI thread (atomics) and the engine.
+fn apply_keyboard_split(audio: &AudioEngine, cfg: &KeyboardSplit) {
+    let t = &audio.telemetry;
+    t.split_in_ch.store(cfg.active_channel().map_or(0, |c| c as u8 + 1), Ordering::Relaxed);
+    t.split_union.store(cfg.union_parts(), Ordering::Relaxed);
+    for (i, s) in cfg.splits.iter().enumerate() {
+        t.split_ccs[i].store(s.latch_cc, Ordering::Relaxed);
+    }
+    audio.send(AudioCommand::SetKeyboardSplit(*cfg));
+}
+
+/// The stored configuration with the live LATCH states and learned CCs.
+fn current_split(state: &AppState) -> KeyboardSplit {
+    let mut cfg = *lock_unpoisoned(&state.keyboard_split);
+    let t = &state.audio.telemetry;
+    for (i, s) in cfg.splits.iter_mut().enumerate() {
+        s.latch = t.split_latch_on[i].load(Ordering::Relaxed);
+        s.latch_cc = t.split_ccs[i].load(Ordering::Relaxed);
+    }
+    cfg
+}
+
+fn store_split(state: &AppState, cfg: KeyboardSplit) -> Result<KeyboardSplit, String> {
+    let cfg = sanitize_split(cfg);
+    *lock_unpoisoned(&state.keyboard_split) = cfg;
+    apply_keyboard_split(&state.audio, &cfg);
+    let json = serde_json::to_string_pretty(&cfg).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&state.default_data_dir).map_err(|e| e.to_string())?;
+    std::fs::write(state.default_data_dir.join(KEYBOARD_SPLIT_FILE), json)
+        .map_err(|e| format!("Failed to save the keyboard split: {}", e))?;
+    Ok(cfg)
+}
+
+#[tauri::command]
+fn split_get(state: State<'_, AppState>) -> KeyboardSplit {
+    current_split(&state)
+}
+
+/// Sets (and saves) the KEYBOARD SPLIT; latched notes of the previous setup are released.
+#[tauri::command]
+fn split_set(state: State<'_, AppState>, config: KeyboardSplit) -> Result<KeyboardSplit, String> {
+    store_split(&state, config)
+}
+
+/// A split's LATCH on / off (off releases its latched notes).
+#[tauri::command]
+fn split_latch(state: State<'_, AppState>, split: usize, on: bool) {
+    if split < keyboard_split::MAX_SPLITS {
+        state.audio.send(AudioCommand::SplitLatch { split, on: Some(on) });
+        lock_unpoisoned(&state.keyboard_split).splits[split].latch = on;
+    }
+}
+
+/// Arms MIDI Learn of a split's LATCH CC (`None` disarms).
+#[tauri::command]
+fn split_arm_learn(state: State<'_, AppState>, split: Option<u8>) {
+    let v = split.filter(|&s| (s as usize) < keyboard_split::MAX_SPLITS).map_or(-1, |s| s as i32);
+    state.audio.telemetry.split_learn_armed.store(v, Ordering::Relaxed);
+}
+
+#[tauri::command]
+async fn split_export_dialog(app: AppHandle, state: State<'_, AppState>) -> Result<Option<String>, String> {
+    let cfg = current_split(&state);
+    let app_clone = app.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app_clone
+            .dialog()
+            .file()
+            .set_file_name("Z16_Keyboard_Split.json")
+            .add_filter("SY.CORE Z-16 Keyboard Split", &["json"])
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|e| format!("Dialog error: {}", e))?;
+    let Some(file_path) = picked else { return Ok(None) };
+    let path = file_path.into_path().map_err(|e| format!("Invalid save path: {}", e))?;
+    let json = serde_json::to_string_pretty(&cfg).map_err(|e| e.to_string())?;
+    std::fs::write(&path, json).map_err(|e| format!("Failed to export: {}", e))?;
+    Ok(Some(path.display().to_string()))
+}
+
+#[tauri::command]
+async fn split_import_dialog(app: AppHandle, state: State<'_, AppState>) -> Result<Option<KeyboardSplit>, String> {
+    let app_clone = app.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app_clone
+            .dialog()
+            .file()
+            .add_filter("SY.CORE Z-16 Keyboard Split", &["json"])
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("Dialog error: {}", e))?;
+    let Some(file_path) = picked else { return Ok(None) };
+    let path = file_path.into_path().map_err(|e| format!("Invalid path: {}", e))?;
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("Failed to read: {}", e))?;
+    let cfg: KeyboardSplit = serde_json::from_str(&text).map_err(|e| format!("Not a keyboard split file: {}", e))?;
+    store_split(&state, cfg).map(Some)
 }
 
 fn snapshot_rack_parts(
@@ -2375,6 +2715,29 @@ pub fn run() {
                 }
             };
 
+            // KEYBOARD SPLIT as it was saved
+            let split_cfg = std::fs::read_to_string(default_data_dir.join(KEYBOARD_SPLIT_FILE))
+                .ok()
+                .and_then(|t| serde_json::from_str::<KeyboardSplit>(&t).ok())
+                .map(sanitize_split)
+                .unwrap_or_default();
+            apply_keyboard_split(&audio, &split_cfg);
+
+            // DRUM MACHINE as it was, and its MIDI Learn
+            let drum_cfg = std::fs::read_to_string(default_data_dir.join(DRUM_FILE))
+                .ok()
+                .and_then(|t| serde_json::from_str::<DrumConfig>(&t).ok())
+                .map(DrumConfig::sanitize)
+                .unwrap_or_default();
+            apply_drum(&audio, &drum_cfg);
+            if let Some(map) = std::fs::read_to_string(default_data_dir.join(DRUM_LEARN_FILE))
+                .ok()
+                .and_then(|t| serde_json::from_str::<Vec<drum_machine::DmLearn>>(&t).ok())
+            {
+                audio.telemetry.dm_learn_any.store(!map.is_empty(), Ordering::Relaxed);
+                *lock_unpoisoned(&audio.telemetry.dm_learn) = map;
+            }
+
             app.manage(AppState {
                 audio,
                 midi,
@@ -2382,6 +2745,8 @@ pub fn run() {
                 default_data_dir,
                 loaded_e4b: Mutex::new(None),
                 _bridge: bridge,
+                keyboard_split: Mutex::new(split_cfg),
+                drum: Mutex::new(drum_cfg),
             });
             Ok(())
         })
@@ -2406,6 +2771,29 @@ pub fn run() {
             seq_session_save,
             templates_load,
             templates_save,
+            split_get,
+            split_set,
+            split_latch,
+            split_arm_learn,
+            split_export_dialog,
+            split_import_dialog,
+            drum_get,
+            drum_set,
+            drum_transport,
+            drum_stop_at_end,
+            drum_fill,
+            drum_select,
+            drum_gen_fill,
+            drum_presets_list,
+            drum_preset_save,
+            drum_preset_load,
+            drum_preset_delete,
+            drum_synth_kit,
+            drum_load_sample,
+            drum_import_midi,
+            drum_learn_arm,
+            drum_learn_get,
+            drum_learn_clear,
             seq_session_export,
             seq_session_import,
             seq_arm_learn,

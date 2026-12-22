@@ -1,3 +1,5 @@
+use crate::keyboard_split::{KeyboardSplit, SplitActions, SplitRuntime, MAX_SPLITS, NO_CC};
+use crate::drum_machine::{DmClock, DmOut, DrumPlay, DrumRuntime, FillState, DM_TRACKS};
 use crate::modulation_matrix::{
     evaluate_mod_matrix, EnvParams, LfoParams, LfoState, ModInputs, ModMatrixSlot, ModTotals,
     NUM_MACROS,
@@ -260,6 +262,34 @@ pub struct SharedTelemetry {
     pub midi_monitor_on: AtomicBool,
     /// MIDI IN routing: per MIDI channel, the mask of parts that listen to it (layers)
     pub midi_in_parts: [AtomicU16; NUM_CHANNELS],
+    /// KEYBOARD SPLIT, read by the MIDI thread: keyboard MIDI channel 1..16 (0 = split off),
+    /// parts of all splits (for the keyboard's non-note messages), LATCH CCs (255 = none)
+    pub split_in_ch: AtomicU8,
+    pub split_union: AtomicU16,
+    pub split_ccs: [AtomicU8; MAX_SPLITS],
+    /// KEYBOARD SPLIT LATCH MIDI Learn: split armed, or -1
+    pub split_learn_armed: AtomicI32,
+    /// KEYBOARD SPLIT LATCH state, written by the engine
+    pub split_latch_on: [AtomicBool; MAX_SPLITS],
+    /// DRUM MACHINE state, written by the engine: playing, bar step (0..15), playing pattern,
+    /// pending pattern (255 = none), fill (0 off, 1 armed, 2 playing), ending armed, chain slot,
+    /// bars since start, each track's step (polymetry)
+    pub dm_playing: AtomicBool,
+    pub dm_step: AtomicU8,
+    pub dm_pattern: AtomicU8,
+    pub dm_pending: AtomicU8,
+    pub dm_fill: AtomicU8,
+    pub dm_stop_pending: AtomicBool,
+    pub dm_chain_pos: AtomicU8,
+    pub dm_bars: AtomicU32,
+    pub dm_track_step: [AtomicU8; DM_TRACKS],
+    /// DRUM MACHINE MIDI Learn, read by the MIDI thread: the learned controls (`dm_learn_any`
+    /// = not empty), the action armed (-1 = none), FILL mode NOW and SYNC RETRIG
+    pub dm_learn: Mutex<Vec<crate::drum_machine::DmLearn>>,
+    pub dm_learn_any: AtomicBool,
+    pub dm_learn_armed: AtomicI32,
+    pub dm_fill_now: AtomicBool,
+    pub dm_sync_retrig: AtomicBool,
     pub midi_seq: AtomicU64,
     pub midi_log: Mutex<VecDeque<MidiLogEntry>>,
 }
@@ -287,6 +317,25 @@ impl SharedTelemetry {
             learn_armed_macro: AtomicI32::new(-1),
             midi_monitor_on: AtomicBool::new(false),
             midi_in_parts: std::array::from_fn(|i| AtomicU16::new(1 << i)),
+            split_in_ch: AtomicU8::new(0),
+            split_union: AtomicU16::new(0),
+            split_ccs: std::array::from_fn(|_| AtomicU8::new(NO_CC)),
+            split_learn_armed: AtomicI32::new(-1),
+            split_latch_on: std::array::from_fn(|_| AtomicBool::new(false)),
+            dm_playing: AtomicBool::new(false),
+            dm_step: AtomicU8::new(0),
+            dm_pattern: AtomicU8::new(0),
+            dm_pending: AtomicU8::new(255),
+            dm_fill: AtomicU8::new(0),
+            dm_stop_pending: AtomicBool::new(false),
+            dm_chain_pos: AtomicU8::new(0),
+            dm_bars: AtomicU32::new(0),
+            dm_track_step: std::array::from_fn(|_| AtomicU8::new(0)),
+            dm_learn: Mutex::new(Vec::new()),
+            dm_learn_any: AtomicBool::new(false),
+            dm_learn_armed: AtomicI32::new(-1),
+            dm_fill_now: AtomicBool::new(false),
+            dm_sync_retrig: AtomicBool::new(true),
             seq_step: std::array::from_fn(|_| AtomicU8::new(SEQ_STEP_STOPPED)),
             seq_trigger: std::array::from_fn(|_| AtomicU16::new(crate::sequencer::SEQ_TRIGGER_NONE)),
             seq_learn_armed: AtomicI32::new(-1),
@@ -405,6 +454,33 @@ impl SharedTelemetry {
                     None
                 }
             },
+            split_latch_on: std::array::from_fn(|i| self.split_latch_on[i].load(Ordering::Relaxed)),
+            split_ccs: std::array::from_fn(|i| match self.split_ccs[i].load(Ordering::Relaxed) {
+                NO_CC => None,
+                c => Some(c),
+            }),
+            split_learn_armed: {
+                let a = self.split_learn_armed.load(Ordering::Relaxed);
+                (0..MAX_SPLITS as i32).contains(&a).then_some(a as u8)
+            },
+            dm: DrumTelemetry {
+                playing: self.dm_playing.load(Ordering::Relaxed),
+                step: self.dm_step.load(Ordering::Relaxed),
+                pattern: self.dm_pattern.load(Ordering::Relaxed),
+                pending: match self.dm_pending.load(Ordering::Relaxed) {
+                    255 => None,
+                    p => Some(p),
+                },
+                fill: self.dm_fill.load(Ordering::Relaxed),
+                stop_pending: self.dm_stop_pending.load(Ordering::Relaxed),
+                chain_pos: self.dm_chain_pos.load(Ordering::Relaxed),
+                bars: self.dm_bars.load(Ordering::Relaxed),
+                track_step: std::array::from_fn(|t| self.dm_track_step[t].load(Ordering::Relaxed)),
+                learn_armed: {
+                    let a = self.dm_learn_armed.load(Ordering::Relaxed);
+                    (a >= 0).then_some(a as u8)
+                },
+            },
         }
     }
 }
@@ -433,6 +509,11 @@ pub struct TelemetryFrame {
     pub seq_steps: [u8; NUM_CHANNELS],
     pub seq_triggers: [u16; NUM_CHANNELS],
     pub seq_learn_armed: Option<u8>,
+    /// KEYBOARD SPLIT: LATCH on per split, learned LATCH CCs, split armed for LATCH learn
+    pub split_latch_on: [bool; MAX_SPLITS],
+    pub split_ccs: [Option<u8>; MAX_SPLITS],
+    pub split_learn_armed: Option<u8>,
+    pub dm: DrumTelemetry,
     pub seq_density: f32,
     pub seq_density_cc: Option<u8>,
     pub seq_density_learn: bool,
@@ -544,6 +625,27 @@ pub enum AudioCommand {
     ClockReset,
     /// MIDI transport Start / Continue (true) or Stop (false): sequencers in Transport mode.
     SeqTransport { play: bool },
+    /// KEYBOARD SPLIT configuration (releases the notes latched under the previous one).
+    SetKeyboardSplit(KeyboardSplit),
+    /// A note of the keyboard's MIDI channel while the split is on.
+    SplitNoteOn { note: u8, velocity: u8 },
+    SplitNoteOff { note: u8 },
+    /// A split's LATCH on / off; `None` = toggle (MIDI CC).
+    SplitLatch { split: usize, on: Option<bool> },
+    /// DRUM MACHINE: patterns, tracks and settings (the old box goes to the GC thread).
+    SetDrumPlay(Box<DrumPlay>),
+    /// Play (from the `selected` pattern; while an ending is armed: calls it off) / stop now.
+    DrumTransport { play: bool, selected: u8 },
+    /// Toggle play / stop (MIDI Learn).
+    DrumToggle,
+    /// STOP@END: stop at the next bar, optionally with a fill (NOW: rest of this bar / BAR).
+    DrumStopAtEnd { with_fill: bool, now: bool },
+    /// FILL: NOW (to the end of this bar) or BAR (armed for the next; again: cancel).
+    DrumFill { now: bool },
+    /// Pattern tab: at the next bar when `quantized` and playing.
+    DrumSelect { pattern: u8, quantized: bool },
+    /// REPEAT held from MIDI (Learn).
+    DrumRepeatHold(bool),
 }
 
 // ==================== PRE-ALLOCATED AUX FX PROCESSORS ====================
@@ -1043,6 +1145,13 @@ impl Drop for DspWorkerHandle {
 
 // ==================== RT ENGINE KERNEL (ZERO ALLOC / ZERO LOCKS) ====================
 
+/// State a new renderer (device change, DAW bridge) starts from, besides the channels.
+struct RtRestore {
+    split: KeyboardSplit,
+    drum: Box<DrumPlay>,
+    dm_gc_tx: Sender<Box<DrumPlay>>,
+}
+
 struct RtDspState {
     programs: [Arc<ChannelProgram>; NUM_CHANNELS],
     ch_ctrl: [ChannelCtrl; NUM_CHANNELS],
@@ -1078,6 +1187,13 @@ struct RtDspState {
     seq: [SeqRuntime; NUM_CHANNELS],
     /// Latched notes per channel, oldest first.
     latched: [([u8; 6], usize); NUM_CHANNELS],
+    keyboard_split: KeyboardSplit,
+    split_rt: SplitRuntime,
+    dm: Box<DrumPlay>,
+    dm_rt: DrumRuntime,
+    /// Pattern tab selected (where PLAY starts)
+    dm_selected: u8,
+    dm_gc_tx: Sender<Box<DrumPlay>>,
     /// External MIDI clock: pulses since the last reset and samples since the last pulse.
     clock_ticks: u64,
     samples_since_tick: f64,
@@ -1103,6 +1219,7 @@ impl RtDspState {
         sample_gc_tx: Sender<Arc<SampleBuffer>>,
         prog_gc_tx: Sender<Arc<ChannelProgram>>,
         telemetry: Arc<SharedTelemetry>,
+        restore: RtRestore,
     ) -> Self {
         let mut ch_ctrl_vec = Vec::with_capacity(NUM_CHANNELS);
         let mut ch_sustain_vec = Vec::with_capacity(NUM_CHANNELS);
@@ -1183,6 +1300,22 @@ impl RtDspState {
             telemetry,
             seq: std::array::from_fn(|c| SeqRuntime::new(0x5EC0_0001 ^ ((c as u32 + 1) * 0x9E37_79B9))),
             latched: [([0u8; 6], 0usize); NUM_CHANNELS],
+            keyboard_split: restore.split,
+            split_rt: {
+                let mut rt = SplitRuntime::default();
+                for i in 0..MAX_SPLITS {
+                    rt.latch_on[i] = restore.split.splits[i].latch;
+                }
+                rt
+            },
+            dm_rt: {
+                let mut rt = DrumRuntime::default();
+                rt.set_config(&restore.drum);
+                rt
+            },
+            dm: restore.drum,
+            dm_selected: 0,
+            dm_gc_tx: restore.dm_gc_tx,
             clock_ticks: 0,
             samples_since_tick: f64::MAX,
             hw_channels,
@@ -1240,19 +1373,63 @@ impl RtDspState {
                         self.latch_note_on(channel, note, velocity);
                     }
                 }
-                AudioCommand::NoteOff { channel, note } => {
-                    if channel < NUM_CHANNELS && self.ch_ctrl[channel].mix.latch {
-                        // latched: the key release is ignored (released by FIFO / LATCH off)
-                        if !self.latched[channel].0[..self.latched[channel].1].contains(&note) {
-                            self.route_note_off(channel, note);
-                        }
-                    } else if channel < NUM_CHANNELS && self.seq[channel].keys & (1u128 << note.min(127)) != 0 {
-                        // its note on went to the sequencer
-                        self.seq_key_off(channel, note);
-                    } else if channel < NUM_CHANNELS {
-                        let sus = self.ch_sustain[channel];
-                        self.voice_pool.note_off(channel, note, sus);
+                AudioCommand::NoteOff { channel, note } => self.note_off_in(channel, note),
+                AudioCommand::SetKeyboardSplit(cfg) => {
+                    let acts = self.split_rt.release_all(&self.keyboard_split);
+                    self.play_split(&acts);
+                    self.keyboard_split = cfg;
+                    for i in 0..MAX_SPLITS {
+                        self.split_rt.latch_on[i] = cfg.splits[i].latch;
                     }
+                    self.publish_split_latch();
+                }
+                AudioCommand::SplitNoteOn { note, velocity } => {
+                    let acts = self.split_rt.note_on(&self.keyboard_split, note, velocity);
+                    self.play_split(&acts);
+                }
+                AudioCommand::SplitNoteOff { note } => {
+                    let acts = self.split_rt.note_off(&self.keyboard_split, note);
+                    self.play_split(&acts);
+                }
+                AudioCommand::SetDrumPlay(b) => {
+                    let old = std::mem::replace(&mut self.dm, b);
+                    let _ = self.dm_gc_tx.try_send(old);
+                    self.dm_rt.set_config(&self.dm);
+                }
+                AudioCommand::DrumTransport { play, selected } => {
+                    self.dm_selected = selected.min(7);
+                    if play {
+                        if self.dm_rt.playing {
+                            self.dm_rt.cancel_stop();
+                        } else {
+                            self.dm_start();
+                        }
+                    } else if self.dm_rt.playing {
+                        self.dm_stop_now();
+                    }
+                }
+                AudioCommand::DrumToggle => {
+                    if self.dm_rt.playing {
+                        self.dm_stop_now();
+                    } else {
+                        self.dm_start();
+                    }
+                }
+                AudioCommand::DrumStopAtEnd { with_fill, now } => {
+                    if self.dm_rt.stop_at_end(with_fill, now) {
+                        self.dm_stop_now();
+                    }
+                }
+                AudioCommand::DrumFill { now } => self.dm_rt.trigger_fill(now),
+                AudioCommand::DrumSelect { pattern, quantized } => {
+                    self.dm_selected = pattern.min(7);
+                    self.dm_rt.select(pattern, quantized);
+                }
+                AudioCommand::DrumRepeatHold(on) => self.dm_rt.repeat_held = on,
+                AudioCommand::SplitLatch { split, on } => {
+                    let acts = self.split_rt.set_latch(&self.keyboard_split, split, on);
+                    self.play_split(&acts);
+                    self.publish_split_latch();
                 }
                 AudioCommand::ChannelVolume { channel, value } => {
                     if channel < NUM_CHANNELS {
@@ -1307,6 +1484,9 @@ impl RtDspState {
                         self.seq[c].keys = 0;
                         self.latched[c].1 = 0;
                     }
+                    // the voices are cut below: just forget the split's latched notes
+                    let _ = self.split_rt.release_all(&self.keyboard_split);
+                    let _ = self.dm_rt.stop();
                     for s in &mut self.ch_sustain {
                         *s = false;
                     }
@@ -1468,6 +1648,7 @@ impl RtDspState {
                     for c in 0..NUM_CHANNELS {
                         self.seq[c].start_tick = 0.0;
                     }
+                    self.dm_rt.clock_reset();
                 }
                 AudioCommand::AuditionOn { channel, note, velocity } => {
                     if channel < NUM_CHANNELS {
@@ -1481,20 +1662,15 @@ impl RtDspState {
                     }
                 }
                 AudioCommand::SeqTransport { play } => {
-                    for c in 0..NUM_CHANNELS {
-                        if self.programs[c].sequence.trigger_mode != SeqTriggerMode::Transport
-                            || !self.ch_ctrl[c].mix.seq_enabled
-                        {
-                            continue;
-                        }
-                        if play {
-                            if !self.seq[c].playing {
-                                self.seq[c].start();
-                            }
-                        } else {
-                            self.seq_stop(c);
+                    if self.dm.follow_transport {
+                        if play && !self.dm_rt.playing {
+                            self.dm_rt.start(&self.dm, self.dm_selected);
+                        } else if !play && self.dm_rt.playing {
+                            let out = self.dm_rt.stop();
+                            self.dm_play(&out);
                         }
                     }
+                    self.transport_seqs(play);
                 }
                 AudioCommand::SeqToggle { channel } => {
                     if channel < NUM_CHANNELS {
@@ -1523,6 +1699,110 @@ impl RtDspState {
         self.ch_asleep[channel] = false;
         self.ch_silent_samples[channel] = 0;
         self.telemetry.ch_activity[channel].store(10000, Ordering::Relaxed);
+    }
+
+    // ==================== DRUM MACHINE (sample-accurate, audio thread) ====================
+
+    fn dm_clock(&self) -> DmClock {
+        DmClock {
+            bpm: self.bpm,
+            sample_rate: self.sample_rate,
+            ext: if self.ext_clock_on() { Some((self.clock_pos_ticks(), self.samples_per_tick())) } else { None },
+        }
+    }
+
+    /// Drum hits go straight to the parts' voices (not through their LATCH / sequencer).
+    fn dm_play(&mut self, out: &DmOut) {
+        for e in out.iter() {
+            let p = e.part as usize;
+            if p >= NUM_CHANNELS {
+                continue;
+            }
+            if e.vel > 0 {
+                self.rt_note_on(p, e.note, e.vel);
+            } else {
+                let sus = self.ch_sustain[p];
+                self.voice_pool.note_off(p, e.note, sus);
+            }
+        }
+    }
+
+    /// Sequencers in Transport trigger mode (SEQ armed) start / stop with the transport.
+    fn transport_seqs(&mut self, play: bool) {
+        for c in 0..NUM_CHANNELS {
+            if self.programs[c].sequence.trigger_mode != SeqTriggerMode::Transport || !self.ch_ctrl[c].mix.seq_enabled {
+                continue;
+            }
+            if play {
+                if !self.seq[c].playing {
+                    self.seq[c].start();
+                }
+            } else {
+                self.seq_stop(c);
+            }
+        }
+    }
+
+    /// Drum PLAY: with TRANSPORT on it is the transport, the Transport sequencers start with it
+    /// on the same downbeat.
+    fn dm_start(&mut self) {
+        self.dm_rt.start(&self.dm, self.dm_selected);
+        if self.dm.follow_transport {
+            for c in 0..NUM_CHANNELS {
+                if self.seq[c].playing && self.programs[c].sequence.trigger_mode == SeqTriggerMode::Transport {
+                    self.seq_stop(c); // restart from step 1 with the drums
+                }
+            }
+            self.transport_seqs(true);
+        }
+    }
+
+    /// Drum STOP (also the end of a STOP@END): with TRANSPORT on the Transport sequencers stop.
+    fn dm_stop_now(&mut self) {
+        let out = self.dm_rt.stop();
+        self.dm_play(&out);
+        if self.dm.follow_transport {
+            self.transport_seqs(false);
+        }
+    }
+
+    fn dm_process_due(&mut self) {
+        if !self.dm_rt.playing && self.dm_rt.frames_to_event() == usize::MAX {
+            return;
+        }
+        let was_playing = self.dm_rt.playing;
+        let clk = self.dm_clock();
+        let out = self.dm_rt.process_due(&self.dm, &clk);
+        if !out.is_empty() {
+            self.dm_play(&out);
+        }
+        // STOP@END reached the bar end: the transport stops with it
+        if was_playing && !self.dm_rt.playing && self.dm.follow_transport {
+            self.transport_seqs(false);
+        }
+    }
+
+    fn dm_publish(&self) {
+        let t = &self.telemetry;
+        let rt = &self.dm_rt;
+        t.dm_playing.store(rt.playing, Ordering::Relaxed);
+        t.dm_step.store(rt.bar_step(), Ordering::Relaxed);
+        t.dm_pattern.store(rt.pattern, Ordering::Relaxed);
+        t.dm_pending.store(rt.pending.unwrap_or(255), Ordering::Relaxed);
+        t.dm_fill.store(
+            match rt.fill {
+                FillState::Off => 0,
+                FillState::Armed => 1,
+                FillState::Active => 2,
+            },
+            Ordering::Relaxed,
+        );
+        t.dm_stop_pending.store(rt.stop_pending, Ordering::Relaxed);
+        t.dm_chain_pos.store(rt.chain_pos, Ordering::Relaxed);
+        t.dm_bars.store(rt.bars as u32, Ordering::Relaxed);
+        for i in 0..DM_TRACKS {
+            t.dm_track_step[i].store(rt.track_step(&self.dm, i), Ordering::Relaxed);
+        }
     }
 
     // ==================== STEP SEQUENCER (sample-accurate, audio thread) ====================
@@ -1558,6 +1838,44 @@ impl RtDspState {
         self.seq_release(ch);
         self.seq[ch].playing = false;
         self.telemetry.seq_step[ch].store(SEQ_STEP_STOPPED, Ordering::Relaxed);
+    }
+
+    /// A note off from MIDI: held by the part's LATCH, to the sequencer or to the voices.
+    fn note_off_in(&mut self, channel: usize, note: u8) {
+        if channel < NUM_CHANNELS && self.ch_ctrl[channel].mix.latch {
+            // latched: the key release is ignored (released by FIFO / LATCH off)
+            if !self.latched[channel].0[..self.latched[channel].1].contains(&note) {
+                self.route_note_off(channel, note);
+            }
+        } else if channel < NUM_CHANNELS && self.seq[channel].keys & (1u128 << note.min(127)) != 0 {
+            // its note on went to the sequencer
+            self.seq_key_off(channel, note);
+        } else if channel < NUM_CHANNELS {
+            let sus = self.ch_sustain[channel];
+            self.voice_pool.note_off(channel, note, sus);
+        }
+    }
+
+    /// Plays KEYBOARD SPLIT results on their parts, through the parts' own LATCH / sequencer.
+    fn play_split(&mut self, acts: &SplitActions) {
+        for &(parts, note, vel) in acts.iter() {
+            for p in 0..NUM_CHANNELS {
+                if parts & (1 << p) == 0 {
+                    continue;
+                }
+                if vel > 0 {
+                    self.latch_note_on(p, note, vel);
+                } else {
+                    self.note_off_in(p, note);
+                }
+            }
+        }
+    }
+
+    fn publish_split_latch(&self) {
+        for i in 0..MAX_SPLITS {
+            self.telemetry.split_latch_on[i].store(self.split_rt.latch_on[i], Ordering::Relaxed);
+        }
     }
 
     /// Note on, through LATCH when it is on.
@@ -2289,8 +2607,9 @@ impl RtDspState {
         while frame_offset < total_frames {
             // Sequencer events land on the exact sample: the chunk ends where the next one is due.
             self.seq_process_due();
+            self.dm_process_due();
             let mut chunk_frames = (total_frames - frame_offset).min(MAX_CHUNK_FRAMES);
-            let to_event = self.seq_frames_to_event();
+            let to_event = self.seq_frames_to_event().min(self.dm_rt.frames_to_event());
             if to_event > 0 && to_event < chunk_frames {
                 chunk_frames = to_event;
             }
@@ -2310,8 +2629,10 @@ impl RtDspState {
                 max_awake_ch = awake;
             }
             self.seq_advance(chunk_frames);
+            self.dm_rt.advance(chunk_frames);
             frame_offset += chunk_frames;
         }
+        self.dm_publish();
 
         // Lock-free telemetry publish
         self.telemetry.ext_clock_active.store(self.ext_clock_on(), Ordering::Relaxed);
@@ -2404,6 +2725,10 @@ pub struct AudioEngine {
     pub shadow_bus_cfg: Mutex<BusMatrixConfig>,
     /// A DAW drives the engine through the Universal Bridge: no own audio stream.
     bridged: std::sync::atomic::AtomicBool,
+    /// Last KEYBOARD SPLIT / DRUM MACHINE sent, for a new renderer
+    shadow_split: Mutex<KeyboardSplit>,
+    shadow_drum: Mutex<DrumPlay>,
+    dm_gc_tx: Sender<Box<DrumPlay>>,
 }
 
 impl AudioEngine {
@@ -2428,6 +2753,7 @@ impl AudioEngine {
         let (cmd_tx, cmd_rx) = bounded::<AudioCommand>(2048);
         let (sample_gc_tx, sample_gc_rx) = bounded::<Arc<SampleBuffer>>(512);
         let (prog_gc_tx, prog_gc_rx) = bounded::<Arc<ChannelProgram>>(128);
+        let (dm_gc_tx, dm_gc_rx) = bounded::<Box<DrumPlay>>(64);
 
         // Non-RT garbage collector thread: ensures SampleBuffer/ChannelProgram heap drops NEVER occur on the audio thread!
         thread::spawn(move || loop {
@@ -2436,6 +2762,9 @@ impl AudioEngine {
                     if msg.is_err() { break; }
                 }
                 recv(prog_gc_rx) -> msg => {
+                    if msg.is_err() { break; }
+                }
+                recv(dm_gc_rx) -> msg => {
                     if msg.is_err() { break; }
                 }
             }
@@ -2463,6 +2792,9 @@ impl AudioEngine {
             shadow_channels: Mutex::new(initial_channels),
             shadow_bus_cfg: Mutex::new(BusMatrixConfig::default()),
             bridged: std::sync::atomic::AtomicBool::new(false),
+            shadow_split: Mutex::new(KeyboardSplit::default()),
+            shadow_drum: Mutex::new(DrumPlay::default()),
+            dm_gc_tx,
         };
 
         let _ = engine.configure(None, None, 48000, 256);
@@ -2470,7 +2802,28 @@ impl AudioEngine {
     }
 
     pub fn send(&self, cmd: AudioCommand) {
+        match &cmd {
+            AudioCommand::SetKeyboardSplit(c) => {
+                if let Ok(mut g) = self.shadow_split.lock() {
+                    *g = *c;
+                }
+            }
+            AudioCommand::SetDrumPlay(b) => {
+                if let Ok(mut g) = self.shadow_drum.lock() {
+                    *g = **b;
+                }
+            }
+            _ => {}
+        }
         let _ = self.cmd_tx.try_send(cmd);
+    }
+
+    fn rt_restore(&self) -> RtRestore {
+        RtRestore {
+            split: self.shadow_split.lock().map(|g| *g).unwrap_or_default(),
+            drum: Box::new(self.shadow_drum.lock().map(|g| *g).unwrap_or_default()),
+            dm_gc_tx: self.dm_gc_tx.clone(),
+        }
     }
 
     pub fn available_drivers() -> Vec<String> {
@@ -2720,6 +3073,7 @@ impl AudioEngine {
             self.sample_gc_tx.clone(),
             self.prog_gc_tx.clone(),
             Arc::clone(&self.telemetry),
+            self.rt_restore(),
         );
 
         // Pre-allocated scratch buffer for non-f32 device formats (zero allocations in audio callback!)
@@ -2826,6 +3180,7 @@ impl AudioEngine {
                     self.sample_gc_tx.clone(),
                     self.prog_gc_tx.clone(),
                     Arc::clone(&self.telemetry),
+                    self.rt_restore(),
                 );
                 device
                     .build_output_stream(
@@ -2904,6 +3259,7 @@ impl AudioEngine {
             self.sample_gc_tx.clone(),
             self.prog_gc_tx.clone(),
             Arc::clone(&self.telemetry),
+            self.rt_restore(),
         );
         self.telemetry.active_hw_channels.store(channels as u16, Ordering::Relaxed);
         BridgeRenderer { rt, channels, scratch: vec![0.0; max_frames.max(1) * channels] }
@@ -3003,4 +3359,21 @@ mod aux_balance_tests {
         let gap_ms = (fa_l.unwrap() as f32 - fa_r.unwrap() as f32).abs() / sr * 1000.0;
         assert!(gap_ms < 5.0, "FX A first echo L/R gap {gap_ms:.1} ms");
     }
+}
+
+/// DRUM MACHINE playback state for the UI.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DrumTelemetry {
+    pub playing: bool,
+    pub step: u8,
+    pub pattern: u8,
+    pub pending: Option<u8>,
+    /// 0 off, 1 armed, 2 playing
+    pub fill: u8,
+    pub stop_pending: bool,
+    pub chain_pos: u8,
+    pub bars: u32,
+    pub track_step: [u8; DM_TRACKS],
+    /// MIDI Learn armed for this action
+    pub learn_armed: Option<u8>,
 }
