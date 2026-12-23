@@ -264,7 +264,7 @@ The samples are not in the preset: they belong to the drum part's preset (save i
 
 | Control | MIDI action |
 |---------|-------------|
-| **PLAY / STOP** | Toggles play / stop on the press |
+| **PLAY / STOP** | Toggles play / stop on the press (also on the **MIDI** page, **MIDI CC** tab: **DRUM PLAY**, with a CC number) |
 | **FILL** | Triggers the fill (NOW / BAR as set) |
 | **REPEAT** | Repeat while held |
 | **Tabs A–H** | Selects the pattern (quantized when SYNC RETRIG is on) |

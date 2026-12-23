@@ -2,6 +2,46 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-23 · main — OLED filter: ON/OFF, random types, UNDO
+
+- OLED filter header: **ON / OFF** (bypass) and **UNDO** (the preset's filter as loaded or last saved,
+  kept by the engine side: `filter_origin`, `channel_filter_origin`).
+- **Double-click** on the curve / spectrum: random filter types for Frame A and B.
+- A plain click on the curve no longer moves Cutoff / Resonance: drag (over 3 px) to set them.
+
+## 2026-12-22 · main — MIDI page in three tabs
+
+- **MIDI SETTINGS** (input port, clock, activity, monitor), **MIDI CC** (macros, SEQ ARM, DRUM PLAY)
+  and **KEYBOARD SPLIT**, full width; the last tab is remembered. The top-bar MON LED opens
+  MIDI SETTINGS.
+
+## 2026-12-22 · main — MIDI CC: SEQ ARM and DRUM PLAY
+
+- MIDI page: two new assignable CCs (number, LEARN, ×). **SEQ ARM** arms / disarms the SEQ of the
+  parts listening to the CC's MIDI channel; **DRUM PLAY** = Drum Machine PLAY / STOP (same assignment
+  as the MIDI Learn on DRUMS). Saved in `drum_learn.json`, included in EXPORT CC .JSON.
+- Fix: a learned drum CC sent by a knob / fader triggered on every value ≥ 64; now once per press.
+- Tests added for the MIDI parser.
+
+## 2026-12-22 · main — Categories and styles in alphabetical order
+
+- Preset categories (Preset Generator, SAVE dialog, bank assign list, Category Manager), sequencer
+  styles (the bass ones stay together under `Bass · …`) and drum machine styles are listed A–Z.
+
+## 2026-12-22 · main — Matrix templates add to the existing cords
+
+- Applying a Modulation Matrix template (**ADD TO CH**) now adds its cords to the free slots instead
+  of replacing the matrix: cord-to-cord targets are remapped, identical cords are not doubled, and
+  nothing is added when the free slots are not enough. CLEAR MATRIX first = the old replace.
+
+## 2026-12-22 · main — Templates: OVERWRITE
+
+- PRESET FX and Modulation Matrix templates: **OVERWRITE** replaces the selected template with the
+  current settings (second click confirms; name and DEFAULT mark kept). SAVE CURRENT on an existing
+  name now asks for the same confirmation instead of overwriting silently.
+- The template last applied / saved on the part is preselected when the window opens (until another
+  preset is loaded or the app restarts).
+
 ## 2026-12-22 · main — Drum Machine: PLAY drives the transport
 
 - With **TRANSPORT** on, the sync is two-way: the drum PLAY / STOP (button, MIDI Learn, STOP@END at

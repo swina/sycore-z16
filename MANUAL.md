@@ -158,7 +158,7 @@ The top rack strip stays visible across all pages:
 | **MIXER** | 16-part mixer: MIDI IN / layers, mute, solo, Program Change, volume, pan, aux |
 | **KEYMAP & ZONES** | Sample zone editor and `.E4B` / `.SFZ` / `.WAV` import |
 | **OUTPUT & BUS MATRIX** | Multi-out bus routing per part, Master FX A / B parameters and returns, stereo downmix |
-| **MIDI** | MIDI input device, Live MIDI Monitor, `MIDI A–P` CC mapping & MIDI Learn |
+| **MIDI** | Tabs: **MIDI SETTINGS** (input device, Live MIDI Monitor), **MIDI CC** (CC mapping & MIDI Learn), **KEYBOARD SPLIT** |
 | **AUDIO** | Audio driver, output device, sample rate, buffer size, CPU / multi-core settings |
 
 The **Step Sequencer** page has no button in the bar: open it with the **SEQ ▸** label on the Main Panel rail.
@@ -197,6 +197,9 @@ On the right of the OLED, a real-time spectral curve plots the interpolated 6/12
 
 - **Click and drag horizontally** across the filter canvas to sweep **Filter Cutoff** (`20 Hz – 20 kHz` logarithmic).
 - **Click and drag vertically** across the filter canvas to adjust **Resonance** (`0% – 95%`).
+- **ON / OFF** (display header) — switches the part's filter on or off (bypass; the curve turns grey), like ACTIVE / BYPASS on the VOICE page.
+- **Double-click** on the curve (or the spectrum) — picks two random filter types for Frame A and Frame B; cutoff, resonance, morph, drive and poles stay.
+- **UNDO** — brings back the preset's original filter with all its settings (types, cutoff, resonance, morph, drive, poles, ON / OFF), as it was when the preset was loaded or last saved.
 - **SPECTRUM** (button in the display header) — switches the canvas to the preset's **spectrum** (top, log frequency, amber ticks on the note's harmonics, dashed centroid) and **harmonics 1–32** (bottom bars, odd amber / even cyan): one note rendered offline through the whole preset, as in PRESET GEN › SPECTRUM & HARMONICS (same analysis note). The header shows note, f0 and centroid. It re-analyses by itself shortly after a sound parameter changes; while the ENV knobs move the AMP envelope still appears, then the spectrum returns. Dragging is off in this view; click SPECTRUM again for the filter curve. The choice is remembered. Desktop app only.
 
 ### Parameter Knobs & MIDI A–P Knobs
@@ -426,7 +429,8 @@ So the **BASE** is the level you get with the controller fully up, and turning t
 **TEMPLATES…** (in the FX chain banner) saves the current preset's FX setup under a name of your choice and applies it to other presets, as on the Emulator X3:
 
 - A template holds the Master FX 1 / 2 sends, both insert FX slots (type, on / off, mix, parameters), AMP & LIMITER, and the **controllers** assigned to them (sends, insert mix and parameter cords, scale or additive).
-- **SAVE CURRENT** stores the settings under the typed name (an existing name is updated). Click a template to select it (its name fills the field), **APPLY TO CH** (or double-click) replaces the part's FX settings and FX controllers; the other matrix cords stay. **DELETE** asks for a second click.
+- **SAVE CURRENT** stores the settings under the typed name (an existing name asks for a second click, then is overwritten). Click a template to select it (its name fills the field), **APPLY TO CH** (or double-click) replaces the part's FX settings and FX controllers; the other matrix cords stay. **DELETE** asks for a second click.
+- **OVERWRITE** replaces the selected template with the part's current settings, keeping its name and DEFAULT mark; it asks for a second click. The template last applied or saved on the part is already selected when the window opens: apply, edit, **TEMPLATES… → OVERWRITE → CONFIRM OVERWRITE**.
 - **SET DEFAULT** marks the selected template (★ DEFAULT, one at a time): the **PRESET GENERATOR** applies it to every preset it creates, in place of its own FX and FX controllers. **UNSET DEFAULT** lets the generator pick FX again.
 - Templates are kept in `templates.json` in the data folder and are available to every preset and bank.
 
@@ -488,7 +492,12 @@ The same 24 cords can be edited in three views (buttons in the page header; the 
 
 ### Matrix Templates
 
-**TEMPLATES…** on the Modulation Matrix page works the same way for the whole matrix: save the 24 cords (cord-to-cord included) under a name, and apply them to another preset (the preset's matrix is replaced).
+**TEMPLATES…** on the Modulation Matrix page saves the 24 cords (cord-to-cord included) under a name, to reuse them as **modulation blocks**:
+
+- **ADD TO CH** (or double-click) adds the template's cords to the preset's free slots; the existing cords stay, so several templates can be stacked. Cord-to-cord links follow their cord to its new slot, and a cord the preset already has (same source, destination and amount) is not doubled.
+- If the free slots are not enough, nothing is added and a message says how many are needed.
+- To load a template alone, press **CLEAR MATRIX** first.
+- **SAVE CURRENT** and **OVERWRITE** store **all** the cords of the matrix. To edit a block: **CLEAR MATRIX**, ADD it, change it, **OVERWRITE**.
 
 ### How Cord-to-Cord Modulation Works
 Any slot can modulate the **depth (`Amount`) of another slot**. For example:
@@ -649,7 +658,13 @@ Full reference: [`docs/DRUM_MACHINE.md`](docs/DRUM_MACHINE.md).
 
 ## 14. MIDI Settings, MIDI Learn & Default CC Chart
 
-Open **MIDI** to connect hardware MIDI keyboards, sequencers, or virtual MIDI ports (such as loopMIDI or IAC Driver):
+Open **MIDI** to connect hardware MIDI keyboards, sequencers, or virtual MIDI ports (such as loopMIDI or IAC Driver). The page has three tabs (the last one used is remembered):
+
+- **MIDI SETTINGS** — input port, clock, 16-channel activity and the Live MIDI Monitor.
+- **MIDI CC** — CC mapping and MIDI Learn of `MIDI A–P`, **SEQ ARM** and **DRUM PLAY**.
+- **KEYBOARD SPLIT** — see [Keyboard Split](#keyboard-split).
+
+Controls:
 
 - **MIDI Input Device**: Select an input and click **REFRESH PORTS** if you connect a device after startup. The port is saved (`device_config.json`) and reconnected by name at the next launch.
 - **16-Channel Multitimbral Receive**: By default MIDI channels 1–16 drive `CH 01` – `CH 16`. Use the **IN** column of the [Mixer](#5-16-channel-part-mixer) to move a part to another MIDI channel or to [layer](#layers-several-parts-on-one-midi-in) several parts on one.
@@ -660,11 +675,15 @@ Open **MIDI** to connect hardware MIDI keyboards, sequencers, or virtual MIDI po
   2. Move any physical knob, fader, or encoder on your MIDI controller.
   3. SY.CORE Z-16 binds that CC number to the macro and saves it with your Multi-Setup.
 - **Per-channel macro values**: the CC ↔ macro binding is global, but the value moves only the parts listening to the MIDI channel the CC arrives on. A CC on MIDI channel 1 mapped to `MIDI K` changes `MIDI K` on the parts receiving channel 1 only; the other parts keep their own `MIDI K`. The on-screen `MIDI A–P` knobs and loading a Multi-Setup set the value on every part.
+- **SEQ ARM** and **DRUM PLAY** (below the macros): type a CC number or press **LEARN** and move a controller; **×** removes it. Each press (value ≥ 64) switches the state.
+  - **SEQ ARM** arms / disarms the SEQ button of the parts listening to the MIDI channel the CC arrives on (if any of them is armed, all go off). With TRIGGER **MANUAL** arming also starts the sequence, as the SEQ button does.
+  - **DRUM PLAY** starts / stops the Drum Machine; it is the same assignment as the right-click MIDI Learn on the DRUMS page (which also accepts a note).
+  - Both are global and saved (`drum_learn.json`). A CC assigned here no longer drives a macro or its standard function.
 - **EXPORT CC .JSON**: Saves all MIDI CC assignments and their routings as a JSON file.
 
 ### Keyboard Split
 
-The **KEYBOARD SPLIT** panel (MIDI page) divides one keyboard into up to **3 note ranges**, each playing its own parts:
+The **KEYBOARD SPLIT** tab (MIDI page) divides one keyboard into up to **3 note ranges**, each playing its own parts:
 
 - **SPLIT: ON / OFF** switches it. **KEYBOARD MIDI CH** is the keyboard's MIDI channel: its notes play by range instead of going to the parts' MIDI IN; its bend, wheel, aftertouch, sustain and CCs reach every split's parts. Other MIDI channels work as usual.
 - Each **SPLIT 1–3** has an on / off box, the **lowest** and **highest** note of its range, and the **parts** it plays (click 1–16, more than one = a layer). Ranges may overlap: a note in two ranges plays both. The bar above shows the ranges over the 128 notes.
@@ -687,6 +706,8 @@ The **KEYBOARD SPLIT** panel (MIDI page) divides one keyboard into up to **3 not
 | **CC #120 / CC #123** | All Sound Off / All Notes Off per part |
 | **Any CC mapped to `MIDI A–P`** | Macro value (default CC #20–#35) on the parts listening to that MIDI channel |
 | **CC assigned to SEQ DENSITY** | Live sequencer density (`0–127` → `0–100%`) |
+| **CC assigned to SEQ ARM** | Arms / disarms the SEQ of the parts listening to that MIDI channel (on each press, `≥ 64`) |
+| **CC assigned to DRUM PLAY** | Drum Machine PLAY / STOP (on each press, `≥ 64`) |
 | **Program Change (0–127)** | Loads a preset (with Bank Select) on every part listening to that MIDI channel whose **PC** box is ticked in the Mixer |
 | **MIDI Clock (`0xF8`)** | External BPM for tempo-synced LFOs; locks the sequencers when SEQ CLOCK = AUTO |
 | **Start / Continue / Stop** | Start (from step 1) / resume / stop the enabled sequencers in TRIGGER TRANSPORT |
