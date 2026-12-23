@@ -2,6 +2,10 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-24 · screenshots-fixes — Release workflow: Intel Mac
+
+- The macOS app (still universal) is built on GitHub's Intel machines: no Apple Silicon one was free.
+
 ## 2026-12-24 · screenshots-fixes — Default window size, intro text
 
 - KEYMAP & ZONES: the waveform panel no longer runs off the right edge at the default window size.

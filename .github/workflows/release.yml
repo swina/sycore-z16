@@ -101,7 +101,8 @@ jobs:
       matrix:
         include:
           - name: macOS
-            os: macos-latest
+            # Intel: GitHub often has no Apple Silicon machine free; the app is universal either way
+            os: macos-15-intel
             targets: aarch64-apple-darwin,x86_64-apple-darwin
             args: --target universal-apple-darwin --bundles dmg
           - name: Linux
