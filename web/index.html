@@ -1939,8 +1939,16 @@ select:focus, input:focus { border-color: var(--amber); }
 .dm-f b { color: var(--phosphor); min-width: 30px; }
 /* tools and footer on one line at the default window size */
 @media (max-width: 1300px) {
-  .dm-head-tools .hw-btn, .dm-footer .hw-btn { padding: 6px 7px; }
-  .dm-footer .dm-f input[type=range] { width: 60px; }
+  .dm-head-tools .hw-btn, .dm-footer .hw-btn { padding: 6px 6px; }
+  .dm-head-tools { gap: 4px; }
+  .dm-head-tools #dm-style { width: 98px; }
+  .dm-head-tools #dm-humanize { width: 44px !important; }
+  .dm-footer { gap: 6px; }
+  .dm-footer .dm-f input[type=range] { width: 48px; }
+  .dm-footer .dm-f input[type=number] { width: 38px; }
+  .dm-footer #dm-fill-kind { width: 100px; }
+  .dm-transport { gap: 5px; }
+  .dm-transport .hw-btn { padding: 6px 8px; }
 }
 .dm-seg { display: inline-flex; }
 .dm-seg button { font: 700 9px var(--font-mono); padding: 2px 6px; background: #0b1016; color: var(--text-1); border: 1px solid #26303c; cursor: pointer; }
