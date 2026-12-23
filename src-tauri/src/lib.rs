@@ -1585,6 +1585,26 @@ async fn bank_remove_preset(
     .map_err(|e| format!("Preset remove task failed: {}", e))?
 }
 
+/// Renames a preset in its bank, and the parts among `channels` that hold it.
+#[tauri::command]
+async fn bank_rename_preset(
+    state: State<'_, AppState>,
+    bank_id: String,
+    preset_index: usize,
+    name: String,
+    channels: Vec<usize>,
+) -> Result<FullRackState, String> {
+    let audio = Arc::clone(&state.audio);
+    let bank = Arc::clone(&state.bank);
+    let default_data_dir = state.default_data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<FullRackState, String> {
+        session::rename_bank_preset(&audio, &bank, &bank_id, preset_index, &name, &channels)?;
+        Ok(snapshot_rack_parts(&audio, &bank, &default_data_dir))
+    })
+    .await
+    .map_err(|e| format!("Preset rename task failed: {}", e))?
+}
+
 #[tauri::command]
 async fn bank_toggle_favorite(
     state: State<'_, AppState>,
@@ -2532,6 +2552,7 @@ pub fn run() {
             bank_delete,
             bank_save_channel_preset,
             bank_remove_preset,
+            bank_rename_preset,
             bank_toggle_favorite,
             bank_assign_category,
             bank_transfer_presets,

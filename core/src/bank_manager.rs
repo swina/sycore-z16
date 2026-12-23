@@ -703,6 +703,30 @@ impl BankManager {
         Ok(())
     }
 
+    /// Renames a preset in its bank (favorites follow) and returns the old name. Names are unique in
+    /// a bank: saving finds the preset to overwrite by name.
+    pub fn rename_preset(&mut self, bank_id: &str, preset_index: usize, new_name: &str) -> Result<String, String> {
+        let new_name = new_name.trim();
+        if new_name.is_empty() {
+            return Err("The preset needs a name".to_string());
+        }
+        let mut bank = self.read_bank_by_id(bank_id)?;
+        if bank.presets.iter().enumerate().any(|(i, p)| i != preset_index && p.name.eq_ignore_ascii_case(new_name)) {
+            return Err(format!("\"{new_name}\" is already in this bank"));
+        }
+        let preset = bank.presets.get_mut(preset_index).ok_or("Preset index out of range")?;
+        let old_name = std::mem::replace(&mut preset.name, new_name.to_string());
+        self.write_bank(&bank)?;
+        let mut favs = self.load_favorites();
+        if let Some(f) = favs.get_mut(&bank.id).and_then(|l| l.iter_mut().find(|f| f.eq_ignore_ascii_case(&old_name))) {
+            *f = new_name.to_string();
+            if let Ok(json) = serde_json::to_string_pretty(&favs) {
+                let _ = write_atomic(&self.favorites_path(), json);
+            }
+        }
+        Ok(old_name)
+    }
+
     /// Moves (or copies, `keep_in_source`) presets from one bank to another. A name already in
     /// the target gets " (2)", " (3)"...; favorites follow the moved presets. Sample paths stay
     /// valid (relative to the banks folder; made absolute if the banks are in different

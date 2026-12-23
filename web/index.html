@@ -2061,9 +2061,10 @@ select:focus, input:focus { border-color: var(--amber); }
 /* preset list columns: check, favorite, PC, name, category, type, zones */
 #modal-preset-list .modal-row-left { display: grid; grid-template-columns: 16px 20px 58px minmax(0, 1fr) 150px 62px 56px; align-items: center; gap: 10px; }
 #modal-preset-list .modal-row-left > * { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#modal-preset-list .modal-row-actions { width: 104px; justify-content: flex-end; }
+#modal-preset-list .modal-row-actions { width: 136px; justify-content: flex-end; }
 #view-banks .preset-cols { position: sticky; top: 0; z-index: 1; padding: 6px 10px; background: #0f151d; border-bottom-color: #2b3848; font-size: 11px; color: var(--text-1); }
 #view-banks .preset-cols:hover { background: #0f151d; }
+#modal-preset-list input.preset-rename { width: 100%; padding: 4px 7px; font-size: 13px; }
 .preset-cat { color: var(--cyan); }
 #modal-preset-list .src-tag { justify-self: start; }
 .preset-zones { font-size: 12px; text-align: right; color: var(--text-1); }
@@ -8588,7 +8589,37 @@ select:focus, input:focus { border-color: var(--amber); }
     });
   }
 
+  // Preset being renamed in the list: { idx, name } or null
+  let presetRename = null;
+
+  async function doRenamePreset() {
+    const { idx, name } = presetRename;
+    const bankId = rackState.active_bank_id;
+    const old = rackState.presets[idx]?.name;
+    const wanted = name.trim();
+    if (!wanted) { showToast('Type a name for the preset', true); return; }
+    if (wanted === old) { presetRename = null; renderBankManagerModal(); return; }
+    // the parts this preset was loaded on take the new name too
+    const channels = rackState.channels.map((c, i) => i).filter((i) => activePresetIdx[i] === idx && rackState.channels[i].program.name === old);
+    if (IS_TAURI) {
+      try {
+        rackState = await invoke('bank_rename_preset', { bankId, presetIndex: idx, name: wanted, channels });
+      } catch (err) { showToast(String(err), true); return; } // still open: the name can be corrected
+    } else {
+      const presets = previewBanks[bankId].presets;
+      if (presets.some((p, i) => i !== idx && p.name.toLowerCase() === wanted.toLowerCase())) { showToast(`"${wanted}" is already in this bank`, true); return; }
+      presets[idx].name = wanted;
+      channels.forEach((i) => { rackState.channels[i].program.name = wanted; });
+      syncPreviewBanksToRackState(bankId);
+    }
+    presetRename = null;
+    renderBankManagerModal();
+    syncMainPanel();
+    showToast(`Renamed "${old}" to "${wanted}"`);
+  }
+
   function resetBankFilterAndSelection() {
+    presetRename = null;
     bankFilterQuery = '';
     bankFilterCat = '__all__';
     bankFilterSrc = '__all__';
@@ -8757,23 +8788,51 @@ select:focus, input:focus { border-color: var(--amber); }
         <div class="modal-row-actions"></div>
       </div>` + filtered.map((pr) => {
       const checked = bankSelectedIndices.has(pr.index);
+      const renaming = presetRename !== null && presetRename.idx === pr.index;
       return `
       <div class="modal-row${checked ? ' selected' : ''}" data-row-pidx="${pr.index}">
         <label class="modal-row-left" style="cursor:pointer;">
           <input type="checkbox" class="bank-pr-chk" data-chk-pidx="${pr.index}" ${checked ? 'checked' : ''} />
           <button type="button" class="fav-btn${pr.favorite ? ' on' : ''}" data-fav-pidx="${pr.index}" title="${pr.favorite ? 'Remove from favorites' : 'Add to favorites'}">${pr.favorite ? '&#9733;' : '&#9734;'}</button>
           <span style="color:var(--amber);">${String(pr.index).padStart(3, '0')}</span>
-          <span style="color:var(--text-0);" title="${escapeHtml(pr.name)}">${escapeHtml(pr.name)}</span>
+          ${renaming
+            ? `<input type="text" class="preset-rename" value="${escapeHtml(presetRename.name)}" aria-label="New name of the preset" autocomplete="off" />`
+            : `<span style="color:var(--text-0);" title="${escapeHtml(pr.name)}">${escapeHtml(pr.name)}</span>`}
           <span class="preset-cat" title="${escapeHtml(pr.category || 'User')}">${escapeHtml(pr.category || 'User')}</span>
           <span class="src-tag src-${presetSourceOf(pr)}">${(PRESET_SOURCES.find(([k]) => k === presetSourceOf(pr)) || ['', ''])[1].toUpperCase()}</span>
           <span class="preset-zones">${pr.zone_count > 0 ? pr.zone_count : ''}</span>
         </label>
         <div class="modal-row-actions">
-          <button class="hw-btn phosphor" data-pidx="${pr.index}" style="padding:3px 9px;">LOAD</button>
-          <button class="hw-btn danger" data-del-pidx="${pr.index}" title="Remove preset from bank" style="padding:3px 7px;">&times;</button>
+          ${renaming
+            ? `<button class="hw-btn phosphor" data-rename-ok style="padding:3px 9px;">OK</button>
+          <button class="hw-btn" data-rename-cancel style="padding:3px 7px;">CANCEL</button>`
+            : `<button class="hw-btn phosphor" data-pidx="${pr.index}" style="padding:3px 9px;">LOAD</button>
+          <button class="hw-btn" data-ren-pidx="${pr.index}" title="Rename" aria-label="Rename" style="padding:3px 7px;">&#9998;</button>
+          <button class="hw-btn danger" data-del-pidx="${pr.index}" title="Remove preset from bank" style="padding:3px 7px;">&times;</button>`}
         </div>
       </div>`;
     }).join('');
+
+    list.querySelectorAll('[data-ren-pidx]').forEach((btn) => btn.addEventListener('click', () => {
+      const idx = parseInt(btn.dataset.renPidx, 10);
+      const top = list.scrollTop;
+      presetRename = { idx, name: rackState.presets[idx].name };
+      renderBankManagerModal();
+      list.scrollTop = top;
+      const inp = list.querySelector('.preset-rename');
+      if (inp) { inp.focus({ preventScroll: true }); inp.select(); }
+    }));
+    const renameInp = list.querySelector('.preset-rename');
+    if (renameInp) {
+      const cancel = () => { presetRename = null; renderBankManagerModal(); };
+      renameInp.addEventListener('input', () => { presetRename.name = renameInp.value; });
+      renameInp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') doRenamePreset();
+        if (e.key === 'Escape') cancel();
+      });
+      list.querySelector('[data-rename-ok]').addEventListener('click', doRenamePreset);
+      list.querySelector('[data-rename-cancel]').addEventListener('click', cancel);
+    }
 
     list.querySelectorAll('.bank-pr-chk').forEach((chk) => {
       chk.addEventListener('click', (e) => {
@@ -8846,6 +8905,7 @@ select:focus, input:focus { border-color: var(--amber); }
     list.querySelectorAll('button[data-del-pidx]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const pidx = parseInt(btn.dataset.delPidx, 10);
+        presetRename = null;
         const bankId = rackState.active_bank_id;
         bankSelectedIndices.clear();
         if (IS_TAURI) {
@@ -8882,6 +8942,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
   function prepareLoaderView(chIdx) {
     setBankTab('presets');
+    presetRename = null;
     loaderTargetCh = chIdx;
     document.getElementById('bank-new-bar').classList.remove('open');
     document.getElementById('bank-del-confirm-bar').classList.remove('open');

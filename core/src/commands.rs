@@ -310,6 +310,16 @@ mod tests {
         assert_ne!(sb["active_bank_id"], id);
         assert!(sb["banks"].as_array().unwrap().iter().any(|x| x["id"] == id));
         assert_eq!(last_bank(), app_bank, "the app's current bank changed");
+        call(&a, "bank_toggle_favorite", json!({ "bankId": id, "presetIndex": 0 })).unwrap();
+        let rename = |i: usize, name: &str| call(&a, "bank_rename_preset", json!({ "bankId": id, "presetIndex": i, "name": name, "channels": [0, 1] }));
+        let other = call(&a, "get_full_state", json!({})).unwrap()["channels"][1]["program"]["name"].clone();
+        let s = rename(0, " Renamed ").unwrap();
+        assert_eq!((&s["presets"][0]["name"], &s["presets"][0]["favorite"], s["presets"].as_array().unwrap().len()), (&json!("Renamed"), &json!(true), 1));
+        assert_eq!((&s["channels"][0]["program"]["name"], &s["channels"][1]["program"]["name"]), (&json!("Renamed"), &other));
+        let save = json!({ "channel": 0, "bankId": id, "presetName": "Second", "collectSamples": false, "category": "Lead" });
+        call(&a, "bank_save_channel_preset", save).unwrap();
+        assert!(rename(1, "renamed").is_err() && rename(1, "  ").is_err() && rename(9, "X").is_err());
+        rename(1, "SECOND").unwrap();
         call(&a, "bank_category_add", json!({ "name": "From A" })).unwrap();
         let s = call(&b, "bank_category_add", json!({ "name": "From B" })).unwrap();
         assert!(s["categories"].as_array().unwrap().contains(&json!("From A")));

@@ -567,6 +567,7 @@ Click **BANKS & PRESETS** (or the OLED preset title) to open the page. It has tw
 - Search, filters, multi-selection, **ASSIGN CAT**, **MOVE** / **COPY**: see below.
 - The list has a column each for Program Change number, name, category, type (Synth, E4B, SF2, SFZ, WAV) and number of zones.
 - **LOAD**, or double-click a row, loads the preset.
+- **✎** renames the preset: type the name, **Enter** or **OK** (**Esc** cancels). Favorites and the parts it is loaded on follow the new name. Two presets of a bank cannot have the same name.
 
 ### BANKS tab
 - **YOUR BANKS**: click a bank to use it. It becomes the active bank, and the operations beside the list act on it. **+ NEW EMPTY BANK** adds one.

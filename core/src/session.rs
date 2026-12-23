@@ -175,6 +175,26 @@ pub fn zone_waveform(audio: &EngineCore, channel: usize, zone: usize, bins: usiz
     Some(waveform(&sample, bins))
 }
 
+/// Renames a bank preset and, among `channels`, the parts that hold it: their next SAVE then
+/// overwrites the renamed preset instead of adding the old name again.
+pub fn rename_bank_preset(
+    audio: &EngineCore,
+    bank: &Mutex<BankManager>,
+    bank_id: &str,
+    preset_index: usize,
+    new_name: &str,
+    channels: &[usize],
+) -> Result<(), String> {
+    let old = lock_unpoisoned(bank).rename_preset(bank_id, preset_index, new_name)?;
+    let mut chs = lock_unpoisoned(&audio.shadow_channels);
+    for &c in channels {
+        if let Some(ch) = chs.get_mut(c).filter(|ch| ch.program.name == old) {
+            ch.program.name = new_name.trim().to_string();
+        }
+    }
+    Ok(())
+}
+
 /// Puts a program on a channel exactly as it is.
 fn put_channel_program(audio: &EngineCore, channel: usize, program: &ChannelProgram) {
     {

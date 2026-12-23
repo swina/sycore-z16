@@ -2,6 +2,10 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-24 · screenshots-fixes — Rename a preset
+
+- **✎** in the preset list. Before, the only way was to save under a new name and delete the old preset.
+
 ## 2026-12-24 · screenshots-fixes — Release workflow: Intel Mac
 
 - The macOS app (still universal) is built on GitHub's Intel machines: no Apple Silicon one was free.

@@ -144,6 +144,11 @@ fn run(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> Result<Opt
             bank().remove_preset_from_bank(&arg::<String>(a, "bankId")?, arg(a, "presetIndex")?)?;
             rack()?
         }
+        "bank_rename_preset" => {
+            let (id, name, chs): (String, String, Vec<usize>) = (arg(a, "bankId")?, arg(a, "name")?, arg(a, "channels")?);
+            session::rename_bank_preset(core, &inst.bank, &id, arg(a, "presetIndex")?, &name, &chs)?;
+            rack()?
+        }
         "bank_toggle_favorite" => {
             bank().toggle_favorite(&arg::<String>(a, "bankId")?, arg(a, "presetIndex")?)?;
             rack()?
