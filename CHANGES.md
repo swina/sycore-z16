@@ -2,6 +2,33 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-23 · factory-sounds — Release workflow
+
+- Moving a tag before its release is published replaces the draft instead of adding a second one.
+
+## 2026-12-23 · factory-sounds — BANKS & PRESETS in two tabs, page bar
+
+- **PRESETS**: bank, search and filters, assign / move / copy, list. **BANKS**: list of the banks and
+  what acts on them, imports, categories, data folder. The preset list has columns for category, type
+  and zones. Larger text. After an import the PRESETS tab opens.
+- Importing a sound pack opens a window that asks for the name of the new bank (it was an easily missed
+  field); creating one has its own window too.
+- The page bar fits down to the smallest window (1180 px): OUTPUT & BUS MATRIX covered MIDI below about
+  1270 px, and always in the plugin. The button is now **OUTPUT & BUS**.
+- Preset generator: two menu entries no longer name another maker's instrument.
+
+## 2026-12-23 · factory-sounds — Manual: Modulation Matrix lists
+
+- The manual gave 25 sources and 33 destinations; they are 33 and 74. The missing ones are listed.
+
+## 2026-12-23 · factory-sounds — Sounds and drums ready at the first start
+
+- A new installation (app or plugin) starts with the factory pack as a bank, already selected
+  (`core/src/factory.rs`; the pack is inside the program). Once: if you delete it, it doesn't come back.
+- With no saved session, part 10 holds the **Z16 Synth Kit**, so the Drum Machine sounds at the first
+  PLAY; the same for every new plugin instance. No recordings: the kit is synthesized by Z-16.
+- The kit's WAV files are written only when they change, so instances don't disturb each other.
+
 ## 2026-12-23 · main — Link to the manual
 
 - **User manual** on the intro screen and **MANUAL ↗** in the page bar (app and plugin) open the

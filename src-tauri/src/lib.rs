@@ -4,7 +4,7 @@ mod midi_router;
 
 use z16_core::shared_file::SharedLists;
 use z16_core::{
-    analyzer, bank_manager, drum_kit, drum_machine, e4b_importer, keyboard_split, lock_unpoisoned,
+    analyzer, bank_manager, drum_kit, drum_machine, e4b_importer, factory, keyboard_split, lock_unpoisoned,
     modulation_matrix, sequencer, session, sf2_importer, voice_engine, zplane_filter,
 };
 
@@ -17,7 +17,7 @@ use drum_machine::DrumConfig;
 use keyboard_split::KeyboardSplit;
 use session::{
     apply_channel_program, apply_drum, apply_keyboard_split, apply_loaded_preset, apply_multi_setup,
-    current_session_json, load_configured_data_dir, sanitize_split, snapshot_rack_parts, ChannelSnapshot,
+    current_session_json, sanitize_split, snapshot_rack_parts, ChannelSnapshot,
     FullRackState, StorageConfig, DRUM_FILE,
     DRUM_LEARN_FILE, KEYBOARD_SPLIT_FILE, LAST_SESSION_FILE,
 };
@@ -246,7 +246,7 @@ async fn drum_synth_kit(state: State<'_, AppState>, part: usize) -> Result<Chann
     }
     let cfg = lock_unpoisoned(&state.drum).clone();
     let notes: [u8; drum_machine::DM_TRACKS] = std::array::from_fn(|i| cfg.tracks[i].note);
-    let dir = state.default_data_dir.join("kits").join(drum_kit::SYNTH_KIT_NAME);
+    let dir = drum_kit::synth_kit_dir(&state.default_data_dir);
     let zones = tauri::async_runtime::spawn_blocking(move || drum_kit::build_synth_kit(&dir, &notes))
         .await
         .map_err(|e| format!("Kit task failed: {}", e))??;
@@ -2319,9 +2319,8 @@ pub fn run() {
                     .app_data_dir()
                     .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join("emu_x3_data")),
             );
-            let active_data_dir = load_configured_data_dir(&default_data_dir);
             let initial_cpu_cfg = load_audio_cpu_config(&default_data_dir);
-            let bank = Arc::new(Mutex::new(BankManager::new(active_data_dir)));
+            let bank = Arc::new(Mutex::new(factory::open_banks(&default_data_dir)));
             let initial_channels = lock_unpoisoned(&bank).build_initial_channels();
             let audio = Arc::new(AudioEngine::new(initial_channels, initial_cpu_cfg));
 
@@ -2379,6 +2378,8 @@ pub fn run() {
                     Ok(setup) => apply_multi_setup(&audio, setup),
                     Err(e) => eprintln!("Could not restore last session: {}", e),
                 }
+            } else {
+                factory::load_default_kit(&audio, &default_data_dir);
             }
             let audio_save = Arc::clone(&audio);
             let session_dir = default_data_dir.clone();

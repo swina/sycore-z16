@@ -83,4 +83,4 @@ The Windows setup (app, VST3, CLAP) and the release files for every system: see 
 
 ### Factory Sounds Pack
 
-Download and upload in Z-16 [Factory Sounds Pack](packs/Z-16_Factory_2026.z16).
+49 presets without samples, installed as a bank at the first start. To import it again: [Z-16_Factory_2026.z16](packs/Z-16_Factory_2026.z16).

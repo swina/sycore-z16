@@ -8,7 +8,7 @@
 | Windows, plugins only | `…-windows-x64-plugins.zip`: copy by hand to `C:\Program Files\Common Files\VST3` and `…\CLAP` |
 | **macOS** (Apple Silicon and Intel), *experimental* | `…-macos-universal.dmg`: app |
 | **Linux** (64-bit), *experimental* | `…-linux-x64.AppImage` or `….deb`: app |
-| Sounds | `Z-16_Factory_2026.z16`: import it from *Banks & Presets* |
+| Sounds | `Z-16_Factory_2026.z16`: already inside the program; only needed to import it again from *Banks & Presets* |
 
 The macOS and Linux versions are built and pass the engine tests, but nobody has tried them on a real computer yet: reports are welcome in *Issues*.
 

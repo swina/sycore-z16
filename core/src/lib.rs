@@ -13,6 +13,7 @@ pub mod commands_files;
 pub mod drum_kit;
 pub mod drum_machine;
 pub mod e4b_importer;
+pub mod factory;
 pub mod host;
 pub mod keyboard_split;
 pub mod manual;

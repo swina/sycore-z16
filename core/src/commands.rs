@@ -296,6 +296,8 @@ mod tests {
         let dir = std::env::temp_dir().join("sycore_commands_files_test");
         let _ = std::fs::remove_dir_all(&dir);
         let (a, b) = (HostInstance::new(&dir), HostInstance::new(&dir));
+        let last_bank = || std::fs::read_to_string(dir.join("last_bank.json")).unwrap();
+        let app_bank = last_bank();
         let file = Ui(Some(dir.join("out.json")));
         let call = |i: &HostInstance, cmd: &str, args: Value| dispatch(i, &file, cmd, &args);
 
@@ -307,7 +309,7 @@ mod tests {
         let sb = call(&b, "get_full_state", json!({})).unwrap();
         assert_ne!(sb["active_bank_id"], id);
         assert!(sb["banks"].as_array().unwrap().iter().any(|x| x["id"] == id));
-        assert!(!dir.join("last_bank.json").exists(), "the app's current bank changed");
+        assert_eq!(last_bank(), app_bank, "the app's current bank changed");
         call(&a, "bank_category_add", json!({ "name": "From A" })).unwrap();
         let s = call(&b, "bank_category_add", json!({ "name": "From B" })).unwrap();
         assert!(s["categories"].as_array().unwrap().contains(&json!("From A")));

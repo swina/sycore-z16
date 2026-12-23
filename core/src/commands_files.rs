@@ -449,7 +449,7 @@ fn run(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> Result<Opt
                 return Err("Invalid part".to_string());
             }
             let notes = drum_notes(inst);
-            let zones = drum_kit::build_synth_kit(&inst.app_dir.join("kits").join(drum_kit::SYNTH_KIT_NAME), &notes)?;
+            let zones = drum_kit::build_synth_kit(&drum_kit::synth_kit_dir(&inst.app_dir), &notes)?;
             session::apply_channel_program(core, part, drum_kit::drum_program(drum_kit::SYNTH_KIT_NAME, zones));
             snapshot(part)?
         }

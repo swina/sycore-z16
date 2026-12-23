@@ -6,6 +6,7 @@ use crate::audio_engine::{AudioCommand, EngineCore, EngineRenderer, RenderConfig
 use crate::bank_manager::{BankManager, MultiSetup};
 use crate::drum_machine::{DmLearn, DrumConfig};
 use crate::e4b_importer::ParsedE4bBank;
+use crate::factory;
 use crate::keyboard_split::KeyboardSplit;
 use crate::lock_unpoisoned;
 use crate::midi_parser::MidiParser;
@@ -218,7 +219,7 @@ pub struct HostInstance {
 impl HostInstance {
     /// Factory presets on the parts, banks from the standalone app's data folder.
     pub fn new(app_dir: &Path) -> Self {
-        let mut bank = BankManager::new(session::load_configured_data_dir(app_dir));
+        let mut bank = factory::open_banks(app_dir);
         bank.remember_bank = false;
         let core = Arc::new(EngineCore::new(bank.build_initial_channels(), true));
         let bank = Arc::new(Mutex::new(bank));
@@ -255,6 +256,7 @@ impl HostInstance {
             stop,
             worker,
         };
+        factory::load_default_kit(&inst.core, app_dir);
         // the starter pattern must not play by itself as soon as the DAW does
         inst.set_drum(DrumConfig { follow_transport: false, ..DrumConfig::default() });
         inst
@@ -406,6 +408,19 @@ mod tests {
     }
 
     #[test]
+    fn a_new_instance_has_a_drum_kit() {
+        let dir = temp("kit");
+        let mut rig = Rig::new(&dir);
+        for note in crate::drum_machine::DM_TRACK_NOTES {
+            let out = rig.run(8, &[(0, [0x99, note, 110])]);
+            assert!(out.iter().any(|s| s.abs() > 0.01), "note {note} is silent");
+            rig.run(300, &[(0, [0x89, note, 0])]);
+        }
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_restored_state_is_the_saved_one() {
         let dir = temp("state");
         let mut a = Rig::new(&dir);
@@ -430,7 +445,7 @@ mod tests {
         assert_eq!(serde_json::to_string(&s).unwrap(), json);
         assert!(s.multi.channels[1].mix.seq_enabled);
         assert_eq!((s.multi.bpm, s.multi.macros[3].value, s.split.midi_in), (100.0, 0.25, 5));
-        assert_eq!(s.multi.channels[4].program.name, s.multi.channels[1].program.name);
+        assert_eq!(s.multi.channels[4].program.name, lock_unpoisoned(&b.bank).list_presets()[1].name);
         drop((a, b));
         let _ = std::fs::remove_dir_all(&dir);
     }
