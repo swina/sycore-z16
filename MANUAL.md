@@ -654,7 +654,7 @@ The generator favours an analog character: saw / square / sub oscillators with l
 
 The **DRUMS** page is a step-sequenced drum section: **11 tracks × 16 steps** (velocity, accent, ratchet, per-track length), **8 patterns A–H** with quantized switching, **Chain**, **Fill / Autofill**, **Stop@end**, **Repeater**, **Swing**, a **style generator** (20 styles, Simple / Complex), a **Euclidean** generator, **MIDI file import**, **presets** and **MIDI Learn**.
 
-- Each track plays a MIDI note on a part (default part 10, GM drum map), so the drums use the Z-16's parts, mixer, FX and outputs. **SYNTH KIT** builds the synthesized **Z16 Synth Kit** on the drum part; **⤓** loads your own sample per track.
+- Each track plays a MIDI note on a part (default part 10, GM drum map), so the drums use the Z-16's parts, mixer, FX and outputs. The synthesized **Z16 Synth Kit** is on part 10 at the first start (and in every new plugin instance); **SYNTH KIT** builds it again on the drum part; **⤓** loads your own sample per track.
 - It runs sample-accurate in the audio engine on the internal BPM or the external MIDI clock, and follows MIDI Start / Stop and the DAW transport.
 - The state is saved automatically; presets go in `drum_presets/`.
 
@@ -754,6 +754,10 @@ Open **AUDIO** to configure your studio audio interface:
 | **02** | **Formant Choir Pad** | Pad | Vocal `FORMNT AH` → `FORMNT EE` morphing choir, lush ensemble chorus & hall reverb |
 | **03** | **Analog Sub Bass** | Bass | Tight low-end `LP24` foundation with sub oscillator and punchy filter envelope |
 | **04** | **Metallic FM Keys** | Keys | Bell-like FM harmonics through `METL COMB` filter morph and stereo ping-pong delay |
+
+### Factory Pack (`Z-16 Factory 2026`)
+
+49 presets of pure synthesis, without samples. At the first start it is installed as a bank and selected. You can edit or delete it: it is not installed again. To get it back, use **IMPORT PACK** with `Z-16_Factory_2026.z16` (release page, or the *Factory Sounds* folder of the Windows installation).
 
 ### Persistent User Data Directory
 

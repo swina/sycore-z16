@@ -3,9 +3,10 @@
 
 use crate::drum_machine::{DmStep, DmSteps, DM_STEPS, DM_TRACKS, DM_TRACK_NOTES, DM_TRACK_NAMES};
 use crate::modulation_matrix::EnvParams;
+use crate::shared_file::write_atomic;
 use crate::voice_engine::{ChannelProgram, KeyZone, SampleBuffer};
 use std::f32::consts::TAU;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub const KIT_SR: u32 = 48000;
@@ -173,13 +174,25 @@ pub fn render_voice(role: usize) -> Vec<f32> {
     out
 }
 
-fn write_wav(path: &Path, data: &[f32]) -> Result<(), String> {
+/// Where the kit's WAV files are, in the standalone app's folder.
+pub fn synth_kit_dir(app_dir: &Path) -> PathBuf {
+    app_dir.join("kits").join(SYNTH_KIT_NAME)
+}
+
+/// Writes the file only if it changes: other instances may be reading it.
+fn write_wav(path: &Path, data: &[i16]) -> Result<(), String> {
     let spec = hound::WavSpec { channels: 1, sample_rate: KIT_SR, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
-    let mut w = hound::WavWriter::create(path, spec).map_err(|e| format!("WAV '{}': {}", path.display(), e))?;
+    let mut wav = std::io::Cursor::new(Vec::new());
+    let mut w = hound::WavWriter::new(&mut wav, spec).map_err(|e| e.to_string())?;
     for &v in data {
-        w.write_sample((v.clamp(-1.0, 1.0) * 32767.0) as i16).map_err(|e| e.to_string())?;
+        w.write_sample(v).map_err(|e| e.to_string())?;
     }
-    w.finalize().map_err(|e| e.to_string())
+    w.finalize().map_err(|e| e.to_string())?;
+    let wav = wav.into_inner();
+    if std::fs::read(path).is_ok_and(|old| old == wav) {
+        return Ok(());
+    }
+    write_atomic(path, wav).map_err(|e| format!("WAV '{}': {}", path.display(), e))
 }
 
 /// A drum-part preset: the key zones only play their note, the amp envelope lets one-shots ring
@@ -203,9 +216,11 @@ pub fn build_synth_kit(dir: &Path, notes: &[u8; DM_TRACKS]) -> Result<Vec<KeyZon
     std::fs::create_dir_all(dir).map_err(|e| format!("Kit folder: {}", e))?;
     let mut zones = Vec::with_capacity(DM_TRACKS);
     for role in 0..DM_TRACKS {
-        let data = render_voice(role);
+        let pcm: Vec<i16> = render_voice(role).iter().map(|v| (v.clamp(-1.0, 1.0) * 32767.0) as i16).collect();
         let file = dir.join(format!("{:02}_{}.wav", role + 1, DM_TRACK_NAMES[role].replace(' ', "_")));
-        write_wav(&file, &data)?;
+        write_wav(&file, &pcm)?;
+        // exactly what a saved session reads back from the file
+        let data = pcm.iter().map(|&v| v as f32 / 32768.0).collect();
         let buf = Arc::new(SampleBuffer::from_pcm(
             DM_TRACK_NAMES[role].to_string(),
             file.to_string_lossy().to_string(),

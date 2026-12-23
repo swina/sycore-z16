@@ -2,6 +2,14 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-23 · factory-sounds — Sounds and drums ready at the first start
+
+- A new installation (app or plugin) starts with the factory pack as a bank, already selected
+  (`core/src/factory.rs`; the pack is inside the program). Once: if you delete it, it doesn't come back.
+- With no saved session, part 10 holds the **Z16 Synth Kit**, so the Drum Machine sounds at the first
+  PLAY; the same for every new plugin instance. No recordings: the kit is synthesized by Z-16.
+- The kit's WAV files are written only when they change, so instances don't disturb each other.
+
 ## 2026-12-23 · main — Link to the manual
 
 - **User manual** on the intro screen and **MANUAL ↗** in the page bar (app and plugin) open the

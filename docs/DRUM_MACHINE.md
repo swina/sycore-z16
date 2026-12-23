@@ -37,7 +37,7 @@ Each track plays **one MIDI note on one part**. By default every track plays **p
 | Open HH | 46 | Tambourine | 54 |
 | Low Tom | 45 | | |
 
-- **SYNTH KIT** (header) builds the **Z16 Synth Kit** on the drum part: 11 synthesized one-shots (kick sweep, snare, 3-burst clap, metallic hats and cymbal, toms, rim, cowbell, tambourine). They are written as WAV files in `kits/Z16 Synth Kit/` in the data folder and played as one key zone per track. It's sound out of the box, and you can save it as a normal preset in a bank.
+- **SYNTH KIT** (header) builds the **Z16 Synth Kit** on the drum part: 11 synthesized one-shots (kick sweep, snare, 3-burst clap, metallic hats and cymbal, toms, rim, cowbell, tambourine). They are written as WAV files in `kits/Z16 Synth Kit/` in the data folder and played as one key zone per track. A new installation and every new plugin instance have it on part 10 already; the button puts it back. No recordings are used, so there are no sample licenses to respect. You can save it as a normal preset in a bank.
 - **⤓ (load)** on a track loads a WAV / FLAC as a key zone on that track's note in its part (a zone covering only that note is replaced). If the part held a synth preset, a drum kit preset is started there.
 - Each track's **part** (P1–P16) and **note** can be changed: put the kick on a part with a Drum/Perc synth preset, layer a track with a pad, and so on. Mixer level, pan, insert FX, aux sends and output buses of the parts all apply.
 - **TRANSP** (footer, −24…+48) is added to every track's note, to match how a kit is mapped.
