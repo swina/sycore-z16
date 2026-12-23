@@ -2047,6 +2047,15 @@ select:focus, input:focus { border-color: var(--amber); }
 #view-banks select, #view-banks input[type="text"] { font-family: var(--font-mono); font-size: 12px; }
 #view-banks .modal-row { font-size: 13px; padding: 7px 10px; }
 #view-banks .cat-tag, #view-banks .src-tag, #view-banks .zone-tag { font-size: 10px; }
+/* preset list columns: check, favorite, PC, name, category, type, zones */
+#modal-preset-list .modal-row-left { display: grid; grid-template-columns: 16px 20px 58px minmax(0, 1fr) 150px 62px 56px; align-items: center; gap: 10px; }
+#modal-preset-list .modal-row-left > * { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#modal-preset-list .modal-row-actions { width: 104px; justify-content: flex-end; }
+#view-banks .preset-cols { position: sticky; top: 0; z-index: 1; padding: 6px 10px; background: #0f151d; border-bottom-color: #2b3848; font-size: 11px; color: var(--text-1); }
+#view-banks .preset-cols:hover { background: #0f151d; }
+.preset-cat { color: var(--cyan); }
+#modal-preset-list .src-tag { justify-self: start; }
+.preset-zones { font-size: 12px; text-align: right; color: var(--text-1); }
 .bank-select-row { display: flex; align-items: center; gap: 10px; }
 #view-banks #sel-active-bank { flex: 1; min-width: 0; padding: 7px 9px; font-size: 14px; font-weight: 600; color: var(--amber-bright); }
 .bank-inline-box { display: none; align-items: center; gap: 6px; }
@@ -8702,18 +8711,22 @@ select:focus, input:focus { border-color: var(--amber); }
       return;
     }
 
-    list.innerHTML = filtered.map((pr) => {
+    list.innerHTML = `
+      <div class="modal-row preset-cols">
+        <div class="modal-row-left"><span></span><span></span><span>PC</span><span>PRESET</span><span>CATEGORY</span><span>TYPE</span><span style="text-align:right;">ZONES</span></div>
+        <div class="modal-row-actions"></div>
+      </div>` + filtered.map((pr) => {
       const checked = bankSelectedIndices.has(pr.index);
       return `
       <div class="modal-row${checked ? ' selected' : ''}" data-row-pidx="${pr.index}">
         <label class="modal-row-left" style="cursor:pointer;">
           <input type="checkbox" class="bank-pr-chk" data-chk-pidx="${pr.index}" ${checked ? 'checked' : ''} />
           <button type="button" class="fav-btn${pr.favorite ? ' on' : ''}" data-fav-pidx="${pr.index}" title="${pr.favorite ? 'Remove from favorites' : 'Add to favorites'}">${pr.favorite ? '&#9733;' : '&#9734;'}</button>
-          <span style="color:var(--amber);flex-shrink:0;">PC ${String(pr.index).padStart(3, '0')}</span>
-          <span style="color:var(--text-0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(pr.name)}</span>
-          <span class="cat-tag">${escapeHtml(pr.category || 'User')}</span>
+          <span style="color:var(--amber);">${String(pr.index).padStart(3, '0')}</span>
+          <span style="color:var(--text-0);" title="${escapeHtml(pr.name)}">${escapeHtml(pr.name)}</span>
+          <span class="preset-cat" title="${escapeHtml(pr.category || 'User')}">${escapeHtml(pr.category || 'User')}</span>
           <span class="src-tag src-${presetSourceOf(pr)}">${(PRESET_SOURCES.find(([k]) => k === presetSourceOf(pr)) || ['', ''])[1].toUpperCase()}</span>
-          ${pr.zone_count > 0 ? `<span class="zone-tag">${pr.zone_count}Z</span>` : ''}
+          <span class="preset-zones">${pr.zone_count > 0 ? pr.zone_count : ''}</span>
         </label>
         <div class="modal-row-actions">
           <button class="hw-btn phosphor" data-pidx="${pr.index}" style="padding:3px 9px;">LOAD</button>
