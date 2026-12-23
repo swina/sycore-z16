@@ -78,7 +78,9 @@ impl Default for HostClock {
 
 /// Frame of the next MIDI Clock pulse after `last_tick`, if it falls inside the block.
 fn next_tick(pos_beats: f64, tempo: f64, sr: f64, last_tick: i64, frames: usize) -> Option<(i64, usize)> {
-    let k = ((pos_beats * 24.0).ceil() as i64).max(last_tick.saturating_add(1));
+    // a position a hair past a pulse is that pulse (host rounding): else, when it falls between two
+    // blocks, neither would send it
+    let k = ((pos_beats * 24.0 - 1e-6).ceil() as i64).max(last_tick.saturating_add(1));
     let beats_ahead = k as f64 / 24.0 - pos_beats;
     let frame = (beats_ahead * 60.0 / tempo * sr).round().max(0.0) as usize;
     (frame < frames).then_some((k, frame))
@@ -363,6 +365,17 @@ mod tests {
         // mid-pulse position: the next pulse is the next 24th
         let (k, f) = next_tick(1.0 / 48.0, 120.0, 48000.0, 0, 2048).unwrap();
         assert_eq!((k, f), (1, 500));
+        // positions with rounding errors, pulses on the block edges: none is lost
+        for err in [-1e-9, 0.0, 1e-9] {
+            let (mut last, mut n) = (i64::MIN, 0);
+            for block in 0..96 {
+                let pos = block as f64 * 500.0 / 24_000.0 + err;
+                if let Some((k, _)) = next_tick(pos, 120.0, 48000.0, last, 500) {
+                    (last, n) = (k, n + 1);
+                }
+            }
+            assert_eq!(n, 48, "error {err}");
+        }
     }
 
     struct Rig {
