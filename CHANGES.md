@@ -2,6 +2,16 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-23 · factory-sounds — BANKS & PRESETS in two tabs, page bar
+
+- **PRESETS**: bank, search and filters, assign / move / copy, list. **BANKS**: list of the banks and
+  what acts on them, imports, categories, data folder. Larger text. After an import the PRESETS tab opens.
+- Importing a sound pack opens a window that asks for the name of the new bank (it was an easily missed
+  field); creating one has its own window too.
+- The page bar fits down to the smallest window (1180 px): OUTPUT & BUS MATRIX covered MIDI below about
+  1270 px, and always in the plugin. The button is now **OUTPUT & BUS**.
+- Preset generator: two menu entries no longer name another maker's instrument.
+
 ## 2026-12-23 · factory-sounds — Manual: Modulation Matrix lists
 
 - The manual gave 25 sources and 33 destinations; they are 33 and 74. The missing ones are listed.

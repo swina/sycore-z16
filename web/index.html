@@ -430,6 +430,11 @@ html, body {
   color: var(--amber-bright);
   box-shadow: inset 0 0 8px rgba(255, 159, 28, 0.2);
 }
+/* the 13 buttons side by side down to the smallest window (1180 px) */
+@media (max-width: 1300px) {
+  .nav-btns, .nav-right { gap: 3px; }
+  .nav-btn { padding: 5px 6px; }
+}
 
 .nav-right {
   display: flex;
@@ -2035,31 +2040,60 @@ select:focus, input:focus { border-color: var(--amber); }
 .modal-row-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 .modal-row-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
 .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 9px 14px; border-top: 1px solid #252f3d; background: #0b0e13; }
-.bank-bar { display: flex; flex-direction: column; gap: 7px; padding: 9px 10px; background: #0a0e13; border: 1px solid #252f3d; border-radius: 3px; }
-.bank-bar-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.bank-bar-top select { flex: 1; min-width: 190px; font-family: var(--font-mono); font-size: 11px; color: var(--amber-bright); }
-.bank-inline-box { display: none; align-items: center; gap: 6px; padding-top: 6px; border-top: 1px solid #1d2632; }
+/* BANKS & PRESETS: two tabs */
+.bank-tab { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+#view-banks .hw-btn { font-size: 11px; }
+#view-banks .silk-lbl { font-size: 10px; text-align: left; }
+#view-banks select, #view-banks input[type="text"] { font-family: var(--font-mono); font-size: 12px; }
+#view-banks .modal-row { font-size: 13px; padding: 7px 10px; }
+#view-banks .cat-tag, #view-banks .src-tag, #view-banks .zone-tag { font-size: 10px; }
+.bank-select-row { display: flex; align-items: center; gap: 10px; }
+#view-banks #sel-active-bank { flex: 1; min-width: 0; padding: 7px 9px; font-size: 14px; font-weight: 600; color: var(--amber-bright); }
+.bank-inline-box { display: none; align-items: center; gap: 6px; }
 .bank-inline-box.open { display: flex; }
-.bank-inline-box input { flex: 1; }
-.bank-storage-row {
-  display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
-  padding-top: 6px; border-top: 1px solid #1b2430;
-}
-.bank-data-dir {
-  flex: 1; min-width: 180px;
-  font-family: var(--font-mono); font-size: 10px; color: var(--phosphor);
-  background: #05070a; border: 1px solid #222d3b; border-radius: 2px;
-  padding: 3px 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
+.bank-inline-box input { flex: 1; min-width: 0; }
 .bank-tools-grid { display: grid; grid-template-columns: 1fr 1.2fr; gap: 8px; }
 .bank-filter-bar, .bank-bulk-bar {
   display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-  padding: 7px 9px; background: #090d12; border: 1px solid #222c38; border-radius: 3px;
+  padding: 8px 9px; background: #090d12; border: 1px solid #222c38; border-radius: 3px;
 }
-.bank-filter-bar input[type="text"] { flex: 1; min-width: 165px; font-family: var(--font-mono); font-size: 11px; }
-.bank-filter-bar select { min-width: 155px; font-family: var(--font-mono); font-size: 11px; color: var(--phosphor); }
-.bank-bulk-bar select { flex: 1; min-width: 145px; font-family: var(--font-mono); font-size: 11px; color: var(--amber-bright); }
-.bank-filter-hint { font-family: var(--font-mono); font-size: 9px; color: var(--amber); letter-spacing: 0.04em; }
+.bank-filter-bar input[type="text"] { flex: 1; min-width: 165px; }
+.bank-filter-bar select { flex: 1; min-width: 130px; color: var(--phosphor); }
+.bank-bulk-bar select { flex: 1; min-width: 145px; color: var(--amber-bright); }
+.bank-filter-hint { font-family: var(--font-mono); font-size: 11px; color: var(--amber); }
+.bank-list-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-family: var(--font-mono); font-size: 11px; }
+.bank-admin { display: grid; grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.5fr); gap: 10px; flex: 1; min-height: 0; }
+.bank-admin-ops { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; }
+.bank-card { display: flex; flex-direction: column; gap: 9px; padding: 11px 12px; background: #0a0e13; border: 1px solid #252f3d; border-radius: 3px; }
+.bank-card-title { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--text-0); }
+.bank-card-title b { color: var(--amber-bright); }
+.bank-card-note { font-size: 12px; line-height: 1.45; color: var(--text-1); }
+.bank-btns { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.bank-check { display: flex; align-items: center; gap: 7px; cursor: pointer; font-size: 12px; color: var(--text-1); }
+.bank-list { flex: 1; min-height: 0; overflow-y: auto; background: #05070a; border: 1px solid #222c38; }
+.bank-list-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
+  padding: 9px 10px; background: none; border: none; border-bottom: 1px solid #18202a; cursor: pointer;
+  font-family: var(--font-mono); font-size: 13px; text-align: left; color: var(--text-0);
+}
+.bank-list-item:hover { background: #141a22; }
+.bank-list-item.active { background: rgba(255,159,28,0.12); color: var(--amber-bright); }
+.bank-list-item span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bank-list-item small { flex-shrink: 0; font-size: 11px; color: var(--text-1); }
+.bank-data-dir {
+  flex: 1; min-width: 180px;
+  font-family: var(--font-mono); font-size: 12px; color: var(--phosphor);
+  background: #05070a; border: 1px solid #222d3b; border-radius: 2px;
+  padding: 5px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pack-modal .modal-body { gap: 14px; padding: 16px; }
+.pack-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-0); }
+.pack-field input[type="text"] { padding: 9px 10px; font-family: var(--font-mono); font-size: 14px; }
+.pack-field em { font-style: normal; font-weight: 400; color: var(--text-1); }
+.pack-info { font-size: 13px; line-height: 1.5; color: var(--text-1); }
+.pack-info b { color: var(--text-0); }
+.pack-hint { min-height: 18px; font-size: 12px; line-height: 1.45; color: var(--text-1); }
+.pack-hint.warn { color: var(--amber-bright); }
 .cat-tag {
   font-size: 9px; padding: 1px 6px; border: 1px solid #2b3848; border-radius: 2px;
   color: var(--cyan); background: rgba(56,189,248,0.08); flex-shrink: 0;
@@ -2098,7 +2132,6 @@ select:focus, input:focus { border-color: var(--amber); }
 .fav-btn:hover { color: var(--amber-bright); }
 .fav-btn.on { color: var(--amber-bright); text-shadow: 0 0 6px rgba(255, 159, 28, 0.75); }
 #btn-bank-fav-filter.active { color: var(--amber-bright); border-color: var(--amber); }
-#sel-bank-src-filter { min-width: 130px; }
 .src-tag { font-size: 9px; padding: 1px 5px; border: 1px solid #3a3a3a; border-radius: 2px; flex-shrink: 0; letter-spacing: 0.5px; }
 .src-tag.src-synth { color: var(--phosphor); border-color: var(--phosphor-dim); }
 .src-tag.src-e4b { color: var(--amber); border-color: rgba(245,158,11,0.45); }
@@ -2651,7 +2684,7 @@ select:focus, input:focus { border-color: var(--amber); }
         <button id="btn-nav-banks" class="nav-btn" data-page="banks" title="Banks &amp; Presets: load a preset into the current MIDI CH">BANKS &amp; PRESETS</button>
         <button id="btn-part-mixer" class="nav-btn" data-page="mixer">MIXER</button>
         <button class="nav-btn" data-page="keymap">KEYMAP &amp; ZONES</button>
-        <button class="nav-btn" data-page="routing">OUTPUT &amp; BUS MATRIX</button>
+        <button class="nav-btn" data-page="routing" title="Output &amp; Bus Matrix">OUTPUT &amp; BUS</button>
       </div>
       <div class="nav-right">
         <button class="nav-btn" data-page="midi" title="MIDI Settings &amp; CC Macro Mapping">MIDI</button>
@@ -3662,81 +3695,23 @@ select:focus, input:focus { border-color: var(--amber); }
       <section id="view-banks" class="page-view">
         <div class="panel-box" style="flex:1;min-height:0;display:flex;flex-direction:column;">
           <div class="panel-head">
-            <span id="modal-loader-title" class="panel-title">BANK &amp; PRESET MANAGER — CH 01</span>
-            <button id="btn-close-loader" class="hw-btn" style="padding:3px 9px;">BACK</button>
+            <div style="display:flex;align-items:center;gap:14px;">
+              <div class="midi-tabs" role="tablist">
+                <button class="hw-btn" role="tab" data-bank-tab="presets">PRESETS</button>
+                <button class="hw-btn" role="tab" data-bank-tab="banks">BANKS</button>
+              </div>
+              <span id="modal-loader-title" class="panel-title">LOADS ONTO CH 01</span>
+            </div>
+            <button id="btn-close-loader" class="hw-btn" style="padding:4px 10px;">BACK</button>
           </div>
         <div class="modal-body" style="padding:10px 12px;">
-          <div class="bank-bar">
-            <div class="silk-lbl" style="text-align:left;">ACTIVE PRESET BANK (MIDI PROGRAM CHANGE MAP)</div>
-            <div class="bank-bar-top">
-              <select id="sel-active-bank"></select>
-              <button id="btn-bank-new" class="hw-btn phosphor">+ NEW BANK</button>
-              <button id="btn-bank-cat-mgr" class="hw-btn">CATEGORIES</button>
-              <button id="btn-bank-import" class="hw-btn">IMPORT BANK</button>
-              <button id="btn-bank-merge-json" class="hw-btn">MERGE .JSON</button>
-              <button id="btn-bank-export" class="hw-btn active">EXPORT BANK</button>
-              <button id="btn-bank-export-compact" class="hw-btn" title="Export the Program Change list as JSON [{ category, no, name, msb, lsb, bank, program }]">EXPORT LIST</button>
-              <button id="btn-bank-pack-create" class="hw-btn phosphor" title="Build a ready-to-share .z16 sound pack (bank + all samples in one zip)">CREATE PACK</button>
-              <button id="btn-bank-pack-import" class="hw-btn phosphor" title="Import a .z16 sound pack as a new bank">IMPORT PACK</button>
-              <button id="btn-bank-delete" class="hw-btn danger">DEL BANK</button>
-            </div>
-            <div id="bank-pack-create-bar" class="bank-inline-box">
-              <span class="silk-lbl" style="text-align:left;white-space:nowrap;">NEW PACK</span>
-              <input id="inp-pack-name" type="text" placeholder="Pack name" style="flex:1.2;" />
-              <input id="inp-pack-author" type="text" placeholder="Author (optional)" style="flex:0.8;" />
-              <input id="inp-pack-desc" type="text" placeholder="Description (optional)" style="flex:1.6;" />
-              <button id="btn-pack-create-ok" class="hw-btn phosphor">SAVE .Z16</button>
-              <button id="btn-pack-create-cancel" class="hw-btn">CANCEL</button>
-            </div>
-            <div id="bank-pack-import-bar" class="bank-inline-box">
-              <span id="lbl-pack-import-info" class="mono" style="font-size:10px;color:var(--text-1);flex:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">—</span>
-              <input id="inp-pack-bank-name" type="text" placeholder="Bank name" style="flex:1;" />
-              <button id="btn-pack-import-ok" class="hw-btn phosphor">IMPORT</button>
-              <button id="btn-pack-import-cancel" class="hw-btn">CANCEL</button>
-            </div>
-            <div id="bank-new-bar" class="bank-inline-box">
-              <input id="inp-new-bank-name" type="text" placeholder="Enter new bank name (e.g. Vintage E4B Pads)..." />
-              <button id="btn-bank-new-ok" class="hw-btn phosphor">CREATE</button>
-              <button id="btn-bank-new-cancel" class="hw-btn">CANCEL</button>
-            </div>
-            <div id="bank-del-confirm-bar" class="bank-inline-box">
-              <span id="lbl-bank-del-confirm" class="mono" style="font-size:10px;color:#fca5a5;flex:1;">Delete selected bank?</span>
-              <button id="btn-bank-del-ok" class="hw-btn danger">CONFIRM DELETE</button>
-              <button id="btn-bank-del-cancel" class="hw-btn">CANCEL</button>
-            </div>
-            <div id="bank-cat-mgr-box" class="cat-mgr-box">
-              <div class="cat-mgr-add-row">
-                <span class="silk-lbl" style="text-align:left;white-space:nowrap;">CATEGORY MANAGER</span>
-                <input id="inp-cat-new" type="text" placeholder="New category name (e.g. Synthwave, Ethnic, Vox)..." autocomplete="off" />
-                <button id="btn-cat-add" class="hw-btn phosphor" style="padding:3px 9px;">+ ADD</button>
-                <button id="btn-cat-mgr-close" class="hw-btn" style="padding:3px 8px;">DONE</button>
-              </div>
-              <div id="bank-cat-mgr-list" class="cat-mgr-grid"></div>
-            </div>
-            <label class="mono" style="font-size:10px;display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text-1);">
-              <input id="chk-bank-collect" type="checkbox" checked />
-              <span>COLLECT / EXTRACT WAV SAMPLES INTO PORTABLE SUBFOLDER ON BANK EXPORT &amp; IMPORT</span>
-            </label>
-            <div class="bank-storage-row">
-              <span class="silk-lbl" style="text-align:left;white-space:nowrap;">DATA FOLDER</span>
-              <code id="lbl-bank-data-dir" class="bank-data-dir" title="Current folder where banks, presets, multis and categories are saved">—</code>
-              <label class="mono" style="font-size:9px;display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:var(--text-1);white-space:nowrap;" title="Copy existing banks, presets, multis and categories into the new folder without overwriting">
-                <input id="chk-bank-copy-data" type="checkbox" checked />
-                <span>COPY DATA</span>
-              </label>
-              <button id="btn-bank-data-dir" class="hw-btn" style="padding:3px 8px;">CHANGE FOLDER</button>
-              <button id="btn-bank-data-reset" class="hw-btn" style="padding:3px 8px;display:none;" title="Restore default AppData storage location">DEFAULT</button>
-            </div>
-          </div>
 
-          <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;">
-            <button id="btn-ml-e4b" class="hw-btn active">IMPORT .E4B</button>
-            <button id="btn-ml-sf2" class="hw-btn active" title="SoundFont 2 (.sf2): browse one file's presets">IMPORT .SF2</button>
-            <button id="btn-ml-sf2-batch" class="hw-btn active" title="Several .sf2 and / or .zip files at once, straight into banks">BATCH .SF2 / .ZIP</button>
-            <button id="btn-ml-sfz" class="hw-btn phosphor">IMPORT .SFZ</button>
-            <button id="btn-ml-wavdir" class="hw-btn phosphor">WAV FOLDER</button>
-            <button id="btn-ml-json" class="hw-btn">LOAD .JSON</button>
-            <button id="btn-ml-save-to-bank" class="hw-btn phosphor">SAVE CH &rarr; BANK</button>
+        <!-- TAB: PRESETS of the active bank -->
+        <div class="bank-tab" data-bank-panel="presets">
+          <div class="bank-select-row">
+            <label for="sel-active-bank" class="silk-lbl">BANK</label>
+            <select id="sel-active-bank" title="The active bank: its presets are listed here and answer to MIDI Program Change"></select>
+            <button id="btn-ml-save-to-bank" class="hw-btn phosphor" title="Save the part's current sound into a bank">SAVE CH &rarr; BANK</button>
           </div>
 
           <div class="bank-tools-grid">
@@ -3758,17 +3733,104 @@ select:focus, input:focus { border-color: var(--amber); }
             </div>
           </div>
 
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div class="bank-list-head">
             <div style="display:flex;align-items:center;gap:10px;">
-              <div id="lbl-bank-presets-head" class="silk-lbl" style="text-align:left;">PRESETS IN ACTIVE BANK</div>
+              <span id="lbl-bank-presets-head" style="color:var(--text-1);">MIDI PC 000–000</span>
               <span id="lbl-bank-filter-hint" class="bank-filter-hint"></span>
             </div>
-            <div style="display:flex;align-items:center;gap:10px;">
-              <span id="lbl-bank-sel-count" class="mono" style="font-size:10px;color:var(--amber-bright);">0 SELECTED</span>
-              <span id="lbl-bank-preset-count" class="mono" style="font-size:10px;color:var(--phosphor);">0 PRESETS</span>
+            <div style="display:flex;align-items:center;gap:12px;">
+              <span id="lbl-bank-sel-count" style="color:var(--amber-bright);">0 SELECTED</span>
+              <span id="lbl-bank-preset-count" style="color:var(--phosphor);">0 PRESETS</span>
             </div>
           </div>
           <div id="modal-preset-list" class="modal-list" style="min-height:280px;max-height:none;flex:1;"></div>
+        </div>
+
+        <!-- TAB: BANKS, everything that acts on whole banks -->
+        <div class="bank-tab" data-bank-panel="banks" style="display:none;">
+          <div class="bank-admin">
+            <div class="bank-card" style="min-height:0;">
+              <div class="bank-card-title">YOUR BANKS</div>
+              <div id="bank-list" class="bank-list"></div>
+              <button id="btn-bank-new" class="hw-btn phosphor">+ NEW EMPTY BANK</button>
+              <div id="bank-new-bar" class="bank-inline-box">
+                <input id="inp-new-bank-name" type="text" placeholder="Name of the new bank" />
+                <button id="btn-bank-new-ok" class="hw-btn phosphor">CREATE</button>
+                <button id="btn-bank-new-cancel" class="hw-btn">CANCEL</button>
+              </div>
+            </div>
+
+            <div class="bank-admin-ops">
+              <div class="bank-card">
+                <div class="bank-card-title">SELECTED BANK: <b id="lbl-bank-ops-name">—</b></div>
+                <div class="bank-btns">
+                  <button id="btn-bank-pack-create" class="hw-btn phosphor" title="One .z16 file with the bank and all its samples, ready to share">CREATE PACK (.Z16)</button>
+                  <button id="btn-bank-export" class="hw-btn" title="Export the bank as .json">EXPORT .JSON</button>
+                  <button id="btn-bank-export-compact" class="hw-btn" title="Export the Program Change list as JSON [{ category, no, name, msb, lsb, bank, program }]">EXPORT PC LIST</button>
+                  <button id="btn-bank-merge-json" class="hw-btn" title="Add the presets of a .json bank to this bank">ADD FROM .JSON</button>
+                  <button id="btn-bank-delete" class="hw-btn danger" style="margin-left:auto;">DELETE BANK</button>
+                </div>
+                <div id="bank-del-confirm-bar" class="bank-inline-box">
+                  <span id="lbl-bank-del-confirm" style="font-size:12px;color:#fca5a5;flex:1;">Delete selected bank?</span>
+                  <button id="btn-bank-del-ok" class="hw-btn danger">CONFIRM DELETE</button>
+                  <button id="btn-bank-del-cancel" class="hw-btn">CANCEL</button>
+                </div>
+              </div>
+
+              <div class="bank-card">
+                <div class="bank-card-title">IMPORT A BANK</div>
+                <div class="bank-btns">
+                  <button id="btn-bank-pack-import" class="hw-btn phosphor" title="A .z16 sound pack becomes a new bank">SOUND PACK (.Z16)</button>
+                  <button id="btn-bank-import" class="hw-btn" title="A bank exported as .json becomes a new bank">BANK .JSON</button>
+                  <button id="btn-ml-e4b" class="hw-btn">.E4B</button>
+                  <button id="btn-ml-sf2" class="hw-btn" title="SoundFont 2 (.sf2): browse one file's presets">.SF2</button>
+                  <button id="btn-ml-sf2-batch" class="hw-btn" title="Several .sf2 and / or .zip files at once, straight into banks">SEVERAL .SF2 / .ZIP</button>
+                </div>
+                <label class="bank-check">
+                  <input id="chk-bank-collect" type="checkbox" checked />
+                  <span>With .json banks, copy the WAV samples too (import and export)</span>
+                </label>
+              </div>
+
+              <div class="bank-card">
+                <div class="bank-card-title">LOAD A SOUND ONTO <b id="lbl-bank-load-ch">CH 01</b></div>
+                <div class="bank-btns">
+                  <button id="btn-ml-json" class="hw-btn">PRESET .JSON</button>
+                  <button id="btn-ml-sfz" class="hw-btn">.SFZ</button>
+                  <button id="btn-ml-wavdir" class="hw-btn">WAV FOLDER</button>
+                </div>
+              </div>
+
+              <div class="bank-card">
+                <div class="bank-btns" style="justify-content:space-between;">
+                  <div class="bank-card-title">CATEGORIES</div>
+                  <button id="btn-bank-cat-mgr" class="hw-btn">EDIT CATEGORIES</button>
+                </div>
+                <div id="bank-cat-mgr-box" class="cat-mgr-box">
+                  <div class="cat-mgr-add-row">
+                    <input id="inp-cat-new" type="text" placeholder="New category name (e.g. Synthwave, Ethnic, Vox)..." autocomplete="off" />
+                    <button id="btn-cat-add" class="hw-btn phosphor" style="padding:3px 9px;">+ ADD</button>
+                    <button id="btn-cat-mgr-close" class="hw-btn" style="padding:3px 8px;">DONE</button>
+                  </div>
+                  <div id="bank-cat-mgr-list" class="cat-mgr-grid"></div>
+                </div>
+              </div>
+
+              <div class="bank-card">
+                <div class="bank-card-title">DATA FOLDER</div>
+                <div class="bank-btns">
+                  <code id="lbl-bank-data-dir" class="bank-data-dir" title="Current folder where banks, presets, multis and categories are saved">—</code>
+                  <button id="btn-bank-data-dir" class="hw-btn">CHANGE FOLDER</button>
+                  <button id="btn-bank-data-reset" class="hw-btn" style="display:none;" title="Restore default AppData storage location">DEFAULT</button>
+                </div>
+                <label class="bank-check">
+                  <input id="chk-bank-copy-data" type="checkbox" checked />
+                  <span>When changing folder, copy banks and presets to the new one (nothing is overwritten)</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
         </div>
         </div>
       </section>
@@ -3804,8 +3866,8 @@ select:focus, input:focus { border-color: var(--amber); }
                   <option value="acid">Acid Resonant &rarr; Phaser Notch</option>
                   <option value="metallic">Metallic Comb &rarr; Bandpass</option>
                   <option value="air">HP24 Air &rarr; Classic LP12</option>
-                  <option value="virus_hypersaw">Virus TI: Hypersaw + Cord Matrix</option>
-                  <option value="virus_acid">Virus TI: 303 Acid + Phaser Sweep</option>
+                  <option value="virus_hypersaw">Hypersaw + Cord Matrix</option>
+                  <option value="virus_acid">Acid + Phaser Sweep</option>
                   <option value="emu_vocal">Vocal Morph + Cords</option>
                   <option value="emu_comb">Metallic Comb + S&H Matrix</option>
                 </select>
@@ -3972,6 +4034,40 @@ select:focus, input:focus { border-color: var(--amber); }
     </div>
     <div class="modal-foot">
       <button id="btn-sf2b-import" class="hw-btn active">IMPORT</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODALS: SOUND PACK import / create -->
+<div id="modal-pack-import" class="modal-backdrop pack-modal">
+  <div class="modal-card" style="width:560px;" role="dialog" aria-modal="true" aria-labelledby="pack-import-title">
+    <div class="modal-head"><span id="pack-import-title" class="modal-title">IMPORT SOUND PACK</span></div>
+    <div class="modal-body">
+      <div id="lbl-pack-import-info" class="pack-info">—</div>
+      <label class="pack-field">
+        <span>Name of the new bank</span>
+        <input id="inp-pack-bank-name" type="text" autocomplete="off" />
+      </label>
+      <div id="lbl-pack-import-hint" class="pack-hint"></div>
+    </div>
+    <div class="modal-foot">
+      <button id="btn-pack-import-cancel" class="hw-btn">CANCEL</button>
+      <button id="btn-pack-import-ok" class="hw-btn phosphor">IMPORT AS NEW BANK</button>
+    </div>
+  </div>
+</div>
+<div id="modal-pack-create" class="modal-backdrop pack-modal">
+  <div class="modal-card" style="width:560px;" role="dialog" aria-modal="true" aria-labelledby="pack-create-title">
+    <div class="modal-head"><span id="pack-create-title" class="modal-title">CREATE SOUND PACK</span></div>
+    <div class="modal-body">
+      <div id="lbl-pack-create-info" class="pack-info">—</div>
+      <label class="pack-field"><span>Pack name</span><input id="inp-pack-name" type="text" autocomplete="off" /></label>
+      <label class="pack-field"><span>Author <em>(optional)</em></span><input id="inp-pack-author" type="text" /></label>
+      <label class="pack-field"><span>Description <em>(optional)</em></span><input id="inp-pack-desc" type="text" /></label>
+    </div>
+    <div class="modal-foot">
+      <button id="btn-pack-create-cancel" class="hw-btn">CANCEL</button>
+      <button id="btn-pack-create-ok" class="hw-btn phosphor">CHOOSE WHERE TO SAVE…</button>
     </div>
   </div>
 </div>
@@ -4889,6 +4985,15 @@ select:focus, input:focus { border-color: var(--amber); }
       b.setAttribute('aria-selected', String(b.dataset.midiTab === id));
     });
     try { localStorage.setItem(MIDI_TAB_KEY, id); } catch (_) {}
+  }
+
+  // BANKS & PRESETS tabs: 'presets' (the active bank's sounds), 'banks' (whole banks, imports, data folder)
+  function setBankTab(id) {
+    document.querySelectorAll('[data-bank-panel]').forEach((p) => { p.style.display = p.dataset.bankPanel === id ? '' : 'none'; });
+    document.querySelectorAll('[data-bank-tab]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.bankTab === id);
+      b.setAttribute('aria-selected', String(b.dataset.bankTab === id));
+    });
   }
 
   function switchPage(pageId, keepLoaderTarget) {
@@ -8449,7 +8554,8 @@ select:focus, input:focus { border-color: var(--amber); }
   }
 
   function renderBankManagerModal() {
-    document.getElementById('modal-loader-title').textContent = `BANK & PRESET MANAGER — TARGET CH ${String(loaderTargetCh + 1).padStart(2, '0')}`;
+    document.getElementById('modal-loader-title').textContent = `LOADS ONTO CH ${String(loaderTargetCh + 1).padStart(2, '0')}`;
+    document.getElementById('lbl-bank-load-ch').textContent = `CH ${String(loaderTargetCh + 1).padStart(2, '0')}`;
     const banks = rackState.banks || [];
     const activeId = rackState.active_bank_id || (banks[0] ? banks[0].id : '');
     const activeBank = banks.find((b) => b.id === activeId) || banks[0];
@@ -8459,6 +8565,16 @@ select:focus, input:focus { border-color: var(--amber); }
       `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)} (${b.preset_count})${b.is_factory ? ' [FACTORY]' : ''}</option>`
     ).join('');
     if (activeBank && activeBank.id) bankSel.value = activeBank.id;
+
+    document.getElementById('lbl-bank-ops-name').textContent = activeBank ? activeBank.name : '—';
+    const bankList = document.getElementById('bank-list');
+    const listTop = bankList.scrollTop;
+    bankList.innerHTML = banks.map((b) => {
+      const on = activeBank && b.id === activeBank.id;
+      return `<button type="button" class="bank-list-item${on ? ' active' : ''}" data-bank-id="${escapeHtml(b.id)}" aria-pressed="${on}" title="${on ? 'The bank in use' : 'Use this bank'}">
+        <span>${escapeHtml(b.name)}</span><small>${b.preset_count} preset${b.preset_count === 1 ? '' : 's'}${b.is_factory ? ' · built in' : ''}</small></button>`;
+    }).join('');
+    bankList.scrollTop = listTop;
 
     const delBtn = document.getElementById('btn-bank-delete');
     delBtn.disabled = !activeBank || Boolean(activeBank.is_factory);
@@ -8567,7 +8683,7 @@ select:focus, input:focus { border-color: var(--amber); }
     bankLastVisibleIndices = filtered.map((pr) => pr.index);
 
     document.getElementById('lbl-bank-presets-head').textContent =
-      `PRESETS IN "${(activeBank ? activeBank.name : 'BANK').toUpperCase()}" (MIDI PC 000–${String(Math.max(0, rackState.presets.length - 1)).padStart(3, '0')})`;
+      `MIDI PC 000–${String(Math.max(0, rackState.presets.length - 1)).padStart(3, '0')}`;
     document.getElementById('lbl-bank-preset-count').textContent =
       filtered.length === rackState.presets.length
         ? `${rackState.presets.length} PRESETS`
@@ -8576,7 +8692,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
     const list = document.getElementById('modal-preset-list');
     if (!rackState.presets.length) {
-      list.innerHTML = `<div class="modal-row" style="color:var(--text-2);justify-content:center;">Empty Bank — click "SAVE CH &rarr; BANK", "IMPORT .E4B", or "MERGE .JSON" to add presets</div>`;
+      list.innerHTML = `<div class="modal-row" style="color:var(--text-2);justify-content:center;">This bank is empty: save a sound here with SAVE CH &rarr; BANK, or import one from the BANKS tab</div>`;
       return;
     }
     if (!filtered.length) {
@@ -8705,12 +8821,14 @@ select:focus, input:focus { border-color: var(--amber); }
 
   /** New presets in the banks (import, merge): the list shows them all. */
   function showImportedPresets() {
+    setBankTab('presets');
     resetBankFilterAndSelection();
     renderBankManagerModal();
     syncMainPanel();
   }
 
   function prepareLoaderView(chIdx) {
+    setBankTab('presets');
     loaderTargetCh = chIdx;
     document.getElementById('bank-new-bar').classList.remove('open');
     document.getElementById('bank-del-confirm-bar').classList.remove('open');
@@ -9910,6 +10028,7 @@ select:focus, input:focus { border-color: var(--amber); }
     });
     document.getElementById('btn-midi-mon-toggle').addEventListener('click', () => setMidiMonitorEnabled(!midiMonEnabled));
     document.getElementById('top-mon-block').addEventListener('click', () => { setMidiTab('settings'); switchPage('midi'); });
+    document.querySelectorAll('[data-bank-tab]').forEach((b) => b.addEventListener('click', () => setBankTab(b.dataset.bankTab)));
     document.querySelectorAll('[data-midi-tab]').forEach((b) => b.addEventListener('click', () => setMidiTab(b.dataset.midiTab)));
     let midiTab = null;
     try { midiTab = localStorage.getItem(MIDI_TAB_KEY); } catch (_) {}
@@ -9992,10 +10111,9 @@ select:focus, input:focus { border-color: var(--amber); }
 
     // Modals: Bank & Preset Manager
     document.getElementById('btn-close-loader').addEventListener('click', () => switchPage(loaderReturnPage || 'main'));
-    document.getElementById('sel-active-bank').addEventListener('change', async (e) => {
+    const selectActiveBank = async (bankId) => {
       if (bankStorageBusy || bankSelectBusy) return;
-      const bankId = e.target.value;
-      if (!bankId) return;
+      if (!bankId || bankId === rackState.active_bank_id) return;
       resetBankFilterAndSelection();
       if (IS_TAURI) {
         bankSelectBusy = true;
@@ -10020,6 +10138,11 @@ select:focus, input:focus { border-color: var(--amber); }
         syncMainPanel();
         showToast(`Active bank: ${previewBanks[bankId]?.name || bankId}`);
       }
+    };
+    document.getElementById('sel-active-bank').addEventListener('change', (e) => selectActiveBank(e.target.value));
+    document.getElementById('bank-list').addEventListener('click', (e) => {
+      const item = e.target.closest('[data-bank-id]');
+      if (item) selectActiveBank(item.dataset.bankId);
     });
 
     document.getElementById('inp-bank-search').addEventListener('input', (e) => {
@@ -10274,8 +10397,8 @@ select:focus, input:focus { border-color: var(--amber); }
     // ---- SOUND PACKS (.z16 = zip with manifest.json + bank.x3bank.json + bank_samples/) ----
     let pendingPackPath = null;
     let packBusy = false;
-    const packCreateBar = document.getElementById('bank-pack-create-bar');
-    const packImportBar = document.getElementById('bank-pack-import-bar');
+    const packCreateDlg = document.getElementById('modal-pack-create');
+    const packImportDlg = document.getElementById('modal-pack-import');
     const setPackBusy = (on) => {
       packBusy = on;
       ['btn-pack-create-ok', 'btn-pack-import-ok', 'btn-bank-pack-create', 'btn-bank-pack-import']
@@ -10284,12 +10407,14 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('btn-bank-pack-create').addEventListener('click', () => {
       if (!IS_TAURI) { showToast('Sound packs (.z16) are created in the Tauri desktop build'); return; }
       const b = (rackState.banks || []).find(x => x.id === rackState.active_bank_id);
-      packImportBar.classList.remove('open');
+      document.getElementById('lbl-pack-create-info').innerHTML = b
+        ? `One .z16 file with the bank <b>${escapeHtml(b.name)}</b> (${b.preset_count} presets) and all its samples. Share only sounds you have the right to share.`
+        : '';
       document.getElementById('inp-pack-name').value = b ? b.name : '';
-      packCreateBar.classList.add('open');
+      packCreateDlg.classList.add('open');
       document.getElementById('inp-pack-name').focus();
     });
-    document.getElementById('btn-pack-create-cancel').addEventListener('click', () => packCreateBar.classList.remove('open'));
+    document.getElementById('btn-pack-create-cancel').addEventListener('click', () => packCreateDlg.classList.remove('open'));
     document.getElementById('btn-pack-create-ok').addEventListener('click', async () => {
       if (packBusy) return;
       setPackBusy(true);
@@ -10302,7 +10427,7 @@ select:focus, input:focus { border-color: var(--amber); }
           description: document.getElementById('inp-pack-desc').value,
         });
         if (out) {
-          packCreateBar.classList.remove('open');
+          packCreateDlg.classList.remove('open');
           showToast(out.missing_samples
             ? `Pack saved to ${out.path} — ${out.missing_samples} zone sample(s) not found`
             : `Pack saved to ${out.path}`, !!out.missing_samples);
@@ -10318,24 +10443,22 @@ select:focus, input:focus { border-color: var(--amber); }
         if (!pick) return;
         const m = pick.manifest;
         pendingPackPath = pick.path;
-        const parts = [`"${m.name}"`, `${m.preset_count} presets`, `${m.sample_count} samples`];
-        if (m.author) parts.push(`by ${m.author}`);
-        const info = document.getElementById('lbl-pack-import-info');
-        info.textContent = `PACK ${parts.join(' · ')}`;
-        info.title = [m.description, (m.categories || []).join(', ')].filter(Boolean).join('\n');
+        const facts = [`${m.preset_count} presets`, m.sample_count ? `${m.sample_count} samples` : 'no samples'];
+        if (m.author) facts.push(`by ${m.author}`);
+        document.getElementById('lbl-pack-import-info').innerHTML =
+          `<b>${escapeHtml(m.name)}</b> · ${escapeHtml(facts.join(' · '))}${m.description ? `<br>${escapeHtml(m.description)}` : ''}`;
         const inp = document.getElementById('inp-pack-bank-name');
         inp.value = m.name;
         inp.dataset.existing = JSON.stringify(pick.existing_names || []);
         inp.dispatchEvent(new Event('input'));
-        packCreateBar.classList.remove('open');
-        packImportBar.classList.add('open');
+        packImportDlg.classList.add('open');
         inp.focus();
         inp.select();
       } catch (err) { showToast(String(err), true); }
     });
     document.getElementById('btn-pack-import-cancel').addEventListener('click', () => {
       pendingPackPath = null;
-      packImportBar.classList.remove('open');
+      packImportDlg.classList.remove('open');
     });
     document.getElementById('btn-pack-import-ok').addEventListener('click', async () => {
       if (packBusy || !pendingPackPath) return;
@@ -10345,10 +10468,8 @@ select:focus, input:focus { border-color: var(--amber); }
       try {
         rackState = await invoke('bank_pack_import', { path: pendingPackPath, bankName: bankName || null });
         pendingPackPath = null;
-        packImportBar.classList.remove('open');
-        resetBankFilterAndSelection();
-        renderBankManagerModal();
-        syncMainPanel();
+        packImportDlg.classList.remove('open');
+        showImportedPresets();
         const b = (rackState.banks || []).find(x => x.id === rackState.active_bank_id);
         showToast(`Pack imported as bank "${b ? b.name : bankName}"`);
       } catch (err) { showToast(String(err), true); }
@@ -10357,7 +10478,7 @@ select:focus, input:focus { border-color: var(--amber); }
     ['inp-pack-name', 'inp-pack-author', 'inp-pack-desc'].forEach(id =>
       document.getElementById(id).addEventListener('keydown', e => {
         if (e.key === 'Enter') document.getElementById('btn-pack-create-ok').click();
-        if (e.key === 'Escape') packCreateBar.classList.remove('open');
+        if (e.key === 'Escape') packCreateDlg.classList.remove('open');
       }));
     document.getElementById('inp-pack-bank-name').addEventListener('keydown', e => {
       if (e.key === 'Enter') document.getElementById('btn-pack-import-ok').click();
@@ -10368,7 +10489,11 @@ select:focus, input:focus { border-color: var(--amber); }
       const taken = JSON.parse(e.target.dataset.existing || '[]')
         .some(n => n.toLowerCase() === e.target.value.trim().toLowerCase());
       e.target.style.borderColor = taken ? '#f59e0b' : '';
-      e.target.title = taken ? 'A bank with this name exists: a numeric suffix will be added' : '';
+      const hint = document.getElementById('lbl-pack-import-hint');
+      hint.classList.toggle('warn', taken);
+      hint.textContent = taken
+        ? 'You already have a bank with this name: a number will be added, or type another one.'
+        : 'The pack is added as a separate bank. Your other banks don’t change.';
     });
 
     document.getElementById('btn-bank-data-dir').addEventListener('click', async () => {
@@ -10429,8 +10554,7 @@ select:focus, input:focus { border-color: var(--amber); }
           const updated = await invoke('bank_import_dialog', { mergeIntoBankId, collectSamples });
           if (updated) {
             rackState = updated;
-            renderBankManagerModal();
-            syncMainPanel();
+            showImportedPresets();
             showToast(mergeIntoBankId ? 'Merged presets into active bank' : 'Imported bank successfully');
           }
         } catch (err) { showToast(String(err), true); }
@@ -12604,7 +12728,7 @@ select:focus, input:focus { border-color: var(--amber); }
       // C07: Aftertouch intensifica il morphing del filtro (Coord01)
       mod_matrix[6] = { source: 'Aftertouch', amount: 0.45, dest: 'Coord01' };
 
-      // C08: Env3 -> FM Amount (attacco metallico Virus TI) o FilterCutoff
+      // C08: Env3 -> FM Amount (attacco metallico) o FilterCutoff
       mod_matrix[7] = {
         source: 'Env3',
         amount: Number(clamp(0.24 + grit * 0.32, 0.14, 0.65).toFixed(2)),

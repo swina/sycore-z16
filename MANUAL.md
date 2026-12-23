@@ -158,7 +158,7 @@ The top rack strip stays visible across all pages:
 | **BANKS & PRESETS** | Opens the Bank & Preset Manager for the current part |
 | **MIXER** | 16-part mixer: MIDI IN / layers, mute, solo, Program Change, volume, pan, aux |
 | **KEYMAP & ZONES** | Sample zone editor and `.E4B` / `.SFZ` / `.WAV` import |
-| **OUTPUT & BUS MATRIX** | Multi-out bus routing per part, Master FX A / B parameters and returns, stereo downmix |
+| **OUTPUT & BUS** | Multi-out bus routing per part, Master FX A / B parameters and returns, stereo downmix |
 | **MIDI** | Tabs: **MIDI SETTINGS** (input device, Live MIDI Monitor), **MIDI CC** (CC mapping & MIDI Learn), **KEYBOARD SPLIT** |
 | **MANUAL ↗** | Opens this manual in the browser (also from the intro screen) |
 | **AUDIO** | Audio driver, output device, sample rate, buffer size, CPU / multi-core settings |
@@ -410,7 +410,7 @@ Every preset stores its own base send levels into the two global Master FX proce
   - The delay uses the same time on left and right (stereo width comes from the chorus modulation in opposite phase and the cross feedback), so a centered sound stays centered.
 - Banks and Multi-Setups saved when FX 1 was the Chorus / Delay and FX 2 the Reverb are converted on load: their sends and the cords aimed at them change place, so they sound the same.
 
-Master FX 1 and 2 are **global** processors shared by all parts (their parameters are on the OUTPUT & BUS MATRIX page); each preset only stores how much of its sound it sends to them.
+Master FX 1 and 2 are **global** processors shared by all parts (their parameters are on the OUTPUT & BUS page); each preset only stores how much of its sound it sends to them.
 
 Both sends—and the DRY / WET MIX of the two insert slots—have a **Controller Assignment** selector (`MIDI A` – `MIDI P`, `ModWheel`, `Aftertouch`, `Velocity`, `LFO 1`, `LFO 2`, `Env 3`, or `Off`) with an **AMOUNT** (`-100%` to `+100%`). The controller **scales** the preset's base level:
 
@@ -513,7 +513,7 @@ Now pushing the Mod Wheel smoothly scales the amount of LFO 1 vibrato without ne
 
 ## 10. Output & Multi-Out Bus Matrix
 
-The **OUTPUT & BUS MATRIX** page controls studio multi-channel audio routing and the two global Master Aux FX engines:
+The **OUTPUT & BUS** page controls studio multi-channel audio routing and the two global Master Aux FX engines:
 
 - **16-Channel Bus Assignment**: Route each of the 16 MIDI channels independently to:
   - **8 Stereo Buses**: `OUT 1/2`, `OUT 3/4`, `OUT 5/6`, `OUT 7/8`, `OUT 9/10`, `OUT 11/12`, `OUT 13/14`, `OUT 15/16`
@@ -537,7 +537,7 @@ The **KEYMAP & ZONES** page lets you inspect, edit, and build multisampled instr
    - Opens the native binary **`.E4B` (FORM/E4B0 IFF)** parser: banks made by E-mu hardware samplers (big-endian) and by Emulator X (little-endian).
    - Extracts preset tables (`TOC1` / `E4P1`), key/velocity splits, root keys, loop markers, and 16-bit PCM sample audio (`E4S1`).
    - Inside the `.E4B` Bank Browser, you can audition and load a single preset onto the selected channel **or** import the entire `.E4B` bank directly into a new or existing SY.CORE Z-16 bank.
-2. **SoundFont 2 (`IMPORT .SF2`)** — KEYMAP & ZONES and the Bank & Preset Manager:
+2. **SoundFont 2 (`IMPORT .SF2`)** — KEYMAP & ZONES and BANKS & PRESETS → BANKS:
    - Opens the same bank browser as `.E4B`: load one preset onto the part, or **MERGE TO BANK** (with sample extraction to WAV, so the bank doesn't need the `.sf2` any more).
    - Per zone: key / velocity ranges, root key, coarse / fine tune and sample pitch correction, attenuation, pan, sample start and loops. Linked stereo samples become one stereo zone.
    - Articulation (taken from the zone that plays middle C, since a SY.CORE program has one articulation and SF2 one per zone): volume envelope → ENV 1, modulation envelope → ENV 2 (filter) and ENV 3 (pitch), the 2-pole resonant filter → filter `LP12 CLSC`, modulation LFO → LFO 1, vibrato LFO → LFO 2, reverb / chorus sends → Master FX 1 / 2.
@@ -559,18 +559,25 @@ Select any zone in the keymap table or interactive keyboard split bar to edit:
 
 ## 12. Bank, Preset & Category Manager
 
-Click **BANKS & PRESETS** (or the OLED preset title) to open the full **Bank & Preset Manager** modal.
+Click **BANKS & PRESETS** (or the OLED preset title) to open the page. It has two tabs: **PRESETS** to find and load sounds, **BANKS** for everything that acts on whole banks. The header shows the part the sounds are loaded onto.
 
-### Bank Management
-- **Active Bank Selector**: Switch instantly between the **Factory Bank** and any custom user or imported `.E4B` banks.
-- **Create / Rename / Delete Banks**: Organize presets into dedicated project or genre banks (stored as `.x3bank.json` files).
-- **Import / Merge Banks**: Import external `.x3bank.json` or `.E4B` banks as a new bank or merge them into an existing bank.
-- **Save Preset to Bank**: Store edited or newly generated patches into the active bank with a custom name and category.
+### PRESETS tab
+- **BANK**: the active bank. Its presets are listed below and answer to MIDI Program Change.
+- **SAVE CH → BANK**: saves the part's current sound into a bank, with a name and a category.
+- Search, filters, multi-selection, **ASSIGN CAT**, **MOVE** / **COPY**: see below.
+- **LOAD**, or double-click a row, loads the preset.
+
+### BANKS tab
+- **YOUR BANKS**: click a bank to use it. It becomes the active bank, and the operations beside the list act on it. **+ NEW EMPTY BANK** adds one.
+- **SELECTED BANK**: **CREATE PACK (.Z16)**, **EXPORT .JSON**, **EXPORT PC LIST** (the Program Change list), **ADD FROM .JSON** (adds the presets of a `.json` bank to this one), **DELETE BANK** (not for the built-in bank).
+- **IMPORT A BANK**: sound pack, `.json` bank, `.E4B`, `.SF2`, or several `.sf2` / `.zip` together. When it is done, the PRESETS tab shows what was imported.
+- **LOAD A SOUND ONTO CH …**: a preset `.json`, an `.SFZ` or a folder of WAV files, straight onto the part.
+- **CATEGORIES** and **DATA FOLDER**.
 
 ### Sound Packs (`.z16`)
 A sound pack is one ready-to-share file holding a whole bank **and all its samples**.
-- **CREATE PACK**: Builds a pack from the active bank. Enter the pack name (defaults to the bank name), optional author and description, then **SAVE .Z16** and pick where to save it. Sample files are copied, samples coming from `.E4B` / `.SF2` sources are rendered to WAV. If some zone samples cannot be found, the toast reports how many.
-- **IMPORT PACK**: Pick a `.z16` (a plain `.zip` with the same layout is accepted too). The bar shows the pack name, preset and sample counts and author (hover for description and categories); edit the **bank name** to rename it, then **IMPORT**. The pack becomes a new bank (its samples go to `banks/<bank>_samples/`); if the name is taken, the field turns amber and a ` (2)` suffix is added. Categories used by the pack that you don't have are added to the category list.
+- **CREATE PACK (.Z16)**: a window asks for the pack name (the bank's name is suggested), author and description (optional), then where to save it. Sample files are copied, samples coming from `.E4B` / `.SF2` sources are rendered to WAV. If some zone samples cannot be found, a message reports how many.
+- **SOUND PACK (.Z16)** under *IMPORT A BANK*: pick a `.z16` (a plain `.zip` with the same layout is accepted too). A window shows what the pack contains and asks for the **name of the new bank**, already filled in: confirm it or change it, then **IMPORT AS NEW BANK**. Your other banks don't change; if the name is taken, you are told and a ` (2)` suffix is added. Samples go to `banks/<bank>_samples/`; categories you don't have are added to the list.
 - **Format**: zip with `manifest.json` (name, author, description, counts, categories, app version), `bank.x3bank.json` and `bank_samples/`. Paths inside the archive cannot escape the import folder.
 
 ### Search, Category Filter & Bulk Category Assignment
@@ -584,8 +591,8 @@ A sound pack is one ready-to-share file holding a whole bank **and all its sampl
 - **Bulk Assign Category (`ASSIGN CAT`)**: Pick a target category and click **ASSIGN CAT** to reclassify all selected presets at once (persisted immediately to disk).
 - **Move / Copy to another bank (`MOVE` / `COPY`)**: Select presets (checkboxes, `Shift`+click, SELECT ALL), choose the target bank in **To: …** and click **MOVE** (removed from the active bank) or **COPY** (kept in both). A name already in the target bank gets ` (2)`, ` (3)`…; favorites follow the moved presets; samples are not duplicated (the presets keep pointing to the same sample files).
 
-### Category Management (`MANAGE CATEGORIES`)
-Click **MANAGE CATS** inside the Bank & Preset Manager to open the inline Category Manager:
+### Category Management (`EDIT CATEGORIES`)
+Click **EDIT CATEGORIES** in the BANKS tab:
 - **Add Category**: Create new custom categories (immediately available in filters, preset saving, and assignment menus).
 - **Rename Category**: Rename an existing category—automatically updates every matching preset across all saved banks and refreshes the live channels.
 - **Delete Category**: Remove an unused or unwanted category; any presets using that category are safely reassigned to `User`.
@@ -758,7 +765,7 @@ Open **AUDIO** to configure your studio audio interface:
 
 ### Factory Pack (`Z-16 Factory 2026`)
 
-49 presets of pure synthesis, without samples. At the first start it is installed as a bank and selected. You can edit or delete it: it is not installed again. To get it back, use **IMPORT PACK** with `Z-16_Factory_2026.z16` (release page, or the *Factory Sounds* folder of the Windows installation).
+49 presets of pure synthesis, without samples. At the first start it is installed as a bank and selected. You can edit or delete it: it is not installed again. To get it back, import `Z-16_Factory_2026.z16` with **SOUND PACK (.Z16)** in the *BANKS* tab (release page, or the *Factory Sounds* folder of the Windows installation).
 
 ### Persistent User Data Directory
 
@@ -793,7 +800,7 @@ The last session (banks, the 16 parts with their mix, MIDI IN, LATCH and sequenc
   - Check **MIXER** to confirm the part is not muted (`M`) and no other part is soloed (`S`).
   - Check the part's **IN** column: it may listen to another MIDI channel.
   - If its sequencer uses TRIGGER **KEY** and SEQ is enabled, the part's notes start the sequence instead of sounding directly.
-  - Check **OUTPUT & BUS MATRIX**: if the channel is routed to `OUT 3/4`–`15/16` on a 2-channel stereo interface, enable **Force Stereo Downmix (OUT 1/2)** or route the channel to `OUT 1/2`.
+  - Check **OUTPUT & BUS**: if the channel is routed to `OUT 3/4`–`15/16` on a 2-channel stereo interface, enable **Force Stereo Downmix (OUT 1/2)** or route the channel to `OUT 1/2`.
 - **Audio crackles or dropouts**:
   - Increase **Buffer Size** in **AUDIO** (e.g., from `128` to `256` or `512` samples) and ensure your audio driver is set to `48000 Hz`.
   - Click **STATUS** in the top bar (MIDI PANIC) if long-release ambient pads accumulate near 128 simultaneous voices.
