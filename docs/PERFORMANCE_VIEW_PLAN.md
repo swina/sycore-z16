@@ -1,6 +1,8 @@
 # Vista PERFORMANCE: proposta
 
-Stato: **proposta, da approvare** (2026-12-24). Nessun codice scritto.
+Stato: **passi 1, 2 e 3 fatti** (2026-12-24, ramo `performance`), da provare. Resta il passo 4 (aggiunte).
+Rispetto alla proposta c'è in più l'interruttore PERFORMANCE ON / OFF; nel plugin PLAY funziona anche a DAW
+ferma, e le battute si contano da dove la DAW parte.
 
 ## Idea
 

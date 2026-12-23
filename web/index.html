@@ -431,10 +431,57 @@ html, body {
   box-shadow: inset 0 0 8px rgba(255, 159, 28, 0.2);
 }
 /* the 13 buttons side by side down to the smallest window (1180 px) */
-@media (max-width: 1300px) {
+@media (max-width: 1340px) {
   .nav-btns, .nav-right { gap: 3px; }
   .nav-btn { padding: 5px 6px; }
+  .nav-wide { display: none; }
 }
+@media (min-width: 1341px) { .nav-narrow { display: none; } }
+#btn-nav-perform.live { border-color: var(--phosphor); color: var(--phosphor); }
+
+/* PERFORMANCE: touch pads */
+#view-perform { gap: 12px; }
+.pf-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-family: var(--font-mono); font-size: 12px; color: var(--text-1); }
+.pf-bar .hw-btn { min-height: 44px; padding: 8px 16px; font-size: 12px; }
+#pf-play { min-width: 150px; font-size: 16px; }
+#pf-play.on { border-color: var(--phosphor); color: var(--phosphor); background: rgba(20,241,178,0.14); }
+.pf-pos { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700; color: var(--amber-bright); font-variant-numeric: tabular-nums; }
+.pf-beats { display: flex; gap: 5px; }
+.pf-beats i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #3a4656; }
+.pf-beats i.on { background: var(--amber-bright); border-color: var(--amber-bright); }
+.pf-bar select { min-height: 44px; font-family: var(--font-mono); font-size: 12px; }
+.pf-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--pf-cols, 4), minmax(0, 1fr)); grid-auto-rows: minmax(96px, 1fr); gap: 10px; }
+.pf-cell { position: relative; min-width: 0; }
+.pf-pad {
+  position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
+  width: 100%; height: 100%; padding: 12px 14px; overflow: hidden; text-align: left; cursor: pointer;
+  font-family: var(--font-mono); color: var(--text-1); background: #0c1016;
+  border: 2px solid #2b3441; border-radius: 8px;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none;
+}
+.pf-pad:active { transform: scale(0.985); }
+.pf-pad:focus-visible { outline: 2px solid var(--amber-bright); outline-offset: 2px; }
+.pf-pad.on { background: color-mix(in srgb, var(--pf-col) 26%, #0c1016); border-color: var(--pf-col); color: #fff; }
+.pf-pad.pending { animation: pf-blink 0.5s steps(2, jump-none) infinite; }
+@keyframes pf-blink { from { border-color: var(--pf-col); } to { border-color: #2b3441; } }
+.pf-top { display: flex; justify-content: space-between; font-size: 11px; }
+.pf-name { font-size: 17px; font-weight: 700; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.pf-state { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 700; }
+.pf-prog { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: var(--pf-col); }
+.pf-pats { position: absolute; left: 12px; right: 12px; bottom: 34px; display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.pf-pats button { min-height: 30px; padding: 0; font: 700 12px var(--font-mono); color: var(--text-1); background: #06090d; border: 1px solid #2b3441; border-radius: 4px; cursor: pointer; touch-action: manipulation; }
+.pf-pats button.sel { color: #0c1016; background: var(--amber-bright); border-color: var(--amber-bright); }
+.pf-pats button.next { border-color: var(--amber-bright); color: var(--amber-bright); }
+.pf-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+.pf-tools .hw-btn { min-width: 40px; min-height: 36px; padding: 4px 8px; font-size: 13px; }
+.pf-pad.edit { cursor: default; border-style: dashed; }
+.pf-pad.edit:active { transform: none; }
+.pf-add { align-items: center; justify-content: center; border-style: dashed; font-size: 14px; font-weight: 700; }
+.pf-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pf-pick button { min-height: 58px; padding: 8px 10px; text-align: left; font-family: var(--font-mono); font-size: 12px; color: var(--text-0); background: #0c1016; border: 1px solid #2b3441; border-radius: 5px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-pick button:hover { border-color: var(--amber); }
+.pf-pick small { display: block; margin-bottom: 3px; color: var(--text-1); }
+@media (prefers-reduced-motion: reduce) { .pf-pad.pending { animation: none; border-color: var(--pf-col); border-style: dotted; } }
 
 .nav-right {
   display: flex;
@@ -2717,6 +2764,7 @@ select:focus, input:focus { border-color: var(--amber); }
     <nav id="nav-rail">
       <div class="nav-btns">
         <button class="nav-btn active" data-page="main">MAIN PANEL</button>
+        <button id="btn-nav-perform" class="nav-btn" data-page="perform" title="Performance: general PLAY and one touch pad per part">PERFORM</button>
         <button class="nav-btn" data-page="voice">VOICE &amp; FILTER</button>
         <button class="nav-btn" data-page="fx">PRESET FX</button>
         <button class="nav-btn" data-page="matrix">MOD MATRIX</button>
@@ -2730,7 +2778,7 @@ select:focus, input:focus { border-color: var(--amber); }
       <div class="nav-right">
         <button class="nav-btn" data-page="midi" title="MIDI Settings &amp; CC Macro Mapping">MIDI</button>
         <button class="nav-btn" data-page="audio" title="Audio Interface &amp; Multi-Setup Settings">AUDIO</button>
-        <button class="nav-btn" type="button" data-open-manual title="Open the user manual in the browser">MANUAL &#8599;</button>
+        <button class="nav-btn" type="button" data-open-manual title="Open the user manual in the browser" aria-label="Manual"><span class="nav-wide">MANUAL &#8599;</span><span class="nav-narrow">?</span></button>
       </div>
     </nav>
 
@@ -3479,6 +3527,23 @@ select:focus, input:focus { border-color: var(--amber); }
       </section>
 
       <!-- ==================== VIEW 7: MIDI SETTINGS ==================== -->
+      <!-- ==================== VIEW: PERFORMANCE ==================== -->
+      <section id="view-perform" class="page-view">
+        <div class="pf-bar">
+          <button id="pf-play" class="hw-btn" title="Starts / stops the Drum Machine and every sequencer together">&#9654; PLAY</button>
+          <div class="pf-pos" title="Bar and beat"><span id="pf-barno">BAR 1</span><span id="pf-beats" class="pf-beats"><i></i><i></i><i></i><i></i></span></div>
+          <label title="When a pad pressed while playing takes effect">CHANGE
+            <select id="pf-quant">
+              <option value="Bar">Next bar</option><option value="Beat">Next beat</option><option value="Bars2">Every 2 bars</option><option value="Bars4">Every 4 bars</option><option value="Now">At once</option>
+            </select>
+          </label>
+          <span style="flex:1;"></span>
+          <button id="pf-enabled" class="hw-btn" title="ON: the parts with a pad follow the general PLAY and their pad. OFF: everything works as without this page"></button>
+          <button id="pf-edit" class="hw-btn" title="Add, remove, move and colour the pads">EDIT</button>
+        </div>
+        <div id="pf-grid" class="pf-grid"></div>
+      </section>
+
       <!-- ==================== VIEW: DRUM MACHINE ==================== -->
       <section id="view-drums" class="page-view">
         <div class="panel-box dm-panel">
@@ -4081,6 +4146,14 @@ select:focus, input:focus { border-color: var(--amber); }
     <div class="modal-foot">
       <button id="btn-sf2b-import" class="hw-btn active">IMPORT</button>
     </div>
+  </div>
+</div>
+
+<!-- MODAL: PERFORMANCE, add a part -->
+<div id="modal-pf-add" class="modal-backdrop">
+  <div class="modal-card" style="width:680px;" role="dialog" aria-modal="true" aria-label="Add a part to the performance">
+    <div class="modal-head"><span class="modal-title">ADD TO THE PERFORMANCE</span><button id="pf-add-done" class="hw-btn" style="padding:6px 14px;">DONE</button></div>
+    <div class="modal-body"><div id="pf-pick" class="pf-pick"></div></div>
   </div>
 </div>
 
@@ -5072,6 +5145,7 @@ select:focus, input:focus { border-color: var(--amber); }
     if (pageId === 'midi') { renderMidiMacroCards(); renderTransportCcCards(); }
     if (pageId === 'gen') { syncGenView(); genAnalyze(); }
     if (pageId === 'drums') renderDrums();
+    if (pageId === 'perform') perfLoad();
     if (pageId === 'seq') renderSeqView();
     if (pageId === 'matrix') syncPatchBay();
     if (pageId === 'banks' && !keepLoaderTarget) prepareLoaderView(selectedCh);
@@ -6123,6 +6197,179 @@ select:focus, input:focus { border-color: var(--amber); }
     dmLearnArmed = arm;
     renderDrums();
     if (arm != null) showToast('MIDI Learn: play a note or move a controller');
+  }
+
+  // ==================== PERFORMANCE ====================
+  const PF_DRUMS = 16;
+  const PF_COLORS = ['#14f1b2', '#ff9f1c', '#38bdf8', '#c084fc', '#f472b6', '#facc15', '#fb7185', '#a3e635'];
+  const PF_QUANT = { Now: 0, Beat: 4, Bar: 16, Bars2: 32, Bars4: 64 };
+  let pfCfg = { enabled: false, quant: 'Bar', pads: [] };
+  let pfTel = { on: 0, pending: 0, playing: false, pos: 0 };
+  let pfEdit = false;
+  let pfShown = ''; // what the grid was built for
+
+  const pfHas = (mask, part) => (mask & (1 << part)) !== 0;
+
+  async function perfLoad() {
+    if (IS_TAURI) {
+      try { pfCfg = await invoke('perf_get'); } catch (_) { /* keeps the last one */ }
+    }
+    pfShown = '';
+    renderPerf();
+  }
+
+  /** Changes the pads or the settings (`change` edits pfCfg); the engine keeps the live state of the pads. */
+  async function perfChange(change) {
+    pfCfg.pads.forEach((p) => { p.on = pfHas(pfTel.on, p.part); });
+    change(pfCfg);
+    const mask = pfCfg.pads.reduce((m, p) => (p.on ? m | (1 << p.part) : m), 0);
+    pfTel = { ...pfTel, on: mask };
+    pfShown = '';
+    renderPerf();
+    if (IS_TAURI) {
+      try { pfCfg = await invoke('perf_set', { config: pfCfg }); } catch (err) { showToast(String(err), true); }
+    }
+  }
+
+  function perfToggle(part) {
+    if (!pfCfg.enabled) { showToast('PERFORMANCE is OFF: turn it on to use the pads', true); return; }
+    if (IS_TAURI) invoke('perf_toggle', { pad: part });
+    else { pfTel = { ...pfTel, on: pfTel.on ^ (1 << part) }; updatePerf(); }
+  }
+
+  function perfTelemetry(p) {
+    if (!p) return;
+    pfTel = p;
+    const nav = document.getElementById('btn-nav-perform');
+    nav.classList.toggle('live', pfCfg.enabled && pfCfg.pads.length > 0);
+    if (activePage === 'perform') updatePerf();
+  }
+
+  const perfIsSeq = (part) => part < PF_DRUMS && Boolean(rackState?.channels[part]?.mix.seq_enabled);
+  const perfName = (part) => (part === PF_DRUMS ? 'DRUM MACHINE' : rackState?.channels[part]?.program.name || '—');
+
+  function renderPerf() {
+    const grid = document.getElementById('pf-grid');
+    if (!rackState || !grid) return;
+    const shown = JSON.stringify([pfEdit, pfCfg.pads.map((p) => [p.part, p.color, perfName(p.part)])]);
+    if (shown !== pfShown) {
+      pfShown = shown;
+      const n = pfCfg.pads.length + (pfEdit || !pfCfg.pads.length ? 1 : 0);
+      grid.style.setProperty('--pf-cols', n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : n <= 12 ? 4 : 5);
+      const add = `<div class="pf-cell"><button type="button" class="pf-pad pf-add" id="pf-add">+ ADD A PART</button></div>`;
+      grid.innerHTML = pfCfg.pads.map((p, i) => {
+        const col = PF_COLORS[p.color % PF_COLORS.length];
+        const head = `<span class="pf-top"><span>${p.part === PF_DRUMS ? 'DRUMS' : `PART ${String(p.part + 1).padStart(2, '0')}`}</span><span data-pf-kind></span></span>
+            <span class="pf-name">${escapeHtml(perfName(p.part))}</span>`;
+        if (pfEdit) {
+          return `<div class="pf-cell"><div class="pf-pad edit on" style="--pf-col:${col}">${head}
+            <span class="pf-tools">
+              <button type="button" class="hw-btn" data-pf-move="-1" data-i="${i}" aria-label="Move left" ${i === 0 ? 'disabled' : ''}>&#9664;</button>
+              <button type="button" class="hw-btn" data-pf-move="1" data-i="${i}" aria-label="Move right" ${i === pfCfg.pads.length - 1 ? 'disabled' : ''}>&#9654;</button>
+              <button type="button" class="hw-btn" data-pf-color data-i="${i}" style="color:${col};" aria-label="Next colour">&#9632;</button>
+              <button type="button" class="hw-btn danger" data-pf-del data-i="${i}" aria-label="Remove">&times;</button>
+            </span></div></div>`;
+        }
+        const pats = p.part === PF_DRUMS
+          ? `<div class="pf-pats">${[...DM_LETTERS].map((l, k) => `<button type="button" data-pf-pat="${k}" aria-label="Pattern ${l}">${l}</button>`).join('')}</div>` : '';
+        return `<div class="pf-cell"><button type="button" class="pf-pad" data-pf-part="${p.part}" style="--pf-col:${col}">${head}
+          <span class="pf-state"><span data-pf-state></span></span><span class="pf-prog"></span></button>${pats}</div>`;
+      }).join('') + (pfEdit || !pfCfg.pads.length ? add : '');
+    }
+    const en = document.getElementById('pf-enabled');
+    en.textContent = pfCfg.enabled ? 'PERFORMANCE ON' : 'PERFORMANCE OFF';
+    en.classList.toggle('active', pfCfg.enabled);
+    document.getElementById('pf-edit').classList.toggle('active', pfEdit);
+    document.getElementById('pf-edit').textContent = pfEdit ? 'DONE' : 'EDIT';
+    document.getElementById('pf-quant').value = pfCfg.quant;
+    updatePerf();
+  }
+
+  function updatePerf() {
+    const { on, pending, playing, pos } = pfTel;
+    const set = (el, text) => { if (el && el.textContent !== text) el.textContent = text; };
+    const play = document.getElementById('pf-play');
+    play.classList.toggle('on', playing);
+    set(play, playing ? '■ STOP' : '▶ PLAY');
+    set(document.getElementById('pf-barno'), `BAR ${Math.floor(pos / 16) + 1}`);
+    document.querySelectorAll('#pf-beats i').forEach((dot, i) => dot.classList.toggle('on', playing && Math.floor(pos / 4) % 4 === i));
+    const q = PF_QUANT[pfCfg.quant] || 0;
+    const left = q ? Math.ceil((q - (pos % q)) / 4) : 0; // beats to the change
+    document.querySelectorAll('#pf-grid [data-pf-part]').forEach((pad) => {
+      const part = Number(pad.dataset.pfPart);
+      const isOn = pfHas(on, part);
+      const wait = pfHas(pending, part);
+      const seq = perfIsSeq(part);
+      pad.classList.toggle('on', isOn);
+      pad.classList.toggle('pending', wait);
+      pad.setAttribute('aria-pressed', String(isOn));
+      set(pad.querySelector('[data-pf-kind]'), part === PF_DRUMS ? '' : seq ? 'SEQ' : 'LIVE');
+      set(pad.querySelector('[data-pf-state]'), wait ? `${isOn ? 'LEAVES' : 'ENTERS'} IN ${left}` : isOn ? '■ ON' : '□ OFF');
+      const step = seq ? seqPlayheads[part] : SEQ_STOPPED;
+      const len = rackState?.channels[part]?.program.sequence?.length || 16;
+      pad.querySelector('.pf-prog').style.width = step === SEQ_STOPPED ? '0' : `${((step + 1) / len) * 100}%`;
+    });
+    if (typeof dmTel === 'object' && dmTel) {
+      const cur = dmTel.playing ? dmTel.pattern : dmCfg?.active;
+      document.querySelectorAll('#pf-grid [data-pf-pat]').forEach((b) => {
+        const k = Number(b.dataset.pfPat);
+        b.classList.toggle('sel', k === cur);
+        b.classList.toggle('next', dmTel.pending === k);
+      });
+    }
+  }
+
+  function renderPerfPick() {
+    const used = new Set(pfCfg.pads.map((p) => p.part));
+    const free = [PF_DRUMS, ...Array.from({ length: 16 }, (_, i) => i)].filter((p) => !used.has(p));
+    document.getElementById('pf-pick').innerHTML = free.map((p) => `<button type="button" data-pf-pick="${p}"><small>${p === PF_DRUMS ? 'DRUMS' : `PART ${String(p + 1).padStart(2, '0')}${perfIsSeq(p) ? ' · SEQ' : ''}`}</small>${escapeHtml(perfName(p))}</button>`).join('')
+      || '<div class="mono" style="font-size:12px;">Every part is already here.</div>';
+  }
+
+  function bindPerf() {
+    const grid = document.getElementById('pf-grid');
+    // pointerdown, not click: no delay, and several fingers at once
+    grid.addEventListener('pointerdown', (e) => {
+      if (e.button) return;
+      const pad = e.target.closest('[data-pf-part]');
+      if (pad) perfToggle(Number(pad.dataset.pfPart));
+    });
+    grid.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.pfPart !== undefined) { if (e.detail === 0) perfToggle(Number(b.dataset.pfPart)); return; } // from the keyboard
+      if (b.dataset.pfPat !== undefined) {
+        const i = Number(b.dataset.pfPat);
+        dmCfg.active = i;
+        if (IS_TAURI) invoke('drum_select', { pattern: i, quantized: dmCfg.sync_retrig });
+        dmPush();
+        updatePerf();
+        return;
+      }
+      if (b.id === 'pf-add') { renderPerfPick(); document.getElementById('modal-pf-add').classList.add('open'); return; }
+      const i = Number(b.dataset.i);
+      if (b.dataset.pfMove) perfChange((c) => { const [p] = c.pads.splice(i, 1); c.pads.splice(i + Number(b.dataset.pfMove), 0, p); });
+      else if (b.dataset.pfColor !== undefined) perfChange((c) => { c.pads[i].color = (c.pads[i].color + 1) % PF_COLORS.length; });
+      else if (b.dataset.pfDel !== undefined) perfChange((c) => { c.pads.splice(i, 1); });
+    });
+    document.getElementById('pf-pick').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pf-pick]');
+      if (!b) return;
+      const part = Number(b.dataset.pfPick);
+      perfChange((c) => {
+        if (!c.pads.length) c.enabled = true;
+        // joining while everything plays: in only if it is already sounding, so nothing barges in
+        const sounding = part === PF_DRUMS ? Boolean(dmTel?.playing) : !perfIsSeq(part) || seqPlayheads[part] !== SEQ_STOPPED;
+        c.pads.push({ part, on: !pfTel.playing || sounding, color: c.pads.length % PF_COLORS.length });
+      });
+      renderPerfPick();
+    });
+    document.getElementById('pf-add-done').addEventListener('click', () => document.getElementById('modal-pf-add').classList.remove('open'));
+    document.getElementById('pf-play').addEventListener('click', () => { if (IS_TAURI) invoke('perf_transport', { play: !pfTel.playing }); });
+    document.getElementById('pf-quant').addEventListener('change', (e) => { const quant = e.target.value; perfChange((c) => { c.quant = quant; }); });
+    document.getElementById('pf-enabled').addEventListener('click', () => perfChange((c) => { c.enabled = !c.enabled; }));
+    document.getElementById('pf-edit').addEventListener('click', () => { pfEdit = !pfEdit; renderPerf(); });
+    perfLoad();
   }
 
   function dmTransportPlay() {
@@ -9514,6 +9761,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
     splitTelemetry(f);
     dmTelemetry(f.dm);
+    perfTelemetry(f.perf);
     if (f.learn_armed_macro !== learnArmed) {
       learnArmed = f.learn_armed_macro;
       refreshAllKnobs();
@@ -9537,6 +9785,7 @@ select:focus, input:focus { border-color: var(--amber); }
       btn.addEventListener('click', () => switchPage(btn.dataset.page));
     });
 
+    bindPerf();
     document.querySelectorAll('[data-open-manual]').forEach((btn) => {
       btn.addEventListener('click', () => {
         btn.blur(); // ENTER on the splash stays POWER ON
@@ -9587,6 +9836,7 @@ select:focus, input:focus { border-color: var(--amber); }
           rackState = loaded;
           document.getElementById('inp-bpm').value = String(Math.round(rackState.bpm));
           syncAllViewsFromChannel();
+          perfLoad();
           showToast('Multi-Setup loaded across all 16 channels');
         }
       } catch (err) { showToast(String(err), true); }

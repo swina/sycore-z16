@@ -2,6 +2,14 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-24 · performance — Performance page
+
+- **PERFORM**: a general PLAY / STOP and one touch pad per part, and for the Drum Machine, that bring it in
+  and out on the next bar (or beat, 2 / 4 bars, at once). `core/src/performance.rs`.
+- The performance's parts follow the transport whatever the TRIGGER of their sequence; presets are not
+  changed. A live part whose pad is off ignores the keyboard. Saved in session, Multi-Setups and projects.
+- MANUAL ↗ is a **?** in windows up to 1340 px wide.
+
 ## 2026-12-24 · screenshots-fixes — Plan: Performance view
 
 - `docs/PERFORMANCE_VIEW_PLAN.md`: proposal for a page with a general PLAY and touch pads that bring parts

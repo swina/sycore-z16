@@ -675,6 +675,21 @@ The **DRUMS** page is a step-sequenced drum section: **11 tracks × 16 steps** (
 
 Full reference: [`docs/DRUM_MACHINE.md`](docs/DRUM_MACHINE.md).
 
+---
+
+## 13c. Performance
+
+The **PERFORM** page is made for playing live, also on a touch screen: one general **PLAY / STOP** and a large pad for each part you choose. Touch a pad and the part enters; touch it again and it leaves, in time.
+
+- **PLAY / STOP** starts and stops together, on the same first beat, the Drum Machine (if its pad is on) and every armed sequencer whose pad is on. The pads keep their state. While stopped you can switch them to prepare the start.
+- **EDIT → + ADD A PART**: choose the parts, and **DRUMS** for the Drum Machine. In EDIT the pads can be moved, coloured and removed; out of it a touch can only switch a pad.
+- **CHANGE**: when a pad touched while playing takes effect: next bar (default), next beat, every 2 or 4 bars, at once. Meanwhile the pad blinks and counts the beats; touch it again to call it off. Several fingers change several parts together.
+- **SEQ pads** (parts with SEQ armed): the sequence enters from step 1 and leaves letting its sound end. In the performance these parts follow the general PLAY **whatever their TRIGGER is** (as with TRANSPORT); the preset is not changed, and out of the performance its trigger works as before.
+- **LIVE pads** (the others): off = the part ignores the keyboard; notes already held go on until released.
+- **DRUMS** has the patterns A–H under its name.
+- **PERFORMANCE ON / OFF**: off, the whole app works as without this page. The PERFORM button is green while it is on.
+- Pads and settings are saved with the session, in the Multi-Setups and in the DAW project. In the plugin the DAW's PLAY starts the performance too, and bars are counted from where it starts: begin on a bar.
+
 ## 14. MIDI Settings, MIDI Learn & Default CC Chart
 
 Open **MIDI** to connect hardware MIDI keyboards, sequencers, or virtual MIDI ports (such as loopMIDI or IAC Driver). The page has three tabs (the last one used is remembered):
