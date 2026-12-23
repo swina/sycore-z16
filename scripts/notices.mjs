@@ -53,6 +53,7 @@ for (const [key, p] of [...crates].sort((a, b) => byName(a[0], b[0]))) {
   if (!any) without.push(p);
 }
 
+const fonts = readFileSync(new URL('../web/fonts/OFL.txt', import.meta.url), 'utf8').trim();
 const line = '='.repeat(100);
 const out = [
   'SY.CORE Z-16 - third-party software',
@@ -71,5 +72,6 @@ if (without.length) {
   for (const p of without) out.push(`  ${p.name} ${p.version}: ${p.license}${p.authors.length ? `, ${p.authors.map((a) => a.replace(/\s*<.*>/, '')).join(', ')}` : ''}`);
 }
 for (const [t, list] of texts) out.push('', line, list.join(', '), line, '', t);
+out.push('', line, 'Fonts of the interface: IBM Plex Mono, IBM Plex Sans, Orbitron', line, '', fonts);
 writeFileSync(new URL('../THIRD-PARTY-NOTICES.txt', import.meta.url), out.join('\n') + '\n');
 console.log(`${crates.size} libraries, ${texts.size} license texts, ${without.length} without a text`);

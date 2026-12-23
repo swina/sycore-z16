@@ -72,13 +72,32 @@ fn reply(status: u16, mime: &str, body: impl Into<Cow<'static, [u8]>>) -> Respon
         .unwrap_or_default()
 }
 
+/// The page's fonts (`web/fonts`), listed in `fonts.css`.
+const FONTS: &[(&str, &[u8])] = &[
+    ("IBMPlexMono-400-latin-ext.woff2", include_bytes!("../../../web/fonts/IBMPlexMono-400-latin-ext.woff2")),
+    ("IBMPlexMono-400-latin.woff2", include_bytes!("../../../web/fonts/IBMPlexMono-400-latin.woff2")),
+    ("IBMPlexMono-500-latin-ext.woff2", include_bytes!("../../../web/fonts/IBMPlexMono-500-latin-ext.woff2")),
+    ("IBMPlexMono-500-latin.woff2", include_bytes!("../../../web/fonts/IBMPlexMono-500-latin.woff2")),
+    ("IBMPlexMono-600-latin-ext.woff2", include_bytes!("../../../web/fonts/IBMPlexMono-600-latin-ext.woff2")),
+    ("IBMPlexMono-600-latin.woff2", include_bytes!("../../../web/fonts/IBMPlexMono-600-latin.woff2")),
+    ("IBMPlexMono-700-latin-ext.woff2", include_bytes!("../../../web/fonts/IBMPlexMono-700-latin-ext.woff2")),
+    ("IBMPlexMono-700-latin.woff2", include_bytes!("../../../web/fonts/IBMPlexMono-700-latin.woff2")),
+    ("IBMPlexSans-400-latin-ext.woff2", include_bytes!("../../../web/fonts/IBMPlexSans-400-latin-ext.woff2")),
+    ("IBMPlexSans-400-latin.woff2", include_bytes!("../../../web/fonts/IBMPlexSans-400-latin.woff2")),
+    ("Orbitron-600-latin.woff2", include_bytes!("../../../web/fonts/Orbitron-600-latin.woff2")),
+];
+
 fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
     match path {
         "/" | "/index.html" => reply(200, "text/html; charset=utf-8", include_bytes!("../../../web/index.html").as_slice()),
         "/patch_matrix.js" => reply(200, "text/javascript", include_bytes!("../../../web/patch_matrix.js").as_slice()),
         "/pin_matrix.js" => reply(200, "text/javascript", include_bytes!("../../../web/pin_matrix.js").as_slice()),
         "/sycore-splash-backdrop.jpg" => reply(200, "image/jpeg", include_bytes!("../../../web/sycore-splash-backdrop.jpg").as_slice()),
-        _ => reply(404, "text/plain", b"".as_slice()),
+        "/fonts/fonts.css" => reply(200, "text/css", include_bytes!("../../../web/fonts/fonts.css").as_slice()),
+        _ => match path.strip_prefix("/fonts/").and_then(|n| FONTS.iter().find(|f| f.0 == n)) {
+            Some((_, data)) => reply(200, "font/woff2", *data),
+            None => reply(404, "text/plain", b"".as_slice()),
+        },
     }
 }
 

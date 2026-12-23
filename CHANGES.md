@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-23 · plugin-native — Fonts included
+
+- The interface's fonts are in the program (`web/fonts`, SIL Open Font License) instead of downloaded
+  from Google at every start: same look offline, no server contacted.
+
 ## 2026-12-23 · plugin-native — License: GNU GPL v3 or later
 
 - Copyright (C) 2026 Antonio Nardone, creator and developer.

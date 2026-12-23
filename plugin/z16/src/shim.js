@@ -38,6 +38,11 @@
     // "modified" marks of another instance or project (the storage is shared)
     localStorage.removeItem('sycore_z16_dirty_channels');
   } catch (_) {}
+  document.fonts.ready.then(() => {
+    const bad = [...document.fonts].filter((f) => f.status === 'error').map((f) => `${f.family} ${f.weight}`);
+    const used = [...document.fonts].filter((f) => f.status === 'loaded').length;
+    if (bad.length || !used) report(`fonts not loaded: ${bad.join(', ') || 'all'}`);
+  });
   // the audio device is the DAW's
   document.addEventListener('DOMContentLoaded', () => {
     const s = document.createElement('style');

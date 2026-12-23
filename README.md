@@ -50,6 +50,10 @@ For uses the GPL does not allow, such as including the engine in a closed produc
 
 The libraries used are listed with their licenses in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
+## Privacy
+
+SY.CORE Z-16 does not contact any server and does not collect data: sounds, settings and the interface's fonts are on your computer.
+
 ## Trademarks and compatibility
 
 SY.CORE Z-16 is an independent product, not affiliated with, sponsored or endorsed by any other manufacturer. The import of `.e4b` banks is offered for compatibility with files that users already own. *E-mu*, *Emulator* and all other names cited to describe compatibility belong to their respective owners. *ASIO* is a trademark of Steinberg Media Technologies GmbH; *VST* is a trademark of Steinberg Media Technologies GmbH.

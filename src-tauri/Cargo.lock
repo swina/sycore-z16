@@ -3040,7 +3040,7 @@ dependencies = [
 
 [[package]]
 name = "sycore-z16"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "cpal",
  "crossbeam-channel",
@@ -4550,7 +4550,7 @@ dependencies = [
 
 [[package]]
 name = "z16-core"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
  "claxon",
  "crossbeam-channel",
