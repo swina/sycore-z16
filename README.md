@@ -32,13 +32,29 @@ P1-P8 autogenerative parameters for each step
 - **Sharing is a separate right.** Being allowed to play a SoundFont or a sample library does not mean you may redistribute it. Presets saved with *Collect Samples*, exported banks and `.z16` packs contain **copies of the samples**: before giving them to anyone, make sure the license allows it.
 - **Commercial music** made with third-party sounds follows the license of those sounds.
 
-The authors of SY.CORE Z-16 provide no license for third-party content and accept no liability for the content users load, export or share.
+The author of SY.CORE Z-16 provides no license for third-party content and accepts no liability for the content users load, export or share.
+
+## License
+
+SY.CORE Z-16 is free software: **GNU General Public License, version 3 or later** ([LICENSE](LICENSE)).
+
+**Copyright (C) 2026 Antonio Nardone**, who conceived and developed SY.CORE Z-16.
+
+- **Your music is yours.** Whatever you play, record and sell with Z-16 is not covered by this license: use it commercially with no obligation (the samples you load follow [their own license](#your-samples-your-responsibility)).
+- **Use, study, change and share the program**, also at work.
+- **No closed versions.** Whoever distributes Z-16 or something built on its code, for free or for money, must give the recipients the complete source code under this same license, keep the copyright notices and say what was changed.
+- **The name is not included.** *SY.CORE* and *Z-16* identify this project: a modified version needs another name.
+- **No warranty**, as stated in the license.
+
+For uses the GPL does not allow, such as including the engine in a closed product, a separate license must be agreed with Antonio Nardone.
+
+The libraries used are listed with their licenses in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
 ## Trademarks and compatibility
 
 SY.CORE Z-16 is an independent product, not affiliated with, sponsored or endorsed by any other manufacturer. The import of `.e4b` banks is offered for compatibility with files that users already own. *E-mu*, *Emulator* and all other names cited to describe compatibility belong to their respective owners. *ASIO* is a trademark of Steinberg Media Technologies GmbH; *VST* is a trademark of Steinberg Media Technologies GmbH.
 
-The Steinberg ASIO SDK is not included in this repository. To build with `--features asio`, download it from [Steinberg](https://www.steinberg.net/asiosdk), accept its license, and unpack it in `src-tauri/vendor/asio_sdk`.
+The Steinberg ASIO SDK is not included in this repository. To build with `--features asio`, download it from [Steinberg](https://www.steinberg.net/asiosdk) (it is available under the GPL v3), and unpack it in `src-tauri/vendor/asio_sdk`.
 
 ## Build & Run
 

@@ -2,8 +2,9 @@
 name = "sycore-z16"
 version = "0.1.0"
 description = "SY.CORE Z-16 — 16-Channel Multitimbral Morph Filter Sampler & Synthesizer with Multi-Out Audio Routing and E4B/SFZ/WAV Import"
-authors = ["SY.CORE Audio Instruments"]
+authors = ["Antonio Nardone"]
 edition = "2021"
+license = "GPL-3.0-or-later"
 
 [lib]
 name = "sycore_z16_lib"

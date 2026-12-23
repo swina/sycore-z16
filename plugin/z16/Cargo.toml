@@ -2,6 +2,8 @@
 name = "z16-plugin"
 version = "0.1.0"
 edition = "2021"
+license = "GPL-3.0-or-later"
+authors = ["Antonio Nardone"]
 publish = false
 description = "SY.CORE Z-16 as a VST3 / CLAP instrument"
 

@@ -11,8 +11,16 @@ One workflow, `.github/workflows/release.yml`, builds every file to distribute:
 ## Try the build
 
 GitHub → *Actions* → *Release* → *Run workflow*, and choose the branch. No release is made: the files are
-in the run's *Artifacts*. *Windows app with ASIO* is for your own use: distributing that build needs
-Steinberg's signed agreement, or the GPL v3 for the app.
+in the run's *Artifacts*.
+
+## ASIO and licenses
+
+The Windows app is built with ASIO. Steinberg's SDK may be used under the GPL v3, which is the license
+of SY.CORE Z-16: that is why no signed agreement is needed. **A version under another license (closed,
+or sold under other terms) must be built without ASIO** (*Run workflow*, ASIO off), or needs Steinberg's
+agreement. The SDK itself is never in the repository.
+
+After changing dependencies run `node scripts/notices.mjs`, which updates `THIRD-PARTY-NOTICES.txt`.
 
 ## Release
 

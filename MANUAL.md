@@ -1,7 +1,8 @@
 # SY.CORE Z-16 — User Manual & Sound Design Guide
 
 **16-Channel Multitimbral · 128-Voice Morph Filter Sampler & Synthesizer**  
-*19" 2U Hardware Rack Architecture · Native Rust Real-Time DSP · 6/12-Pole Morph Filters · `.E4B` / `.SFZ` / `.WAV` Sampler*
+*19" 2U Hardware Rack Architecture · Native Rust Real-Time DSP · 6/12-Pole Morph Filters · `.E4B` / `.SFZ` / `.WAV` Sampler*  
+Conceived and developed by **Antonio Nardone** · Copyright (C) 2026 · GNU GPL v3 or later
 
 ---
 

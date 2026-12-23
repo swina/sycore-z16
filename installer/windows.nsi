@@ -22,7 +22,7 @@ VIAddVersionKey "CompanyName" "SY.CORE Audio Instruments"
 VIAddVersionKey "FileDescription" "${PRODUCT} Setup"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
-VIAddVersionKey "LegalCopyright" "SY.CORE Audio Instruments"
+VIAddVersionKey "LegalCopyright" "Copyright (C) 2026 Antonio Nardone - GNU GPL v3 or later"
 
 !ifdef TEST_ROOT
   RequestExecutionLevel user
@@ -105,6 +105,8 @@ FunctionEnd
 Section "-Common"
   SetRegView 64
   SetOutPath "$INSTDIR"
+  File "/oname=LICENSE.txt" "${ROOT}\LICENSE"
+  File "${ROOT}\THIRD-PARTY-NOTICES.txt"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   WriteRegStr ${HIVE} "${UNINST}" "DisplayName" "${PRODUCT}"
   WriteRegStr ${HIVE} "${UNINST}" "DisplayVersion" "${VERSION}"
@@ -226,6 +228,8 @@ Section "Uninstall"
   Delete "$INSTDIR\${EXE}"
   Delete "$INSTDIR\Factory Sounds\Z-16_*.z16"
   RMDir "$INSTDIR\Factory Sounds"
+  Delete "$INSTDIR\LICENSE.txt"
+  Delete "$INSTDIR\THIRD-PARTY-NOTICES.txt"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   DeleteRegKey ${HIVE} "${UNINST}"

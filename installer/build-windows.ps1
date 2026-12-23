@@ -1,7 +1,7 @@
 # Builds the Windows app, the plugins and the setup into dist\.
 #   powershell -ExecutionPolicy Bypass -File installer\build-windows.ps1 [-Asio] [-SkipBuild]
-# -Asio: with ASIO support (Steinberg SDK in CPAL_ASIO_DIR; distributing it needs Steinberg's
-# agreement or the GPL v3). -SkipBuild: only the setup, from what is already built.
+# -Asio: with ASIO support; needs the Steinberg SDK in src-tauri\vendor\asio_sdk (or CPAL_ASIO_DIR)
+# and LLVM. -SkipBuild: only the setup, from what is already built.
 param([switch]$Asio, [switch]$SkipBuild, [string]$TestRoot)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -17,7 +17,11 @@ function Invoke-Checked([string]$dir, [string]$exe, [string[]]$arguments) {
 
 if (-not $SkipBuild) {
     $build = @('--yes', '@tauri-apps/cli@2', 'build', '--no-bundle')
-    if ($Asio) { $build += @('--features', 'asio') }
+    if ($Asio) {
+        $build += @('--features', 'asio')
+        $llvm = "$env:ProgramFiles\LLVM\bin"
+        if (-not $env:LIBCLANG_PATH -and (Test-Path $llvm)) { $env:LIBCLANG_PATH = $llvm }
+    }
     Invoke-Checked $root 'npx.cmd' $build
     Invoke-Checked "$root\plugin" 'cargo' @('xtask', 'bundle', 'z16-plugin', '--release')
 }
@@ -30,8 +34,7 @@ $makensis = @(
 if (-not $makensis) { throw 'NSIS not found: choco install nsis' }
 
 New-Item -ItemType Directory -Force "$root\dist" | Out-Null
-$suffix = if ($Asio) { '-asio' } else { '' }
-$out = "$root\dist\SYCORE-Z16-$version-windows-x64$suffix-setup.exe"
+$out = "$root\dist\SYCORE-Z16-$version-windows-x64-setup.exe"
 $defines = @('/V2', '/INPUTCHARSET', 'UTF8', "/DVERSION=$version")
 if ($TestRoot) {
     $out = "$root\dist\test-setup.exe"

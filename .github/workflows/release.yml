@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       asio:
-        description: 'Windows app with ASIO (own use: distributing it needs a Steinberg agreement or the GPL v3)'
+        description: 'Windows app with ASIO'
         type: boolean
-        default: false
+        default: true
   push:
     tags: ['v*']
 
@@ -61,7 +61,8 @@ jobs:
       - name: Install NSIS
         run: choco install nsis -y --no-progress
       - name: ASIO SDK, from Steinberg
-        if: ${{ inputs.asio }}
+        # on a tag there are no inputs: with ASIO
+        if: ${{ inputs.asio != false }}
         shell: pwsh
         run: |
           $raw = "$env:RUNNER_TEMP\asio_sdk"
@@ -76,13 +77,15 @@ jobs:
       - name: Build the app, the plugins and the setup
         shell: pwsh
         env:
-          ASIO: ${{ inputs.asio }}
+          ASIO: ${{ inputs.asio != false }}
         run: ./installer/build-windows.ps1 -Asio:($env:ASIO -eq 'true')
       - name: Zip the plugins
         shell: pwsh
         env:
           VERSION: ${{ needs.check.outputs.version }}
-        run: Compress-Archive -Path 'plugin/target/bundled/*' -DestinationPath "dist/SYCORE-Z16-$env:VERSION-windows-x64-plugins.zip"
+        run: |
+          Copy-Item LICENSE, THIRD-PARTY-NOTICES.txt plugin/target/bundled/
+          Compress-Archive -Path 'plugin/target/bundled/*' -DestinationPath "dist/SYCORE-Z16-$env:VERSION-windows-x64-plugins.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: windows

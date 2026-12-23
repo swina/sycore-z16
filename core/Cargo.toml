@@ -3,8 +3,9 @@ name = "z16-core"
 # keep in step with src-tauri/Cargo.toml: it is the `app_version` written in exported packs
 version = "0.1.0"
 description = "SY.CORE Z-16 engine: voices, filters, FX, sequencer, drum machine, MIDI parser, presets / banks and importers (no audio device, MIDI port or UI)"
-authors = ["SY.CORE Audio Instruments"]
+authors = ["Antonio Nardone"]
 edition = "2021"
+license = "GPL-3.0-or-later"
 publish = false
 
 [dependencies]
