@@ -8,7 +8,7 @@ use crate::keyboard_split::{KeyboardSplit, NO_CC, SPLIT_LATCH_MAX};
 use crate::lock_unpoisoned;
 use crate::shared_file::SharedLists;
 use crate::modulation_matrix::NUM_MACROS;
-use crate::voice_engine::{ChannelMix, ChannelProgram, NUM_CHANNELS};
+use crate::voice_engine::{waveform, ChannelMix, ChannelProgram, Waveform, NUM_CHANNELS};
 use crossbeam_channel::Receiver;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -167,6 +167,12 @@ pub fn apply_channel_program(audio: &EngineCore, channel: usize, mut program: Ch
     }
     put_channel_program(audio, channel, &program);
     program
+}
+
+/// Waveform of a zone's sample in `bins` columns; `None` without the zone or its sample.
+pub fn zone_waveform(audio: &EngineCore, channel: usize, zone: usize, bins: usize) -> Option<Waveform> {
+    let sample = lock_unpoisoned(&audio.shadow_channels).get(channel)?.program.zones.get(zone)?.sample.clone()?;
+    Some(waveform(&sample, bins))
 }
 
 /// Puts a program on a channel exactly as it is.

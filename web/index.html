@@ -1843,12 +1843,18 @@ select:focus, input:focus { border-color: var(--amber); }
 /* KEYMAP & ZONES PAGE */
 #keymap-canvas-wrap { height: 168px; background: #030507; border: 1px solid #2c3746; flex-shrink: 0; }
 #keymap-canvas { width: 100%; height: 100%; display: block; cursor: pointer; }
-.zone-bottom-grid { display: grid; grid-template-columns: 270px minmax(0, 1.25fr) minmax(0, 1fr); gap: 10px; flex: 1; min-height: 180px; }
+.zone-bottom-grid { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 10px; flex: 1; min-height: 180px; }
 .zone-list { overflow-y: auto; flex: 1; border: 1px solid #222c38; background: #05070a; }
 .zone-item { display: flex; justify-content: space-between; padding: 5px 7px; border-bottom: 1px solid #19212c; font-family: var(--font-mono); font-size: 10px; cursor: pointer; }
 .zone-item:hover { background: #141a22; }
 .zone-item.active { background: rgba(255,159,28,0.16); color: var(--amber-bright); }
-#zone-wave-canvas { width: 100%; height: 132px; background: #030507; border: 1px solid #222c38; display: block; }
+/* right of the zone list: the parameters, and under them the waveform on the whole width */
+.zone-edit-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; }
+.zone-params { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px 10px; }
+.zone-params input[type="number"] { width: 100%; }
+.zone-wave-box { flex: 1; min-height: 0; }
+.zone-wave-wrap { position: relative; flex: 1; min-height: 84px; background: #030507; border: 1px solid #222c38; }
+#zone-wave-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
 /* OUTPUT & BUS MATRIX PAGE */
 .bus-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; }
@@ -3412,36 +3418,38 @@ select:focus, input:focus { border-color: var(--amber); }
             <div id="zone-list" class="zone-list"></div>
           </div>
 
+          <div class="zone-edit-col">
           <div class="panel-box">
-            <div class="panel-head"><span class="panel-title">ZONE PARAMETERS (KEY / VEL / TUNE / LOOP)</span><span id="zone-edit-name" class="mono" style="font-size:10px;color:var(--amber);">NO ZONE</span></div>
-            <div class="param-grid-3">
+            <div class="panel-head">
+              <span class="panel-title">ZONE PARAMETERS <span id="zone-edit-name" style="color:var(--amber);margin-left:8px;">NO ZONE</span></span>
+              <div style="display:flex;align-items:center;gap:14px;">
+                <label class="mono" style="font-size:10px;display:flex;align-items:center;gap:5px;cursor:pointer;">
+                  <input id="zi-loop" type="checkbox" /> CROSSFADE LOOP
+                </label>
+                <button id="btn-zone-apply" class="hw-btn phosphor" style="padding:4px 10px;">APPLY ZONE</button>
+              </div>
+            </div>
+            <div class="zone-params">
               <div class="param-row"><div class="param-label"><span>LOW KEY</span><b id="zv-lokey">0</b></div><input id="zi-lokey" type="number" min="0" max="127" value="0" /></div>
               <div class="param-row"><div class="param-label"><span>HIGH KEY</span><b id="zv-hikey">127</b></div><input id="zi-hikey" type="number" min="0" max="127" value="127" /></div>
               <div class="param-row"><div class="param-label"><span>ROOT KEY</span><b id="zv-root">60</b></div><input id="zi-root" type="number" min="0" max="127" value="60" /></div>
               <div class="param-row"><div class="param-label"><span>LOW VEL</span></div><input id="zi-lovel" type="number" min="0" max="127" value="0" /></div>
               <div class="param-row"><div class="param-label"><span>HIGH VEL</span></div><input id="zi-hivel" type="number" min="0" max="127" value="127" /></div>
+              <div class="param-row"><div class="param-label"><span>VOLUME</span><b id="zv-vol">100%</b></div><input id="zi-vol" class="param-slider phosphor" type="range" min="0" max="2" step="0.02" value="1" /></div>
               <div class="param-row"><div class="param-label"><span>TUNE (ST)</span></div><input id="zi-tune" type="number" min="-36" max="36" value="0" /></div>
               <div class="param-row"><div class="param-label"><span>FINE (CT)</span></div><input id="zi-fine" type="number" min="-100" max="100" value="0" /></div>
-              <div class="param-row"><div class="param-label"><span>VOLUME</span><b id="zv-vol">100%</b></div><input id="zi-vol" class="param-slider phosphor" type="range" min="0" max="2" step="0.02" value="1" /></div>
-              <div class="param-row"><div class="param-label"><span>PAN</span><b id="zv-pan">C</b></div><input id="zi-pan" class="param-slider cyan" type="range" min="-1" max="1" step="0.02" value="0" /></div>
-            </div>
-            <div class="param-grid-3">
               <div class="param-row"><div class="param-label"><span>SAMPLE START</span></div><input id="zi-start" type="number" min="0" value="0" /></div>
               <div class="param-row"><div class="param-label"><span>LOOP START</span></div><input id="zi-lstart" type="number" min="0" value="0" /></div>
               <div class="param-row"><div class="param-label"><span>LOOP END</span></div><input id="zi-lend" type="number" min="0" value="0" /></div>
-            </div>
-            <div style="display:flex;align-items:center;justify-content:space-between;">
-              <label class="mono" style="font-size:10px;display:flex;align-items:center;gap:5px;cursor:pointer;">
-                <input id="zi-loop" type="checkbox" /> CROSSFADE LOOP ENABLED
-              </label>
-              <button id="btn-zone-apply" class="hw-btn phosphor" style="padding:4px 10px;">APPLY ZONE</button>
+              <div class="param-row"><div class="param-label"><span>PAN</span><b id="zv-pan">C</b></div><input id="zi-pan" class="param-slider cyan" type="range" min="-1" max="1" step="0.02" value="0" /></div>
             </div>
           </div>
 
-          <div class="panel-box">
-            <div class="panel-head"><span class="panel-title">SAMPLE WAVEFORM &amp; LOOP MARKERS</span><span id="zone-sr-info" class="mono" style="font-size:9px;color:var(--text-1);">—</span></div>
-            <canvas id="zone-wave-canvas" width="420" height="132"></canvas>
+          <div class="panel-box zone-wave-box">
+            <div class="panel-head"><span class="panel-title">SAMPLE WAVEFORM &amp; LOOP MARKERS</span><span id="zone-sr-info" class="mono" style="font-size:10px;color:var(--text-1);">—</span></div>
+            <div class="zone-wave-wrap"><canvas id="zone-wave-canvas"></canvas></div>
             <div id="zone-path-info" class="mono" style="font-size:9px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">—</div>
+          </div>
           </div>
         </div>
       </section>
@@ -8192,21 +8200,48 @@ select:focus, input:focus { border-color: var(--amber); }
     }
   }
 
+  // Waveform of the selected zone, one column per pixel: read from the sample itself. The 128 peaks
+  // saved with the zone are shown until it arrives (and in the browser preview).
+  let zoneWave = { key: '', min: null, max: null };
+  async function loadZoneWave(z, bins) {
+    const ch = selectedCh;
+    const zi = selectedZoneIdx;
+    const key = [ch, zi, z.sample_path, z.sample_frames, bins].join('|');
+    if (!IS_TAURI || zoneWave.key === key) return;
+    zoneWave = { key, min: null, max: null };
+    try {
+      const w = await invoke('zone_waveform', { channel: ch, zoneIndex: zi, bins });
+      if (zoneWave.key !== key || !w) return; // another zone was selected meanwhile
+      zoneWave = { key, min: w.min, max: w.max };
+      drawZoneWaveCanvas(z);
+    } catch (_) { /* the peaks stay */ }
+  }
+
   function drawZoneWaveCanvas(z) {
     const c = document.getElementById('zone-wave-canvas');
-    if (!c) return;
+    if (!c || !c.clientWidth) return;
+    const w = c.clientWidth, h = c.clientHeight;
+    const dpr = window.devicePixelRatio || 1;
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
     const ctx = c.getContext('2d');
-    const w = c.width, h = c.height;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
     ctx.strokeStyle = '#1b2430';
     ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
-    if (!z || !z.preview_peaks || !z.preview_peaks.length) return;
-    const bw = w / z.preview_peaks.length;
+    if (!z) return;
+    loadZoneWave(z, c.width);
     ctx.fillStyle = '#14f1b2';
-    z.preview_peaks.forEach((pk, i) => {
-      const bh = Math.max(2, pk * (h - 14));
-      ctx.fillRect(i * bw, (h - bh) * 0.5, Math.max(1, bw - 1), bh);
-    });
+    const half = h / 2 - 5;
+    if (zoneWave.max) {
+      const bw = w / zoneWave.max.length;
+      zoneWave.max.forEach((hi, i) => {
+        const y = h / 2 - hi * half;
+        ctx.fillRect(i * bw, y, bw, Math.max(1 / dpr, (hi - zoneWave.min[i]) * half));
+      });
+    } else if (z.preview_peaks && z.preview_peaks.length) {
+      const bw = w / z.preview_peaks.length;
+      z.preview_peaks.forEach((pk, i) => ctx.fillRect(i * bw, h / 2 - pk * half, bw, Math.max(1, pk * half * 2)));
+    }
     const frames = Math.max(1, z.sample_frames);
     ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 2;
     const sx = (z.sample_start / frames) * w;
@@ -9603,6 +9638,9 @@ select:focus, input:focus { border-color: var(--amber); }
 
     // Bottom Rail Controls (Waveform, Filter, 24dB/12dB, Poly/Drone)
     window.addEventListener('resize', layoutKnobBank);
+    window.addEventListener('resize', () => {
+      if (activePage === 'keymap') drawZoneWaveCanvas((rackState?.channels[selectedCh]?.program.zones || [])[selectedZoneIdx]);
+    });
 
     const cycleWave = (dir) => {
       const s = rackState.channels[selectedCh].program.synth;

@@ -8,7 +8,8 @@ Every change, newest first, with date and branch.
 
 ## 2026-12-24 · screenshots-fixes — Default window size, intro text
 
-- KEYMAP & ZONES: the waveform panel no longer runs off the right edge at the default window size.
+- KEYMAP & ZONES: zone parameters on two lines and, under them, the waveform on the whole width. It is
+  drawn from the sample itself (`zone_waveform`, one column per pixel) instead of 128 bars.
 - DRUMS: tools and footer fit on one line at the default size.
 - Intro, README and manual: the matrix has 24 slots (they said 16); the intro names .SF2 too.
 

@@ -325,6 +325,13 @@ mod tests {
         let kit = call(&a, "drum_synth_kit", json!({ "part": 9 })).unwrap();
         let zones = kit["program"]["zones"].as_array().unwrap().len();
         assert!(zones > 1);
+        let wave = |zone: usize| call(&a, "zone_waveform", json!({ "channel": 9, "zoneIndex": zone, "bins": 900 })).unwrap();
+        let kick = wave(0);
+        let of = |k: &str| kick[k].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect::<Vec<_>>();
+        let (lo, hi) = (of("min"), of("max"));
+        assert_eq!((lo.len(), hi.len()), (900, 900));
+        assert!(lo.iter().zip(&hi).all(|(l, h)| l <= h) && hi.iter().any(|h| *h > 0.5) && lo.iter().any(|l| *l < -0.5));
+        assert_eq!(wave(99), Value::Null);
         let left = call(&a, "channel_remove_zone", json!({ "channel": 9, "zoneIndex": 0 })).unwrap();
         assert_eq!(left["program"]["zones"].as_array().unwrap().len(), zones - 1);
         let mut drum = call(&a, "drum_get", json!({})).unwrap();

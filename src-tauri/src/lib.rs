@@ -1011,6 +1011,15 @@ fn channel_update_zone(
     })
 }
 
+/// Waveform of a zone's sample for the display, one min / max pair per column.
+#[tauri::command]
+async fn zone_waveform(state: State<'_, AppState>, channel: usize, zone_index: usize, bins: usize) -> Result<Option<voice_engine::Waveform>, String> {
+    let audio = Arc::clone(&state.audio);
+    tauri::async_runtime::spawn_blocking(move || session::zone_waveform(&audio, channel, zone_index, bins))
+        .await
+        .map_err(|e| format!("Waveform task failed: {}", e))
+}
+
 #[tauri::command]
 fn channel_remove_zone(
     state: State<'_, AppState>,
@@ -2507,6 +2516,7 @@ pub fn run() {
             bus_set_config,
             channel_update_zone,
             channel_remove_zone,
+            zone_waveform,
             channel_add_wav_zone_dialog,
             channel_load_sfz_dialog,
             channel_load_wav_folder_dialog,

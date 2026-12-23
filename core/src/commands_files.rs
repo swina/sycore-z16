@@ -321,6 +321,7 @@ fn run(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> Result<Opt
                 Ok(())
             })?
         }
+        "zone_waveform" => ok(session::zone_waveform(core, channel(a)?, arg(a, "zoneIndex")?, arg(a, "bins")?))?,
         "channel_remove_zone" => {
             let i: usize = arg(a, "zoneIndex")?;
             edit_zones(channel(a)?, &mut |p| {

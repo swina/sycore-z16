@@ -181,6 +181,35 @@ pub fn compute_preview_peaks(left: &[f32], right: &[f32], bins: usize) -> Vec<f3
     out
 }
 
+/// Lowest and highest value of every column of a waveform display (both channels together).
+#[derive(Debug, Clone, Serialize)]
+pub struct Waveform {
+    pub min: Vec<f32>,
+    pub max: Vec<f32>,
+}
+
+pub fn waveform(sample: &SampleBuffer, bins: usize) -> Waveform {
+    let n = sample.left.len();
+    let bins = bins.clamp(1, 8192);
+    let (mut min, mut max) = (vec![0.0f32; bins], vec![0.0f32; bins]);
+    if n > 0 {
+        for b in 0..bins {
+            let start = (b * n / bins).min(n - 1);
+            let end = ((b + 1) * n / bins).clamp(start + 1, n);
+            let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+            for ch in [&sample.left, &sample.right] {
+                for &v in ch.get(start..end).unwrap_or(&[]) {
+                    lo = lo.min(v);
+                    hi = hi.max(v);
+                }
+            }
+            min[b] = lo.clamp(-1.0, 1.0);
+            max[b] = hi.clamp(-1.0, 1.0);
+        }
+    }
+    Waveform { min, max }
+}
+
 // ==================== KEYGROUPS, ZONES & SYNTH CONFIG ====================
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
