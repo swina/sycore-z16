@@ -52,7 +52,7 @@ The libraries used are listed with their licenses in [THIRD-PARTY-NOTICES.txt](T
 
 ## Privacy
 
-SY.CORE Z-16 does not contact any server and does not collect data: sounds, settings and the interface's fonts are on your computer.
+SY.CORE Z-16 does not contact any server and does not collect data: sounds, settings and the interface's fonts are on your computer. Only the *User manual* button opens a web page, in your browser.
 
 ## Trademarks and compatibility
 

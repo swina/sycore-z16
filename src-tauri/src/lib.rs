@@ -714,6 +714,12 @@ fn midi_set_monitor(state: State<'_, AppState>, enabled: bool) {
         .store(enabled, Ordering::Relaxed);
 }
 
+/// The user manual of this version, in the browser.
+#[tauri::command]
+async fn open_manual() -> Result<(), String> {
+    z16_core::manual::open()
+}
+
 #[tauri::command]
 fn midi_panic(state: State<'_, AppState>) {
     state.audio.send(AudioCommand::Panic);
@@ -2445,6 +2451,7 @@ pub fn run() {
             midi_list_devices,
             midi_connect_in,
             midi_panic,
+            open_manual,
             midi_set_monitor,
             channel_set_sequence,
             seq_play,

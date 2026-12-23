@@ -71,6 +71,7 @@ pub fn dispatch(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> R
         "midi_list_devices" => return ok(json!({ "inputs": ["DAW"], "active_input": "DAW" })),
         "midi_set_monitor" => tel.midi_monitor_on.store(arg(a, "enabled")?, Ordering::Relaxed),
         "midi_panic" => core.send(AudioCommand::Panic),
+        "open_manual" => crate::manual::open()?,
         // the tempo is the host's
         "set_bpm" => {}
 

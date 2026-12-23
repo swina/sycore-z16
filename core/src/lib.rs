@@ -15,6 +15,7 @@ pub mod drum_machine;
 pub mod e4b_importer;
 pub mod host;
 pub mod keyboard_split;
+pub mod manual;
 pub mod midi_parser;
 pub mod modulation_matrix;
 pub mod sequencer;

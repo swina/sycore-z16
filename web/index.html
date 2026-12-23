@@ -2374,6 +2374,12 @@ select:focus, input:focus { border-color: var(--amber); }
   user-select: none;
 }
 .splash-skip-lbl:hover { color: #e2e8f0; }
+.splash-manual {
+  background: none; border: 0; padding: 4px 0; cursor: pointer;
+  font-family: var(--font-mono); font-size: 11px; color: var(--amber-bright);
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.splash-manual:hover, .splash-manual:focus-visible { color: #ffffff; }
 .splash-skip-lbl input { width: 14px; height: 14px; accent-color: #f59e0b; cursor: pointer; }
 .splash-right {
   display: flex;
@@ -2525,6 +2531,8 @@ select:focus, input:focus { border-color: var(--amber); }
             <input id="chk-splash-skip" type="checkbox" />
             <span>Skip intro on startup</span>
           </label>
+
+          <button type="button" class="splash-manual" data-open-manual title="Open the user manual in the browser">User manual &#8599;</button>
         </div>
       </div>
 
@@ -2648,6 +2656,7 @@ select:focus, input:focus { border-color: var(--amber); }
       <div class="nav-right">
         <button class="nav-btn" data-page="midi" title="MIDI Settings &amp; CC Macro Mapping">MIDI</button>
         <button class="nav-btn" data-page="audio" title="Audio Interface &amp; Multi-Setup Settings">AUDIO</button>
+        <button class="nav-btn" type="button" data-open-manual title="Open the user manual in the browser">MANUAL &#8599;</button>
       </div>
     </nav>
 
@@ -9246,6 +9255,14 @@ select:focus, input:focus { border-color: var(--amber); }
     // Page Navigation buttons
     document.querySelectorAll('[data-page]').forEach((btn) => {
       btn.addEventListener('click', () => switchPage(btn.dataset.page));
+    });
+
+    document.querySelectorAll('[data-open-manual]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        btn.blur(); // ENTER on the splash stays POWER ON
+        if (IS_TAURI) invoke('open_manual').catch((e) => showToast(String(e), true));
+        else window.open('https://github.com/swina/sycore-z16/blob/main/MANUAL.md', '_blank', 'noopener');
+      });
     });
 
     // Top 1U Strip Controls

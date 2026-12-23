@@ -160,6 +160,7 @@ The top rack strip stays visible across all pages:
 | **KEYMAP & ZONES** | Sample zone editor and `.E4B` / `.SFZ` / `.WAV` import |
 | **OUTPUT & BUS MATRIX** | Multi-out bus routing per part, Master FX A / B parameters and returns, stereo downmix |
 | **MIDI** | Tabs: **MIDI SETTINGS** (input device, Live MIDI Monitor), **MIDI CC** (CC mapping & MIDI Learn), **KEYBOARD SPLIT** |
+| **MANUAL ↗** | Opens this manual in the browser (also from the intro screen) |
 | **AUDIO** | Audio driver, output device, sample rate, buffer size, CPU / multi-core settings |
 
 The **Step Sequencer** page has no button in the bar: open it with the **SEQ ▸** label on the Main Panel rail.

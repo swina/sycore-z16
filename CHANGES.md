@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-23 · main — Link to the manual
+
+- **User manual** on the intro screen and **MANUAL ↗** in the page bar (app and plugin) open the
+  manual of the installed version in the browser.
+
 ## 2026-12-23 · plugin-native — Fonts included
 
 - The interface's fonts are in the program (`web/fonts`, SIL Open Font License) instead of downloaded
