@@ -9,6 +9,7 @@ use crate::voice_engine::{
 };
 use crate::zplane_filter::{FilterModel, ZPlaneParams};
 use serde::{Deserialize, Serialize};
+use crate::shared_file::write_atomic;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -195,6 +196,8 @@ pub struct BankManager {
     pub categories_path: PathBuf,
     pub categories: Vec<String>,
     pub active_bank_id: String,
+    /// Whether the active bank is written for the next launch (not by plugin instances)
+    pub remember_bank: bool,
     pub factory_presets: Vec<ChannelProgram>,
 }
 
@@ -318,6 +321,7 @@ impl BankManager {
             categories_path,
             categories,
             active_bank_id: FACTORY_BANK_ID.to_string(),
+            remember_bank: true,
             factory_presets,
         };
         // Reopen the bank that was active when the app was last closed, if it still exists
@@ -342,9 +346,12 @@ impl BankManager {
     /// Sets the active bank and remembers it for the next launch.
     pub fn set_active_bank(&mut self, bank_id: &str) {
         self.active_bank_id = bank_id.to_string();
+        if !self.remember_bank {
+            return;
+        }
         let json = serde_json::json!({ "active_bank_id": bank_id });
         if let Ok(text) = serde_json::to_string_pretty(&json) {
-            let _ = fs::write(self.last_bank_path(), text);
+            let _ = write_atomic(&self.last_bank_path(), text);
         }
     }
 
@@ -514,9 +521,16 @@ impl BankManager {
         let path = self
             .resolve_bank_path(&bank.id)
             .unwrap_or_else(|| self.bank_file_path(&bank.id));
-        let json = serde_json::to_string_pretty(bank)
+        // samples kept in the banks folder are stored relative to it: the data folder can move
+        let mut bank = bank.clone();
+        for z in bank.presets.iter_mut().flat_map(|p| p.zones.iter_mut()) {
+            if let Ok(rel) = Path::new(&z.sample_path).strip_prefix(&self.banks_dir) {
+                z.sample_path = rel.to_string_lossy().replace('\\', "/");
+            }
+        }
+        let json = serde_json::to_string_pretty(&bank)
             .map_err(|e| format!("Failed to serialize bank: {}", e))?;
-        fs::write(&path, json).map_err(|e| format!("Failed to write bank: {}", e))?;
+        write_atomic(&path, json).map_err(|e| format!("Failed to write bank: {}", e))?;
         Ok(path)
     }
 
@@ -759,7 +773,7 @@ impl BankManager {
             }
             favs.retain(|_, v| !v.is_empty());
             if let Ok(json) = serde_json::to_string_pretty(&favs) {
-                let _ = fs::write(self.favorites_path(), json);
+                let _ = write_atomic(&self.favorites_path(), json);
             }
         }
         Ok(indices.len())
@@ -771,6 +785,7 @@ impl BankManager {
         preset_indices: &[usize],
         category: &str,
     ) -> Result<usize, String> {
+        self.reload_categories();
         let trimmed = category.trim();
         if trimmed.is_empty() {
             return Err("Category cannot be empty".to_string());
@@ -794,10 +809,18 @@ impl BankManager {
         Ok(updated)
     }
 
+    /// Takes the list another process may have changed since.
+    fn reload_categories(&mut self) {
+        let read = fs::read_to_string(&self.categories_path).ok().and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok());
+        if let Some(c) = read.filter(|v| !v.is_empty()) {
+            self.categories = c;
+        }
+    }
+
     fn save_categories(&self) -> Result<(), String> {
         let json = serde_json::to_string_pretty(&self.categories)
             .map_err(|e| format!("Failed to serialize categories: {}", e))?;
-        fs::write(&self.categories_path, json)
+        write_atomic(&self.categories_path, json)
             .map_err(|e| format!("Failed to write categories: {}", e))?;
         Ok(())
     }
@@ -807,6 +830,7 @@ impl BankManager {
     }
 
     pub fn add_category(&mut self, name: &str) -> Result<(), String> {
+        self.reload_categories();
         let trimmed = name.trim();
         if trimmed.is_empty() {
             return Err("Category name cannot be empty".to_string());
@@ -840,6 +864,7 @@ impl BankManager {
     }
 
     pub fn rename_category(&mut self, old_name: &str, new_name: &str) -> Result<usize, String> {
+        self.reload_categories();
         let old_t = old_name.trim();
         let new_t = new_name.trim();
         if old_t.is_empty() || new_t.is_empty() {
@@ -867,6 +892,7 @@ impl BankManager {
     }
 
     pub fn delete_category(&mut self, name: &str) -> Result<usize, String> {
+        self.reload_categories();
         let trimmed = name.trim();
         if trimmed.eq_ignore_ascii_case("User") {
             return Err("Default 'User' category cannot be deleted".to_string());
@@ -1149,6 +1175,7 @@ impl BankManager {
         src_path: &Path,
         bank_name: Option<&str>,
     ) -> Result<(BankInfo, usize), String> {
+        self.reload_categories();
         let manifest = Self::read_pack_manifest(src_path)?;
         let zip = crate::zip_reader::ZipArchive::open(src_path)?;
         let tmp = unique_temp_dir("sycore_pack_in");
@@ -1272,7 +1299,7 @@ impl BankManager {
         favs.retain(|_, v| !v.is_empty());
         let json = serde_json::to_string_pretty(&favs)
             .map_err(|e| format!("Failed to serialize favorites: {}", e))?;
-        fs::write(self.favorites_path(), json)
+        write_atomic(&self.favorites_path(), json)
             .map_err(|e| format!("Failed to save favorites: {}", e))?;
         Ok(now_fav)
     }
@@ -1421,20 +1448,20 @@ impl BankManager {
 
     /// Serializes the rack as a Multi-Setup without copying samples (zones keep
     /// their original sample paths). Used for the automatic last-session file.
-    pub fn multi_setup_json(
+    pub fn build_multi_setup(
         name: String,
         bpm: f32,
         channels: &[ChannelRuntime; NUM_CHANNELS],
         bus_config: &BusMatrixConfig,
         macro_ccs: &[u8; 16],
         macro_vals: &[f32; 16],
-    ) -> Result<String, String> {
+    ) -> MultiSetup {
         let mut macros = default_macros();
         for (i, m) in macros.iter_mut().enumerate() {
             m.cc = macro_ccs[i];
             m.value = macro_vals[i];
         }
-        let setup = MultiSetup {
+        MultiSetup {
             name,
             bpm,
             channels: channels
@@ -1444,16 +1471,20 @@ impl BankManager {
             bus_config: bus_config.clone(),
             macros,
             fx_layout: FX_LAYOUT,
-        };
-        serde_json::to_string_pretty(&setup)
-            .map_err(|e| format!("Failed to serialize Multi-Setup: {}", e))
+        }
     }
 
     pub fn load_multi_setup(&self, path: &Path) -> Result<MultiSetup, String> {
         let text = fs::read_to_string(path)
             .map_err(|e| format!("Failed to read Multi-Setup '{}': {}", path.display(), e))?;
-        let mut setup: MultiSetup = serde_json::from_str(&text)
+        let setup: MultiSetup = serde_json::from_str(&text)
             .map_err(|e| format!("Invalid Multi-Setup JSON: {}", e))?;
+        Ok(self.hydrate_multi_setup(setup, path.parent().unwrap_or_else(|| Path::new("."))))
+    }
+
+    /// Migrates an older setup and reads its samples. Relative sample paths are looked up in
+    /// `base_dir`, then in the banks folder (presets loaded from a bank refer to it).
+    pub fn hydrate_multi_setup(&self, mut setup: MultiSetup, base_dir: &Path) -> MultiSetup {
         if setup.fx_layout < FX_LAYOUT {
             for entry in &mut setup.channels {
                 swap_master_fx_sends(&mut entry.program);
@@ -1461,11 +1492,10 @@ impl BankManager {
             }
             setup.fx_layout = FX_LAYOUT;
         }
-        let base_dir = path.parent().unwrap_or_else(|| Path::new("."));
         for entry in &mut setup.channels {
-            rehydrate_program_samples(&mut entry.program, base_dir);
+            rehydrate_program_samples_from(&mut entry.program, &[base_dir, &self.banks_dir, &self.base_dir]);
         }
-        Ok(setup)
+        setup
     }
 }
 
@@ -1480,6 +1510,23 @@ fn load_channel_preset_from_path(path: &Path) -> Result<ChannelProgram, String> 
 }
 
 fn rehydrate_program_samples(prog: &mut ChannelProgram, base_dir: &Path) {
+    rehydrate_program_samples_from(prog, &[base_dir]);
+}
+
+/// Reads the zones' samples. A relative path is looked up in `bases`, in order, and becomes
+/// absolute once found: the program may be saved in another folder (session, multi, DAW project).
+fn rehydrate_program_samples_from(prog: &mut ChannelProgram, bases: &[&Path]) {
+    let resolve = |s: &str| -> PathBuf {
+        let p = Path::new(s);
+        if p.is_absolute() && p.exists() {
+            return p.to_path_buf();
+        }
+        bases
+            .iter()
+            .map(|b| b.join(p))
+            .find(|c| c.exists())
+            .unwrap_or_else(|| bases.first().map_or_else(|| p.to_path_buf(), |b| b.join(p)))
+    };
     let mut e4b_cache: std::collections::HashMap<String, crate::e4b_importer::ParsedE4bBank> =
         std::collections::HashMap::new();
 
@@ -1487,16 +1534,11 @@ fn rehydrate_program_samples(prog: &mut ChannelProgram, base_dir: &Path) {
         if z.sample.is_some() || z.sample_path.is_empty() {
             continue;
         }
-        // Direct E-MU .e4b / SoundFont .sf2 sample reference (`<bank_path>#S<id>`)
+        // Direct .e4b / SoundFont .sf2 sample reference (`<bank_path>#S<id>`)
         if let Some((bank_str, sid_str)) = z.sample_path.rsplit_once("#S") {
             if let Ok(sid) = sid_str.parse::<u16>() {
                 if !e4b_cache.contains_key(bank_str) {
-                    let p = Path::new(bank_str);
-                    let resolved = if p.is_absolute() && p.exists() {
-                        p.to_path_buf()
-                    } else {
-                        base_dir.join(bank_str)
-                    };
+                    let resolved = resolve(bank_str);
                     let is_sf2 = resolved
                         .extension()
                         .map(|e| e.eq_ignore_ascii_case("sf2"))
@@ -1511,23 +1553,21 @@ fn rehydrate_program_samples(prog: &mut ChannelProgram, base_dir: &Path) {
                     }
                 }
                 if let Some(parsed) = e4b_cache.get(bank_str) {
+                    let abs = resolve(bank_str);
                     if let Some(buf) = parsed.samples_by_id.get(&sid) {
                         z.sample_frames = buf.len();
                         z.sample_rate = buf.sample_rate as u32;
                         z.preview_peaks = buf.preview_peaks.clone();
                         z.sample = Some(std::sync::Arc::clone(buf));
+                        z.sample_path = format!("{}#S{}", abs.to_string_lossy(), sid);
                     }
                 }
             }
             continue;
         }
-        let p = Path::new(&z.sample_path);
-        let resolved = if p.is_absolute() && p.exists() {
-            p.to_path_buf()
-        } else {
-            base_dir.join(&z.sample_path)
-        };
+        let resolved = resolve(&z.sample_path);
         if let Ok(buf) = load_wav_file(&resolved) {
+            z.sample_path = resolved.to_string_lossy().to_string();
             z.sample_frames = buf.len();
             z.sample_rate = buf.sample_rate as u32;
             z.preview_peaks = buf.preview_peaks.clone();
@@ -1702,10 +1742,10 @@ fn sanitize_filename(name: &str) -> String {
     }
 }
 
-// ==================== 4 FACTORY E-MU Z-PLANE SYNTH PRESETS ====================
+// ==================== 4 FACTORY MORPH FILTER SYNTH PRESETS ====================
 
 pub fn build_factory_presets() -> Vec<ChannelProgram> {
-    // 1. Z-Plane Acid Lead (demonstrates E-MU Cord-to-Cord modulation: MIDI A -> Coord 01)
+    // 1. Morph Acid Lead (demonstrates Cord-to-Cord modulation: MIDI A -> Coord 01)
     let mut acid_slots = [ModMatrixSlot::default(); MOD_SLOTS];
     acid_slots[0] = ModMatrixSlot {
         source: ModSource::Lfo1,
@@ -1759,7 +1799,7 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
     };
 
     let acid_lead = ChannelProgram {
-        name: "Z-Plane Acid Lead".to_string(),
+        name: "Morph Acid Lead".to_string(),
         category: "Lead".to_string(),
         synth: SynthConfig {
             use_samples: false,
@@ -2204,6 +2244,46 @@ mod transfer_tests {
         let mut p = ChannelProgram::default();
         p.name = name.to_string();
         p
+    }
+
+    /// A session or DAW project saved after loading a sampled bank preset finds the samples again
+    /// (also one saved with the path still relative to the banks folder); the bank stays relative.
+    #[test]
+    fn bank_samples_survive_a_session_saved_elsewhere() {
+        let dir = std::env::temp_dir().join("sycore_bank_rel_samples_test");
+        let _ = fs::remove_dir_all(&dir);
+        let mut mgr = BankManager::new(dir.clone());
+        let id = mgr.create_bank("Samples").unwrap().id;
+        let samples = mgr.banks_dir.join("kit_samples");
+        fs::create_dir_all(&samples).unwrap();
+        let spec = hound::WavSpec { channels: 1, sample_rate: 48000, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+        let mut w = hound::WavWriter::create(samples.join("a.wav"), spec).unwrap();
+        for i in 0..64 { w.write_sample(i as i16 * 100).unwrap(); }
+        w.finalize().unwrap();
+        let mut prog = crate::drum_kit::drum_program("Kit", Vec::new());
+        crate::drum_kit::set_note_zone(&mut prog, 36, load_wav_file(&samples.join("a.wav")).unwrap());
+        let last = prog.zones.len() - 1;
+        prog.zones[last].sample = None;
+        prog.zones[last].sample_path = "kit_samples/a.wav".into();
+        mgr.save_preset_to_bank(&id, &prog, false).unwrap();
+
+        let loaded = mgr.load_preset_by_index(0).unwrap();
+        assert!(loaded.zones[last].sample.is_some());
+        assert!(Path::new(&loaded.zones[last].sample_path).is_absolute());
+        mgr.save_preset_to_bank(&id, &loaded, false).unwrap();
+        assert_eq!(mgr.read_bank_by_id(&id).unwrap().presets[0].zones[last].sample_path, "kit_samples/a.wav");
+
+        for program in [loaded, prog] {
+            let mut chs = mgr.build_initial_channels();
+            chs[0].program = program;
+            let setup = BankManager::build_multi_setup("S".into(), 120.0, &chs, &BusMatrixConfig::default(), &[0; 16], &[0.0; 16]);
+            let other = dir.join("elsewhere");
+            fs::create_dir_all(&other).unwrap();
+            fs::write(other.join("s.json"), serde_json::to_string(&setup).unwrap()).unwrap();
+            let back = mgr.load_multi_setup(&other.join("s.json")).unwrap();
+            assert!(back.channels[0].program.zones[last].sample.is_some());
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

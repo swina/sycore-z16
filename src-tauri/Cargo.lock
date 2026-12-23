@@ -3040,13 +3040,10 @@ dependencies = [
 
 [[package]]
 name = "sycore-z16"
-version = "0.1.0"
+version = "0.9.0"
 dependencies = [
- "claxon",
  "cpal",
  "crossbeam-channel",
- "flate2",
- "hound",
  "midir",
  "serde",
  "serde_json",
@@ -3054,6 +3051,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "ubridge-ipc",
+ "z16-core",
 ]
 
 [[package]]
@@ -4548,6 +4546,18 @@ dependencies = [
  "quote",
  "syn 3.0.10",
  "synstructure",
+]
+
+[[package]]
+name = "z16-core"
+version = "0.9.0"
+dependencies = [
+ "claxon",
+ "crossbeam-channel",
+ "flate2",
+ "hound",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

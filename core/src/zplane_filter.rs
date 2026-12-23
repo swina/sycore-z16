@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::f32::consts::PI;
 
-pub const ZPLANE_STAGES: usize = 6; // 6 cascaded biquads = 12-pole morphable Z-Plane architecture
+pub const ZPLANE_STAGES: usize = 6; // 6 cascaded biquads = 12-pole morphable morph filter architecture
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FilterModel {
@@ -440,7 +440,7 @@ impl ZPlaneFilter {
         y / gain.sqrt()
     }
 
-    /// Processes one stereo sample pair lock-free with optional inter-stage Z-Plane saturation.
+    /// Processes one stereo sample pair lock-free with optional inter-stage morph filter saturation.
     #[inline]
     pub fn process_stereo(&mut self, l: f32, r: f32) -> (f32, f32) {
         if !self.enabled {
@@ -482,7 +482,7 @@ impl ZPlaneFilter {
             if st.z1_r.abs() < 1e-24 { st.z1_r = 0.0; }
             if st.z2_r.abs() < 1e-24 { st.z2_r = 0.0; }
 
-            // Inter-stage nonlinear saturation on stages 0 and 2 (classic E-MU Z-Plane warmth)
+            // Inter-stage nonlinear saturation on stages 0 and 2 (vintage sampler warmth)
             if drive > 1.02 && (i == 0 || i == 2) {
                 l = Self::soft_saturate_adaa(out_l, drive, &mut st.sat_u_l);
                 r = Self::soft_saturate_adaa(out_r, drive, &mut st.sat_u_r);

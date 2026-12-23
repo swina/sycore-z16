@@ -1,14 +1,15 @@
 {
   "name": "sycore-z16",
   "private": true,
-  "version": "0.1.0",
+  "license": "GPL-3.0-or-later",
+  "version": "0.9.0",
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build",
     "build:asio": "tauri build --features asio",
     "build:jack": "tauri build --features jack",
     "check": "cargo check --manifest-path src-tauri/Cargo.toml",
-    "test": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "test": "cargo test --manifest-path core/Cargo.toml && cargo test --manifest-path src-tauri/Cargo.toml",
     "tauri": "npx @tauri-apps/cli@2 build" 
   },
   "devDependencies": {

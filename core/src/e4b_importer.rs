@@ -163,7 +163,7 @@ pub fn parse_e4b_bank(path: &Path) -> Result<ParsedE4bBank, String> {
         fs::read(path).map_err(|e| format!("Failed to read E4B file '{}': {}", path.display(), e))?;
     if bytes.len() < 12 || &bytes[0..4] != b"FORM" || !bytes[8..12].starts_with(b"E4B") {
         return Err(format!(
-            "'{}' is not an E-MU E4B bank (expected FORM/E4B0 header)",
+            "'{}' is not an E4B bank (expected FORM/E4B0 header)",
             path.display()
         ));
     }

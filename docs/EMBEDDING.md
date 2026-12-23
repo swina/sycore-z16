@@ -3,10 +3,9 @@
 Come integrare il motore di SY.CORE Z-16 (`sycore-z16`) in un'altra applicazione:
 un host Rust, un'app Tauri diversa, un host C/C++ (JUCE, plugin wrapper) o l'host RackSynth.
 
-> **Stato attuale:** il crate è nato come app Tauri standalone. I moduli DSP/MIDI esistono e sono già
-> separati dalla UI, ma **non sono esportati** (`mod`, non `pub mod`) e il crate dipende sempre da
-> `tauri`. Le sezioni marcate **[DA AGGIUNGERE]** descrivono le piccole modifiche necessarie;
-> tutto il resto descrive codice che esiste già.
+> **Stato attuale:** il motore è nel crate **`z16-core`** (`core/`), senza Tauri, `cpal` né `midir`.
+> L'app standalone (`src-tauri/`) lo usa con un device audio e le porte MIDI. Un host che possiede già
+> audio e MIDI usa solo `z16-core` (sez. 5.4). Le sezioni marcate **[DA AGGIUNGERE]** non esistono ancora.
 
 ---
 
@@ -27,7 +26,7 @@ un host Rust, un'app Tauri diversa, un host C/C++ (JUCE, plugin wrapper) o l'hos
                                                         ▼
                          RtDspState (thread audio cpal) ── drain_commands()
                            ├─ VoicePool 128 voci, sharded su N DSP worker
-                           ├─ 16 canali: Z-Plane filter, insert FX, mix
+                           ├─ 16 canali: morph filter, insert FX, mix
                            ├─ Aux A (chorus/delay), Aux B (reverb)
                            └─ 8 bus stereo ──▶ buffer f32 interleaved ──▶ cpal ──▶ device
                                                         │
@@ -36,11 +35,14 @@ un host Rust, un'app Tauri diversa, un host C/C++ (JUCE, plugin wrapper) o l'hos
 
 | File | Ruolo nell'embedding |
 |---|---|
-| `src-tauri/src/audio_engine.rs` | `AudioEngine` (control plane + stream `cpal`), `AudioCommand`, `BusMatrixConfig`, `SharedTelemetry`, `RtDspState` (render RT) |
-| `src-tauri/src/midi_router.rs` | `MidiRouter`: enumerazione porte, connessione, parsing MIDI → `AudioCommand` |
-| `src-tauri/src/voice_engine.rs` | `ChannelRuntime`, `ChannelProgram`, `ChannelMix`, `OutputBus`, costanti (`NUM_CHANNELS = 16`, `MAX_VOICES = 128`, `NUM_STEREO_BUSES = 8`, `MAX_CHUNK_FRAMES = 1024`) |
-| `src-tauri/src/bank_manager.rs` | Preset/bank su disco, `build_initial_channels()`, `load_preset_by_pc()` |
-| `src-tauri/src/lib.rs` | Bootstrap Tauri (`run()`), worker Program Change, comandi IPC. **Riferimento** per il wiring |
+| `core/src/audio_engine.rs` | `EngineCore` (control plane), `EngineRenderer` (render RT), `AudioCommand`, `BusMatrixConfig`, `SharedTelemetry` |
+| `core/src/session.rs` | Preset, Multi-Setup, split e drum machine sul motore; worker Program Change; stato in JSON |
+| `core/src/midi_parser.rs` | `MidiParser`: byte MIDI → `AudioCommand` |
+| `src-tauri/src/audio_engine.rs` | `AudioEngine`: `EngineCore` + stream `cpal`, impostazioni CPU |
+| `src-tauri/src/midi_router.rs` | `MidiRouter`: porte hardware (`midir`) → `MidiParser` |
+| `core/src/voice_engine.rs` | `ChannelRuntime`, `ChannelProgram`, `ChannelMix`, `OutputBus`, costanti (`NUM_CHANNELS = 16`, `MAX_VOICES = 128`, `NUM_STEREO_BUSES = 8`, `MAX_CHUNK_FRAMES = 1024`) |
+| `core/src/bank_manager.rs` | Preset/bank su disco, `build_initial_channels()`, `load_preset_by_pc()` |
+| `src-tauri/src/lib.rs` | Bootstrap Tauri (`run()`), comandi IPC. **Riferimento** per il wiring |
 
 ### Regole real-time (valgono per qualunque host)
 
@@ -51,75 +53,32 @@ un host Rust, un'app Tauri diversa, un host C/C++ (JUCE, plugin wrapper) o l'hos
 - La lettura di stato dal thread audio verso l'esterno avviene **solo** via `SharedTelemetry` (atomics).
 - `AudioEngine.shadow_channels` / `shadow_bus_cfg` sono la copia lato control-plane, usata per
   ricostruire lo stream al cambio di device: aggiornala insieme al comando (vedi `apply_channel_program`
-  in `lib.rs`), altrimenti al prossimo `configure()` le modifiche si perdono.
+  in `core/src/session.rs`), altrimenti al prossimo `configure()` le modifiche si perdono.
 
 ---
 
-## 2. Rendere il crate embeddabile [DA AGGIUNGERE]
-
-### 2.1 Esportare i moduli
-
-In `src-tauri/src/lib.rs`:
-
-```rust
-pub mod audio_engine;
-pub mod bank_manager;
-pub mod e4b_importer;
-pub mod midi_router;
-pub mod modulation_matrix;
-pub mod voice_engine;
-pub mod zplane_filter;
-```
-
-`Cargo.toml` espone già `crate-type = ["staticlib", "cdylib", "rlib"]` con nome lib
-`sycore_z16_lib`, quindi dopo questa modifica il crate è utilizzabile come dipendenza `rlib`.
-
-### 2.2 Separare Tauri dietro una feature
-
-Oggi `tauri` e `tauri-plugin-dialog` sono dipendenze obbligatorie. Per un host headless:
+## 2. Dipendenza
 
 ```toml
 [dependencies]
-tauri = { version = "2", features = [], optional = true }
-tauri-plugin-dialog = { version = "2", optional = true }
-
-[features]
-default = ["app", "custom-protocol"]
-app = ["dep:tauri", "dep:tauri-plugin-dialog"]
-custom-protocol = ["app", "tauri/custom-protocol"]
-asio = ["cpal/asio"]
-jack = ["cpal/jack"]
+z16-core = { path = "../sycore-z16/core" }
 ```
-
-e in `lib.rs` racchiudere comandi IPC, `AppState` e `run()` in `#[cfg(feature = "app")]`
-(anche `main.rs` va compilato solo con `app`, es. `required-features = ["app"]` su un `[[bin]]`).
-
-Dipendenza dall'host:
-
-```toml
-[dependencies]
-sycore-z16 = { path = "../sycore-z16/src-tauri", default-features = false }
-# opzionale: sycore-z16 = { ..., features = ["asio"] }
-```
-
-> `tauri-build` in `build.rs` gira comunque; con `default-features = false` va reso condizionale
-> (`if std::env::var("CARGO_FEATURE_APP").is_ok() { tauri_build::build() }`).
 
 ---
 
 ## 3. Scenario A — Host Rust, il motore gestisce device audio e MIDI
 
-È il modo più rapido: si riusa `AudioEngine` (stream `cpal`) e `MidiRouter` (`midir`) così come sono,
+Lo fa l'app standalone: `AudioEngine` e `MidiRouter` sono in `src-tauri` (moduli privati: da copiare
+nell'host, dipendono solo da `z16-core`, `cpal`, `midir`). Si riusa `AudioEngine` (stream `cpal`) e `MidiRouter` (`midir`) così come sono,
 replicando quello che fa `run()` in `lib.rs`.
 
 ```rust
 use std::{path::PathBuf, sync::{Arc, Mutex}, thread};
 use crossbeam_channel::bounded;
-use sycore_z16_lib::{
-    audio_engine::{AudioCommand, AudioCpuConfig, AudioEngine},
-    bank_manager::BankManager,
-    midi_router::MidiRouter,
-};
+use z16_core::{bank_manager::BankManager, session};
+// copiati da src-tauri/src
+use audio_engine::{AudioCpuConfig, AudioEngine};
+use midi_router::MidiRouter;
 
 fn main() -> Result<(), String> {
     // 1. Preset/bank (crea presets/, banks/, multis/ nella data dir)
@@ -139,22 +98,7 @@ fn main() -> Result<(), String> {
     let midi = MidiRouter::new(audio.cmd_tx.clone(), pc_tx, Arc::clone(&audio.telemetry));
 
     let (audio_pc, bank_pc) = (Arc::clone(&audio), Arc::clone(&bank));
-    thread::spawn(move || {
-        while let Ok((ch, bank_sel, pc)) = pc_rx.recv() {
-            if let Ok((_idx, prog)) =
-                bank_pc.lock().unwrap().load_preset_by_pc(bank_sel as usize, pc as usize)
-            {
-                // stessa logica di apply_channel_program() in lib.rs
-                {
-                    let mut chs = audio_pc.shadow_channels.lock().unwrap();
-                    chs[ch].mix.aux_a_send = prog.fx.master_fx1_send.clamp(0.0, 1.0);
-                    chs[ch].mix.aux_b_send = prog.fx.master_fx2_send.clamp(0.0, 1.0);
-                    chs[ch].program = prog.clone();
-                }
-                audio_pc.send(AudioCommand::SetChannelProgram { channel: ch, program: Arc::new(prog) });
-            }
-        }
-    });
+    thread::spawn(move || session::run_program_changes(&audio_pc, &bank_pc, pc_rx));
 
     let ports = midi.list_inputs();
     if let Some(first) = ports.inputs.first() {
@@ -180,7 +124,7 @@ Note:
 
 ## 4. MIDI In
 
-### 4.1 Messaggi supportati (implementazione in `midi_router.rs`)
+### 4.1 Messaggi supportati (implementazione in `midi_parser.rs`)
 
 | Status | Messaggio | Effetto |
 |---|---|---|
@@ -202,7 +146,7 @@ Note:
 Bank Select: `MSB>0, LSB=0 → MSB`; `MSB=0 → LSB`; altrimenti `(MSB << 7) | LSB`.
 Canale MIDI `n` (0–15) = parte/canale del rack (multitimbrico 1:1, niente omni).
 
-### 4.2 MIDI dall'host invece che da una porta hardware [DA AGGIUNGERE]
+### 4.2 MIDI dall'host invece che da una porta hardware
 
 Se l'host riceve già il MIDI (DAW, sequencer interno, rete, porta virtuale) non serve aprire una porta
 `midir`. Due strade:
@@ -216,38 +160,17 @@ audio.send(AudioCommand::PitchBend { channel: 0, value: 0.25 });
 audio.send(AudioCommand::Panic);
 ```
 
-**b) Byte MIDI raw** (consigliato, preserva Bank Select, Learn, clock, log) — estrarre il corpo della
-closure di `connect_input` in un parser riusabile:
+**b) Byte MIDI raw** (consigliato, preserva Bank Select, Learn, clock, log):
 
 ```rust
-// midi_router.rs
-pub struct MidiParser {
-    cmd_tx: Sender<AudioCommand>,
-    pc_tx: Sender<(usize, u16, u8)>,
-    telemetry: Arc<SharedTelemetry>,
-    last_clock: Option<Instant>,
-    smoothed_bpm: f32,
-    clock_ticks: u32,
-    bank_msb: [u8; 16],
-    bank_lsb: [u8; 16],
-}
-
-impl MidiParser {
-    pub fn new(cmd_tx: Sender<AudioCommand>, pc_tx: Sender<(usize, u16, u8)>,
-               telemetry: Arc<SharedTelemetry>) -> Self { /* ... */ }
-
-    /// Un messaggio MIDI completo (running status già risolto).
-    pub fn handle(&mut self, msg: &[u8]) { /* corpo attuale della closure */ }
-}
+let mut parser = MidiParser::new(core.cmd_tx.clone(), pc_tx, Arc::clone(&core.telemetry));
+parser.handle(&[0x90, 60, 100]); // un messaggio completo (running status già risolto)
 ```
 
-`connect_input` diventa `let mut p = MidiParser::new(...); midi_in.connect(..., move |_, msg, _| p.handle(msg), ())`,
-e l'host chiama `parser.handle(&bytes)` per ogni evento. Il parser non è `Sync`: un'istanza per sorgente
-MIDI, chiamata da un solo thread.
+Un'istanza per sorgente MIDI, chiamata da un solo thread.
 
-> Timing: oggi gli eventi sono applicati all'inizio del blocco audio successivo (`drain_commands()`),
-> quindi la quantizzazione temporale è pari al buffer size (es. 256 frame @ 48 kHz ≈ 5,3 ms).
-> Per un timing sample-accurate servirebbe un offset per evento in `AudioCommand` — non implementato.
+> Timing: gli eventi sono applicati all'inizio del blocco successivo. Per un timing sample-accurate
+> dividere il blocco a ogni evento, come fa `src-tauri/src/daw_bridge.rs`.
 
 ---
 
@@ -306,56 +229,31 @@ audio.send(AudioCommand::SetChannelMix { channel: 3, mix });
 
 I nomi accettati da `configure(Some(driver), ...)` sono quelli restituiti da `AudioEngine::available_drivers()`.
 
-### 5.4 Audio pilotato dall'host (pull render) [DA AGGIUNGERE]
+### 5.4 Audio pilotato dall'host (pull render)
 
-Se l'host possiede già lo stream audio (mixer RackSynth, plugin VST/CLAP, JUCE, render offline) il motore
-non deve aprire un device: l'host chiama un `render()` dal proprio callback. Tutto il DSP è già in
-`RtDspState::render_block_f32(&mut self, &mut [f32])`; manca solo un costruttore pubblico che non tocchi `cpal`.
-
-Proposta in `audio_engine.rs`:
+Se l'host possiede già lo stream audio (mixer, plugin VST/CLAP, render offline) usa solo `z16-core`:
 
 ```rust
-/// Motore senza device: il chiamante possiede il thread audio.
-pub struct HeadlessRenderer { rt: RtDspState }
+let core = Arc::new(EngineCore::new(bank.build_initial_channels(), true));
+let mut renderer = core.renderer(RenderConfig {
+    sample_rate: 48_000.0,
+    channels: 2,
+    dsp_threads: 1,
+    thread_init: None,
+});
 
-impl HeadlessRenderer {
-    /// Chiamare UNA volta dal thread audio dell'host (o prima di avviarlo).
-    pub fn render(&mut self, interleaved_out: &mut [f32]) {
-        self.rt.render_block_f32(interleaved_out);
-    }
-}
-
-impl AudioEngine {
-    /// Come new(), ma senza chiamare configure(): nessuno stream cpal.
-    pub fn new_headless(initial: [ChannelRuntime; NUM_CHANNELS], cpu: AudioCpuConfig) -> Self;
-
-    /// Crea il renderer per (sample_rate, canali di uscita) — riusa la stessa logica di configure()
-    /// per costruire RtDspState (cmd_rx clonato, snapshot shadow, macro, bpm, GC tx, telemetry).
-    pub fn create_renderer(&self, sample_rate: u32, out_channels: usize) -> HeadlessRenderer;
-}
-```
-
-Uso:
-
-```rust
-let engine = Arc::new(AudioEngine::new_headless(initial, AudioCpuConfig::default()));
-let mut renderer = engine.create_renderer(48_000, 2);
-
-// nel callback audio dell'host:
-fn process(out: &mut [f32]) { renderer.render(out); }
-
-// MIDI dall'host (thread qualsiasi):
-parser.handle(&[0x90, 60, 100]);
+// nel callback audio dell'host (f32 interleaved):
+renderer.render(out);
 ```
 
 Vincoli:
 
-- Un solo `HeadlessRenderer` attivo per engine (condividono lo stesso `cmd_rx`: con due renderer i
+- Un solo `EngineRenderer` attivo per engine (condividono lo stesso `cmd_rx`: con due renderer i
   comandi verrebbero divisi tra loro).
 - Al cambio di sample rate o numero canali: scartare il renderer e crearne uno nuovo (equivalente a
   `configure()`), fuori dal thread audio.
 - Uscite non interleaved (plugin): renderizzare in uno scratch interleaved pre-allocato e de-interleavare.
-- I DSP worker multi-core vengono creati da `RtDspState::new`: in un plugin conviene `dsp_threads: 1`
+- I DSP worker multi-core vengono creati da `EngineCore::renderer`: in un plugin conviene `dsp_threads: 1`
   per non competere con il thread pool del DAW.
 - Telemetria e CPU% continuano a funzionare (budget calcolato su `frames / sample_rate`).
 
@@ -363,7 +261,7 @@ Vincoli:
 
 ## 6. Scenario B — Host C / C++ via C ABI [DA AGGIUNGERE]
 
-Il crate produce già `staticlib` e `cdylib`. Basta un modulo `ffi.rs` sottile sopra lo Scenario 5.4:
+Serve un crate `staticlib` / `cdylib` che dipende da `z16-core`, con un modulo `ffi.rs` sottile sopra lo Scenario 5.4:
 
 ```rust
 #[no_mangle] pub extern "C" fn z16_create(data_dir: *const c_char, sample_rate: u32, out_ch: u32) -> *mut Z16;
@@ -404,12 +302,11 @@ da un thread UI. Nell'app è pubblicato ogni 16 ms da `subscribe_telemetry`.
 
 ## 9. Checklist di integrazione
 
-- [ ] `pub mod` sui moduli e feature `app` per Tauri (sez. 2)
 - [ ] Data dir scrivibile per `BankManager` (crea `presets/`, `banks/`, `multis/`)
 - [ ] Worker Program Change avviato, altrimenti `0xC0` è ignorato
 - [ ] Ogni modifica di stato: aggiornare `shadow_*` **e** inviare l'`AudioCommand`
 - [ ] Device di uscita: verificare `get_hardware_info().active_channels` e `downmix_to_main`
 - [ ] Tenere vivi `AudioEngine` (stream) e `MidiRouter` (connessione) per tutta la sessione
-- [ ] Host-driven audio: un solo `HeadlessRenderer`, ricreato al cambio SR/canali, mai dal thread audio
-- [ ] Plugin/DAW: `dsp_threads = 1`, `app_max_cores = 0` (non toccare l'affinity del processo host)
+- [ ] Host-driven audio: un solo `EngineRenderer`, ricreato al cambio SR/canali, mai dal thread audio
+- [ ] Plugin/DAW: `dsp_threads: 1`, `thread_init: None` (non toccare l'affinity del processo host)
 - [ ] `AudioCommand::Panic` alla chiusura/stop trasporto

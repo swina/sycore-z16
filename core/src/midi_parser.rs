@@ -1,0 +1,682 @@
+use crate::audio_engine::{AudioCommand, SharedTelemetry};
+use crate::keyboard_split::MAX_SPLITS;
+use crate::modulation_matrix::NUM_MACROS;
+use crate::sequencer::{SeqTrigger, SeqTriggerKind};
+use crossbeam_channel::Sender;
+/// Pushes a MIDI Monitor entry only when the monitor is on; the arguments
+/// (format! calls included) are not evaluated otherwise.
+macro_rules! mlog {
+    ($on:expr, $t:expr, $($arg:expr),+ $(,)?) => {
+        if $on {
+            $t.push_midi_log($($arg),+);
+        }
+    };
+}
+
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::Instant;
+
+fn format_midi_hex(msg: &[u8]) -> String {
+    msg.iter()
+        .take(8)
+        .map(|b| format!("{:02X}", b))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn midi_note_label(note: u8) -> String {
+    const NAMES: [&str; 12] = [
+        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+    ];
+    let oct = (note as i32 / 12) - 1;
+    format!("{}{}", NAMES[(note % 12) as usize], oct)
+}
+
+/// Turns raw MIDI 1.0 messages into engine commands (notes, CCs, macros, learn, sequencer
+/// triggers, clock, program change). Shared by the hardware MIDI input and the DAW bridge.
+pub struct MidiParser {
+    cmd_tx: Sender<AudioCommand>,
+    pc_tx: Sender<(usize, u16, u8)>,
+    telemetry: Arc<SharedTelemetry>,
+    /// MIDI Clock 24-PPQN BPM estimator
+    last_clock: Option<Instant>,
+    smoothed_bpm: f32,
+    clock_ticks: u32,
+    bank_msb: [u8; 16],
+    bank_lsb: [u8; 16],
+    /// last CC trigger level per part (a sequencer toggles on the rising edge, >= 64)
+    seq_cc_hi: [bool; 16],
+    /// last level of each KEYBOARD SPLIT LATCH CC (LATCH toggles on the rising edge, >= 64)
+    split_cc_hi: [bool; MAX_SPLITS],
+    /// last level of each CC per MIDI channel (bit = CC, >= 64), for the learned drum / SEQ ARM CCs
+    learn_cc_hi: [u128; 16],
+}
+
+impl MidiParser {
+    pub fn new(
+        cmd_tx: Sender<AudioCommand>,
+        pc_tx: Sender<(usize, u16, u8)>,
+        telemetry: Arc<SharedTelemetry>,
+    ) -> Self {
+        Self {
+            cmd_tx,
+            pc_tx,
+            telemetry,
+            last_clock: None,
+            smoothed_bpm: 120.0,
+            clock_ticks: 0,
+            bank_msb: [0; 16],
+            bank_lsb: [0; 16],
+            seq_cc_hi: [false; 16],
+            split_cc_hi: [false; MAX_SPLITS],
+            learn_cc_hi: [0; 16],
+        }
+    }
+
+    /// A DAW drives the engine through the Universal Bridge: hardware MIDI IN is ignored.
+    pub fn hardware_muted(&self) -> bool {
+        self.telemetry.midi_in_muted.load(Ordering::Relaxed)
+    }
+
+    pub fn handle(&mut self, msg: &[u8]) {
+        let Self { cmd_tx, pc_tx, telemetry, last_clock, smoothed_bpm, clock_ticks, bank_msb, bank_lsb, seq_cc_hi, split_cc_hi, learn_cc_hi } = self;
+        if msg.is_empty() {
+            return;
+        }
+        let status = msg[0];
+
+        // Real-time MIDI Clock (`0xF8`) for LFO tempo sync (kept out of log spam)
+        if status == 0xF8 {
+            let _ = cmd_tx.try_send(AudioCommand::ClockTick);
+            let now = Instant::now();
+            if let Some(prev) = *last_clock {
+                let dt = now.duration_since(prev).as_secs_f32();
+                if dt > 0.004 && dt < 0.15 {
+                    let inst_bpm = (60.0 / (dt * 24.0)).clamp(30.0, 300.0);
+                    *smoothed_bpm = *smoothed_bpm * 0.90 + inst_bpm * 0.10;
+                    *clock_ticks = clock_ticks.wrapping_add(1);
+                    if *clock_ticks % 6 == 0 {
+                        let _ = cmd_tx.try_send(AudioCommand::SetBpm(*smoothed_bpm));
+                    }
+                }
+            }
+            *last_clock = Some(now);
+            return;
+        }
+
+        // Ignore Active Sensing (0xFE) heartbeat spam
+        if status == 0xFE {
+            return;
+        }
+
+        // Monitor off: no hex/label formatting and no log queueing on the MIDI thread
+        let mon = telemetry.midi_monitor_on.load(Ordering::Relaxed);
+        let raw_hex = if mon { format_midi_hex(msg) } else { String::new() };
+
+        if status >= 0xF0 {
+            // MIDI transport drives the sequencers in Transport mode
+            match status {
+                0xFA => {
+                    // Start: count the clock from the downbeat, then start
+                    let _ = cmd_tx.try_send(AudioCommand::ClockReset);
+                    let _ = cmd_tx.try_send(AudioCommand::SeqTransport { play: true });
+                }
+                0xFB => {
+                    let _ = cmd_tx.try_send(AudioCommand::SeqTransport { play: true });
+                }
+                0xFC => {
+                    let _ = cmd_tx.try_send(AudioCommand::SeqTransport { play: false });
+                }
+                _ => {}
+            }
+            let label = match status {
+                0xF0 => format!("SysEx ({} bytes)", msg.len()),
+                0xFA => "Transport Start".to_string(),
+                0xFB => "Transport Continue".to_string(),
+                0xFC => "Transport Stop".to_string(),
+                0xF2 => "Song Position Pointer".to_string(),
+                0xF3 => "Song Select".to_string(),
+                _ => format!("System 0x{:02X} ({} bytes)", status, msg.len()),
+            };
+            mlog!(mon, telemetry,0, "SYS", raw_hex, label);
+            return;
+        }
+
+        let msg_type = status & 0xF0;
+        let channel = (status & 0x0F) as usize;
+        let ch_num = (channel + 1) as u8;
+        // KEYBOARD SPLIT: the keyboard's channel plays through the splits (notes by range, the
+        // other messages to every split's parts); other channels as usual
+        let on_split = telemetry.split_in_ch.load(Ordering::Relaxed) as usize == channel + 1;
+        // MIDI IN routing: every part listening to this MIDI channel plays (layers)
+        let parts = if on_split {
+            telemetry.split_union.load(Ordering::Relaxed)
+        } else {
+            telemetry.midi_in_parts[channel].load(Ordering::Relaxed)
+        };
+        each_part(parts, |p| telemetry.ch_activity[p].store(10000, Ordering::Relaxed));
+
+        // DRUM MACHINE / SEQ ARM MIDI Learn and learned controls (consume the message)
+        if drum_learn_handle(&telemetry, &cmd_tx, msg_type, channel, parts, &mut learn_cc_hi[channel], msg, mon, &raw_hex) {
+            return;
+        }
+
+        match msg_type {
+            0x90 if msg.len() >= 3 => {
+                let note = msg[1] & 0x7F;
+                let vel = msg[2] & 0x7F;
+                if seq_try_learn(&telemetry, SeqTriggerKind::Note, note, channel) {
+                    return;
+                }
+                let mask = seq_trigger_mask(&telemetry, SeqTriggerKind::Note, note, channel);
+                if mask != 0 {
+                    // the trigger note starts / stops the sequencers; it doesn't play
+                    if vel > 0 {
+                        seq_toggle_mask(&cmd_tx, mask);
+                        mlog!(mon, telemetry, ch_num, "SEQ", raw_hex, format!("{} (#{:03}) -> sequencer start/stop", midi_note_label(note), note));
+                    }
+                    return;
+                }
+                if on_split {
+                    let _ = cmd_tx.try_send(if vel > 0 {
+                        AudioCommand::SplitNoteOn { note, velocity: vel }
+                    } else {
+                        AudioCommand::SplitNoteOff { note }
+                    });
+                    mlog!(mon, telemetry, ch_num, if vel > 0 { "NOTE ON" } else { "NOTE OFF" }, raw_hex,
+                        format!("{} (#{:03}) Vel {} -> KEYBOARD SPLIT", midi_note_label(note), note, vel));
+                    return;
+                }
+                if vel > 0 {
+                    each_part(parts, |p| {
+                        let _ = cmd_tx.try_send(AudioCommand::NoteOn {
+                            channel: p,
+                            note,
+                            velocity: vel,
+                        });
+                    });
+                    mlog!(mon, telemetry,
+                        ch_num,
+                        "NOTE ON",
+                        raw_hex,
+                        format!("{} (#{:03}) Vel {}", midi_note_label(note), note, vel),
+                    );
+                } else {
+                    each_part(parts, |p| {
+                        let _ = cmd_tx.try_send(AudioCommand::NoteOff { channel: p, note });
+                    });
+                    mlog!(mon, telemetry,
+                        ch_num,
+                        "NOTE OFF",
+                        raw_hex,
+                        format!("{} (#{:03}) Vel 0", midi_note_label(note), note),
+                    );
+                }
+            }
+            0x80 if msg.len() >= 3 => {
+                let note = msg[1] & 0x7F;
+                if seq_trigger_mask(&telemetry, SeqTriggerKind::Note, note, channel) != 0 {
+                    return;
+                }
+                if on_split {
+                    let _ = cmd_tx.try_send(AudioCommand::SplitNoteOff { note });
+                    mlog!(mon, telemetry, ch_num, "NOTE OFF", raw_hex,
+                        format!("{} (#{:03}) -> KEYBOARD SPLIT", midi_note_label(note), note));
+                    return;
+                }
+                each_part(parts, |p| {
+                        let _ = cmd_tx.try_send(AudioCommand::NoteOff { channel: p, note });
+                    });
+                mlog!(mon, telemetry,
+                    ch_num,
+                    "NOTE OFF",
+                    raw_hex,
+                    format!("{} (#{:03})", midi_note_label(note), note),
+                );
+            }
+            0xA0 if msg.len() >= 3 => {
+                let note = msg[1] & 0x7F;
+                let val = msg[2] & 0x7F;
+                mlog!(mon, telemetry,
+                    ch_num,
+                    "POLY AT",
+                    raw_hex,
+                    format!("{} Pressure {}", midi_note_label(note), val),
+                );
+            }
+            0xE0 if msg.len() >= 3 => {
+                let lsb = (msg[1] & 0x7F) as i32;
+                let msb = (msg[2] & 0x7F) as i32;
+                let raw14 = (msb << 7) | lsb;
+                let norm = ((raw14 - 8192) as f32) / 8192.0;
+                each_part(parts, |p| {
+                    let _ = cmd_tx.try_send(AudioCommand::PitchBend { channel: p, value: norm });
+                });
+                mlog!(mon, telemetry,
+                    ch_num,
+                    "PB",
+                    raw_hex,
+                    format!("Pitch Bend {:+} ({:+.0}%)", raw14 - 8192, norm * 100.0),
+                );
+            }
+            0xD0 if msg.len() >= 2 => {
+                let val = msg[1] & 0x7F;
+                let pressure = (val as f32) / 127.0;
+                each_part(parts, |p| {
+                    let _ = cmd_tx.try_send(AudioCommand::Aftertouch { channel: p, value: pressure });
+                });
+                mlog!(mon, telemetry,
+                    ch_num,
+                    "AT",
+                    raw_hex,
+                    format!("Channel Pressure {}", val),
+                );
+            }
+            0xC0 if msg.len() >= 2 => {
+                // Per-channel Program Change -> dispatched asynchronously to BankManager worker
+                let pc = msg[1] & 0x7F;
+                let msb = bank_msb[channel] as u16;
+                let lsb = bank_lsb[channel] as u16;
+                let bank_sel = if msb > 0 && lsb == 0 {
+                    msb
+                } else if msb == 0 {
+                    lsb
+                } else {
+                    (msb << 7) | lsb
+                };
+                mlog!(mon, telemetry,
+                    ch_num,
+                    "PC",
+                    raw_hex,
+                    format!(
+                        "Program Change {:03} (MSB {} / LSB {} -> Bank {})",
+                        pc, msb, lsb, bank_sel
+                    ),
+                );
+                // each listening part (layer parts can untick PC in the MIXER)
+                each_part(parts, |p| {
+                    let _ = pc_tx.try_send((p, bank_sel, pc));
+                });
+            }
+            0xB0 if msg.len() >= 3 => {
+                let cc = msg[1] & 0x7F;
+                let val_u7 = msg[2] & 0x7F;
+                let norm = (val_u7 as f32) / 127.0;
+
+                // Track MIDI Bank Select MSB (CC#0) & LSB (CC#32)
+                if cc == 0 {
+                    bank_msb[channel] = val_u7;
+                    mlog!(mon, telemetry,
+                        ch_num,
+                        "BANK",
+                        raw_hex.clone(),
+                        format!("Bank Select MSB (CC#00) = {}", val_u7),
+                    );
+                } else if cc == 32 {
+                    bank_lsb[channel] = val_u7;
+                    mlog!(mon, telemetry,
+                        ch_num,
+                        "BANK",
+                        raw_hex.clone(),
+                        format!("Bank Select LSB (CC#32) = {}", val_u7),
+                    );
+                }
+
+                // KEYBOARD SPLIT LATCH: MIDI Learn of a split's CC, then the CC toggles its LATCH
+                let armed = telemetry.split_learn_armed.swap(-1, Ordering::Relaxed);
+                if (0..MAX_SPLITS as i32).contains(&armed) && cc != 0 && cc != 32 && cc < 120 {
+                    telemetry.split_ccs[armed as usize].store(cc, Ordering::Relaxed);
+                    split_cc_hi[armed as usize] = val_u7 >= 64;
+                    telemetry.push_midi_log(ch_num, "LEARN", String::new(), format!("SPLIT {} LATCH learned -> CC#{:02}", armed + 1, cc));
+                    return;
+                } else if armed >= 0 {
+                    telemetry.split_learn_armed.store(armed, Ordering::Relaxed); // not learnable: stay armed
+                }
+                let mut split_hit = false;
+                for i in 0..MAX_SPLITS {
+                    if telemetry.split_ccs[i].load(Ordering::Relaxed) == cc {
+                        split_hit = true;
+                        let hi = val_u7 >= 64;
+                        if hi && !split_cc_hi[i] {
+                            let _ = cmd_tx.try_send(AudioCommand::SplitLatch { split: i, on: None });
+                            mlog!(mon, telemetry, ch_num, "SPLIT", raw_hex.clone(), format!("CC#{:02} = {} -> SPLIT {} LATCH toggle", cc, val_u7, i + 1));
+                        }
+                        split_cc_hi[i] = hi;
+                    }
+                }
+                if split_hit {
+                    return;
+                }
+
+                // SEQ DENSITY: MIDI Learn of its CC, then the CC sets it (0..127 -> 0..100 %)
+                if telemetry.seq_density_learn.swap(false, Ordering::Relaxed) {
+                    telemetry.seq_density_cc.store(cc, Ordering::Relaxed);
+                    telemetry.push_midi_log(ch_num, "LEARN", String::new(), format!("SEQ DENSITY learned -> CC#{:02}", cc));
+                    return;
+                }
+                if telemetry.seq_density_cc.load(Ordering::Relaxed) == cc {
+                    telemetry.seq_density.store((val_u7 as u32 * 1000) / 127, Ordering::Relaxed);
+                    mlog!(mon, telemetry, ch_num, "SEQ", raw_hex, format!("CC#{:02} = {} -> SEQ DENSITY {}%", cc, val_u7, (val_u7 as u32 * 100) / 127));
+                    return;
+                }
+
+                // Sequencer trigger: MIDI Learn first, then a learned CC starts / stops
+                if seq_try_learn(&telemetry, SeqTriggerKind::Cc, cc, channel) {
+                    return;
+                }
+                let mask = seq_trigger_mask(&telemetry, SeqTriggerKind::Cc, cc, channel);
+                if mask != 0 {
+                    let hi = val_u7 >= 64;
+                    let mut rising = 0u16;
+                    for c in 0..16 {
+                        if mask & (1 << c) != 0 {
+                            if hi && !seq_cc_hi[c] {
+                                rising |= 1 << c;
+                            }
+                            seq_cc_hi[c] = hi;
+                        }
+                    }
+                    if rising != 0 {
+                        seq_toggle_mask(&cmd_tx, rising);
+                    }
+                    mlog!(mon, telemetry, ch_num, "SEQ", raw_hex, format!("CC#{:02} = {} -> sequencer{}", cc, val_u7, if rising != 0 { " start/stop" } else { "" }));
+                    return;
+                }
+
+                // Check instant MIDI Learn for MIDI A..P macros first!
+                let armed = telemetry.learn_armed_macro.load(Ordering::Relaxed);
+                if (0..NUM_MACROS as i32).contains(&armed) && cc != 64 && cc < 120 {
+                    let idx = armed as usize;
+                    let letter = (b'A' + (idx as u8)) as char;
+                    telemetry.macro_ccs[idx].store(cc, Ordering::Relaxed);
+                    telemetry.learn_armed_macro.store(-1, Ordering::Relaxed);
+                    let _ = cmd_tx.try_send(AudioCommand::SetMacroValue {
+                        index: idx,
+                        value: norm,
+                        channels: parts,
+                    });
+                    telemetry.push_midi_log(
+                        ch_num,
+                        "LEARN",
+                        format_midi_hex(msg),
+                        format!("MIDI {} learned -> CC#{:02} (val {})", letter, cc, val_u7),
+                    );
+                    return;
+                }
+
+                // Standard channel CCs
+                let mut cc_note = String::new();
+                match cc {
+                    1 => {
+                        each_part(parts, |p| {
+                            let _ = cmd_tx.try_send(AudioCommand::ModWheel { channel: p, value: norm });
+                        });
+                        cc_note = "ModWheel".to_string();
+                    }
+                    5 => {
+                        each_part(parts, |p| {
+                            let _ = cmd_tx.try_send(AudioCommand::PortamentoTime { channel: p, value: norm });
+                        });
+                        cc_note = format!("Portamento Time {:.0} ms", crate::voice_engine::slide_ms_from_pos(norm));
+                    }
+                    7 => {
+                        each_part(parts, |p| {
+                            let _ = cmd_tx.try_send(AudioCommand::ChannelVolume { channel: p, value: norm });
+                        });
+                        cc_note = format!("Volume {:.0}%", norm * 100.0);
+                    }
+                    65 => {
+                        each_part(parts, |p| {
+                            let _ = cmd_tx.try_send(AudioCommand::PortamentoSwitch { channel: p, on: val_u7 >= 64 });
+                        });
+                        cc_note = if val_u7 >= 64 { "Portamento ON" } else { "Portamento OFF" }.to_string();
+                    }
+                    64 => {
+                        each_part(parts, |p| {
+                            let _ = cmd_tx.try_send(AudioCommand::Sustain { channel: p, held: val_u7 >= 64 });
+                        });
+                        cc_note = if val_u7 >= 64 { "Sustain ON" } else { "Sustain OFF" }.to_string();
+                    }
+                    120 | 123 => {
+                        each_part(parts, |p| {
+                            let _ = cmd_tx.try_send(AudioCommand::AllNotesOff { channel: p });
+                        });
+                        cc_note = "All Notes/Sound Off".to_string();
+                    }
+                    _ => {}
+                }
+
+                // Route to any matching MIDI A..P macro controls
+                let mut matched_macros = Vec::new();
+                for m in 0..NUM_MACROS {
+                    if telemetry.macro_ccs[m].load(Ordering::Relaxed) == cc {
+                        let _ = cmd_tx.try_send(AudioCommand::SetMacroValue {
+                            index: m,
+                            value: norm,
+                            channels: parts,
+                        });
+                        matched_macros.push(format!("MIDI {}", (b'A' + (m as u8)) as char));
+                    }
+                }
+
+                if cc != 0 && cc != 32 {
+                    let extra = if !matched_macros.is_empty() {
+                        format!(" -> {}", matched_macros.join(", "))
+                    } else if !cc_note.is_empty() {
+                        format!(" ({})", cc_note)
+                    } else {
+                        String::new()
+                    };
+                    mlog!(mon, telemetry,
+                        ch_num,
+                        "CC",
+                        raw_hex,
+                        format!("CC#{:02} = {}{}", cc, val_u7, extra),
+                    );
+                }
+            }
+            _ => {
+                mlog!(mon, telemetry,
+                    ch_num,
+                    "RAW",
+                    raw_hex,
+                    format!("Status 0x{:02X} ({} bytes)", status, msg.len()),
+                );
+            }
+        }
+    }
+}
+
+/// Calls `f` for every part set in `mask`.
+#[inline]
+fn each_part(mask: u16, mut f: impl FnMut(usize)) {
+    let mut m = mask;
+    while m != 0 {
+        let p = m.trailing_zeros() as usize;
+        f(p);
+        m &= m - 1;
+    }
+}
+
+/// Sequencer MIDI Learn: while a part is armed, the first CC / note received becomes its trigger.
+fn seq_try_learn(telemetry: &SharedTelemetry, kind: SeqTriggerKind, number: u8, midi_ch: usize) -> bool {
+    let armed = telemetry.seq_learn_armed.load(Ordering::Relaxed);
+    if !(0..16).contains(&armed) {
+        return false;
+    }
+    let t = SeqTrigger { kind, number, channel: midi_ch.min(15) as u8 };
+    telemetry.seq_trigger[armed as usize].store(SeqTrigger::encode(Some(t)), Ordering::Relaxed);
+    telemetry.seq_learn_armed.store(-1, Ordering::Relaxed);
+    let what = match kind {
+        SeqTriggerKind::Cc => format!("CC#{:02}", number),
+        SeqTriggerKind::Note => format!("note {} (#{:03})", midi_note_label(number), number),
+    };
+    telemetry.push_midi_log(
+        (midi_ch + 1) as u8,
+        "LEARN",
+        String::new(),
+        format!("Sequencer CH {:02} trigger learned -> {} on MIDI CH {}", armed + 1, what, midi_ch + 1),
+    );
+    true
+}
+
+/// Parts (bit mask) whose sequencer trigger is this message.
+fn seq_trigger_mask(telemetry: &SharedTelemetry, kind: SeqTriggerKind, number: u8, midi_ch: usize) -> u16 {
+    let mut mask = 0u16;
+    for c in 0..16 {
+        if let Some(t) = SeqTrigger::decode(telemetry.seq_trigger[c].load(Ordering::Relaxed)) {
+            if t.matches(kind, number, midi_ch) {
+                mask |= 1 << c;
+            }
+        }
+    }
+    mask
+}
+
+fn seq_toggle_mask(cmd_tx: &Sender<AudioCommand>, mask: u16) {
+    for c in 0..16 {
+        if mask & (1 << c) != 0 {
+            let _ = cmd_tx.try_send(AudioCommand::SeqToggle { channel: c });
+        }
+    }
+}
+
+/// DRUM MACHINE MIDI Learn: an armed action takes the next note / CC; a learned note / CC
+/// then drives it (press = note on / CC rising to >= 64, release = note off / CC < 64).
+/// SEQ ARM works the same way on `parts` (CC only, any MIDI channel). True = consumed.
+#[allow(clippy::too_many_arguments)]
+fn drum_learn_handle(
+    telemetry: &SharedTelemetry,
+    cmd_tx: &Sender<AudioCommand>,
+    msg_type: u8,
+    channel: usize,
+    parts: u16,
+    cc_hi: &mut u128,
+    msg: &[u8],
+    mon: bool,
+    raw_hex: &str,
+) -> bool {
+    use crate::drum_machine::{DmLearn, DL_ANY_CH, DL_FILL, DL_PATTERN_A, DL_PLAY, DL_REPEAT, DL_SEQ_ARM};
+    if msg.len() < 3 {
+        return false;
+    }
+    let (kind, number, press, release) = match msg_type {
+        0x90 if msg[2] > 0 => (0u8, msg[1] & 0x7F, true, false),
+        0x90 | 0x80 => (0u8, msg[1] & 0x7F, false, true),
+        0xB0 => {
+            // a knob or fader sends many values: only the crossing of 64 is a press
+            let bit = 1u128 << (msg[1] & 0x7F);
+            let (was, hi) = (*cc_hi & bit != 0, msg[2] >= 64);
+            *cc_hi = if hi { *cc_hi | bit } else { *cc_hi & !bit };
+            (1u8, msg[1] & 0x7F, hi && !was, !hi)
+        }
+        _ => return false,
+    };
+    let armed = telemetry.dm_learn_armed.load(Ordering::Relaxed);
+    let moved = press || kind == 1; // any CC value is learned
+    let learnable = armed != DL_SEQ_ARM as i32 || kind == 1;
+    if armed >= 0 && moved && learnable && !(kind == 1 && (number == 0 || number == 32 || number >= 120)) {
+        telemetry.dm_learn_armed.store(-1, Ordering::Relaxed);
+        if let Ok(mut map) = telemetry.dm_learn.lock() {
+            let ch = if armed == DL_SEQ_ARM as i32 { DL_ANY_CH } else { channel as u8 };
+            DmLearn { kind, number, channel: ch, action: armed as u8 }.assign(&mut map);
+            telemetry.dm_learn_any.store(true, Ordering::Relaxed);
+        }
+        let src = if kind == 0 { format!("{} (#{:03})", midi_note_label(number), number) } else { format!("CC#{:02}", number) };
+        telemetry.push_midi_log((channel + 1) as u8, "LEARN", String::new(), format!("{} learned -> {}", drum_action_name(armed as u8), src));
+        return true;
+    }
+    if !telemetry.dm_learn_any.load(Ordering::Relaxed) {
+        return false;
+    }
+    let action = match telemetry.dm_learn.lock() {
+        Ok(map) => map.iter().find(|l| l.matches(kind, number, channel as u8)).map(|l| l.action),
+        Err(_) => None,
+    };
+    let Some(action) = action else { return false };
+    if press {
+        let cmd = match action {
+            DL_PLAY => AudioCommand::DrumToggle,
+            DL_SEQ_ARM => AudioCommand::SeqArmToggle { channels: parts },
+            DL_FILL => AudioCommand::DrumFill { now: telemetry.dm_fill_now.load(Ordering::Relaxed) },
+            DL_REPEAT => AudioCommand::DrumRepeatHold(true),
+            a => AudioCommand::DrumSelect {
+                pattern: a.saturating_sub(DL_PATTERN_A).min(7),
+                quantized: telemetry.dm_sync_retrig.load(Ordering::Relaxed),
+            },
+        };
+        let _ = cmd_tx.try_send(cmd);
+        if mon {
+            telemetry.push_midi_log((channel + 1) as u8, if action == DL_SEQ_ARM { "SEQ" } else { "DRUM" }, raw_hex.to_string(), format!("-> {}", drum_action_name(action)));
+        }
+    } else if release && action == DL_REPEAT {
+        let _ = cmd_tx.try_send(AudioCommand::DrumRepeatHold(false));
+    }
+    true
+}
+
+fn drum_action_name(a: u8) -> String {
+    use crate::drum_machine::{DL_FILL, DL_PATTERN_A, DL_PLAY, DL_REPEAT, DL_SEQ_ARM};
+    match a {
+        DL_PLAY => "DRUM PLAY/STOP".to_string(),
+        DL_FILL => "DRUM FILL".to_string(),
+        DL_REPEAT => "DRUM REPEAT (hold)".to_string(),
+        DL_SEQ_ARM => "SEQ ARM".to_string(),
+        a => format!("DRUM PATTERN {}", (b'A' + a.saturating_sub(DL_PATTERN_A).min(7)) as char),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::drum_machine::{DmLearn, DL_ANY_CH, DL_PLAY, DL_SEQ_ARM};
+    use crossbeam_channel::{unbounded, Receiver};
+
+    fn parser() -> (MidiParser, Receiver<AudioCommand>, Arc<SharedTelemetry>) {
+        let (tx, rx) = unbounded();
+        let (pc_tx, _) = unbounded();
+        let tel = Arc::new(SharedTelemetry::new(true));
+        (MidiParser::new(tx, pc_tx, Arc::clone(&tel)), rx, tel)
+    }
+
+    #[test]
+    fn seq_arm_cc_learns_and_toggles_the_channels_parts() {
+        let (mut p, rx, tel) = parser();
+        tel.midi_in_parts[2].store(0b1100, Ordering::Relaxed);
+        tel.dm_learn_armed.store(DL_SEQ_ARM as i32, Ordering::Relaxed);
+        p.handle(&[0x90, 60, 100]); // a note is not learned: it plays
+        assert!(matches!(rx.try_recv(), Ok(AudioCommand::NoteOn { .. })));
+        p.handle(&[0xB0, 80, 127]); // learned on channel 1, does nothing yet
+        assert_eq!(tel.dm_learn_armed.load(Ordering::Relaxed), -1);
+        assert_eq!(*tel.dm_learn.lock().unwrap(), vec![DmLearn { kind: 1, number: 80, channel: DL_ANY_CH, action: DL_SEQ_ARM }]);
+        assert!(rx.try_recv().is_err());
+        // works from any channel, on the parts listening to it, once per press
+        for v in [70, 100, 127, 0] {
+            p.handle(&[0xB2, 80, v]);
+        }
+        assert!(matches!(rx.try_recv(), Ok(AudioCommand::SeqArmToggle { channels: 0b1100 })));
+        assert!(rx.try_recv().is_err());
+    }
+
+    #[test]
+    fn drum_play_cc_toggles_once_per_press() {
+        let (mut p, rx, tel) = parser();
+        DmLearn { kind: 1, number: 81, channel: DL_ANY_CH, action: DL_PLAY }.assign(&mut tel.dm_learn.lock().unwrap());
+        tel.dm_learn_any.store(true, Ordering::Relaxed);
+        for v in [10, 64, 90, 127, 20, 127] {
+            p.handle(&[0xB4, 81, v]);
+        }
+        let n = rx.try_iter().filter(|c| matches!(c, AudioCommand::DrumToggle)).count();
+        assert_eq!(n, 2);
+    }
+
+    #[test]
+    fn a_control_drives_one_action() {
+        let mut map = Vec::new();
+        DmLearn { kind: 1, number: 80, channel: 3, action: DL_PLAY }.assign(&mut map);
+        DmLearn { kind: 1, number: 80, channel: DL_ANY_CH, action: DL_SEQ_ARM }.assign(&mut map);
+        assert_eq!(map.len(), 1);
+        assert_eq!(map[0].action, DL_SEQ_ARM);
+    }
+}

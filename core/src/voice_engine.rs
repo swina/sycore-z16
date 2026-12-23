@@ -1136,7 +1136,7 @@ impl VoiceShard {
                     break;
                 }
 
-                // Control-rate modulation + Z-Plane coefficient update every 32 samples
+                // Control-rate modulation + morph filter coefficient update every 32 samples
                 if v.mod_counter == 0 {
                     let l1 = v.lfo1.advance(
                         &v.lfo_p[0],
@@ -1309,7 +1309,7 @@ impl VoiceShard {
                     ((osc_l + sub + n) * 0.42, (osc_r + sub + n) * 0.42)
                 };
 
-                // Z-Plane 6/12-pole morphable filter
+                // morph filter 6/12-pole morphable filter
                 let (fl, fr) = v.filter.process_stereo(raw_l, raw_r);
 
                 let amp = e1 * vel_gain * amp_mod * v.steal_fade;
@@ -1672,7 +1672,7 @@ impl VoicePool {
         v.lfo2.on_note_on(&prog.lfo2);
         v.filter.reset();
 
-        // Evaluate initial mod matrix (for SampleStart offset + initial Z-Plane filter state)
+        // Evaluate initial mod matrix (for SampleStart offset + initial morph filter state)
         let key_track = ((note as f32) - 60.0) / 60.0;
         let mod_in = ModInputs {
             velocity: vel,
