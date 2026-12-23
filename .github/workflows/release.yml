@@ -28,7 +28,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: version
         name: The files agree on the version, and with the tag
         run: |
@@ -47,8 +47,8 @@ jobs:
     # Visual Studio 2022: windows-latest has a newer one than its clang can read (ASIO bindings)
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - uses: dtolnay/rust-toolchain@stable
@@ -85,7 +85,7 @@ jobs:
         run: |
           Copy-Item LICENSE, THIRD-PARTY-NOTICES.txt plugin/target/bundled/
           Compress-Archive -Path 'plugin/target/bundled/*' -DestinationPath "dist/SYCORE-Z16-$env:VERSION-windows-x64-plugins.zip"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: |
@@ -113,8 +113,8 @@ jobs:
     env:
       VERSION: ${{ needs.check.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - uses: dtolnay/rust-toolchain@stable
@@ -147,7 +147,7 @@ jobs:
             cp src-tauri/target/release/bundle/deb/*.deb "dist/SYCORE-Z16-$VERSION-linux-x64.deb"
             cp src-tauri/target/release/bundle/appimage/*.AppImage "dist/SYCORE-Z16-$VERSION-linux-x64.AppImage"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ runner.os }}
           path: dist/*
@@ -161,8 +161,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           path: files
           merge-multiple: true
