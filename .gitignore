@@ -13,3 +13,4 @@ src-tauri/vendor/asio_sdk/
 docs/ASIO-SDK*.zip
 # Third-party sounds: tests use it if present
 docs/*.sf2
+dist/

@@ -11,7 +11,7 @@ cargo xtask bundle z16-plugin --release
 # -> target/bundled/SY.CORE Z-16.vst3  and  target/bundled/SY.CORE Z-16.clap
 ```
 
-Install (Windows): copy `SY.CORE Z-16.vst3` to `C:\Program Files\Common Files\VST3\` and
+The Windows setup (`installer/`) installs both. By hand: copy `SY.CORE Z-16.vst3` to `C:\Program Files\Common Files\VST3\` and
 `SY.CORE Z-16.clap` to `C:\Program Files\Common Files\CLAP\`. macOS: `~/Library/Audio/Plug-Ins/VST3/`
 and `CLAP/`.
 

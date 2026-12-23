@@ -1,2 +1,6 @@
 [alias]
 xtask = "run --package xtask --release --"
+
+# No Visual C++ runtime to install: without it a clean Windows can't load the plugin
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

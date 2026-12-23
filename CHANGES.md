@@ -2,6 +2,15 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-23 · plugin-native — Windows setup and release workflow
+
+- `installer/`: one Windows setup with app, VST3 and CLAP to choose from (English / Italian), update
+  and uninstall that keep sounds and settings, WebView2 installed if missing.
+- The plugins no longer need the Visual C++ runtime (on a clean Windows they would not have loaded).
+- One GitHub workflow instead of three: Windows setup, macOS and Linux app; a tag makes a draft release.
+  Releases are built without ASIO (license). `scripts/version.mjs` keeps one version everywhere.
+  See `docs/RELEASING.md`.
+
 ## 2026-12-23 · plugin-native — Own names, licenses
 
 - UI, manual, window title and factory presets: "Z-Plane" is now **Morph Filter** / **Morph**, "E-MU"

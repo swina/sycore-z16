@@ -59,6 +59,8 @@ npx @tauri-apps/cli@2 build --features asio
 npx @tauri-apps/cli@2 build --features jack
 ```
 
+The Windows setup (app, VST3, CLAP) and the release files for every system: see [docs/RELEASING.md](docs/RELEASING.md).
+
 ### Factory Sounds Pack
 
 Download and upload in Z-16 [Factory Sounds Pack](packs/Z-16_Factory_2026.z16).
