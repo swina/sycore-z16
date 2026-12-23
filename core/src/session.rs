@@ -253,6 +253,11 @@ fn apply_setup(audio: &EngineCore, setup: MultiSetup, exact: bool) {
         });
     }
 
+    // files saved before the PERFORMANCE page leave it as it is, a project goes back to none
+    if let Some(p) = setup.performance.or(exact.then(Default::default)) {
+        audio.set_performance(p, true);
+    }
+
     for (ch_idx, entry) in setup.channels.into_iter().take(NUM_CHANNELS).enumerate() {
         if exact {
             put_channel_program(audio, ch_idx, &entry.program);
@@ -278,14 +283,15 @@ pub fn current_setup(audio: &EngineCore, name: &str) -> MultiSetup {
         macro_ccs[i] = audio.telemetry.macro_ccs[i].load(Ordering::Relaxed);
         macro_vals[i] = (audio.telemetry.macro_values[i].load(Ordering::Relaxed) as f32) / 10000.0;
     }
-    BankManager::build_multi_setup(
+    let setup = BankManager::build_multi_setup(
         name.to_string(),
         bpm,
         &chs,
         &bus_cfg,
         &macro_ccs,
         &macro_vals,
-    )
+    );
+    MultiSetup { performance: Some(audio.performance()), ..setup }
 }
 
 /// [`current_setup`] as the standalone app's session file.

@@ -229,6 +229,15 @@ pub fn dispatch(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> R
         }
         "split_arm_learn" => tel.split_learn_armed.store(learn_slot(arg(a, "split")?, MAX_SPLITS), Ordering::Relaxed),
 
+        // ---- performance
+        "perf_get" => return ok(core.performance()),
+        "perf_set" => {
+            core.set_performance(arg(a, "config")?, false);
+            return ok(core.performance());
+        }
+        "perf_toggle" => core.send(AudioCommand::PerfToggle { pad: arg(a, "pad")? }),
+        "perf_transport" => core.send(AudioCommand::SeqTransport { play: arg(a, "play")? }),
+
         // ---- drum machine
         "drum_get" => return ok(&*lock_unpoisoned(&inst.drum)),
         "drum_set" => {

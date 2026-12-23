@@ -1,3 +1,4 @@
+use crate::performance::{PerfConfig, PerfPlay, PerfRuntime, PERF_DRUMS};
 use crate::keyboard_split::{KeyboardSplit, SplitActions, SplitRuntime, MAX_SPLITS, NO_CC};
 use crate::drum_machine::{DmClock, DmOut, DrumPlay, DrumRuntime, FillState, DM_TRACKS};
 use crate::modulation_matrix::{
@@ -132,6 +133,11 @@ pub struct SharedTelemetry {
     /// pending pattern (255 = none), fill (0 off, 1 armed, 2 playing), ending armed, chain slot,
     /// bars since start, each track's step (polymetry)
     pub dm_playing: AtomicBool,
+    /// PERFORMANCE: pads on, pads about to change (bit masks), transport and 16ths since its start
+    pub perf_on: AtomicU32,
+    pub perf_pending: AtomicU32,
+    pub perf_playing: AtomicBool,
+    pub perf_pos: AtomicU32,
     pub dm_step: AtomicU8,
     pub dm_pattern: AtomicU8,
     pub dm_pending: AtomicU8,
@@ -181,6 +187,10 @@ impl SharedTelemetry {
             split_learn_armed: AtomicI32::new(-1),
             split_latch_on: std::array::from_fn(|_| AtomicBool::new(false)),
             dm_playing: AtomicBool::new(false),
+            perf_on: AtomicU32::new(0),
+            perf_pending: AtomicU32::new(0),
+            perf_playing: AtomicBool::new(false),
+            perf_pos: AtomicU32::new(0),
             dm_step: AtomicU8::new(0),
             dm_pattern: AtomicU8::new(0),
             dm_pending: AtomicU8::new(255),
@@ -281,6 +291,12 @@ impl SharedTelemetry {
             active_channels: self.active_hw_channels.load(Ordering::Relaxed),
             channel_peaks,
             channel_gr_db: std::array::from_fn(|i| self.ch_gr[i].load(Ordering::Relaxed) as f32 / 100.0),
+            perf: PerfTelemetry {
+                on: self.perf_on.load(Ordering::Relaxed),
+                pending: self.perf_pending.load(Ordering::Relaxed),
+                playing: self.perf_playing.load(Ordering::Relaxed),
+                pos: self.perf_pos.load(Ordering::Relaxed),
+            },
             comp_gr_db: std::array::from_fn(|i| std::array::from_fn(|k| self.ch_comp_gr[i][k].load(Ordering::Relaxed) as f32 / 100.0)),
             channel_activity,
             channel_preset_indices,
@@ -346,6 +362,15 @@ impl SharedTelemetry {
     }
 }
 
+/// PERFORMANCE state for the UI (see `SharedTelemetry::perf_on`).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct PerfTelemetry {
+    pub on: u32,
+    pub pending: u32,
+    pub playing: bool,
+    pub pos: u32,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TelemetryFrame {
     pub cpu_percent: f32,
@@ -359,6 +384,7 @@ pub struct TelemetryFrame {
     pub channel_gr_db: [f32; NUM_CHANNELS],
     /// Compressor gain reduction of insert FX 1, insert FX 2 and the preset, dB (>= 0)
     pub comp_gr_db: [[f32; 3]; NUM_CHANNELS],
+    pub perf: PerfTelemetry,
     pub channel_activity: [f32; NUM_CHANNELS],
     pub channel_preset_indices: [u32; NUM_CHANNELS],
     pub pc_revision: u64,
@@ -513,6 +539,11 @@ pub enum AudioCommand {
     DrumSelect { pattern: u8, quantized: bool },
     /// REPEAT held from MIDI (Learn).
     DrumRepeatHold(bool),
+    /// PERFORMANCE pads and settings; `restore`: the pads take the state given, else those already
+    /// there keep theirs.
+    SetPerformance { cfg: PerfPlay, restore: bool },
+    /// A PERFORMANCE pad pressed.
+    PerfToggle { pad: usize },
 }
 
 // ==================== PRE-ALLOCATED AUX FX PROCESSORS ====================
@@ -1085,6 +1116,7 @@ impl Drop for DspWorkerHandle {
 
 /// State a new renderer (device change, DAW bridge) starts from, besides the channels.
 struct RtRestore {
+    perf: PerfPlay,
     split: KeyboardSplit,
     drum: Box<DrumPlay>,
     dm_gc_tx: Sender<Box<DrumPlay>>,
@@ -1133,6 +1165,7 @@ struct RtDspState {
     dm_rt: DrumRuntime,
     /// Pattern tab selected (where PLAY starts)
     dm_selected: u8,
+    perf: PerfRuntime,
     dm_gc_tx: Sender<Box<DrumPlay>>,
     /// External MIDI clock: pulses since the last reset and samples since the last pulse.
     clock_ticks: u64,
@@ -1253,6 +1286,7 @@ impl RtDspState {
             },
             dm: restore.drum,
             dm_selected: 0,
+            perf: PerfRuntime::new(restore.perf),
             dm_gc_tx: restore.dm_gc_tx,
             clock_ticks: 0,
             samples_since_tick: f64::MAX,
@@ -1553,6 +1587,7 @@ impl RtDspState {
                         self.seq[c].start_tick = 0.0;
                     }
                     self.dm_rt.clock_reset();
+                    self.perf.clock_reset();
                 }
                 AudioCommand::AuditionOn { channel, note, velocity } => {
                     if channel < NUM_CHANNELS {
@@ -1566,15 +1601,13 @@ impl RtDspState {
                     }
                 }
                 AudioCommand::SeqTransport { play } => {
-                    if self.dm.follow_transport {
-                        if play && !self.dm_rt.playing {
-                            self.dm_rt.start(&self.dm, self.dm_selected);
-                        } else if !play && self.dm_rt.playing {
-                            let out = self.dm_rt.stop();
-                            self.dm_play(&out);
-                        }
+                    self.transport(play);
+                }
+                AudioCommand::SetPerformance { cfg, restore } => self.perf_configure(cfg, restore),
+                AudioCommand::PerfToggle { pad } => {
+                    if pad <= PERF_DRUMS as usize && self.perf.toggle(pad) {
+                        self.perf_apply(true);
                     }
-                    self.transport_seqs(play);
                 }
                 AudioCommand::SeqToggle { channel } => {
                     if channel < NUM_CHANNELS {
@@ -1608,7 +1641,7 @@ impl RtDspState {
                 self.seq[channel].keys = 0;
             } else if !was_enabled
                 && mix.seq_enabled
-                && self.programs[channel].sequence.trigger_mode == SeqTriggerMode::Manual
+                && self.trigger_mode(channel) == SeqTriggerMode::Manual
                 && !self.seq[channel].playing
             {
                 self.seq[channel].start();
@@ -1680,10 +1713,104 @@ impl RtDspState {
         }
     }
 
+    /// What starts the part's sequence: the parts of the PERFORMANCE follow the transport.
+    fn trigger_mode(&self, ch: usize) -> SeqTriggerMode {
+        if self.perf.has(ch) { SeqTriggerMode::Transport } else { self.programs[ch].sequence.trigger_mode }
+    }
+
+    /// Transport of the app, of the DAW or of a MIDI clock: Drum Machine and sequencers together.
+    fn transport(&mut self, play: bool) {
+        let pad = PERF_DRUMS as usize;
+        if play && !self.perf.playing {
+            self.perf.start();
+        } else if !play {
+            self.perf.stop();
+        }
+        let drums = if self.perf.has(pad) { !play || self.perf.is_on(pad) } else { self.dm.follow_transport };
+        if drums && play && !self.dm_rt.playing {
+            self.dm_rt.start(&self.dm, self.dm_selected);
+        } else if drums && !play {
+            self.dm_silence();
+        }
+        self.transport_seqs(play);
+        if !play {
+            for c in 0..NUM_CHANNELS {
+                if self.perf.has(c) {
+                    self.latch_release(c, 0);
+                }
+            }
+        }
+    }
+
+    /// Stops the Drum Machine alone.
+    fn dm_silence(&mut self) {
+        if self.dm_rt.playing {
+            let out = self.dm_rt.stop();
+            self.dm_play(&out);
+        }
+    }
+
+    /// A pad has gone off (or its part has just joined with the pad off): the sequence stops and the
+    /// latched notes are released; what sounds ends with its own release and effects.
+    fn perf_leave(&mut self, pad: usize) {
+        if pad == PERF_DRUMS as usize {
+            self.dm_silence();
+        } else {
+            if self.seq[pad].playing {
+                self.seq_stop(pad);
+            }
+            self.latch_release(pad, 0);
+        }
+    }
+
+    /// Brings the performance's parts to the state of their pads. `enter`: those on may start now.
+    fn perf_apply(&mut self, enter: bool) {
+        for pad in 0..=PERF_DRUMS as usize {
+            if self.perf.silences(pad) {
+                self.perf_leave(pad);
+            } else if enter && self.perf.playing && self.perf.has(pad) {
+                if pad == PERF_DRUMS as usize {
+                    if !self.dm_rt.playing {
+                        self.dm_rt.start(&self.dm, self.dm_selected);
+                    }
+                } else if self.ch_ctrl[pad].mix.seq_enabled && !self.seq[pad].playing {
+                    self.seq[pad].start();
+                }
+            }
+        }
+    }
+
+    fn perf_configure(&mut self, cfg: PerfPlay, restore: bool) {
+        let before: [SeqTriggerMode; NUM_CHANNELS] = std::array::from_fn(|c| self.trigger_mode(c));
+        self.perf.configure(cfg, restore);
+        for c in 0..NUM_CHANNELS {
+            let now = self.trigger_mode(c);
+            // joined with the transport stopped, or left while its own trigger is a key nobody holds
+            let orphan = match now {
+                SeqTriggerMode::Transport => !self.perf.playing,
+                SeqTriggerMode::Key => self.seq[c].keys == 0,
+                SeqTriggerMode::Manual => false,
+            };
+            if now != before[c] && orphan && self.seq[c].playing {
+                self.seq_stop(c);
+            }
+        }
+        self.perf_apply(false);
+    }
+
+    fn perf_process_due(&mut self) {
+        if self.perf.playing && self.perf.process_due(&self.dm_clock()) {
+            self.perf_apply(true);
+        }
+    }
+
     /// Sequencers in Transport trigger mode (SEQ armed) start / stop with the transport.
     fn transport_seqs(&mut self, play: bool) {
         for c in 0..NUM_CHANNELS {
-            if self.programs[c].sequence.trigger_mode != SeqTriggerMode::Transport || !self.ch_ctrl[c].mix.seq_enabled {
+            if self.trigger_mode(c) != SeqTriggerMode::Transport || !self.ch_ctrl[c].mix.seq_enabled {
+                continue;
+            }
+            if play && self.perf.silences(c) {
                 continue;
             }
             if play {
@@ -1700,9 +1827,11 @@ impl RtDspState {
     /// on the same downbeat.
     fn dm_start(&mut self) {
         self.dm_rt.start(&self.dm, self.dm_selected);
+        self.perf.cfg.on |= 1 << PERF_DRUMS; // started from its own page: its pad is on
         if self.dm.follow_transport {
+            self.perf.start();
             for c in 0..NUM_CHANNELS {
-                if self.seq[c].playing && self.programs[c].sequence.trigger_mode == SeqTriggerMode::Transport {
+                if self.seq[c].playing && self.trigger_mode(c) == SeqTriggerMode::Transport {
                     self.seq_stop(c); // restart from step 1 with the drums
                 }
             }
@@ -1715,6 +1844,7 @@ impl RtDspState {
         let out = self.dm_rt.stop();
         self.dm_play(&out);
         if self.dm.follow_transport {
+            self.perf.stop();
             self.transport_seqs(false);
         }
     }
@@ -1731,6 +1861,7 @@ impl RtDspState {
         }
         // STOP@END reached the bar end: the transport stops with it
         if was_playing && !self.dm_rt.playing && self.dm.follow_transport {
+            self.perf.stop();
             self.transport_seqs(false);
         }
     }
@@ -1833,6 +1964,9 @@ impl RtDspState {
 
     /// Note on, through LATCH when it is on.
     fn latch_note_on(&mut self, ch: usize, note: u8, velocity: u8) {
+        if self.perf.silences(ch) {
+            return;
+        }
         let mix = self.ch_ctrl[ch].mix;
         if !mix.latch {
             self.route_note_on(ch, note, velocity);
@@ -1894,7 +2028,7 @@ impl RtDspState {
     /// enabled (SEQ button), or KEY FOLLOW while the sequence is playing. Otherwise they play.
     fn seq_takes_notes(&self, ch: usize) -> bool {
         let s = &self.programs[ch].sequence;
-        (s.trigger_mode == SeqTriggerMode::Key && self.ch_ctrl[ch].mix.seq_enabled)
+        (self.trigger_mode(ch) == SeqTriggerMode::Key && self.ch_ctrl[ch].mix.seq_enabled)
             || (s.key_mode == SeqKeyMode::Follow && self.seq[ch].playing)
     }
 
@@ -1903,7 +2037,7 @@ impl RtDspState {
         let note = note.min(127);
         let (mode, key_mode, root) = {
             let s = &self.programs[ch].sequence;
-            (s.trigger_mode, s.key_mode, s.root_note)
+            (self.trigger_mode(ch), s.key_mode, s.root_note)
         };
         let rt = &mut self.seq[ch];
         rt.keys |= 1u128 << note;
@@ -1917,7 +2051,7 @@ impl RtDspState {
 
     fn seq_key_off(&mut self, ch: usize, note: u8) {
         let note = note.min(127);
-        let mode = self.programs[ch].sequence.trigger_mode;
+        let mode = self.trigger_mode(ch);
         self.seq[ch].keys &= !(1u128 << note);
         if mode == SeqTriggerMode::Key && self.seq[ch].keys == 0 {
             self.seq_stop(ch);
@@ -2570,10 +2704,11 @@ impl RtDspState {
         let mut frame_offset = 0usize;
         while frame_offset < total_frames {
             // Sequencer events land on the exact sample: the chunk ends where the next one is due.
+            self.perf_process_due();
             self.seq_process_due();
             self.dm_process_due();
             let mut chunk_frames = (total_frames - frame_offset).min(MAX_CHUNK_FRAMES);
-            let to_event = self.seq_frames_to_event().min(self.dm_rt.frames_to_event());
+            let to_event = self.seq_frames_to_event().min(self.dm_rt.frames_to_event()).min(self.perf.frames_to_event());
             if to_event > 0 && to_event < chunk_frames {
                 chunk_frames = to_event;
             }
@@ -2594,9 +2729,14 @@ impl RtDspState {
             }
             self.seq_advance(chunk_frames);
             self.dm_rt.advance(chunk_frames);
+            self.perf.advance(chunk_frames);
             frame_offset += chunk_frames;
         }
         self.dm_publish();
+        self.telemetry.perf_on.store(self.perf.cfg.on, Ordering::Relaxed);
+        self.telemetry.perf_pending.store(self.perf.pending, Ordering::Relaxed);
+        self.telemetry.perf_playing.store(self.perf.playing, Ordering::Relaxed);
+        self.telemetry.perf_pos.store(self.perf.position(), Ordering::Relaxed);
 
         // Lock-free telemetry publish
         self.telemetry.ext_clock_active.store(self.ext_clock_on(), Ordering::Relaxed);
@@ -2658,6 +2798,7 @@ pub struct EngineCore {
     /// Last KEYBOARD SPLIT / DRUM MACHINE sent, for a new renderer
     shadow_split: Mutex<KeyboardSplit>,
     shadow_drum: Mutex<DrumPlay>,
+    shadow_perf: Mutex<PerfConfig>,
     dm_gc_tx: Sender<Box<DrumPlay>>,
     /// Dropping it ends the garbage collector thread
     gc_stop: Option<Sender<()>>,
@@ -2709,6 +2850,7 @@ impl EngineCore {
             shadow_bus_cfg: Mutex::new(BusMatrixConfig::default()),
             shadow_split: Mutex::new(KeyboardSplit::default()),
             shadow_drum: Mutex::new(DrumPlay::default()),
+            shadow_perf: Mutex::new(PerfConfig::default()),
             dm_gc_tx,
             gc_stop: Some(gc_stop),
             gc_thread: Some(gc_thread),
@@ -2732,8 +2874,27 @@ impl EngineCore {
         let _ = self.cmd_tx.try_send(cmd);
     }
 
+    /// PERFORMANCE as it is now, live state of the pads included.
+    pub fn performance(&self) -> PerfConfig {
+        crate::lock_unpoisoned(&self.shadow_perf).clone().with_on(self.telemetry.perf_on.load(Ordering::Relaxed))
+    }
+
+    /// `restore`: the pads take the state in `cfg` (a file opened); else only the new ones do.
+    pub fn set_performance(&self, cfg: PerfConfig, restore: bool) {
+        let cfg = cfg.sanitize();
+        let old = self.performance().play();
+        let new = cfg.play();
+        let kept = if restore { 0 } else { old.members & new.members };
+        // published by the renderer too, but it may not be running yet when the state is read back
+        self.telemetry.perf_on.store((old.on & kept) | (new.on & !kept), Ordering::Relaxed);
+        *crate::lock_unpoisoned(&self.shadow_perf) = cfg;
+        self.send(AudioCommand::SetPerformance { cfg: new, restore });
+    }
+
     fn rt_restore(&self) -> RtRestore {
+        let perf = PerfPlay { on: self.telemetry.perf_on.load(Ordering::Relaxed), ..self.performance().play() };
         RtRestore {
+            perf,
             split: self.shadow_split.lock().map(|g| *g).unwrap_or_default(),
             drum: Box::new(self.shadow_drum.lock().map(|g| *g).unwrap_or_default()),
             dm_gc_tx: self.dm_gc_tx.clone(),

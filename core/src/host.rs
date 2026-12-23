@@ -78,7 +78,9 @@ impl Default for HostClock {
 
 /// Frame of the next MIDI Clock pulse after `last_tick`, if it falls inside the block.
 fn next_tick(pos_beats: f64, tempo: f64, sr: f64, last_tick: i64, frames: usize) -> Option<(i64, usize)> {
-    let k = ((pos_beats * 24.0).ceil() as i64).max(last_tick.saturating_add(1));
+    // a position a hair past a pulse is that pulse (host rounding): else, when it falls between two
+    // blocks, neither would send it
+    let k = ((pos_beats * 24.0 - 1e-6).ceil() as i64).max(last_tick.saturating_add(1));
     let beats_ahead = k as f64 / 24.0 - pos_beats;
     let frame = (beats_ahead * 60.0 / tempo * sr).round().max(0.0) as usize;
     (frame < frames).then_some((k, frame))
@@ -351,6 +353,8 @@ impl Drop for HostInstance {
 mod tests {
     use super::*;
     use crate::audio_engine::ALL_PARTS;
+    use crate::performance::{PerfConfig, PerfPad, PERF_DRUMS};
+    use crate::sequencer::SeqTriggerMode;
 
     #[test]
     fn clock_pulses_land_on_24ths_of_a_beat() {
@@ -363,6 +367,17 @@ mod tests {
         // mid-pulse position: the next pulse is the next 24th
         let (k, f) = next_tick(1.0 / 48.0, 120.0, 48000.0, 0, 2048).unwrap();
         assert_eq!((k, f), (1, 500));
+        // positions with rounding errors, pulses on the block edges: none is lost
+        for err in [-1e-9, 0.0, 1e-9] {
+            let (mut last, mut n) = (i64::MIN, 0);
+            for block in 0..96 {
+                let pos = block as f64 * 500.0 / 24_000.0 + err;
+                if let Some((k, _)) = next_tick(pos, 120.0, 48000.0, last, 500) {
+                    (last, n) = (k, n + 1);
+                }
+            }
+            assert_eq!(n, 48, "error {err}");
+        }
     }
 
     struct Rig {
@@ -404,6 +419,173 @@ mod tests {
         let first = out.iter().position(|s| *s != 0.0).expect("silent") / 2;
         assert!((300..400).contains(&first), "first sample at {first}");
         drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A rig with part 1 and 2 playing one short note per bar on their sequencer (120 BPM: a bar is
+    /// 96000 frames), with the given triggers, and a performance made of `pads`.
+    fn perf_rig(dir: &Path, triggers: [SeqTriggerMode; 2], pads: &[(u8, bool)]) -> Rig {
+        let mut rig = Rig::new(dir);
+        rig.inst.core.send(AudioCommand::SetBpm(120.0));
+        for (ch, trigger) in triggers.into_iter().enumerate() {
+            let mut p = crate::voice_engine::ChannelProgram::default();
+            p.fx.slot1.enabled = false;
+            p.fx.slot2.enabled = false;
+            (p.fx.master_fx1_send, p.fx.master_fx2_send) = (0.0, 0.0);
+            p.env1 = crate::modulation_matrix::EnvParams { delay_ms: 0.0, attack_ms: 0.0, hold_ms: 0.0, decay_ms: 50.0, sustain: 1.0, release_ms: 5.0 };
+            p.sequence.normalize();
+            p.sequence.trigger_mode = trigger;
+            p.sequence.steps[0].active = true;
+            session::apply_channel_program(&rig.inst.core, ch, p);
+            let mix = {
+                let mut chs = lock_unpoisoned(&rig.inst.core.shadow_channels);
+                chs[ch].mix.seq_enabled = trigger != SeqTriggerMode::Manual;
+                chs[ch].mix
+            };
+            rig.inst.core.send(AudioCommand::SetChannelMix { channel: ch, mix });
+        }
+        let pads = pads.iter().map(|&(part, on)| PerfPad { part, on, color: 0 }).collect();
+        rig.inst.core.set_performance(PerfConfig { enabled: true, pads, ..PerfConfig::default() }, true);
+        rig.frames(64);
+        rig
+    }
+
+    impl Rig {
+        /// Renders exactly `n` frames; returns the first that sounds.
+        fn frames(&mut self, n: usize) -> Option<usize> {
+            let (mut done, mut first) = (0, None);
+            while done < n {
+                let k = (n - done).min(512);
+                let out = self.renderer.render(k);
+                if first.is_none() {
+                    first = out.iter().position(|s| s.abs() > 1e-4).map(|i| done + i / 2);
+                }
+                done += k;
+            }
+            first
+        }
+
+        fn voices(&self) -> usize {
+            self.inst.core.telemetry.active_voices.load(Ordering::Relaxed) as usize
+        }
+
+        fn arm(&self, ch: usize) {
+            let mut mix = lock_unpoisoned(&self.inst.core.shadow_channels)[ch].mix;
+            mix.seq_enabled = true;
+            self.inst.core.send(AudioCommand::SetChannelMix { channel: ch, mix });
+        }
+    }
+
+    const PLAY: AudioCommand = AudioCommand::SeqTransport { play: true };
+
+    #[test]
+    fn performance_play_starts_every_armed_part_together() {
+        let dir = temp("perf_play");
+        let mut rig = perf_rig(&dir, [SeqTriggerMode::Key, SeqTriggerMode::Manual], &[(0, true), (1, true)]);
+        rig.arm(1); // MANUAL would start at once: in the performance it waits for PLAY
+        assert_eq!(rig.frames(9600), None);
+        rig.inst.core.send(PLAY);
+        assert!(rig.frames(2000).unwrap() < 70); // the limiter looks 64 frames ahead
+        assert_eq!(rig.voices(), 2, "not together");
+        let mode = lock_unpoisoned(&rig.inst.core.shadow_channels)[0].program.sequence.trigger_mode;
+        assert_eq!(mode, SeqTriggerMode::Key, "the preset changed");
+        rig.inst.core.send(AudioCommand::SeqTransport { play: false });
+        rig.frames(4000);
+        assert_eq!((rig.voices(), rig.frames(100_000)), (0, None));
+        // out of the performance a KEY sequence answers to its key again
+        rig.inst.core.set_performance(PerfConfig::default(), false);
+        rig.inst.core.send(AudioCommand::NoteOn { channel: 0, note: 60, velocity: 100 });
+        assert!(rig.frames(100).is_some());
+        assert_ne!(rig.inst.core.telemetry.seq_step[0].load(Ordering::Relaxed), crate::sequencer::SEQ_STEP_STOPPED);
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn performance_pads_change_on_the_bar() {
+        let dir = temp("perf_bar");
+        let mut rig = perf_rig(&dir, [SeqTriggerMode::Transport; 2], &[(0, false), (1, false)]);
+        let tap = |rig: &Rig, pad| rig.inst.core.send(AudioCommand::PerfToggle { pad });
+        rig.inst.core.send(PLAY);
+        assert_eq!(rig.frames(30_000), None, "a part with its pad off plays");
+        tap(&rig, 0);
+        tap(&rig, 1);
+        rig.frames(10);
+        assert_eq!(rig.inst.core.telemetry.perf_pending.load(Ordering::Relaxed), 0b11);
+        tap(&rig, 1); // called off
+        let at = 30_010 + rig.frames(80_000).expect("never entered");
+        assert!((96_000..96_070).contains(&at), "entered at {at}");
+        // out: nothing on the next bar, and no note left behind
+        tap(&rig, 0);
+        rig.frames(192_000 - 110_010);
+        assert_eq!((rig.frames(100_000), rig.voices()), (None, 0));
+        assert_eq!(rig.inst.core.performance().pads.iter().map(|p| p.on).collect::<Vec<_>>(), [false, false]);
+        // armed while its pad is already on: enters on the next bar by itself (now at 292000)
+        tap(&rig, 0);
+        rig.frames(388_000 - 292_000);
+        assert!(rig.voices() <= 1);
+        rig.inst.core.send(AudioCommand::SeqTransport { play: false });
+        rig.frames(4000);
+        assert_eq!(rig.voices(), 0);
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_live_part_with_its_pad_off_ignores_the_keyboard() {
+        let dir = temp("perf_live");
+        let mut rig = perf_rig(&dir, [SeqTriggerMode::Manual; 2], &[(0, true)]);
+        let note = |rig: &Rig, on| rig.inst.core.send(if on { AudioCommand::NoteOn { channel: 0, note: 60, velocity: 100 } } else { AudioCommand::NoteOff { channel: 0, note: 60 } });
+        note(&rig, true);
+        assert!(rig.frames(500).is_some());
+        rig.inst.core.send(AudioCommand::PerfToggle { pad: 0 }); // stopped: at once
+        rig.frames(500);
+        assert_eq!(rig.voices(), 1, "the held note was cut");
+        note(&rig, false);
+        rig.frames(4000);
+        note(&rig, true);
+        assert_eq!((rig.voices(), rig.frames(2000)), (0, None));
+        // switched off, the performance silences nobody
+        let cfg = PerfConfig { enabled: false, ..rig.inst.core.performance() };
+        rig.inst.core.set_performance(cfg, false);
+        note(&rig, true);
+        assert!(rig.frames(500).is_some());
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn performance_drums_and_daw_bars() {
+        let dir = temp("perf_daw");
+        let mut rig = perf_rig(&dir, [SeqTriggerMode::Transport; 2], &[(PERF_DRUMS, false), (0, false)]);
+        let t = Arc::clone(&rig.inst.core.telemetry);
+        let mut pos = 0.0f64;
+        let mut daw = |rig: &mut Rig, blocks: usize, playing: bool| {
+            for _ in 0..blocks {
+                let b = HostBlock { frames: 500, sample_rate: 48000.0, playing, tempo: Some(120.0), pos_beats: Some(pos) };
+                rig.clock.process(&rig.inst.core, &mut rig.parser, &mut rig.renderer, &b, 0, |_| (0, &[][..]), |_, _| {});
+                pos += 500.0 / 24_000.0;
+            }
+        };
+        daw(&mut rig, 60, true); // 30000 frames
+        assert!(t.perf_playing.load(Ordering::Relaxed) && !t.dm_playing.load(Ordering::Relaxed));
+        rig.inst.core.send(AudioCommand::PerfToggle { pad: PERF_DRUMS as usize });
+        rig.inst.core.send(AudioCommand::PerfToggle { pad: 0 });
+        daw(&mut rig, 131, true); // 95500
+        assert!(!t.dm_playing.load(Ordering::Relaxed), "the drums didn't wait");
+        daw(&mut rig, 3, true); // 97000
+        assert!(t.dm_playing.load(Ordering::Relaxed));
+        assert_eq!(t.seq_step[0].load(Ordering::Relaxed), 0);
+        assert_eq!((t.perf_pos.load(Ordering::Relaxed), t.dm_step.load(Ordering::Relaxed)), (16, 0));
+        daw(&mut rig, 1, false);
+        assert!(!t.dm_playing.load(Ordering::Relaxed) && !t.perf_playing.load(Ordering::Relaxed));
+        // saved with the project
+        let json = serde_json::to_string(&rig.inst.state()).unwrap();
+        let b = HostInstance::new(&dir);
+        b.set_state(serde_json::from_str(&json).unwrap());
+        assert_eq!(b.core.performance(), rig.inst.core.performance());
+        assert!(b.core.performance().pads.iter().all(|p| p.on));
+        drop((rig, b));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

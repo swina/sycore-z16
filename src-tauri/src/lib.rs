@@ -2,6 +2,7 @@ mod audio_engine;
 mod daw_bridge;
 mod midi_router;
 
+use z16_core::performance::PerfConfig;
 use z16_core::shared_file::SharedLists;
 use z16_core::{
     analyzer, bank_manager, drum_kit, drum_machine, e4b_importer, factory, keyboard_split, lock_unpoisoned,
@@ -163,6 +164,30 @@ fn drum_get(state: State<'_, AppState>) -> DrumConfig {
 #[tauri::command]
 fn drum_set(state: State<'_, AppState>, config: DrumConfig) -> Result<DrumConfig, String> {
     store_drum(&state, config)
+}
+
+/// PERFORMANCE pads, with their live state.
+#[tauri::command]
+fn perf_get(state: State<'_, AppState>) -> PerfConfig {
+    state.audio.performance()
+}
+
+#[tauri::command]
+fn perf_set(state: State<'_, AppState>, config: PerfConfig) -> PerfConfig {
+    state.audio.set_performance(config, false);
+    state.audio.performance()
+}
+
+/// A pad pressed: 0..=15 the parts, 16 the Drum Machine.
+#[tauri::command]
+fn perf_toggle(state: State<'_, AppState>, pad: usize) {
+    state.audio.send(AudioCommand::PerfToggle { pad });
+}
+
+/// General PLAY / STOP: Drum Machine and sequencers together.
+#[tauri::command]
+fn perf_transport(state: State<'_, AppState>, play: bool) {
+    state.audio.send(AudioCommand::SeqTransport { play });
 }
 
 /// PLAY (from `selected`; while an ending is armed: calls it off) / STOP now.
@@ -2270,6 +2295,7 @@ async fn multi_save_dialog(
             (state.audio.telemetry.macro_values[i].load(Ordering::Relaxed) as f32) / 10000.0;
     }
 
+    let performance = state.audio.performance();
     let bank = Arc::clone(&state.bank);
     let saved = tauri::async_runtime::spawn_blocking(move || {
         lock_unpoisoned(&bank).save_multi_setup(
@@ -2280,6 +2306,7 @@ async fn multi_save_dialog(
             &bus_cfg,
             &macro_ccs,
             &macro_vals,
+            Some(performance),
             collect_samples,
         )
     })
@@ -2500,6 +2527,10 @@ pub fn run() {
             split_import_dialog,
             drum_get,
             drum_set,
+            perf_get,
+            perf_set,
+            perf_toggle,
+            perf_transport,
             drum_transport,
             drum_stop_at_end,
             drum_fill,

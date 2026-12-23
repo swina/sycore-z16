@@ -115,6 +115,9 @@ pub struct MultiSetup {
     pub channels: Vec<MultiChannelEntry>,
     pub bus_config: BusMatrixConfig,
     pub macros: Vec<MacroControl>,
+    /// PERFORMANCE pads; `None` in files saved before it
+    #[serde(default)]
+    pub performance: Option<crate::performance::PerfConfig>,
     /// Master FX layout (`FX_LAYOUT`); missing = 0 = old files.
     #[serde(default)]
     pub fx_layout: u32,
@@ -1438,6 +1441,7 @@ impl BankManager {
         bus_config: &BusMatrixConfig,
         macro_ccs: &[u8; 16],
         macro_vals: &[f32; 16],
+        performance: Option<crate::performance::PerfConfig>,
         collect_samples: bool,
     ) -> Result<String, String> {
         let mut entries = Vec::with_capacity(NUM_CHANNELS);
@@ -1462,6 +1466,7 @@ impl BankManager {
             channels: entries,
             bus_config: bus_config.clone(),
             macros,
+            performance,
             fx_layout: FX_LAYOUT,
         };
         let json = serde_json::to_string_pretty(&setup)
@@ -1494,6 +1499,7 @@ impl BankManager {
                 .collect(),
             bus_config: bus_config.clone(),
             macros,
+            performance: None,
             fx_layout: FX_LAYOUT,
         }
     }
