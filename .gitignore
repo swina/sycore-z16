@@ -6,3 +6,6 @@ src-tauri/gen/
 .env*
 !.env.example
 .DS_Store
+# Steinberg ASIO SDK: local builds only, never in the repository
+src-tauri/vendor/asio_sdk/
+docs/ASIO-SDK*.zip
