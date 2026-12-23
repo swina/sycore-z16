@@ -818,7 +818,8 @@ html, body {
 }
 .oled-filter-head {
   display: flex;
-  justify-content: space-between;
+  gap: 4px;
+  white-space: nowrap;
   align-items: baseline;
   font-family: var(--font-mono);
   font-size: 12px;
@@ -828,12 +829,18 @@ html, body {
 }
 .oled-filter-head span:last-child {
   font-size: 10px;
+  letter-spacing: 0;
   color: var(--phosphor);
   text-shadow: none;
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+/* the AMP ENV preview needs the whole line */
+.oled-filter-head.env .oled-spec-btn { display: none; }
 .oled-spec-btn {
-  margin-left: auto;
-  margin-right: 8px;
   background: transparent;
   border: 1px solid rgba(255, 159, 28, 0.35);
   border-radius: 3px;
@@ -1935,11 +1942,11 @@ select:focus, input:focus { border-color: var(--amber); }
 .split-top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .split-top select { width: 70px; font-size: 10px; }
 .split-hint { font-size: 9px; color: var(--text-2); line-height: 1.25; }
-.split-bar { position: relative; height: 14px; background: #05080b; border: 1px solid #1f2935; border-radius: 2px; margin-bottom: 6px; overflow: hidden; }
+.split-bar { position: relative; height: 60px; background: #05080b; border: 1px solid #1f2935; border-radius: 2px; margin-bottom: 6px; overflow: hidden; }
 .split-bar .seg { position: absolute; top: 0; bottom: 0; opacity: 0.55; font: 700 8px var(--font-mono); color: #000; display: flex; align-items: center; justify-content: center; }
 .split-bar .c-mark { position: absolute; top: 0; bottom: 0; width: 1px; background: #2a3646; }
 .split-rows { display: flex; flex-direction: column; gap: 6px; }
-.split-row { display: grid; grid-template-columns: 64px 74px 74px 1fr; gap: 6px; align-items: center; padding: 5px 6px; background: #070a0e; border: 1px solid #1e2630; border-left: 3px solid var(--sp-col); border-radius: 3px; }
+.split-row { display: grid; grid-template-columns: 64px 74px 74px 1fr; gap: 6px; align-items: center; padding: 15px 6px; background: #070a0e; border: 1px solid #1e2630; border-left: 3px solid var(--sp-col); border-radius: 3px; }
 .split-row.off { opacity: 0.45; }
 .split-row select { font-size: 10px; padding: 1px 2px; width: 100%; }
 .split-row .sp-name { font: 700 10px var(--font-mono); color: var(--sp-col); display: flex; align-items: center; gap: 4px; cursor: pointer; }
@@ -1951,6 +1958,9 @@ select:focus, input:focus { border-color: var(--amber); }
 .split-latch .hw-btn.armed { border-color: var(--amber); color: var(--amber); background: rgba(255,159,28,0.1); }
 .macro-cc-card { background: #090c10; border: 1px solid #232c38; padding: 6px 8px; border-radius: 2px; display: flex; flex-direction: column; gap: 4px; }
 .macro-cc-card.learning { border-color: var(--amber); background: rgba(255,159,28,0.1); }
+.midi-tabs { display: flex; gap: 6px; }
+.midi-tabs .hw-btn { padding: 5px 16px; }
+#view-midi .midi-mon-list { max-height: none; }
 .midi-led-grid { display: grid; grid-template-columns: repeat(16, 1fr); gap: 4px; }
 .midi-ch-lamp { background: #07090d; border: 1px solid #202935; padding: 6px 2px; text-align: center; font-family: var(--font-mono); font-size: 9px; color: var(--text-2); }
 .midi-ch-lamp.on { border-color: var(--phosphor); color: var(--phosphor); background: rgba(20,241,178,0.15); }
@@ -2707,10 +2717,12 @@ select:focus, input:focus { border-color: var(--amber); }
           <div class="oled-filter-col">
             <div class="oled-filter-head">
               <span id="oled-flt-title">FILTER</span>
+              <button id="btn-oled-flt-on" class="oled-spec-btn" title="Filter ON / OFF (bypass)">ON</button>
+              <button id="btn-oled-flt-undo" class="oled-spec-btn" title="UNDO: back to the preset's original filter (as loaded or last saved)">UNDO</button>
               <button id="btn-oled-spectrum" class="oled-spec-btn" title="Show the preset's SPECTRUM &amp; HARMONICS (one note rendered offline through the whole preset) instead of the filter curve">SPECTRUM</button>
               <span id="oled-flt-frames">LP24 &rarr; PHASER</span>
             </div>
-            <canvas id="main-filter-canvas" width="340" height="156" title="Drag horizontally for Cutoff, vertically for Resonance"></canvas>
+            <canvas id="main-filter-canvas" width="340" height="156" title="Drag: Cutoff (horizontal), Resonance (vertical) · double-click: random filter types"></canvas>
           </div>
 
           <div class="oled-vol-col">
@@ -3459,8 +3471,12 @@ select:focus, input:focus { border-color: var(--amber); }
       </section>
 
       <section id="view-midi" class="page-view">
-        <div class="settings-grid-2">
-          <div class="panel-box">
+        <div class="midi-tabs" role="tablist">
+          <button class="hw-btn" role="tab" data-midi-tab="settings">MIDI SETTINGS</button>
+          <button class="hw-btn" role="tab" data-midi-tab="cc">MIDI CC</button>
+          <button class="hw-btn" role="tab" data-midi-tab="split">KEYBOARD SPLIT</button>
+        </div>
+          <div class="panel-box" data-midi-panel="settings" style="flex:1;min-height:0;">
             <div class="panel-head">
               <span class="panel-title">MIDI INPUT PORT, CLOCK &amp; 16-CHANNEL MONITOR</span>
               <button id="btn-midi-refresh" class="hw-btn" style="padding:3px 8px;">REFRESH PORTS</button>
@@ -3500,16 +3516,16 @@ select:focus, input:focus { border-color: var(--amber); }
             </div>
           </div>
 
-          <div style="display:flex;flex-direction:column;gap:12px;min-height:0;">
-          <div class="panel-box">
+          <div class="panel-box" data-midi-panel="cc">
             <div class="panel-head">
               <span class="panel-title">MACRO CONTROLLERS MIDI A – MIDI P (CC MAPPING &amp; MIDI LEARN)</span>
               <button id="btn-midi-cc-export" class="hw-btn" title="Export all MIDI CC assignments as a .json file" style="padding:3px 8px;">EXPORT CC .JSON</button>
             </div>
             <div id="macro-cc-grid" class="macro-cc-grid"></div>
+            <div id="transport-cc-grid" class="macro-cc-grid" style="grid-template-columns:repeat(2,1fr);margin-top:6px;"></div>
           </div>
 
-          <div class="panel-box">
+          <div class="panel-box" data-midi-panel="split">
             <div class="panel-head">
               <span class="panel-title">KEYBOARD SPLIT (MAX 3)</span>
               <div style="display:flex;gap:6px;align-items:center;">
@@ -3526,8 +3542,6 @@ select:focus, input:focus { border-color: var(--amber); }
             <div id="split-bar" class="split-bar" title="The 128 MIDI notes: each split's range"></div>
             <div id="split-rows" class="split-rows"></div>
           </div>
-          </div>
-        </div>
       </section>
 
       <!-- ==================== VIEW 8: AUDIO SETTINGS ==================== -->
@@ -4052,6 +4066,7 @@ select:focus, input:focus { border-color: var(--amber); }
     </div>
     <div class="modal-foot">
       <button id="btn-tpl-delete" class="hw-btn danger" disabled>DELETE</button>
+      <button id="btn-tpl-overwrite" class="hw-btn" disabled title="Replaces the selected template with this preset's current settings (name and DEFAULT mark are kept)">OVERWRITE</button>
       <button id="btn-tpl-default" class="hw-btn" disabled title="DEFAULT: this PRESET FX template is applied to every preset the GENERATOR creates (one default at a time)">SET DEFAULT</button>
       <button id="btn-tpl-apply" class="hw-btn active" disabled>APPLY TO CH</button>
     </div>
@@ -4839,6 +4854,19 @@ select:focus, input:focus { border-color: var(--amber); }
   }
 
   // ==================== PAGE SWITCHING ====================
+  // MIDI page tabs: 'settings' (input port, monitor), 'cc' (macros, SEQ ARM, DRUM PLAY), 'split'
+  const MIDI_TAB_KEY = 'z16MidiTab';
+  function setMidiTab(tab) {
+    const panels = [...document.querySelectorAll('[data-midi-panel]')];
+    const id = panels.some((p) => p.dataset.midiPanel === tab) ? tab : 'settings';
+    panels.forEach((p) => { p.style.display = p.dataset.midiPanel === id ? '' : 'none'; });
+    document.querySelectorAll('[data-midi-tab]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.midiTab === id);
+      b.setAttribute('aria-selected', String(b.dataset.midiTab === id));
+    });
+    try { localStorage.setItem(MIDI_TAB_KEY, id); } catch (_) {}
+  }
+
   function switchPage(pageId, keepLoaderTarget) {
     if (pageId === 'banks' && activePage !== 'banks') loaderReturnPage = activePage;
     activePage = pageId;
@@ -4853,7 +4881,7 @@ select:focus, input:focus { border-color: var(--amber); }
     if (pageId === 'fx') syncPresetFxView();
     if (pageId === 'keymap') renderKeymapAndZones();
     if (pageId === 'routing') renderBusMatrix();
-    if (pageId === 'midi') renderMidiMacroCards();
+    if (pageId === 'midi') { renderMidiMacroCards(); renderTransportCcCards(); }
     if (pageId === 'gen') { syncGenView(); genAnalyze(); }
     if (pageId === 'drums') renderDrums();
     if (pageId === 'seq') renderSeqView();
@@ -5234,7 +5262,7 @@ select:focus, input:focus { border-color: var(--amber); }
       const c = pr.category || 'Synth';
       counts.set(c, (counts.get(c) || 0) + 1);
     });
-    const cats = Array.from(counts.keys()).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+    const cats = Array.from(counts.keys()).sort(byName);
 
     menu.innerHTML = '';
     const hdr = document.createElement('div');
@@ -5332,7 +5360,7 @@ select:focus, input:focus { border-color: var(--amber); }
   const DM_FILL_KINDS = ['Snare Roll', 'Tom Cascade', 'Kick Frenzy', 'HH Frenzy', 'Broken', 'Crash & Build'];
   const DM_TRACK_NAMES = ['Kick', 'Snare', 'Clap', 'Closed HH', 'Open HH', 'Low Tom', 'High Tom', 'Cymbal', 'Rim Shot', 'Cowbell', 'Tambourine'];
   const DM_TRACK_NOTES = [36, 38, 39, 42, 46, 45, 50, 49, 37, 56, 54];
-  const DL_PLAY = 0, DL_FILL = 1, DL_REPEAT = 2, DL_PATTERN_A = 3;
+  const DL_PLAY = 0, DL_FILL = 1, DL_REPEAT = 2, DL_PATTERN_A = 3, DL_SEQ_ARM = 11, DL_ANY_CH = 16;
   // style pattern letters -> track
   const DM_KEYS = { K: 0, S: 1, C: 2, H: 3, O: 4, L: 5, T: 6, Y: 7, R: 8, B: 9, A: 10 };
   const DM_CORE = new Set([0, 1, 2, 3, 4, 7]);
@@ -5465,11 +5493,11 @@ select:focus, input:focus { border-color: var(--amber); }
   const dmLen = (t) => (dmEditFill ? 16 : dmCfg.patterns[dmCfg.active].lengths[t]);
   const dmPlaying = () => Boolean(dmTel && dmTel.playing);
   const dmLearnOf = (action) => dmLearn.find((l) => l.action === action);
+  const dmLearnSrc = (l) => `${l.kind === 0 ? `${midiNoteName(l.number)} (#${l.number})` : `CC#${l.number}`} ${l.channel >= DL_ANY_CH ? 'ANY CH' : `CH ${l.channel + 1}`}`;
   const dmLearnTitle = (action) => {
     const l = dmLearnOf(action);
     if (!l) return ' · right-click: MIDI Learn';
-    const src = l.kind === 0 ? `${midiNoteName(l.number)} (#${l.number})` : `CC#${l.number}`;
-    return ` · MIDI: ${src} CH ${l.channel + 1} (right-click: learn again · Alt+right-click: forget)`;
+    return ` · MIDI: ${dmLearnSrc(l)} (right-click: learn again · Alt+right-click: forget)`;
   };
 
   function renderDrums() {
@@ -5478,7 +5506,7 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('dm-preset-name').textContent = c.preset_name || '—';
     // style + generator
     const st = document.getElementById('dm-style');
-    if (!st.options.length) st.innerHTML = Object.keys(DM_STYLES).map((k) => `<option value="${k}">${k}</option>`).join('');
+    if (!st.options.length) st.innerHTML = Object.keys(DM_STYLES).sort(byName).map((k) => `<option value="${k}">${k}</option>`).join('');
     st.value = DM_STYLES[c.style] ? c.style : 'House';
     const cx = document.getElementById('dm-complex');
     cx.textContent = c.complex ? 'COMPLEX' : 'SIMPLE';
@@ -5624,8 +5652,8 @@ select:focus, input:focus { border-color: var(--amber); }
       const finished = dmLearnArmed != null && armed == null;
       dmLearnArmed = armed;
       if (finished && IS_TAURI) {
-        invoke('drum_learn_get').then((m) => { dmLearn = m; if (activePage === 'drums') renderDrums(); }).catch(() => {});
-      } else if (activePage === 'drums') renderDrums();
+        invoke('drum_learn_get').then((m) => { dmLearn = m; dmLearnRender(); }).catch(() => {});
+      } else dmLearnRender();
     }
     if (activePage === 'drums') dmApplyTelemetry();
   }
@@ -5843,6 +5871,56 @@ select:focus, input:focus { border-color: var(--amber); }
     input.style.setProperty('--v', `${Math.round(v * 100)}%`);
     const lbl = input.parentElement.querySelector('.dm-volv');
     if (lbl) lbl.textContent = `${Math.round(v * 100)}%`;
+  }
+
+  /** The page showing the learned controls: DRUMS, or the SEQ ARM / DRUM PLAY cards on MIDI. */
+  function dmLearnRender() {
+    if (activePage === 'drums') renderDrums();
+    else if (activePage === 'midi') renderTransportCcCards();
+  }
+
+  const TRANSPORT_CCS = [
+    { action: DL_SEQ_ARM, name: 'SEQ ARM', info: 'Arms / disarms the SEQ of the parts on the CC\'s MIDI channel' },
+    { action: DL_PLAY, name: 'DRUM PLAY', info: 'Drum Machine PLAY / STOP' },
+  ];
+  function renderTransportCcCards() {
+    const grid = document.getElementById('transport-cc-grid');
+    grid.innerHTML = TRANSPORT_CCS.map(({ action, name, info }) => {
+      const l = dmLearnOf(action);
+      const wait = dmLearnArmed === action;
+      return `<div class="macro-cc-card${wait ? ' learning' : ''}" title="${info}: switches on each press (value 64 or more)">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span class="mono" style="font-size:10px;font-weight:700;color:var(--amber-bright);">${name}</span>
+          <button class="hw-btn${wait ? ' active' : ''}" data-tlrn="${action}" style="padding:1px 6px;font-size:9px;">${wait ? 'WAIT' : 'LEARN'}</button>
+        </div>
+        <div class="mono" style="font-size:9px;color:var(--phosphor);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${info}</div>
+        <div style="display:flex;align-items:center;gap:5px;">
+          <span class="silk-lbl">CC#</span>
+          <input type="number" min="1" max="119" placeholder="—" value="${l && l.kind === 1 ? l.number : ''}" data-tcc="${action}" style="width:54px;padding:1px 4px;font-size:10px;" />
+          <span class="mono" style="font-size:9px;color:var(--text-1);margin-left:auto;">${l ? dmLearnSrc(l) : 'NOT ASSIGNED'}</span>
+          <button class="hw-btn" data-tclr="${action}" title="Remove the assignment" style="padding:1px 6px;font-size:9px;"${l ? '' : ' disabled'}>&times;</button>
+        </div>
+      </div>`;
+    }).join('');
+    const update = (p) => p.then((m) => { dmLearn = m; }).catch((e) => showToast(String(e), true)).then(renderTransportCcCards);
+    grid.querySelectorAll('[data-tlrn]').forEach((b) => b.addEventListener('click', () => {
+      if (!IS_TAURI) return;
+      const action = Number(b.dataset.tlrn);
+      dmLearnArmed = dmLearnArmed === action ? null : action;
+      invoke('drum_learn_arm', { action: dmLearnArmed });
+      renderTransportCcCards();
+      if (dmLearnArmed !== null) showToast('MIDI Learn: move a controller or press a button');
+    }));
+    grid.querySelectorAll('[data-tclr]').forEach((b) => b.addEventListener('click', () => {
+      if (IS_TAURI) update(invoke('drum_learn_clear', { action: Number(b.dataset.tclr) }));
+    }));
+    grid.querySelectorAll('[data-tcc]').forEach((el) => el.addEventListener('change', () => {
+      if (!IS_TAURI) return;
+      const action = Number(el.dataset.tcc);
+      const cc = parseInt(el.value, 10);
+      update(Number.isNaN(cc) ? invoke('drum_learn_clear', { action })
+        : invoke('drum_learn_set_cc', { action, cc: Math.max(0, Math.min(127, cc)) }));
+    }));
   }
 
   function dmLearnClick(e, action) {
@@ -6333,7 +6411,19 @@ select:focus, input:focus { border-color: var(--amber); }
   let presetTemplates = { fx: [], matrix: [] };
   let tplKind = 'fx';
   let tplSel = null;
-  let tplDeleteArmed = false;
+  let tplArmed = ''; // 'delete' | 'overwrite': waiting for the confirming click
+  // Template last applied / saved on each part, preselected on open: "kind:ch" -> { name, prog }
+  const tplCurrent = {};
+  const tplSetCurrent = (name) => {
+    tplCurrent[`${tplKind}:${selectedCh}`] = { name, prog: rackState.channels[selectedCh].program.name };
+  };
+  /** Index of the part's current template, or null (none, deleted, or another preset loaded since). */
+  function tplCurrentIndex() {
+    const cur = tplCurrent[`${tplKind}:${selectedCh}`];
+    if (!cur || cur.prog !== rackState.channels[selectedCh].program.name) return null;
+    const at = presetTemplates[tplKind].findIndex((t) => t.name === cur.name);
+    return at >= 0 ? at : null;
+  }
 
   async function templatesLoad() {
     try {
@@ -6364,13 +6454,13 @@ select:focus, input:focus { border-color: var(--amber); }
 
   function openTemplates(kind) {
     tplKind = kind;
-    tplSel = null;
-    tplDeleteArmed = false;
+    tplSel = tplCurrentIndex();
+    tplArmed = '';
     document.getElementById('tpl-title').textContent = kind === 'fx' ? 'PRESET FX TEMPLATES' : 'MODULATION MATRIX TEMPLATES';
     document.getElementById('tpl-hint').textContent = kind === 'fx'
       ? 'Saves the Master FX sends, both insert FX slots, AMP & LIMITER and the controllers assigned to them. APPLY replaces this preset\'s FX and FX controllers; the other matrix cords stay. The DEFAULT template is applied to every generated preset.'
-      : 'Saves all 24 cords (cord-to-cord included). APPLY replaces this preset\'s whole matrix.';
-    document.getElementById('inp-tpl-name').value = '';
+      : 'Saves all 24 cords (cord-to-cord included). ADD puts the template\'s cords in this preset\'s free slots: the existing cords stay, identical ones are not doubled. To start from the template alone, CLEAR MATRIX first.';
+    document.getElementById('inp-tpl-name').value = tplSel !== null ? presetTemplates[kind][tplSel].name : '';
     renderTemplates();
     document.getElementById('modal-templates').classList.add('open');
   }
@@ -6379,7 +6469,7 @@ select:focus, input:focus { border-color: var(--amber); }
     const list = presetTemplates[tplKind];
     const el = document.getElementById('tpl-list');
     el.innerHTML = list.length
-      ? list.map((t, i) => `<div class="modal-row tpl-row${i === tplSel ? ' sel' : ''}" data-tpl="${i}" title="Double-click to apply">
+      ? list.map((t, i) => `<div class="modal-row tpl-row${i === tplSel ? ' sel' : ''}" data-tpl="${i}" title="Double-click to ${tplKind === 'matrix' ? 'add' : 'apply'}">
           <span class="nm">${t.is_default ? '<b style="color:var(--phosphor);" title="Applied to every generated preset">&#9733; DEFAULT</b> ' : ''}${escapeHtml(t.name)}</span>
           <span class="sum">${escapeHtml(tplSummary(tplKind, t))}</span>
           <span class="dt">${escapeHtml((t.created || '').slice(0, 10))}</span>
@@ -6388,30 +6478,57 @@ select:focus, input:focus { border-color: var(--amber); }
     const has = tplSel !== null && list[tplSel];
     const del = document.getElementById('btn-tpl-delete');
     del.disabled = !has;
-    del.textContent = tplDeleteArmed ? 'CONFIRM DELETE' : 'DELETE';
+    del.textContent = tplArmed === 'delete' ? 'CONFIRM DELETE' : 'DELETE';
+    const ovr = document.getElementById('btn-tpl-overwrite');
+    ovr.disabled = !has;
+    ovr.classList.toggle('danger', tplArmed === 'overwrite');
+    ovr.textContent = tplArmed === 'overwrite' ? 'CONFIRM OVERWRITE' : 'OVERWRITE';
     const defBtn = document.getElementById('btn-tpl-default');
     defBtn.style.display = tplKind === 'fx' ? '' : 'none';
     defBtn.disabled = !has;
     defBtn.textContent = has && list[tplSel].is_default ? 'UNSET DEFAULT' : 'SET DEFAULT';
     const apply = document.getElementById('btn-tpl-apply');
     apply.disabled = !has;
-    apply.textContent = `APPLY TO CH ${String(selectedCh + 1).padStart(2, '0')}`;
+    apply.textContent = `${tplKind === 'matrix' ? 'ADD' : 'APPLY'} TO CH ${String(selectedCh + 1).padStart(2, '0')}`;
   }
 
   function saveTemplate() {
     const name = document.getElementById('inp-tpl-name').value.trim();
     if (!name) { showToast('Name the template', true); return; }
+    const at = presetTemplates[tplKind].findIndex((t) => t.name.toLowerCase() === name.toLowerCase());
+    if (at < 0) { storeTemplate(name, -1); return; }
+    // existing name: same confirmation as OVERWRITE
+    if (at !== tplSel) { tplSel = at; tplArmed = ''; }
+    overwriteTemplate();
+  }
+
+  /** OVERWRITE: the selected template takes the current settings, on the second click. */
+  function overwriteTemplate() {
+    const t = presetTemplates[tplKind][tplSel];
+    if (!t) return;
+    if (tplArmed !== 'overwrite') {
+      tplArmed = 'overwrite';
+      renderTemplates();
+      showToast(`"${t.name}" will be replaced by the current settings: click again to confirm`);
+      return;
+    }
+    storeTemplate(t.name, tplSel);
+  }
+
+  /** Stores the current part's settings as template `name`, in place of entry `at` (-1 = new). */
+  function storeTemplate(name, at) {
     const prog = rackState.channels[selectedCh].program;
     const entry = tplKind === 'fx'
       ? { name, created: new Date().toISOString(), fx: tplClone(ensureProgramFx(prog)), cords: tplClone(tplFxCords(prog)) }
       : { name, created: new Date().toISOString(), slots: tplClone(prog.mod_matrix) };
     const list = presetTemplates[tplKind];
-    const at = list.findIndex((t) => t.name.toLowerCase() === name.toLowerCase());
     if (at >= 0 && list[at].is_default) entry.is_default = true;
     if (at >= 0) list[at] = entry; else list.push(entry);
     list.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
     tplSel = list.indexOf(entry);
-    tplDeleteArmed = false;
+    tplArmed = '';
+    tplSetCurrent(name);
+    document.getElementById('inp-tpl-name').value = name;
     templatesPersist();
     renderTemplates();
     showToast(at >= 0 ? `Template "${name}" updated` : `Template "${name}" saved`);
@@ -6442,13 +6559,56 @@ select:focus, input:focus { border-color: var(--amber); }
   /** The PRESET FX template marked DEFAULT (applied to generated presets), or null. */
   const defaultFxTemplate = () => presetTemplates.fx.find((t) => t.is_default) || null;
 
+  /** Adds the template cords `slots` to the free slots of `mat`; existing cords stay. Cord-to-cord
+   *  targets follow their cord to its new slot; a cord `mat` already has is reused, not doubled.
+   *  All or nothing: `mat` is untouched when `need` > `free`. Returns { changed, need, free, same }. */
+  function mergeMatrixCords(mat, slots) {
+    const on = (c) => !!c && c.source !== 'Off' && c.dest !== 'Off';
+    const target = (c) => { const m = /^Coord(\d{2})$/.exec(c.dest); return m ? Number(m[1]) - 1 : -1; };
+    const coord = (i) => `Coord${String(i + 1).padStart(2, '0')}`;
+    let todo = slots.map((c, i) => i).filter((i) => on(slots[i]));
+    // cord-to-cord aimed at an empty slot (or itself) does nothing: left out, or it would act on another cord
+    for (let n = -1; n !== todo.length;) {
+      n = todo.length;
+      todo = todo.filter((i) => { const t = target(slots[i]); return t < 0 || (t !== i && todo.includes(t)); });
+    }
+    // slots that an existing cord-to-cord points at are used last
+    const aimed = new Set(mat.filter(on).map(target));
+    const freeSlots = mat.map((c, i) => i).filter((i) => !on(mat[i])).sort((a, b) => aimed.has(a) - aimed.has(b) || a - b);
+    const free = freeSlots.length;
+    const map = new Map(); // template slot -> matrix slot
+    const reused = new Set();
+    const added = [];
+    while (todo.length) {
+      // targets first, so that a cord-to-cord is compared with its real destination
+      const at = todo.findIndex((i) => target(slots[i]) < 0 || map.has(target(slots[i])));
+      const [i] = todo.splice(Math.max(at, 0), 1);
+      const t = target(slots[i]);
+      const dest = t < 0 ? slots[i].dest : map.has(t) ? coord(map.get(t)) : null;
+      const same = mat.findIndex((c, k) => on(c) && !reused.has(k) && c.source === slots[i].source && c.dest === dest
+        && Math.abs(c.amount - slots[i].amount) < 1e-4);
+      if (same >= 0) { reused.add(same); map.set(i, same); continue; }
+      map.set(i, freeSlots.length ? freeSlots.shift() : -1);
+      added.push(i);
+    }
+    const changed = new Set();
+    if (added.length <= free) {
+      for (const i of added) {
+        const t = target(slots[i]);
+        mat[map.get(i)] = { ...tplClone(slots[i]), dest: t < 0 ? slots[i].dest : coord(map.get(t)) };
+        changed.add(map.get(i));
+      }
+    }
+    return { changed, need: added.length, free, same: reused.size };
+  }
+
   function applyTemplate() {
     const t = presetTemplates[tplKind][tplSel];
     if (!t) return;
     const prog = rackState.channels[selectedCh].program;
-    const mat = prog.mod_matrix;
     const changed = new Set();
     let dropped = 0;
+    let done = `Applied "${t.name}" to CH ${selectedCh + 1}`;
     if (tplKind === 'fx') {
       // this preset's FX controllers are replaced by the template's
       const r = applyFxTemplateToProgram(prog, t);
@@ -6456,17 +6616,20 @@ select:focus, input:focus { border-color: var(--amber); }
       dropped = r.dropped;
       pushChannelFx();
     } else {
-      ensureModMatrix(prog);
-      for (let i = 0; i < MOD_SLOT_COUNT; i++) {
-        mat[i] = tplClone((t.slots || [])[i] || { source: 'Off', amount: 0, dest: 'Off' });
-        changed.add(i);
+      const r = mergeMatrixCords(ensureModMatrix(prog), t.slots || []);
+      if (r.need > r.free) {
+        showToast(`"${t.name}" needs ${r.need} free cord(s), CH ${selectedCh + 1} has ${r.free}: nothing added`, true);
+        return;
       }
+      r.changed.forEach((i) => changed.add(i));
+      done = `"${t.name}": ${r.need} cord(s) added to CH ${selectedCh + 1}${r.same ? `, ${r.same} already there` : ''}`;
     }
     if (IS_TAURI) changed.forEach((i) => invoke('channel_set_mod_slot', { channel: selectedCh, slotIdx: i, slot: prog.mod_matrix[i] }));
     syncAllViewsFromChannel();
     syncPresetFxView();
+    tplSetCurrent(t.name);
     document.getElementById('modal-templates').classList.remove('open');
-    showToast(`Applied "${t.name}" to CH ${selectedCh + 1}${dropped ? ` · ${dropped} controller(s) didn't fit: the matrix is full` : ''}`, dropped > 0);
+    showToast(`${done}${dropped ? ` · ${dropped} controller(s) didn't fit: the matrix is full` : ''}`, dropped > 0);
   }
 
   function syncMainPanel() {
@@ -6524,6 +6687,9 @@ select:focus, input:focus { border-color: var(--amber); }
     const fA = (FILTER_MODELS.find((m) => m[0] === p.filter.frame_a) || [p.filter.frame_a, p.filter.frame_a])[1];
     const fB = (FILTER_MODELS.find((m) => m[0] === p.filter.frame_b) || [p.filter.frame_b, p.filter.frame_b])[1];
     document.getElementById('oled-flt-frames').textContent = `${fA} -> ${fB}`;
+    const fltOn = document.getElementById('btn-oled-flt-on');
+    fltOn.classList.toggle('active', p.filter.enabled);
+    fltOn.textContent = p.filter.enabled ? 'ON' : 'OFF';
 
     document.getElementById('lbl-main-wave').textContent = p.synth.use_samples ? 'SAMPLE' : p.synth.waveform.toUpperCase();
     const is12dB = p.filter.poles <= 6;
@@ -6933,6 +7099,15 @@ select:focus, input:focus { border-color: var(--amber); }
       version: 1,
       exported_at: new Date().toISOString(),
       macros,
+      transport: TRANSPORT_CCS.map(({ action, name }) => {
+        const l = dmLearnOf(action);
+        return {
+          control: name,
+          cc: l && l.kind === 1 ? l.number : null,
+          note: l && l.kind === 0 ? l.number : null,
+          midi_channel: !l ? null : l.channel >= DL_ANY_CH ? 'any' : l.channel + 1,
+        };
+      }),
       fixed_ccs: FIXED_MIDI_CCS,
     };
   }
@@ -7682,6 +7857,7 @@ select:focus, input:focus { border-color: var(--amber); }
     if (!c || !rackState) return;
     if (canvasId === 'main-filter-canvas') {
       const showEnv = performance.now() < ampEnvPreviewUntil;
+      document.querySelector('.oled-filter-head').classList.toggle('env', showEnv);
       document.getElementById('oled-flt-title').textContent = showEnv ? 'AMP ENV' : (oledSpectrumOn ? 'SPECTRUM' : 'FILTER');
       if (showEnv) { drawMainAmpEnv(c); return; }
       if (oledSpectrumOn) { drawOledSpectrum(c, true); return; }
@@ -8039,6 +8215,9 @@ select:focus, input:focus { border-color: var(--amber); }
     try { localStorage.setItem(PREVIEW_CATS_KEY, JSON.stringify(cats)); } catch (_) {}
   }
 
+  /** Alphabetical order (case-insensitive) for the category and style lists. */
+  function byName(a, b) { return a.localeCompare(b, 'en', { sensitivity: 'base' }); }
+
   function getManagedCategories() {
     const base = (rackState && Array.isArray(rackState.categories) && rackState.categories.length)
       ? rackState.categories
@@ -8056,7 +8235,7 @@ select:focus, input:focus { border-color: var(--amber); }
       rackState.presets.forEach((p) => pushUniq(p.category || 'User'));
     }
     pushUniq('User');
-    return out;
+    return out.sort(byName);
   }
 
   function renderCategoryManager() {
@@ -8284,7 +8463,7 @@ select:focus, input:focus { border-color: var(--amber); }
       const c = (pr.category || 'User').trim() || 'User';
       catCounts.set(c, (catCounts.get(c) || 0) + 1);
     }
-    const sortedCats = [...catCounts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+    const sortedCats = [...catCounts.entries()].sort((a, b) => byName(a[0], b[0]));
     const catFilterSel = document.getElementById('sel-bank-cat-filter');
     catFilterSel.innerHTML =
       `<option value="__all__">All Categories (${rackState.presets.length})</option>` +
@@ -8764,7 +8943,7 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('save-cat-row').style.display = saveMode === 'multi' ? 'none' : 'flex';
     const curCat = (rackState.channels[selectedCh].program.category || 'User').trim() || 'User';
     const cats = getManagedCategories();
-    if (!cats.some((c) => c.toLowerCase() === curCat.toLowerCase())) cats.unshift(curCat);
+    if (!cats.some((c) => c.toLowerCase() === curCat.toLowerCase())) { cats.push(curCat); cats.sort(byName); }
     const catSel = document.getElementById('sel-save-cat');
     catSel.innerHTML = cats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
     catSel.value = cats.find((c) => c.toLowerCase() === curCat.toLowerCase()) || cats[0];
@@ -9189,11 +9368,51 @@ select:focus, input:focus { border-color: var(--amber); }
       syncAllViewsFromChannel();
       if (IS_TAURI) invoke('channel_set_filter', { channel: selectedCh, filter: f });
     };
-    mainFltCanvas.addEventListener('mousedown', (e) => { if (oledSpectrumOn) return; fltDrag = true; applyFltDrag(e); });
+    // the drag starts after a few pixels, so that a double-click doesn't move Cutoff / Resonance
+    let fltDown = null;
+    mainFltCanvas.addEventListener('mousedown', (e) => { if (!oledSpectrumOn && e.button === 0) fltDown = { x: e.clientX, y: e.clientY }; });
+    const setOledFilter = (patch) => {
+      const f = Object.assign(rackState.channels[selectedCh].program.filter, patch);
+      hideAmpEnvPreview();
+      if (IS_TAURI) invoke('channel_set_filter', { channel: selectedCh, filter: f });
+      syncAllViewsFromChannel();
+      return f;
+    };
+    const fltName = (id) => (FILTER_MODELS.find((m) => m[0] === id) || [id, id])[1];
+    mainFltCanvas.addEventListener('dblclick', () => {
+      if (!rackState) return;
+      const cur = rackState.channels[selectedCh].program.filter;
+      // two different types, both new on their side
+      const rnd = (...not) => { const l = FILTER_MODELS.map((m) => m[0]).filter((id) => !not.includes(id)); return l[Math.floor(Math.random() * l.length)]; };
+      const frame_a = rnd(cur.frame_a);
+      const f = setOledFilter({ frame_a, frame_b: rnd(cur.frame_b, frame_a) });
+      showToast(`Filter: ${fltName(f.frame_a)} -> ${fltName(f.frame_b)}${f.enabled ? '' : ' (filter is OFF)'}`);
+    });
+    document.getElementById('btn-oled-flt-on').addEventListener('click', () => {
+      if (!rackState) return;
+      const f = setOledFilter({ enabled: !rackState.channels[selectedCh].program.filter.enabled });
+      showToast(`Filter ${f.enabled ? 'ON' : 'OFF'}`);
+    });
+    document.getElementById('btn-oled-flt-undo').addEventListener('click', async () => {
+      if (!rackState) return;
+      if (!IS_TAURI) { showToast('Filter UNDO runs in the desktop app'); return; }
+      const ch = selectedCh;
+      try {
+        const origin = await invoke('channel_filter_origin', { channel: ch });
+        if (ch !== selectedCh) return;
+        const cur = rackState.channels[ch].program.filter;
+        if (Object.keys(origin).every((k) => origin[k] === cur[k])) { showToast('The filter is already the preset\'s original'); return; }
+        setOledFilter(origin);
+        showToast(`Original filter restored: ${fltName(origin.frame_a)} -> ${fltName(origin.frame_b)}`);
+      } catch (err) { showToast(String(err), true); }
+    });
     document.getElementById('btn-oled-spectrum').addEventListener('click', () => setOledSpectrum(!oledSpectrumOn));
     if (oledSpectrumOn) setOledSpectrum(true);
-    window.addEventListener('mousemove', (e) => { if (fltDrag) applyFltDrag(e); });
-    window.addEventListener('mouseup', () => { fltDrag = false; });
+    window.addEventListener('mousemove', (e) => {
+      if (fltDown && Math.hypot(e.clientX - fltDown.x, e.clientY - fltDown.y) > 3) { fltDrag = true; fltDown = null; }
+      if (fltDrag) applyFltDrag(e);
+    });
+    window.addEventListener('mouseup', () => { fltDrag = false; fltDown = null; });
 
     // LATCH (per MIDI CH, kept in the channel mix)
     const pushLatch = (patch) => {
@@ -9460,6 +9679,8 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('btn-mod-templates-bay')?.addEventListener('click', () =>  openTemplates('matrix'));
     document.getElementById('btn-tpl-close').addEventListener('click', () => document.getElementById('modal-templates').classList.remove('open'));
     document.getElementById('btn-tpl-save').addEventListener('click', saveTemplate);
+    document.getElementById('btn-tpl-overwrite').addEventListener('click', overwriteTemplate);
+    document.getElementById('inp-tpl-name').addEventListener('input', () => { if (tplArmed) { tplArmed = ''; renderTemplates(); } });
     document.getElementById('inp-tpl-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveTemplate(); });
     document.getElementById('btn-tpl-apply').addEventListener('click', applyTemplate);
     document.getElementById('btn-tpl-default').addEventListener('click', () => {
@@ -9476,17 +9697,17 @@ select:focus, input:focus { border-color: var(--amber); }
       const row = e.target.closest('[data-tpl]');
       if (!row) return;
       tplSel = Number(row.dataset.tpl);
-      tplDeleteArmed = false;
+      tplArmed = '';
       document.getElementById('inp-tpl-name').value = presetTemplates[tplKind][tplSel].name;
       renderTemplates();
     });
     document.getElementById('tpl-list').addEventListener('dblclick', (e) => { if (e.target.closest('[data-tpl]')) applyTemplate(); });
     document.getElementById('btn-tpl-delete').addEventListener('click', () => {
       if (tplSel === null) return;
-      if (!tplDeleteArmed) { tplDeleteArmed = true; renderTemplates(); return; }
+      if (tplArmed !== 'delete') { tplArmed = 'delete'; renderTemplates(); return; }
       const [gone] = presetTemplates[tplKind].splice(tplSel, 1);
       tplSel = null;
-      tplDeleteArmed = false;
+      tplArmed = '';
       templatesPersist();
       renderTemplates();
       showToast(`Template "${gone.name}" deleted`);
@@ -9648,7 +9869,11 @@ select:focus, input:focus { border-color: var(--amber); }
       renderMidiMonitor();
     });
     document.getElementById('btn-midi-mon-toggle').addEventListener('click', () => setMidiMonitorEnabled(!midiMonEnabled));
-    document.getElementById('top-mon-block').addEventListener('click', () => switchPage('midi'));
+    document.getElementById('top-mon-block').addEventListener('click', () => { setMidiTab('settings'); switchPage('midi'); });
+    document.querySelectorAll('[data-midi-tab]').forEach((b) => b.addEventListener('click', () => setMidiTab(b.dataset.midiTab)));
+    let midiTab = null;
+    try { midiTab = localStorage.getItem(MIDI_TAB_KEY); } catch (_) {}
+    setMidiTab(midiTab);
     setMidiMonitorEnabled(false);
     document.getElementById('btn-midi-mon-pause').addEventListener('click', (e) => {
       midiMonPaused = !midiMonPaused;
@@ -10749,8 +10974,18 @@ select:focus, input:focus { border-color: var(--amber); }
     }
   }
 
+  let seqArmSeen;
   function applySeqTelemetry(f) {
     applySeqDensityTelemetry(f);
+    if (f.seq_arm !== seqArmSeen) {
+      // SEQ armed / disarmed by its MIDI CC (the backend has it already)
+      const first = seqArmSeen === undefined;
+      seqArmSeen = f.seq_arm;
+      if (!first && rackState) {
+        rackState.channels.forEach((ch, c) => { ch.mix = { ...ch.mix, seq_enabled: Boolean(f.seq_arm & (1 << c)) }; });
+        updateRailSeq();
+      }
+    }
     if (!Array.isArray(f.seq_steps)) return;
     const prevHead = seqPlayheads[selectedCh];
     const wasPlaying = prevHead !== SEQ_STOPPED;
@@ -10798,7 +11033,7 @@ select:focus, input:focus { border-color: var(--amber); }
     fillSelect('sel-seq-trig-ch', [...Array.from({ length: 16 }, (_, i) => [i, `MIDI CH ${i + 1}`]), [16, 'ANY CH']]);
     const noteOpts = Array.from({ length: 128 }, (_, n) => [n, `${seqNoteName(n)} (${n})`]);
     for (let n = 0; n < 4; n++) fillSelect(`sel-seq-note-${n}`, n === 0 ? noteOpts : [['', '—'], ...noteOpts]);
-    fillSelect('gen-seq-style', Object.keys(SEQ_STYLES).map((k) => [k, SEQ_BASS_STYLES.includes(k) ? `Bass · ${k}` : k]));
+    fillSelect('gen-seq-style', Object.keys(SEQ_STYLES).map((k) => [k, SEQ_BASS_STYLES.includes(k) ? `Bass · ${k}` : k]).sort((a, b) => byName(a[1], b[1])));
     fillSelect('gen-seq-key', SEQ_NOTE_NAMES.map((k) => [k, k]));
     fillSelect('gen-seq-scale', Object.keys(SEQ_SCALES).map((k) => [k, k]));
     fillSelect('gen-seq-octave', [1, 2, 3, 4, 5, 6].map((o) => [o, `C${o}`]));
@@ -12800,7 +13035,7 @@ select:focus, input:focus { border-color: var(--amber); }
     btn.classList.toggle('active', on);
     const c = document.getElementById('main-filter-canvas');
     c.classList.toggle('spectrum', on);
-    c.title = on ? 'Preset spectrum (top) and harmonics 1–32 (bottom)' : 'Drag horizontally for Cutoff, vertically for Resonance';
+    c.title = on ? 'Preset spectrum (top) and harmonics 1–32 (bottom) · double-click: random filter types' : 'Drag: Cutoff (horizontal), Resonance (vertical) · double-click: random filter types';
     if (!on) syncMainPanel();
     else drawZPlaneCanvas('main-filter-canvas', false);
   }
@@ -12874,7 +13109,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
   function initPresetGenerator() {
     const catGrid = document.getElementById('gen-cat-grid');
-    catGrid.innerHTML = GEN_CATEGORIES.map((c) => `<button class="gen-chip${c === genState.category ? ' active' : ''}" data-gcat="${c}">${c.toUpperCase()}</button>`).join('');
+    catGrid.innerHTML = [...GEN_CATEGORIES].sort(byName).map((c) => `<button class="gen-chip${c === genState.category ? ' active' : ''}" data-gcat="${c}">${c.toUpperCase()}</button>`).join('');
     catGrid.querySelectorAll('.gen-chip').forEach((btn) => {
       btn.addEventListener('click', () => {
         genState.category = btn.dataset.gcat;
