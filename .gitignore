@@ -8,3 +8,6 @@ src-tauri/gen/
 .DS_Store
 core/target/
 plugin/target/
+# Steinberg ASIO SDK: local builds only, never in the repository
+src-tauri/vendor/asio_sdk/
+docs/ASIO-SDK*.zip

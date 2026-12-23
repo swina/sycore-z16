@@ -35,7 +35,12 @@ jobs:
       - name: Configure ASIO SDK Environment
         shell: pwsh
         run: |
-          $asioDir = "$env:GITHUB_WORKSPACE\src-tauri\vendor\asio_sdk"
+          # The SDK is not in the repository (its license forbids redistribution): from Steinberg
+          $asioOut = "$env:RUNNER_TEMP\asio_sdk_raw"
+          New-Item -ItemType Directory -Force -Path $asioOut | Out-Null
+          Invoke-WebRequest -Uri "https://www.steinberg.net/asiosdk" -OutFile "$asioOut\asiosdk.zip" -MaximumRedirection 10
+          Expand-Archive -Path "$asioOut\asiosdk.zip" -DestinationPath $asioOut -Force
+          $asioDir = (Get-ChildItem -Path $asioOut -Directory | Select-Object -First 1).FullName
           if (-not (Test-Path "$asioDir\common\asio.h")) {
             Write-Error "File $asioDir\common\asio.h non trovato."
             exit 1

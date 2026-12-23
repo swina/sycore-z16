@@ -67,7 +67,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $asioOut, $asioDir | Out-Null
 
           # Scarica l'SDK ufficiale da Steinberg (con path /asiosdk)
-          Invoke-WebRequest -Uri "https://steinberg.net" -OutFile "$asioOut\asiosdk.zip" -MaximumRedirection 10
+          Invoke-WebRequest -Uri "https://www.steinberg.net/asiosdk" -OutFile "$asioOut\asiosdk.zip" -MaximumRedirection 10
           Expand-Archive -Path "$asioOut\asiosdk.zip" -DestinationPath $asioOut -Force
 
           # Sposta i contenuti della sottocartella versionata nella root di $asioDir
