@@ -1,7 +1,7 @@
 # SY.CORE Z-16 plugin (VST3 / CLAP)
 
 The Z-16 engine (`core/`) as an instrument inside the DAW; the standalone app is not needed while it
-plays. **No GUI yet**: sounds are prepared in the app.
+plays. Its window is the app's own page (`web/`) in a webview — **a trial**: see *Window* below.
 
 ## Build
 
@@ -34,13 +34,29 @@ and `CLAP/`.
 The plugin only reads the app's data folder (it creates missing default files). It renders on the
 host's audio thread, one thread per instance.
 
+## Window (trial)
+
+`z16/src/editor.rs` opens `web/index.html` with `wry` (WebView2 on Windows, WKWebView on macOS) as a
+child of the host's window; `shim.js` replaces Tauri's `invoke` / `Channel`, and the calls go to
+`core/src/commands.rs`. The page is laid out for 1200 × 800 and scaled to the window.
+
+- Works: parts, voice, filter, FX, mod matrix, generator, mixer, buses, sequencers, drums, split, MIDI
+  Learn, choosing banks and loading presets. Changes belong to the instance and its DAW project.
+- Not yet (a message says so): saving presets, editing banks, zones, templates and drum presets, and
+  everything that opens a file dialog. BPM, audio and MIDI devices are the DAW's.
+- The host's *Macro* parameters don't follow the knobs moved in the page yet.
+- Linux: not done (X11 needs a GTK loop). macOS: not tried.
+
+On Windows the page is created by a timer just after the host's call: WebView2 runs the message loop
+while it starts, and the host could otherwise call the plugin again with its locks held.
+
 ## Check without a DAW
 
 ```sh
 cargo run --example probe --release -- "target/bundled/SY.CORE Z-16.clap"
 ```
 
-It plays, saves, restores in a second instance beside the first, compares the renders and unloads the
+`--gui` checks the window instead (Windows). Without it, the probe plays, saves, restores in a second instance beside the first, compares the renders and unloads the
 plugin. It covers CLAP only.
 
 ## Notes

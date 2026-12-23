@@ -1,13 +1,13 @@
 //! Whole-state operations on the engine that any host needs: putting presets, Multi-Setups, the
 //! keyboard split and the drum machine on it, and reading the 16 parts back as JSON.
 
-use crate::audio_engine::{AudioCommand, EngineCore, ALL_PARTS};
-use crate::bank_manager::{normalize_display_path, BankManager, MultiSetup};
+use crate::audio_engine::{AudioCommand, BusMatrixConfig, EngineCore, ALL_PARTS};
+use crate::bank_manager::{normalize_display_path, BankInfo, BankManager, MultiSetup, PresetSummary};
 use crate::drum_machine::{DmLearn, DrumConfig, FillMode};
 use crate::keyboard_split::{KeyboardSplit, NO_CC, SPLIT_LATCH_MAX};
 use crate::lock_unpoisoned;
 use crate::modulation_matrix::NUM_MACROS;
-use crate::voice_engine::{ChannelProgram, NUM_CHANNELS};
+use crate::voice_engine::{ChannelMix, ChannelProgram, NUM_CHANNELS};
 use crossbeam_channel::Receiver;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -60,6 +60,87 @@ pub fn load_configured_data_dir(default_dir: &Path) -> PathBuf {
     normalize_display_path(default_dir.to_path_buf())
 }
 
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChannelSnapshot {
+    pub index: usize,
+    pub program: ChannelProgram,
+    pub mix: ChannelMix,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FullRackState {
+    pub channels: Vec<ChannelSnapshot>,
+    pub bus_config: BusMatrixConfig,
+    pub banks: Vec<BankInfo>,
+    pub active_bank_id: String,
+    pub presets: Vec<PresetSummary>,
+    pub categories: Vec<String>,
+    pub data_dir: String,
+    pub is_custom_data_dir: bool,
+    pub macro_ccs: [u8; NUM_MACROS],
+    pub macro_values: [f32; NUM_MACROS],
+    pub bpm: f32,
+}
+
+/// The state the UI shows, with the banks.
+pub fn snapshot_rack_parts(
+    audio: &EngineCore,
+    bank: &Mutex<BankManager>,
+    default_data_dir: &Path,
+) -> FullRackState {
+    let channels: Vec<ChannelSnapshot> = {
+        let chs = lock_unpoisoned(&audio.shadow_channels);
+        chs.iter()
+            .enumerate()
+            .map(|(index, c)| ChannelSnapshot {
+                index,
+                program: c.program.clone(),
+                mix: c.mix,
+            })
+            .collect()
+    };
+    let bus_config = lock_unpoisoned(&audio.shadow_bus_cfg).clone();
+    let (banks, active_bank_id, presets, categories, data_dir, is_custom_data_dir) = {
+        let bm = lock_unpoisoned(bank);
+        let is_custom = match (
+            std::fs::canonicalize(&bm.base_dir),
+            std::fs::canonicalize(default_data_dir),
+        ) {
+            (Ok(a), Ok(b)) => a != b,
+            _ => bm.base_dir != default_data_dir,
+        };
+        (
+            bm.list_banks(),
+            bm.active_bank_id.clone(),
+            bm.list_presets(),
+            bm.list_categories(),
+            bm.base_dir.to_string_lossy().to_string(),
+            is_custom,
+        )
+    };
+    let mut macro_ccs = [0u8; NUM_MACROS];
+    let mut macro_values = [0.0f32; NUM_MACROS];
+    for i in 0..NUM_MACROS {
+        macro_ccs[i] = audio.telemetry.macro_ccs[i].load(Ordering::Relaxed);
+        macro_values[i] =
+            (audio.telemetry.macro_values[i].load(Ordering::Relaxed) as f32) / 10000.0;
+    }
+    let bpm = (audio.telemetry.bpm_hundredths.load(Ordering::Relaxed) as f32) / 100.0;
+    FullRackState {
+        channels,
+        bus_config,
+        banks,
+        active_bank_id,
+        presets,
+        categories,
+        data_dir,
+        is_custom_data_dir,
+        macro_ccs,
+        macro_values,
+        bpm,
+    }
+}
 
 /// Puts a program on a channel and returns it as applied. A program without any active
 /// sequencer step keeps the sequence the channel already has (a generated sequence stays

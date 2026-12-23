@@ -11,6 +11,9 @@ crate-type = ["cdylib"]
 [dependencies]
 nice-plug = "=0.4.2"
 z16-core = { path = "../../core" }
+serde_json = "1"
+# the same webview as Tauri
+wry = "0.58.2"
 
 [dev-dependencies]
 clap-sys = "0.5"

@@ -2,6 +2,14 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-23 · plugin-native — Plugin window (webview trial)
+
+- The plugin opens the app's page (`web/`) inside the DAW: resizable, scaled to the window, meters and
+  playheads live, reloaded when the DAW restores a state.
+- `core/src/commands.rs`: the UI's calls on a plugin instance (about 50 commands). Saving presets,
+  bank editing and file dialogs still need the app.
+- `probe --gui`: opens, resizes, closes (also half-way) and unloads the window.
+
 ## 2026-12-23 · plugin-native — Native VST3 / CLAP plugin (no GUI yet)
 
 - Step 2: `plugin/` builds **SY.CORE Z-16** as VST3 and CLAP: 16 parts by MIDI channel, 8 stereo outs

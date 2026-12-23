@@ -8,6 +8,7 @@
 pub mod analyzer;
 pub mod audio_engine;
 pub mod bank_manager;
+pub mod commands;
 pub mod drum_kit;
 pub mod drum_machine;
 pub mod e4b_importer;

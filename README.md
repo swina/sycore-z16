@@ -8,7 +8,7 @@
 
 - **`core/`** (`z16-core`) — the engine: DSP, sequencer, drum machine, MIDI parser, presets / banks, importers. No audio device, MIDI port or UI.
 - **`src-tauri/`** — the standalone app: `z16-core` on an audio device (`cpal`) and MIDI ports (`midir`), with the UI in `web/`.
-- **`plugin/`** — the native VST3 / CLAP plugin (`z16-core` inside the DAW, no GUI yet; see `plugin/README.md`).
+- **`plugin/`** — the native VST3 / CLAP plugin (`z16-core` inside the DAW, with the same UI in a webview; see `plugin/README.md`).
 - **`bridge/`** — the Universal Bridge plugin, which plays the running app inside a DAW.
 
 Main modules (in `core/src/`, unless noted):

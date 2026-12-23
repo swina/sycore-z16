@@ -10,13 +10,14 @@ use z16_core::{
 use audio_engine::{
     AudioCommand, AudioCpuConfig, AudioEngine, AudioHardwareInfo, BusMatrixConfig, TelemetryFrame,
 };
-use bank_manager::{BankInfo, BankManager, PresetSummary};
+use bank_manager::BankManager;
 use crossbeam_channel::bounded;
 use drum_machine::DrumConfig;
 use keyboard_split::KeyboardSplit;
 use session::{
     apply_channel_program, apply_drum, apply_keyboard_split, apply_loaded_preset, apply_multi_setup,
-    current_session_json, load_configured_data_dir, sanitize_split, StorageConfig, DRUM_FILE,
+    current_session_json, load_configured_data_dir, sanitize_split, snapshot_rack_parts, ChannelSnapshot,
+    FullRackState, StorageConfig, DRUM_FILE,
     DRUM_LEARN_FILE, KEYBOARD_SPLIT_FILE, LAST_SESSION_FILE,
 };
 use sf2_importer::sf2_collect_sources;
@@ -37,28 +38,6 @@ use voice_engine::{
     PresetFxConfig, SynthConfig, NUM_CHANNELS,
 };
 use zplane_filter::ZPlaneParams;
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ChannelSnapshot {
-    pub index: usize,
-    pub program: ChannelProgram,
-    pub mix: ChannelMix,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct FullRackState {
-    pub channels: Vec<ChannelSnapshot>,
-    pub bus_config: BusMatrixConfig,
-    pub banks: Vec<BankInfo>,
-    pub active_bank_id: String,
-    pub presets: Vec<PresetSummary>,
-    pub categories: Vec<String>,
-    pub data_dir: String,
-    pub is_custom_data_dir: bool,
-    pub macro_ccs: [u8; NUM_MACROS],
-    pub macro_values: [f32; NUM_MACROS],
-    pub bpm: f32,
-}
 
 /// Audio device + MIDI input selections, restored at startup.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -457,64 +436,6 @@ async fn split_import_dialog(app: AppHandle, state: State<'_, AppState>) -> Resu
     let text = std::fs::read_to_string(&path).map_err(|e| format!("Failed to read: {}", e))?;
     let cfg: KeyboardSplit = serde_json::from_str(&text).map_err(|e| format!("Not a keyboard split file: {}", e))?;
     store_split(&state, cfg).map(Some)
-}
-
-fn snapshot_rack_parts(
-    audio: &AudioEngine,
-    bank: &Mutex<BankManager>,
-    default_data_dir: &Path,
-) -> FullRackState {
-    let channels: Vec<ChannelSnapshot> = {
-        let chs = lock_unpoisoned(&audio.shadow_channels);
-        chs.iter()
-            .enumerate()
-            .map(|(index, c)| ChannelSnapshot {
-                index,
-                program: c.program.clone(),
-                mix: c.mix,
-            })
-            .collect()
-    };
-    let bus_config = lock_unpoisoned(&audio.shadow_bus_cfg).clone();
-    let (banks, active_bank_id, presets, categories, data_dir, is_custom_data_dir) = {
-        let bm = lock_unpoisoned(bank);
-        let is_custom = match (
-            std::fs::canonicalize(&bm.base_dir),
-            std::fs::canonicalize(default_data_dir),
-        ) {
-            (Ok(a), Ok(b)) => a != b,
-            _ => bm.base_dir != default_data_dir,
-        };
-        (
-            bm.list_banks(),
-            bm.active_bank_id.clone(),
-            bm.list_presets(),
-            bm.list_categories(),
-            bm.base_dir.to_string_lossy().to_string(),
-            is_custom,
-        )
-    };
-    let mut macro_ccs = [0u8; NUM_MACROS];
-    let mut macro_values = [0.0f32; NUM_MACROS];
-    for i in 0..NUM_MACROS {
-        macro_ccs[i] = audio.telemetry.macro_ccs[i].load(Ordering::Relaxed);
-        macro_values[i] =
-            (audio.telemetry.macro_values[i].load(Ordering::Relaxed) as f32) / 10000.0;
-    }
-    let bpm = (audio.telemetry.bpm_hundredths.load(Ordering::Relaxed) as f32) / 100.0;
-    FullRackState {
-        channels,
-        bus_config,
-        banks,
-        active_bank_id,
-        presets,
-        categories,
-        data_dir,
-        is_custom_data_dir,
-        macro_ccs,
-        macro_values,
-        bpm,
-    }
 }
 
 // ==================== LAST SESSION (16 CHANNELS) AUTOSAVE ====================

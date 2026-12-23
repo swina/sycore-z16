@@ -1,8 +1,9 @@
 //! A tiny CLAP host to check the built plugin without a DAW:
-//! `cargo run --example probe --release -- <path to the .clap>`
+//! `cargo run --example probe --release -- <path to the .clap> [--gui]`
 //!
 //! Plays a chord, saves the state, restores it in a second instance running beside the first,
-//! compares the two renders, and unloads the library.
+//! compares the two renders, and unloads the library. With `--gui` (Windows) it opens and closes the
+//! plugin's window inside a hidden one instead; the page's messages are in the plugin's log.
 
 use clap_sys::{
     audio_buffer::clap_audio_buffer, entry::clap_plugin_entry, events::*, ext::state::*,
@@ -17,8 +18,24 @@ const SR: f64 = 48000.0;
 const N: usize = 512;
 const CH: usize = 16;
 
-unsafe extern "C" fn host_ext(_: *const clap_host, _: *const c_char) -> *const c_void {
-    null()
+unsafe extern "C" fn host_ext(_: *const clap_host, id: *const c_char) -> *const c_void {
+    use clap_sys::ext::gui::{clap_host_gui, CLAP_EXT_GUI};
+    unsafe extern "C" fn size(_: *const clap_host, _: u32, _: u32) -> bool {
+        true
+    }
+    unsafe extern "C" fn closed(_: *const clap_host, _: bool) {}
+    static GUI: clap_host_gui = clap_host_gui {
+        resize_hints_changed: Some(host_nop),
+        request_resize: Some(size),
+        request_show: None,
+        request_hide: None,
+        closed: Some(closed),
+    };
+    if CStr::from_ptr(id) == CLAP_EXT_GUI {
+        &GUI as *const _ as *const c_void
+    } else {
+        null()
+    }
 }
 unsafe extern "C" fn host_nop(_: *const clap_host) {}
 unsafe extern "C" fn ev_size(l: *const clap_input_events) -> u32 {
@@ -128,6 +145,70 @@ impl Inst {
     }
 }
 
+#[cfg(target_os = "windows")]
+mod gui {
+    use super::*;
+    use clap_sys::ext::gui::*;
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn CreateWindowExW(ex: u32, class: *const u16, name: *const u16, style: u32, x: i32, y: i32, w: i32, h: i32, parent: isize, menu: isize, inst: isize, p: *const c_void) -> isize;
+        fn DestroyWindow(h: isize) -> i32;
+        fn PeekMessageW(m: *mut [u64; 8], h: isize, min: u32, max: u32, remove: u32) -> i32;
+        fn TranslateMessage(m: *const [u64; 8]) -> i32;
+        fn DispatchMessageW(m: *const [u64; 8]) -> isize;
+    }
+
+    unsafe fn pump(p: *const clap_plugin, ms: u64) {
+        let end = Instant::now() + Duration::from_millis(ms);
+        let mut m = [0u64; 8];
+        while Instant::now() < end {
+            while PeekMessageW(&mut m, 0, 0, 0, 1) != 0 {
+                TranslateMessage(&m);
+                DispatchMessageW(&m);
+            }
+            (*p).on_main_thread.unwrap()(p);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    pub unsafe fn run(mut inst: Inst) {
+        inst.start();
+        inst.block(&[]);
+        let p = inst.p;
+        let g = &*((*p).get_extension.unwrap()(p, CLAP_EXT_GUI.as_ptr()) as *const clap_plugin_gui);
+        let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
+        let win = CreateWindowExW(0, class.as_ptr(), class.as_ptr(), 0x00CF_0000, 0, 0, 1300, 900, 0, 0, 0, null());
+        assert_ne!(win, 0);
+        for (i, ms) in [6000u64, 0, 60, 3000].into_iter().enumerate() {
+            let t = Instant::now();
+            assert!(g.create.unwrap()(p, CLAP_WINDOW_API_WIN32.as_ptr(), false), "gui create");
+            let (mut w, mut h) = (0, 0);
+            assert!(g.get_size.unwrap()(p, &mut w, &mut h));
+            let cw = clap_window { api: CLAP_WINDOW_API_WIN32.as_ptr(), specific: clap_window_handle { win32: win as *mut c_void } };
+            assert!(g.set_parent.unwrap()(p, &cw), "gui set_parent");
+            g.show.unwrap()(p);
+            println!("window {}: {w}x{h}, open in {:.0} ms", i + 1, t.elapsed().as_secs_f64() * 1000.0);
+            pump(p, ms);
+            if i == 0 {
+                println!("resize: {}", g.set_size.unwrap()(p, 900, 600));
+                println!("restoring a state with the window open");
+                inst.load(&inst.save());
+                pump(p, 3000);
+                for _ in 0..50 {
+                    inst.block(&[]);
+                }
+            }
+            let t = Instant::now();
+            g.destroy.unwrap()(p);
+            println!("closed in {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
+            pump(p, 200);
+        }
+        DestroyWindow(win);
+        inst.close();
+    }
+}
+
 fn peak(d: &[Vec<f32>]) -> f32 {
     d.iter().flatten().fold(0.0, |m, s| m.max(s.abs()))
 }
@@ -159,6 +240,16 @@ fn main() {
             assert!(!p.is_null() && (*p).init.unwrap()(p));
             Inst { p, pos: 0 }
         };
+
+        #[cfg(target_os = "windows")]
+        if std::env::args().any(|a| a == "--gui") {
+            gui::run(create());
+            (*entry).deinit.unwrap()();
+            drop(lib);
+            std::thread::sleep(Duration::from_millis(500));
+            println!("OK");
+            return;
+        }
 
         // what a scan does: create and destroy
         let t = Instant::now();

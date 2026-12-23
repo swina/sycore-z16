@@ -12,7 +12,7 @@ use crate::session;
 use crossbeam_channel::{bounded, RecvTimeoutError, Sender};
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -196,9 +196,11 @@ pub struct HostState {
 /// its own parts and state, and they only read the shared banks.
 pub struct HostInstance {
     pub core: Arc<EngineCore>,
-    bank: Arc<Mutex<BankManager>>,
-    split: Mutex<KeyboardSplit>,
-    drum: Mutex<DrumConfig>,
+    pub(crate) bank: Arc<Mutex<BankManager>>,
+    /// The standalone app's folder
+    pub(crate) app_dir: PathBuf,
+    pub(crate) split: Mutex<KeyboardSplit>,
+    pub(crate) drum: Mutex<DrumConfig>,
     pc_tx: Sender<(usize, u16, u8)>,
     /// Last `SharedTelemetry::seq_arm` copied to the control-plane parts
     seq_arm: Arc<AtomicU32>,
@@ -234,6 +236,7 @@ impl HostInstance {
         let inst = Self {
             core,
             bank,
+            app_dir: app_dir.to_path_buf(),
             split: Mutex::new(KeyboardSplit::default()),
             drum: Mutex::new(DrumConfig::default()),
             pc_tx,
@@ -267,13 +270,13 @@ impl HostInstance {
         }
     }
 
-    fn set_split(&self, cfg: KeyboardSplit) {
+    pub(crate) fn set_split(&self, cfg: KeyboardSplit) {
         let cfg = session::sanitize_split(cfg);
         *lock_unpoisoned(&self.split) = cfg;
         session::apply_keyboard_split(&self.core, &cfg);
     }
 
-    fn set_drum(&self, cfg: DrumConfig) {
+    pub(crate) fn set_drum(&self, cfg: DrumConfig) {
         let cfg = cfg.sanitize();
         session::apply_drum(&self.core, &cfg);
         *lock_unpoisoned(&self.drum) = cfg;

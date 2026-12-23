@@ -1,7 +1,10 @@
 //! SY.CORE Z-16 as a VST3 / CLAP instrument: the engine of `z16-core` runs inside the DAW.
 //!
 //! The first time it is inserted it starts from the standalone app's last session; from then on the
-//! DAW project holds the whole state (16 parts, buses, split, drum machine). No GUI yet.
+//! DAW project holds the whole state (16 parts, buses, split, drum machine). The GUI is the
+//! standalone app's web page in a webview (`editor.rs`).
+
+mod editor;
 
 use nice_plug::prelude::*;
 use std::num::NonZeroU32;
@@ -27,6 +30,18 @@ struct Engine {
     inst: OnceLock<HostInstance>,
     /// Bumped each time the host restores a state
     restored: AtomicU32,
+}
+
+impl Engine {
+    /// The engine; new in the project, it starts from what the standalone app was playing last.
+    fn start(&self) -> &HostInstance {
+        self.inst.get_or_init(|| {
+            let dir = app_dir();
+            let inst = HostInstance::new(&dir);
+            inst.load_app_session(&dir);
+            inst
+        })
+    }
 }
 
 /// Saved in the DAW project; `None` when the engine was never started.
@@ -203,7 +218,7 @@ impl Plugin for Z16 {
     const MIDI_INPUT: MidiConfig = MidiConfig::MidiCCs;
     const SAMPLE_ACCURATE_AUTOMATION: bool = false;
 
-    type Editor = ();
+    type Editor = editor::WebEditor;
     type SysExMessage = ();
     type BackgroundTask = ();
 
@@ -211,17 +226,15 @@ impl Plugin for Z16 {
         self.params.clone()
     }
 
+    fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Self::Editor> {
+        Some(editor::WebEditor::new(Arc::clone(&self.params)))
+    }
+
     fn activate(&mut self, layout: &AudioIOLayout, cfg: &BufferConfig, _ctx: &mut impl ActivateContext<Self>) -> bool {
         let channels = layout.main_output_channels.map_or(0, NonZeroU32::get)
             + layout.aux_output_ports.iter().map(|p| p.get()).sum::<u32>();
         self.running = None; // one renderer at a time
-        let inst = self.params.engine.inst.get_or_init(|| {
-            // new in the project: what the standalone app was playing last
-            let dir = app_dir();
-            let inst = HostInstance::new(&dir);
-            inst.load_app_session(&dir);
-            inst
-        });
+        let inst = self.params.engine.start();
         self.sample_rate = cfg.sample_rate;
         self.max_frames = cfg.max_buffer_size.max(1) as usize;
         let render = RenderConfig {
