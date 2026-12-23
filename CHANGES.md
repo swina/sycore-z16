@@ -10,6 +10,11 @@ Every change, newest first, with date and branch.
   changed. A live part whose pad is off ignores the keyboard. Saved in session, Multi-Setups and projects.
 - MANUAL ↗ is a **?** in windows up to 1340 px wide.
 
+## 2026-12-24 · screenshots-fixes — Plugin: no clock pulse is lost
+
+- With some block sizes a rounding error in the DAW's position could skip clock pulses, and sequencers and
+  drums fell behind.
+
 ## 2026-12-24 · screenshots-fixes — Plan: Performance view
 
 - `docs/PERFORMANCE_VIEW_PLAN.md`: proposal for a page with a general PLAY and touch pads that bring parts
