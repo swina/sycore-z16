@@ -2,6 +2,10 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-23 · factory-sounds — Manual: Modulation Matrix lists
+
+- The manual gave 25 sources and 33 destinations; they are 33 and 74. The missing ones are listed.
+
 ## 2026-12-23 · factory-sounds — Sounds and drums ready at the first start
 
 - A new installation (app or plugin) starts with the factory pack as a bank, already selected

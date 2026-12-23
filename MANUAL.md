@@ -476,20 +476,21 @@ The same 24 cords can be edited in three views (buttons in the page header; the 
   - Removing a cord also removes the cords that were modulating it.
 - **CLASSIC** — the 3 × 8 cord table with source / amount encoder / destination per row.
 
-### Available Sources (25)
+### Available Sources (33)
 - **Performance**: `Velocity`, `KeyTrack`, `ModWheel CC1`, `Aftertouch`
 - **Envelopes**: `Env 1 (Amp)`, `Env 2 (Filter)`, `Env 3 (Aux)`
 - **LFOs**: `LFO 1`, `LFO 2`
 - **Hardware Macros**: `MIDI A` through `MIDI P` (16 global macros)
 - **Sequencer**: `SEQ P1` through `SEQ P8` (per-step parameters of the part's sequence)
 
-### Available Destinations (33)
+### Available Destinations (74)
 - **Voice & Pitch**: `Pitch (±12 st)`, `Amp Level`, `Pan`, `Sample Start`
 - **Morph Filter**: `Filter Cutoff`, `Filter Resonance`, `Filter Morph`, `Filter Drive`
-- **LFOs**: `LFO 1 Rate`, `LFO 2 Rate`
-- **Synth (SYNTH mode)**: `Synth Sub Level`, `Synth Noise Level`, `Synth Detune (±50 ct)`, `Synth FM Amount`, `Synth FM Ratio (±7.5x)`
+- **Envelopes**: `Delay`, `Attack`, `Hold`, `Decay`, `Sustain` and `Release` of each of the three envelopes
+- **LFOs**: `LFO 1 / 2 Rate`, `LFO 1 / 2 Rate × (0..max)` (scales the rate from still to its setting), `LFO 1 / 2 Delay`
+- **Synth (SYNTH mode)**: `Synth Sub Level`, `Synth Noise Level`, `Synth Detune (±50 ct)`, `Synth FM Amount`, `Synth FM Ratio (±7.5x)`, `Synth Pulse Width (±45%)`, `Synth OSC B Level`
 - **Slide**: `Slide Time (0..5 s)` — moves the SLIDE knob position (±100% = the whole OFF..5 s range), so a preset with SLIDE OFF can glide through a cord. Read at each note (e.g. `Velocity → Slide Time`: only hard notes glide) and while gliding (LFO / Mod Wheel change the speed). MIDI CC 65 Portamento Off still disables it.
-- **Effects**: `Master FX 1 Send (Aux A)`, `Master FX 2 Send (Aux B)`, `Preset FX 1 Mix`, `Preset FX 1 Param 1`, `Preset FX 2 Mix`, `Preset FX 2 Param 1`
+- **Effects**: `Master FX 1 Send (Aux A)`, `Master FX 2 Send (Aux B)`, `Preset FX 1 Mix`, `Preset FX 1 Param 1`, `Preset FX 2 Mix`, `Preset FX 2 Param 1`, and the `× (0..base)` versions of the two sends and the two mixes
 - **Cord-to-Cord**: `Coord 01 Amt` through `Coord 24 Amt`
 
 ### Matrix Templates
