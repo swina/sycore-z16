@@ -48,7 +48,7 @@ Conceived and developed by **Antonio Nardone** · Copyright (C) 2026 · GNU GPL 
 
 ## 1. Instrument Overview & Signal Flow
 
-**SY.CORE Z-16** is a standalone 16-channel multitimbral polyphonic sampler and synthesizer built on a zero-allocation, lock-free native Rust audio engine (`cpal`, `midir`, `crossbeam-channel`, `hound`) inside a Tauri v2 desktop chassis. Inspired by the hardware rack samplers of the 1990s, it combines real-time 6-to-12-pole morph filter spectral morphing filters, dual per-preset insert effects, a 16-slot Cord-to-Cord modulation matrix, multi-out studio bus routing, and native `.E4B`, `.SFZ`, and `.WAV` multisample playback.
+**SY.CORE Z-16** is a standalone 16-channel multitimbral polyphonic sampler and synthesizer built on a zero-allocation, lock-free native Rust audio engine (`cpal`, `midir`, `crossbeam-channel`, `hound`) inside a Tauri v2 desktop chassis. Inspired by the hardware rack samplers of the 1990s, it combines real-time 6-to-12-pole morph filter spectral morphing filters, dual per-preset insert effects, a 24-slot Cord-to-Cord modulation matrix, multi-out studio bus routing, and native `.E4B`, `.SFZ`, and `.WAV` multisample playback.
 
 ### Core Specifications
 
@@ -153,7 +153,7 @@ The top rack strip stays visible across all pages:
 | **MAIN PANEL** | Rack faceplate: OLED display, live filter curve, VOL strip, meters, parameter knobs + `MIDI A–P` knobs, bottom control rail |
 | **VOICE & FILTER** | Oscillator / sample mode, Morph Filter (Frame A/B), 3 DADSR envelopes, 2 LFOs (KNOBS or SLIDERS) |
 | **PRESET FX** | Per-preset Master FX 1/2 sends with `MIDI A–P` control + 2 serial insert FX slots (KNOBS or SLIDERS) |
-| **MODULATION MATRIX** | 16-slot bipolar matrix with Cord-to-Cord routing and macro mapping |
+| **MODULATION MATRIX** | 24-slot bipolar matrix with Cord-to-Cord routing and macro mapping |
 | **PRESET GEN** | Parametric Preset Generator |
 | **BANKS & PRESETS** | Opens the Bank & Preset Manager for the current part |
 | **MIXER** | 16-part mixer: MIDI IN / layers, mute, solo, Program Change, volume, pan, aux |

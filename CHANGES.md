@@ -2,6 +2,12 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-24 · screenshots-fixes — Default window size, intro text
+
+- KEYMAP & ZONES: the waveform panel no longer runs off the right edge at the default window size.
+- DRUMS: tools and footer fit on one line at the default size.
+- Intro, README and manual: the matrix has 24 slots (they said 16); the intro names .SF2 too.
+
 ## 2026-12-23 · factory-sounds — Release workflow
 
 - Moving a tag before its release is published replaces the draft instead of adding a second one.
