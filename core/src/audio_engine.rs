@@ -86,8 +86,8 @@ pub struct SharedTelemetry {
     pub ch_peaks: [AtomicU32; NUM_CHANNELS],
     /// Preset LIMITER gain reduction per channel, hundredths of a dB
     pub ch_gr: [AtomicU32; NUM_CHANNELS],
-    /// Compressor gain reduction of insert FX 1 and 2 per channel, hundredths of a dB
-    pub ch_insert_gr: [[AtomicU32; 2]; NUM_CHANNELS],
+    /// Compressor gain reduction of insert FX 1, insert FX 2 and the preset per channel, hundredths of a dB
+    pub ch_comp_gr: [[AtomicU32; 3]; NUM_CHANNELS],
     pub ch_activity: [AtomicU32; NUM_CHANNELS],
     pub ch_preset_idx: [AtomicU32; NUM_CHANNELS],
     pub pc_revision: AtomicU64,
@@ -163,7 +163,7 @@ impl SharedTelemetry {
             active_hw_channels: AtomicU16::new(2),
             ch_peaks: std::array::from_fn(|_| AtomicU32::new(0)),
             ch_gr: std::array::from_fn(|_| AtomicU32::new(0)),
-            ch_insert_gr: std::array::from_fn(|_| std::array::from_fn(|_| AtomicU32::new(0))),
+            ch_comp_gr: std::array::from_fn(|_| std::array::from_fn(|_| AtomicU32::new(0))),
             ch_activity: std::array::from_fn(|_| AtomicU32::new(0)),
             ch_preset_idx: std::array::from_fn(|i| AtomicU32::new(i as u32)),
             pc_revision: AtomicU64::new(0),
@@ -281,7 +281,7 @@ impl SharedTelemetry {
             active_channels: self.active_hw_channels.load(Ordering::Relaxed),
             channel_peaks,
             channel_gr_db: std::array::from_fn(|i| self.ch_gr[i].load(Ordering::Relaxed) as f32 / 100.0),
-            insert_gr_db: std::array::from_fn(|i| std::array::from_fn(|k| self.ch_insert_gr[i][k].load(Ordering::Relaxed) as f32 / 100.0)),
+            comp_gr_db: std::array::from_fn(|i| std::array::from_fn(|k| self.ch_comp_gr[i][k].load(Ordering::Relaxed) as f32 / 100.0)),
             channel_activity,
             channel_preset_indices,
             pc_revision: self.pc_revision.load(Ordering::Relaxed),
@@ -357,8 +357,8 @@ pub struct TelemetryFrame {
     pub channel_peaks: [f32; NUM_CHANNELS],
     /// Preset LIMITER gain reduction, dB (>= 0)
     pub channel_gr_db: [f32; NUM_CHANNELS],
-    /// Compressor gain reduction of insert FX 1 and 2, dB (>= 0)
-    pub insert_gr_db: [[f32; 2]; NUM_CHANNELS],
+    /// Compressor gain reduction of insert FX 1, insert FX 2 and the preset, dB (>= 0)
+    pub comp_gr_db: [[f32; 3]; NUM_CHANNELS],
     pub channel_activity: [f32; NUM_CHANNELS],
     pub channel_preset_indices: [u32; NUM_CHANNELS],
     pub pc_revision: u64,
@@ -704,8 +704,8 @@ impl AuxReverb {
 
 // ==================== PER-PRESET INSERT FX PROCESSOR (ZERO RT ALLOC) ====================
 
-/// Stereo-linked compressor of the insert FX: 4:1, soft knee, automatic make-up.
-struct Compressor {
+/// Stereo-linked compressor of the insert FX and of the preset output: 4:1, soft knee, automatic make-up.
+pub(crate) struct Compressor {
     /// Gain reduction now, dB (>= 0)
     gr_db: f32,
     /// Highest gain reduction since the last `take_gr` (meter)
@@ -723,14 +723,14 @@ impl Compressor {
     /// 1 - 1 / ratio
     const SLOPE: f32 = 0.75;
 
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self { gr_db: 0.0, peak_gr_db: 0.0, times: (-1.0, -1.0), attack: 1.0, release: 1.0 }
     }
 
     /// Gain to apply to a frame whose louder side is `peak`. `amount` lowers the threshold from 0 to
     /// -36 dBFS and gives back half of what a full-scale sound loses, so at 0 nothing changes.
     #[inline]
-    fn gain(&mut self, peak: f32, amount: f32, attack: f32, release: f32, sr: f32) -> f32 {
+    pub(crate) fn gain(&mut self, peak: f32, amount: f32, attack: f32, release: f32, sr: f32) -> f32 {
         if self.times != (attack, release) {
             self.times = (attack, release);
             let coef = |ms: f32| 1.0 - (-1000.0 / (ms * sr)).exp();
@@ -753,6 +753,11 @@ impl Compressor {
         self.gr_db += (target - self.gr_db) * if target > self.gr_db { self.attack } else { self.release };
         self.peak_gr_db = self.peak_gr_db.max(self.gr_db);
         crate::voice_engine::db_to_gain(0.5 * slope * depth - self.gr_db)
+    }
+
+    /// Highest gain reduction since the last call, dB.
+    fn take_gr(&mut self) -> f32 {
+        std::mem::take(&mut self.peak_gr_db)
     }
 }
 
@@ -798,9 +803,8 @@ impl InsertFxProcessor {
         }
     }
 
-    /// Highest gain reduction of the Compressor since the last call, dB.
     fn take_gr(&mut self) -> f32 {
-        std::mem::take(&mut self.comp.peak_gr_db)
+        self.comp.take_gr()
     }
 
     #[inline]
@@ -1105,6 +1109,8 @@ struct RtDspState {
     rev_in_buf: Vec<(f32, f32)>,
     insert_fx1: Vec<InsertFxProcessor>,
     insert_fx2: Vec<InsertFxProcessor>,
+    /// Preset compressor per channel (after the insert FX)
+    comps: Vec<Compressor>,
     /// Preset AMP + LIMITER per channel (after the insert FX)
     limiters: Vec<crate::voice_engine::PresetLimiter>,
     ch_lfo1: [LfoState; NUM_CHANNELS],
@@ -1215,6 +1221,7 @@ impl RtDspState {
             insert_fx2: (0..NUM_CHANNELS)
                 .map(|_| InsertFxProcessor::new(sample_rate))
                 .collect(),
+            comps: (0..NUM_CHANNELS).map(|_| Compressor::new()).collect(),
             limiters: (0..NUM_CHANNELS)
                 .map(|_| crate::voice_engine::PresetLimiter::new(sample_rate))
                 .collect(),
@@ -2214,7 +2221,11 @@ impl RtDspState {
             let lim_ceiling = crate::voice_engine::db_to_gain(fx_cfg.limiter_ceiling_db.clamp(-24.0, 0.0));
             if !lim_was_running {
                 self.limiters[c].reset();
+                self.comps[c].gr_db = 0.0;
             }
+            let comp_on = fx_cfg.comp_amount > 0.0;
+            let [comp_amount, comp_attack, comp_release] =
+                [fx_cfg.comp_amount, fx_cfg.comp_attack, fx_cfg.comp_release].map(|v| v.clamp(0.0, 1.0));
             self.limiters[c].running = true;
 
             // Precompute equal-power pan ONCE per chunk
@@ -2303,6 +2314,11 @@ impl RtDspState {
                     );
                 }
 
+                if comp_on {
+                    let g = self.comps[c].gain(fx_l.abs().max(fx_r.abs()), comp_amount, comp_attack, comp_release, sr);
+                    fx_l *= g;
+                    fx_r *= g;
+                }
                 fx_l *= amp_gain;
                 fx_r *= amp_gain;
                 if lim_on {
@@ -2602,8 +2618,9 @@ impl RtDspState {
             let gr_now = (-20.0 * self.limiters[c].take_min_gain().max(1e-6).log10() * 100.0) as u32;
             let gr_prev = self.telemetry.ch_gr[c].load(Ordering::Relaxed);
             self.telemetry.ch_gr[c].store(gr_now.max((gr_prev * 8) / 10), Ordering::Relaxed);
-            for (k, gr) in [self.insert_fx1[c].take_gr(), self.insert_fx2[c].take_gr()].into_iter().enumerate() {
-                let slot = &self.telemetry.ch_insert_gr[c][k];
+            let grs = [self.insert_fx1[c].take_gr(), self.insert_fx2[c].take_gr(), self.comps[c].take_gr()];
+            for (k, gr) in grs.into_iter().enumerate() {
+                let slot = &self.telemetry.ch_comp_gr[c][k];
                 slot.store(((gr * 100.0) as u32).max(slot.load(Ordering::Relaxed) * 8 / 10), Ordering::Relaxed);
             }
             let prev = self.telemetry.ch_peaks[c].load(Ordering::Relaxed);

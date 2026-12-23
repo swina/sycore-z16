@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-24 · screenshots-fixes — Compressor in PRESET AMP
+
+- A compressor on the whole preset, after the inserts and before gain and limiter: no slot used, off by
+  default, saved with the preset. An older version opens these presets and ignores it.
+
 ## 2026-12-24 · screenshots-fixes — PRESET FX in columns
 
 - One vertical column per stage, left to right: insert 1, insert 2, master sends 1 and 2, amp and limiter

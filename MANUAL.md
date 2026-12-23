@@ -437,13 +437,14 @@ So the **BASE** is the level you get with the controller fully up, and turning t
 - **SET DEFAULT** marks the selected template (★ DEFAULT, one at a time): the **PRESET GENERATOR** applies it to every preset it creates, in place of its own FX and FX controllers. **UNSET DEFAULT** lets the generator pick FX again.
 - Templates are kept in `templates.json` in the data folder and are available to every preset and bank.
 
-### Preset AMP & Limiter
+### Preset AMP: Compressor, Gain & Limiter
 
-Each preset has its own output stage after the insert FX, saved with the preset (independent of the Mixer volume and MIDI CC #7):
+Each preset has its own output stage after the insert FX, saved with the preset (independent of the Mixer volume and MIDI CC #7), in this order:
 
+- **COMP AMOUNT / ATTACK / RELEASE** — The same compressor as the insert effect, on the whole sound of the preset after both inserts, without taking a slot. AMOUNT at 0 is **OFF** (the default). **COMP REDUCTION** shows how much it works.
 - **AMP GAIN** (`-24` to `+12 dB`, double-click = `0 dB`) — Balances presets against each other.
-- **LIMITER** (on by default) — Look-ahead peak limiter (≈1.3 ms) that keeps the preset under the **CEILING** (`-24` to `0 dBFS`, default `-1 dBFS`); a final safety clamp means the ceiling is never exceeded. It protects ears and speakers from loud imported samples or extreme resonance / drive settings. **GAIN REDUCTION** shows how hard it works: if it is always busy, lower AMP GAIN instead.
-- The FX chain banner shows `AMP … · LIM …` between FX 2 and the Master FX sends.
+- **LIMITER** (on by default) — Look-ahead peak limiter (≈1.3 ms) that keeps the preset under the **CEILING** (`-24` to `0 dBFS`, default `-1 dBFS`); a final safety clamp means the ceiling is never exceeded. It protects ears and speakers from loud imported samples or extreme resonance / drive settings. **LIMITER REDUCTION** shows how hard it works: if it is always busy, lower AMP GAIN instead.
+- The FX chain banner shows `COMP … · AMP … · LIM …` between FX 2 and the Master FX sends.
 
 ### Dual Per-Preset Insert FX Slots (Slot 1 → Slot 2)
 

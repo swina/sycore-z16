@@ -408,6 +408,35 @@ mod tests {
     }
 
     #[test]
+    fn the_preset_compressor_evens_out_velocities() {
+        let dir = temp("comp");
+        let mut rig = Rig::new(&dir);
+        let mut spread = |amount: f32| {
+            let mut p = lock_unpoisoned(&rig.inst.core.shadow_channels)[0].program.clone();
+            p.fx.slot1.enabled = false;
+            p.fx.slot2.enabled = false;
+            (p.fx.master_fx1_send, p.fx.master_fx2_send, p.fx.limiter, p.fx.comp_amount) = (0.0, 0.0, false, amount);
+            session::apply_channel_program(&rig.inst.core, 0, p);
+            let [loud, soft] = [127u8, 10].map(|vel| {
+                rig.run(40, &[(0, [0x90, 48, vel])]);
+                let held = rig.run(20, &[]); // past the attack
+                let gr = rig.inst.core.telemetry.ch_comp_gr[0][2].load(Ordering::Relaxed);
+                rig.run(400, &[(0, [0x80, 48, 0])]);
+                (20.0 * (held.iter().map(|s| s * s).sum::<f32>() / held.len() as f32).sqrt().max(1e-9).log10(), gr)
+            });
+            (loud.0 - soft.0, loud.1)
+        };
+        let (plain, compressed) = (spread(0.0), spread(0.9));
+        assert_eq!(plain.1, 0);
+        assert!(compressed.1 > 300 && plain.0 > 3.0 && compressed.0 < plain.0 * 0.6, "{plain:?} -> {compressed:?}");
+        // presets saved before it have it off
+        let old: crate::voice_engine::PresetFxConfig = serde_json::from_str("{}").unwrap();
+        assert_eq!((old.comp_amount, old.limiter), (0.0, true));
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_new_instance_has_a_drum_kit() {
         let dir = temp("kit");
         let mut rig = Rig::new(&dir);

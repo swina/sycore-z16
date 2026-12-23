@@ -560,6 +560,14 @@ pub struct PresetFxConfig {
     /// Per-preset Insert FX Slot 2 (processed in series after Slot 1)
     #[serde(default)]
     pub slot2: InsertFxSlot,
+    /// Compressor on the whole preset, after the insert FX and before AMP: amount (0 = off), attack
+    /// and release, 0..=1 as in the insert Compressor
+    #[serde(default)]
+    pub comp_amount: f32,
+    #[serde(default = "default_comp_attack")]
+    pub comp_attack: f32,
+    #[serde(default = "default_comp_release")]
+    pub comp_release: f32,
     /// AMP: preset output gain in dB (-24..=+12), after the insert FX
     #[serde(default)]
     pub amp_gain_db: f32,
@@ -571,6 +579,12 @@ pub struct PresetFxConfig {
     pub limiter_ceiling_db: f32,
 }
 
+fn default_comp_attack() -> f32 {
+    0.7
+}
+fn default_comp_release() -> f32 {
+    0.45
+}
 fn default_limiter_ceiling_db() -> f32 {
     -1.0
 }
@@ -582,6 +596,9 @@ impl Default for PresetFxConfig {
             master_fx2_send: default_master_fx2_send(),
             slot1: InsertFxSlot::default(),
             slot2: InsertFxSlot::default(),
+            comp_amount: 0.0,
+            comp_attack: default_comp_attack(),
+            comp_release: default_comp_release(),
             amp_gain_db: 0.0,
             limiter: true,
             limiter_ceiling_db: default_limiter_ceiling_db(),

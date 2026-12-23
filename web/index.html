@@ -3164,13 +3164,20 @@ select:focus, input:focus { border-color: var(--amber); }
               <span class="panel-title">PRESET AMP</span>
               <button id="btn-fx-limiter" class="hw-btn active" style="padding:2px 8px;" title="LIMITER: keeps the preset's output under the CEILING (on by default; protects ears and speakers from loud imported samples)">LIMITER ON</button>
             </div>
-            <div class="fx-sub">GAIN &amp; LIMITER</div>
-            <div class="fx-params one">
+            <div class="fx-sub">COMPRESSOR &rarr; GAIN &rarr; LIMITER</div>
+            <div class="fx-params">
+              <div class="param-row"><div class="param-label"><span title="Compressor on the whole preset, after both inserts (4:1, automatic make-up) · 0 = off">COMP AMOUNT</span><b id="val-fx-comp">—</b></div><input id="rng-fx-comp" class="param-slider" type="range" min="0" max="1" step="0.01" value="0" /></div>
+              <div class="param-row"><div class="param-label"><span title="Slow lets the hit through, fast flattens it">COMP ATTACK</span><b id="val-fx-comp-atk">—</b></div><input id="rng-fx-comp-atk" class="param-slider" type="range" min="0" max="1" step="0.01" value="0.7" /></div>
+              <div class="param-row"><div class="param-label"><span title="Short pumps, long is smoother">COMP RELEASE</span><b id="val-fx-comp-rel">—</b></div><input id="rng-fx-comp-rel" class="param-slider" type="range" min="0" max="1" step="0.01" value="0.45" /></div>
               <div class="param-row"><div class="param-label"><span title="Preset output gain after the insert FX (saved with the preset; not the MIDI CC 7 channel volume)">AMP GAIN</span><b id="val-fx-amp">—</b></div><input id="rng-fx-amp" class="param-slider phosphor" type="range" min="-24" max="12" step="0.5" value="0" title="Double-click: 0 dB" /></div>
               <div class="param-row"><div class="param-label"><span title="Highest level the preset can reach">CEILING</span><b id="val-fx-ceiling">—</b></div><input id="rng-fx-ceiling" class="param-slider cyan" type="range" min="-24" max="0" step="0.5" value="-1" /></div>
             </div>
             <div class="fx-send-meter-wrap">
-              <div class="param-label"><span>GAIN REDUCTION</span><b id="val-fx-gr" style="color:var(--phosphor);">0.0 dB</b></div>
+              <div class="param-label"><span>COMP REDUCTION</span><b id="val-ifx-gr-2" style="color:var(--phosphor);">0.0 dB</b></div>
+              <div class="fx-send-meter-track"><div id="bar-ifx-gr-2" class="fx-send-meter-fill gr" style="width:0%;"></div></div>
+            </div>
+            <div class="fx-send-meter-wrap">
+              <div class="param-label"><span>LIMITER REDUCTION</span><b id="val-fx-gr" style="color:var(--phosphor);">0.0 dB</b></div>
               <div class="fx-send-meter-track"><div id="bar-fx-gr" class="fx-send-meter-fill gr" style="width:0%;"></div></div>
             </div>
           </div>
@@ -4634,6 +4641,9 @@ select:focus, input:focus { border-color: var(--amber); }
       master_fx2_send: 0.15,
       slot1: { fx_type: 'Off', enabled: false, mix: 0.35, param1: 0.5, param2: 0.5, param3: 0.5 },
       slot2: { fx_type: 'Off', enabled: false, mix: 0.30, param1: 0.5, param2: 0.5, param3: 0.5 },
+      comp_amount: 0,
+      comp_attack: 0.7,
+      comp_release: 0.45,
       amp_gain_db: 0,
       limiter: true,
       limiter_ceiling_db: -1,
@@ -4647,6 +4657,9 @@ select:focus, input:focus { border-color: var(--amber); }
     if (typeof prog.fx.master_fx2_send !== 'number') prog.fx.master_fx2_send = 0.15;
     if (!prog.fx.slot1) prog.fx.slot1 = defaultPresetFx().slot1;
     if (!prog.fx.slot2) prog.fx.slot2 = defaultPresetFx().slot2;
+    if (typeof prog.fx.comp_amount !== 'number') prog.fx.comp_amount = 0;
+    if (typeof prog.fx.comp_attack !== 'number') prog.fx.comp_attack = 0.7;
+    if (typeof prog.fx.comp_release !== 'number') prog.fx.comp_release = 0.45;
     if (typeof prog.fx.amp_gain_db !== 'number') prog.fx.amp_gain_db = 0;
     if (typeof prog.fx.limiter !== 'boolean') prog.fx.limiter = true;
     if (typeof prog.fx.limiter_ceiling_db !== 'number') prog.fx.limiter_ceiling_db = -1;
@@ -7895,6 +7908,11 @@ select:focus, input:focus { border-color: var(--amber); }
 
     // Preset AMP & LIMITER
     const fmtDb = (d) => `${d > 0 ? '+' : ''}${d.toFixed(1)} dB`;
+    const compSpec = INSERT_FX_SPECS.Compressor;
+    [['', fx.comp_amount, (v) => (v > 0 ? compSpec.p1[1](v) : 'OFF')], ['-atk', fx.comp_attack, compSpec.p2[1]], ['-rel', fx.comp_release, compSpec.p3[1]]].forEach(([k, v, text]) => {
+      document.getElementById(`rng-fx-comp${k}`).value = String(v);
+      document.getElementById(`val-fx-comp${k}`).textContent = text(v);
+    });
     document.getElementById('rng-fx-amp').value = String(fx.amp_gain_db);
     document.getElementById('val-fx-amp').textContent = fmtDb(fx.amp_gain_db);
     document.getElementById('rng-fx-ceiling').value = String(fx.limiter_ceiling_db);
@@ -7903,7 +7921,7 @@ select:focus, input:focus { border-color: var(--amber); }
     limBtn.textContent = fx.limiter ? 'LIMITER ON' : 'LIMITER OFF';
     limBtn.classList.toggle('active', fx.limiter);
     document.getElementById('rng-fx-ceiling').disabled = !fx.limiter;
-    document.getElementById('fx-chain-amp').textContent = `AMP ${fmtDb(fx.amp_gain_db)}${fx.limiter ? ` · LIM ${fx.limiter_ceiling_db}` : ''}`;
+    document.getElementById('fx-chain-amp').textContent = `${fx.comp_amount > 0 ? `COMP ${Math.round(fx.comp_amount * 100)}% · ` : ''}AMP ${fmtDb(fx.amp_gain_db)}${fx.limiter ? ` · LIM ${fx.limiter_ceiling_db}` : ''}`;
 
     // Master FX 1 & 2 Base Sends
     document.getElementById('rng-fx-send1').value = String(fx.master_fx1_send);
@@ -9457,8 +9475,8 @@ select:focus, input:focus { border-color: var(--amber); }
     }
 
     // Main OLED Meter (tracks Bus 0 MAIN 1/2 OR selected channel peak)
-    if (activePage === 'fx' && f.insert_gr_db) {
-      f.insert_gr_db[selectedCh].forEach((gr, k) => {
+    if (activePage === 'fx' && f.comp_gr_db) {
+      f.comp_gr_db[selectedCh].forEach((gr, k) => {
         document.getElementById(`bar-ifx-gr-${k}`).style.width = `${Math.min(100, Math.round((gr / 24) * 100))}%`;
         document.getElementById(`val-ifx-gr-${k}`).textContent = `${gr > 0.05 ? '-' : ''}${gr.toFixed(1)} dB`;
       });
@@ -9844,6 +9862,12 @@ select:focus, input:focus { border-color: var(--amber); }
     ampEl.addEventListener('dblclick', () => {
       ensureProgramFx(rackState.channels[selectedCh].program).amp_gain_db = 0;
       pushChannelFx();
+    });
+    [['', 'comp_amount'], ['-atk', 'comp_attack'], ['-rel', 'comp_release']].forEach(([k, field]) => {
+      document.getElementById(`rng-fx-comp${k}`).addEventListener('input', (e) => {
+        ensureProgramFx(rackState.channels[selectedCh].program)[field] = parseFloat(e.target.value);
+        pushChannelFx();
+      });
     });
     document.getElementById('rng-fx-ceiling').addEventListener('input', (e) => {
       ensureProgramFx(rackState.channels[selectedCh].program).limiter_ceiling_db = parseFloat(e.target.value);
