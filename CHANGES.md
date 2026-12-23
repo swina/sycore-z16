@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-24 · screenshots-fixes — PRESET FX in columns
+
+- One vertical column per stage, left to right: insert 1, insert 2, master sends 1 and 2, amp and limiter
+  last. Everything is visible without scrolling at the default size.
+
 ## 2026-12-24 · screenshots-fixes — Compressor
 
 - New insert effect: 4:1, soft knee, stereo-linked, automatic make-up, AMOUNT / ATTACK / RELEASE and a

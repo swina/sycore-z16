@@ -400,7 +400,7 @@ Encoders: drag vertically (`Shift` = fine), mouse wheel = step, double-click = r
 
 ## 8. Preset FX & Master FX Sends
 
-Open the **PRESET FX** page to configure each preset's own Master FX send routing and up to two dedicated serial insert effects. All Preset FX settings are stored directly inside the preset when saved to a bank or JSON file. Like VOICE & FILTER, the page has a **KNOBS / SLIDERS** switch.
+Open the **PRESET FX** page to configure each preset's own Master FX send routing and up to two dedicated serial insert effects. All Preset FX settings are stored directly inside the preset when saved to a bank or JSON file. Like VOICE & FILTER, the page has a **KNOBS / SLIDERS** switch. From left to right, one column each: **INSERT FX 1**, **INSERT FX 2**, **MASTER FX 1 SEND**, **MASTER FX 2 SEND** and, last, **PRESET AMP** with the limiter.
 
 ### Per-Preset Master FX Sends (Aux A & Aux B) with MIDI A–P Control
 
@@ -424,7 +424,7 @@ Both sends—and the DRY / WET MIX of the two insert slots—have a **Controller
 So the **BASE** is the level you get with the controller fully up, and turning the controller down really removes the effect for that preset. Several controllers on the same FX multiply. LFOs act over their full swing (0 at their lowest point).
 
 - Example: assign **`MIDI K`** at **`+100%`** to Master FX 1 with BASE `40%` — knob K at 0 = dry, K at max = 40% send.
-- **LIVE EFFECTIVE SEND** shows the result with the current knob positions.
+- **EFFECTIVE SEND** shows the result with the current knob positions.
 - These are Modulation Matrix cords with the destinations `Master FX 1/2 Send × (0..base)` and `Preset FX 1/2 Mix × (0..base)`. The additive destinations (`Master FX 1 Send`, …: BASE + controller × AMOUNT) remain available in the matrix; a preset that still uses one shows `ADD (old)` on the row, and editing the row turns it into a scale cord.
 
 ### PRESET FX Templates
