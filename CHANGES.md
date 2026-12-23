@@ -2,6 +2,10 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-23 · factory-sounds — Release workflow
+
+- Moving a tag before its release is published replaces the draft instead of adding a second one.
+
 ## 2026-12-23 · factory-sounds — BANKS & PRESETS in two tabs, page bar
 
 - **PRESETS**: bank, search and filters, assign / move / copy, list. **BANKS**: list of the banks and

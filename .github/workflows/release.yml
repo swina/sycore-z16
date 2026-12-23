@@ -174,5 +174,9 @@ jobs:
           cp packs/*.z16 files/
           cp MANUAL.md "files/SYCORE-Z16-$VERSION-manual.md"
           (cd files && sha256sum -- * > SHA256SUMS.txt)
+          # tag moved before publishing: the new draft takes the old one's place (never a published release)
+          if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then
+            gh release delete "$GITHUB_REF_NAME" --yes
+          fi
           gh release create "$GITHUB_REF_NAME" files/* --draft --verify-tag \
             --title "SY.CORE Z-16 $VERSION" --notes-file .github/release-notes.md
