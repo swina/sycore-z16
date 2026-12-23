@@ -21,6 +21,13 @@ if (-not $SkipBuild) {
         $build += @('--features', 'asio')
         $llvm = "$env:ProgramFiles\LLVM\bin"
         if (-not $env:LIBCLANG_PATH -and (Test-Path $llvm)) { $env:LIBCLANG_PATH = $llvm }
+        if (-not $env:CPAL_ASIO_DIR) { $env:CPAL_ASIO_DIR = "$root\src-tauri\vendor\asio_sdk" }
+        $sdk = $env:CPAL_ASIO_DIR
+        if (-not (Test-Path "$sdk\common\asio.h")) { throw "ASIO SDK not found in $sdk" }
+        # The SDK includes its files from its root ("host/pc/asiolist.h"): cl.exe and bindgen's clang
+        # must both know it. The define lets an older clang read the headers of a newer Visual Studio.
+        $env:CL = "/I`"$sdk`" $env:CL"
+        $env:BINDGEN_EXTRA_CLANG_ARGS = "-I`"$($sdk -replace '\\', '/')`" -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
     }
     Invoke-Checked $root 'npx.cmd' $build
     Invoke-Checked "$root\plugin" 'cargo' @('xtask', 'bundle', 'z16-plugin', '--release')

@@ -121,7 +121,7 @@ npx @tauri-apps/cli@2 dev
 npx @tauri-apps/cli@2 build
 
 # Windows with Steinberg ASIO support
-npx @tauri-apps/cli@2 build --features asio
+powershell -ExecutionPolicy Bypass -File installer\build-windows.ps1 -Asio
 
 # Linux with JACK Audio Connection Kit support
 npx @tauri-apps/cli@2 build --features jack

@@ -54,7 +54,7 @@ The libraries used are listed with their licenses in [THIRD-PARTY-NOTICES.txt](T
 
 SY.CORE Z-16 is an independent product, not affiliated with, sponsored or endorsed by any other manufacturer. The import of `.e4b` banks is offered for compatibility with files that users already own. *E-mu*, *Emulator* and all other names cited to describe compatibility belong to their respective owners. *ASIO* is a trademark of Steinberg Media Technologies GmbH; *VST* is a trademark of Steinberg Media Technologies GmbH.
 
-The Steinberg ASIO SDK is not included in this repository. To build with `--features asio`, download it from [Steinberg](https://www.steinberg.net/asiosdk) (it is available under the GPL v3), and unpack it in `src-tauri/vendor/asio_sdk`.
+The Steinberg ASIO SDK is not included in this repository. To build with ASIO, download it from [Steinberg](https://www.steinberg.net/asiosdk) (it is available under the GPL v3), and unpack it in `src-tauri/vendor/asio_sdk`.
 
 ## Build & Run
 
@@ -68,8 +68,8 @@ npx @tauri-apps/cli@2 dev
 # Default (WASAPI on Windows, CoreAudio on macOS, ALSA on Linux)
 npx @tauri-apps/cli@2 build
 
-# Windows with Steinberg ASIO support
-npx @tauri-apps/cli@2 build --features asio
+# Windows with Steinberg ASIO support (app, plugins and setup, in dist\)
+powershell -ExecutionPolicy Bypass -File installer\build-windows.ps1 -Asio
 
 # Linux with JACK support
 npx @tauri-apps/cli@2 build --features jack
