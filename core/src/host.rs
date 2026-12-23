@@ -1,0 +1,424 @@
+//! The engine driven by a host's clock (a DAW, through the plugin or the Universal Bridge):
+//! rendering split at every MIDI event, host tempo / transport for the sequencers, and
+//! [`HostInstance`], the complete engine a plugin instance owns with its saveable state.
+
+use crate::audio_engine::{AudioCommand, EngineCore, EngineRenderer, RenderConfig};
+use crate::bank_manager::{BankManager, MultiSetup};
+use crate::drum_machine::{DmLearn, DrumConfig};
+use crate::keyboard_split::KeyboardSplit;
+use crate::lock_unpoisoned;
+use crate::midi_parser::MidiParser;
+use crate::session;
+use crossbeam_channel::{bounded, RecvTimeoutError, Sender};
+use serde::{Deserialize, Serialize};
+use std::ops::Range;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+// ==================== RENDERING ON THE HOST'S CLOCK ====================
+
+/// An [`EngineRenderer`] with its interleaved output buffer.
+pub struct HostRenderer {
+    rt: EngineRenderer,
+    channels: usize,
+    scratch: Vec<f32>,
+}
+
+impl HostRenderer {
+    /// `max_frames`: the longest block [`HostRenderer::render`] will be asked for.
+    pub fn new(core: &EngineCore, cfg: RenderConfig, max_frames: usize) -> Self {
+        let channels = cfg.channels;
+        Self { rt: core.renderer(cfg), channels, scratch: vec![0.0; max_frames.max(1) * channels] }
+    }
+
+    pub fn channels(&self) -> usize {
+        self.channels
+    }
+
+    /// Renders `frames` (pending commands applied first) and returns them interleaved.
+    pub fn render(&mut self, frames: usize) -> &[f32] {
+        let n = (frames * self.channels).min(self.scratch.len());
+        let out = &mut self.scratch[..n];
+        out.fill(0.0);
+        self.rt.render(out);
+        out
+    }
+}
+
+/// One block as the host asks for it.
+#[derive(Debug, Clone, Copy)]
+pub struct HostBlock {
+    pub frames: usize,
+    pub sample_rate: f64,
+    pub playing: bool,
+    pub tempo: Option<f64>,
+    /// Song position at the start of the block, in quarter notes
+    pub pos_beats: Option<f64>,
+}
+
+/// Follows the host's tempo and transport from block to block.
+pub struct HostClock {
+    last_tempo: f64,
+    playing: bool,
+    /// Index of the last MIDI Clock pulse sent (24 per quarter note).
+    last_tick: i64,
+}
+
+impl Default for HostClock {
+    fn default() -> Self {
+        Self { last_tempo: 0.0, playing: false, last_tick: i64::MIN }
+    }
+}
+
+/// Frame of the next MIDI Clock pulse after `last_tick`, if it falls inside the block.
+fn next_tick(pos_beats: f64, tempo: f64, sr: f64, last_tick: i64, frames: usize) -> Option<(i64, usize)> {
+    let k = ((pos_beats * 24.0).ceil() as i64).max(last_tick.saturating_add(1));
+    let beats_ahead = k as f64 / 24.0 - pos_beats;
+    let frame = (beats_ahead * 60.0 / tempo * sr).round().max(0.0) as usize;
+    (frame < frames).then_some((k, frame))
+}
+
+impl HostClock {
+    /// Stops the sequencers if the host was playing (the host is going away).
+    pub fn stop(&mut self, core: &EngineCore) {
+        if self.playing {
+            core.send(AudioCommand::SeqTransport { play: false });
+        }
+        *self = Self::default();
+    }
+
+    /// Renders one block, sample accurate: it is split at every MIDI event and clock pulse.
+    /// `event(i)` gives the i-th of `num_events` events, sorted by frame, as `(frame, bytes)`;
+    /// `out` receives each rendered range as interleaved samples.
+    pub fn process<'e>(
+        &mut self,
+        core: &EngineCore,
+        parser: &mut MidiParser,
+        renderer: &mut HostRenderer,
+        b: &HostBlock,
+        num_events: usize,
+        event: impl Fn(usize) -> (usize, &'e [u8]),
+        mut out: impl FnMut(Range<usize>, &[f32]),
+    ) {
+        if let Some(tempo) = b.tempo {
+            if (tempo - self.last_tempo).abs() > 0.005 {
+                self.last_tempo = tempo;
+                core.send(AudioCommand::SetBpm(tempo as f32));
+            }
+        }
+        if b.playing && !self.playing {
+            core.send(AudioCommand::ClockReset);
+            core.send(AudioCommand::SeqTransport { play: true });
+            self.last_tick = i64::MIN;
+        } else if !b.playing && self.playing {
+            core.send(AudioCommand::SeqTransport { play: false });
+        }
+        self.playing = b.playing;
+
+        // MIDI Clock from the host position: only while playing with a known tempo and position
+        let clock = match (b.playing, b.tempo, b.pos_beats) {
+            (true, Some(tempo), Some(pos)) if tempo > 1.0 => Some((tempo, pos)),
+            _ => None,
+        };
+        if let Some((_, pos)) = clock {
+            // loop / locate backwards: pulses start again from the new position
+            if ((pos * 24.0).floor() as i64).saturating_add(1) < self.last_tick {
+                self.last_tick = i64::MIN;
+            }
+        }
+
+        let frames = b.frames;
+        let mut cursor = 0usize;
+        let mut ev = 0usize;
+        loop {
+            let next_ev = if ev < num_events { event(ev).0.min(frames) } else { frames };
+            let tick = clock.and_then(|(tempo, pos)| next_tick(pos, tempo, b.sample_rate, self.last_tick, frames));
+            let next = next_ev.min(tick.map_or(frames, |(_, f)| f)).max(cursor);
+            if next > cursor {
+                out(cursor..next, renderer.render(next - cursor));
+                cursor = next;
+            }
+            if cursor >= frames {
+                break;
+            }
+            while ev < num_events && event(ev).0 <= cursor {
+                parser.handle(event(ev).1);
+                ev += 1;
+            }
+            if let Some((k, f)) = tick {
+                if f <= cursor {
+                    self.last_tick = k;
+                    core.send(AudioCommand::ClockTick);
+                }
+            }
+        }
+        // events stamped past the end (bad host data) still count
+        for i in ev..num_events {
+            parser.handle(event(i).1);
+        }
+    }
+}
+
+// ==================== PLUGIN INSTANCE ====================
+
+pub const HOST_STATE_VERSION: u32 = 1;
+
+fn full_density() -> f32 {
+    1.0
+}
+
+/// Everything a DAW project keeps of a plugin instance. Samples are stored as file paths.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HostState {
+    pub version: u32,
+    pub multi: MultiSetup,
+    #[serde(default)]
+    pub split: KeyboardSplit,
+    #[serde(default)]
+    pub drum: DrumConfig,
+    #[serde(default)]
+    pub drum_learn: Vec<DmLearn>,
+    #[serde(default = "full_density")]
+    pub seq_density: f32,
+    #[serde(default)]
+    pub seq_density_cc: Option<u8>,
+    #[serde(default)]
+    pub seq_internal_clock: bool,
+    /// Bank the Program Changes pick from
+    #[serde(default)]
+    pub bank_id: String,
+}
+
+/// A whole Z-16 without audio device, MIDI ports or UI. Several can live in one process; each has
+/// its own parts and state, and they only read the shared banks.
+pub struct HostInstance {
+    pub core: Arc<EngineCore>,
+    bank: Arc<Mutex<BankManager>>,
+    split: Mutex<KeyboardSplit>,
+    drum: Mutex<DrumConfig>,
+    pc_tx: Sender<(usize, u16, u8)>,
+    /// Last `SharedTelemetry::seq_arm` copied to the control-plane parts
+    seq_arm: Arc<AtomicU32>,
+    stop: Arc<AtomicBool>,
+    worker: Option<JoinHandle<()>>,
+}
+
+impl HostInstance {
+    /// Factory presets on the parts, banks from the standalone app's data folder.
+    pub fn new(app_dir: &Path) -> Self {
+        let bank = BankManager::new(session::load_configured_data_dir(app_dir));
+        let core = Arc::new(EngineCore::new(bank.build_initial_channels(), true));
+        let bank = Arc::new(Mutex::new(bank));
+        let (pc_tx, pc_rx) = bounded::<(usize, u16, u8)>(64);
+        let stop = Arc::new(AtomicBool::new(false));
+        let seq_arm = Arc::new(AtomicU32::new(0));
+        let worker = {
+            let (core, bank, stop, seq_arm) = (Arc::clone(&core), Arc::clone(&bank), Arc::clone(&stop), Arc::clone(&seq_arm));
+            std::thread::Builder::new()
+                .name("z16-host".into())
+                .spawn(move || {
+                    while !stop.load(Ordering::Acquire) {
+                        match pc_rx.recv_timeout(Duration::from_millis(20)) {
+                            Ok((ch, bank_sel, pc)) => session::load_program_change(&core, &bank, ch, bank_sel, pc),
+                            Err(RecvTimeoutError::Timeout) => {}
+                            Err(RecvTimeoutError::Disconnected) => break,
+                        }
+                        session::sync_seq_arm(&core, &seq_arm);
+                    }
+                })
+                .ok()
+        };
+        let inst = Self {
+            core,
+            bank,
+            split: Mutex::new(KeyboardSplit::default()),
+            drum: Mutex::new(DrumConfig::default()),
+            pc_tx,
+            seq_arm,
+            stop,
+            worker,
+        };
+        // the starter pattern must not play by itself as soon as the DAW does
+        inst.set_drum(DrumConfig { follow_transport: false, ..DrumConfig::default() });
+        inst
+    }
+
+    /// Starts from what the standalone app had when it last saved its session (nothing is written).
+    pub fn load_app_session(&self, app_dir: &Path) {
+        let read = |file: &str| std::fs::read_to_string(app_dir.join(file)).ok();
+        let multi = app_dir.join(session::LAST_SESSION_FILE);
+        if multi.is_file() {
+            let setup = lock_unpoisoned(&self.bank).load_multi_setup(&multi);
+            if let Ok(setup) = setup {
+                session::apply_multi_setup(&self.core, setup);
+            }
+        }
+        if let Some(cfg) = read(session::KEYBOARD_SPLIT_FILE).and_then(|t| serde_json::from_str(&t).ok()) {
+            self.set_split(cfg);
+        }
+        if let Some(cfg) = read(session::DRUM_FILE).and_then(|t| serde_json::from_str(&t).ok()) {
+            self.set_drum(cfg);
+        }
+        if let Some(map) = read(session::DRUM_LEARN_FILE).and_then(|t| serde_json::from_str(&t).ok()) {
+            session::apply_drum_learn(&self.core, map);
+        }
+    }
+
+    fn set_split(&self, cfg: KeyboardSplit) {
+        let cfg = session::sanitize_split(cfg);
+        *lock_unpoisoned(&self.split) = cfg;
+        session::apply_keyboard_split(&self.core, &cfg);
+    }
+
+    fn set_drum(&self, cfg: DrumConfig) {
+        let cfg = cfg.sanitize();
+        session::apply_drum(&self.core, &cfg);
+        *lock_unpoisoned(&self.drum) = cfg;
+    }
+
+    /// One parser per MIDI source.
+    pub fn parser(&self) -> MidiParser {
+        MidiParser::new(self.core.cmd_tx.clone(), self.pc_tx.clone(), Arc::clone(&self.core.telemetry))
+    }
+
+    pub fn state(&self) -> HostState {
+        session::sync_seq_arm(&self.core, &self.seq_arm);
+        let t = &self.core.telemetry;
+        HostState {
+            version: HOST_STATE_VERSION,
+            multi: session::current_setup(&self.core, "Plugin"),
+            split: session::live_split(&self.core, *lock_unpoisoned(&self.split)),
+            drum: lock_unpoisoned(&self.drum).clone(),
+            drum_learn: lock_unpoisoned(&t.dm_learn).clone(),
+            seq_density: t.seq_density.load(Ordering::Relaxed) as f32 / 1000.0,
+            seq_density_cc: Some(t.seq_density_cc.load(Ordering::Relaxed)).filter(|c| *c < 128),
+            seq_internal_clock: t.seq_clock_mode.load(Ordering::Relaxed) == 1,
+            bank_id: lock_unpoisoned(&self.bank).active_bank_id.clone(),
+        }
+    }
+
+    /// Restores a saved state; reads the samples from disk (never call it on the audio thread).
+    pub fn set_state(&self, s: HostState) {
+        let setup = {
+            let mut bank = lock_unpoisoned(&self.bank);
+            if bank.resolve_bank_path(&s.bank_id).is_some() {
+                // this instance only: `set_active_bank` would change the app's bank too
+                bank.active_bank_id = s.bank_id;
+            }
+            let base = bank.base_dir.clone();
+            bank.hydrate_multi_setup(s.multi, &base)
+        };
+        session::restore_multi_setup(&self.core, setup);
+        self.set_split(s.split);
+        self.set_drum(s.drum);
+        session::apply_drum_learn(&self.core, s.drum_learn);
+        let t = &self.core.telemetry;
+        t.seq_density.store((s.seq_density.clamp(0.0, 1.0) * 1000.0).round() as u32, Ordering::Relaxed);
+        t.seq_density_cc.store(s.seq_density_cc.filter(|c| *c < 128).unwrap_or(255), Ordering::Relaxed);
+        t.seq_clock_mode.store(s.seq_internal_clock as u8, Ordering::Relaxed);
+    }
+}
+
+impl Drop for HostInstance {
+    fn drop(&mut self) {
+        // the host may unload the plugin's code right after: no thread can outlive the instance
+        self.stop.store(true, Ordering::Release);
+        if let Some(w) = self.worker.take() {
+            let _ = w.join();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::audio_engine::ALL_PARTS;
+
+    #[test]
+    fn clock_pulses_land_on_24ths_of_a_beat() {
+        // 120 BPM @ 48 kHz: one pulse every 1000 frames
+        let (k, f) = next_tick(0.0, 120.0, 48000.0, i64::MIN, 512).unwrap();
+        assert_eq!((k, f), (0, 0));
+        assert!(next_tick(0.0, 120.0, 48000.0, 0, 512).is_none());
+        let (k, f) = next_tick(0.0, 120.0, 48000.0, 0, 2048).unwrap();
+        assert_eq!((k, f), (1, 1000));
+        // mid-pulse position: the next pulse is the next 24th
+        let (k, f) = next_tick(1.0 / 48.0, 120.0, 48000.0, 0, 2048).unwrap();
+        assert_eq!((k, f), (1, 500));
+    }
+
+    struct Rig {
+        inst: HostInstance,
+        parser: MidiParser,
+        renderer: HostRenderer,
+        clock: HostClock,
+    }
+
+    impl Rig {
+        fn new(dir: &Path) -> Self {
+            let inst = HostInstance::new(dir);
+            let cfg = RenderConfig { sample_rate: 48000.0, channels: 2, dsp_threads: 1, thread_init: None };
+            Self { parser: inst.parser(), renderer: HostRenderer::new(&inst.core, cfg, 512), clock: HostClock::default(), inst }
+        }
+
+        fn run(&mut self, blocks: usize, events: &[(usize, [u8; 3])]) -> Vec<f32> {
+            let mut all = Vec::new();
+            for i in 0..blocks {
+                let ev = if i == 0 { events } else { &[] };
+                let b = HostBlock { frames: 512, sample_rate: 48000.0, playing: false, tempo: Some(100.0), pos_beats: None };
+                self.clock.process(&self.inst.core, &mut self.parser, &mut self.renderer, &b, ev.len(), |i| (ev[i].0, &ev[i].1[..]), |_, d| all.extend_from_slice(d));
+            }
+            all
+        }
+    }
+
+    fn temp(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("sycore_host_{name}"));
+        let _ = std::fs::remove_dir_all(&d);
+        d
+    }
+
+    #[test]
+    fn a_note_starts_on_its_frame() {
+        let dir = temp("frame");
+        let mut rig = Rig::new(&dir);
+        let out = rig.run(8, &[(300, [0x90, 60, 110])]);
+        let first = out.iter().position(|s| *s != 0.0).expect("silent") / 2;
+        assert!((300..400).contains(&first), "first sample at {first}");
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_restored_state_is_the_saved_one() {
+        let dir = temp("state");
+        let mut a = Rig::new(&dir);
+        a.run(1, &[]);
+        let mut split = KeyboardSplit::default();
+        split.midi_in = 5;
+        a.inst.set_split(split);
+        let mut drum = DrumConfig::default();
+        drum.patterns[2].name = "Test".into();
+        a.inst.set_drum(drum);
+        a.inst.core.send(AudioCommand::SetMacroValue { index: 3, value: 0.25, channels: ALL_PARTS });
+        a.inst.core.send(AudioCommand::SeqArmToggle { channels: 0b10 });
+        a.run(2, &[(0, [0xC4, 1, 0])]); // Program Change on part 5
+        std::thread::sleep(Duration::from_millis(150));
+        a.run(1, &[]);
+        let json = serde_json::to_string(&a.inst.state()).unwrap();
+
+        // no renderer has run yet when the host asks the new instance for its state
+        let b = HostInstance::new(&dir);
+        b.set_state(serde_json::from_str(&json).unwrap());
+        let s = b.state();
+        assert_eq!(serde_json::to_string(&s).unwrap(), json);
+        assert!(s.multi.channels[1].mix.seq_enabled);
+        assert_eq!((s.multi.bpm, s.multi.macros[3].value, s.split.midi_in), (100.0, 0.25, 5));
+        assert_eq!(s.multi.channels[4].program.name, s.multi.channels[1].program.name);
+        drop((a, b));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

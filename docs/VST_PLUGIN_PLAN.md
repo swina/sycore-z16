@@ -1,6 +1,6 @@
 # SY.CORE Z-16 as a VST3 / CLAP plugin — plan (nice-plug)
 
-Status: **step 1 done** (2026-12-23, branch `plugin-native`): the engine is in `core/` (`z16-core`). Next: step 2. See also `bridge/README.md`: the **Universal Bridge** plugin (2026-12-21) already plays the standalone Z-16 inside a DAW via shared memory; a native plugin build remains the longer-term option.
+Status: **steps 1 and 2 done** (2026-12-23, branch `plugin-native`): the engine is in `core/` (`z16-core`) and the plugin without GUI in `plugin/` (see `plugin/README.md`). To do next: tests in the DAWs, then the GUI (step 4), starting with a webview trial. See also `bridge/README.md`: the **Universal Bridge** plugin (2026-12-21) already plays the standalone Z-16 inside a DAW via shared memory; a native plugin build remains the longer-term option.
 
 ## Why nice-plug
 
@@ -63,6 +63,9 @@ after the extraction.
   multis). Sample paths absolute or bank references in the data folder; `.z16` packs help
   portability.
 - Export CLAP + VST3, test in a DAW.
+
+Done, with multi-out and the host transport of step 3: `core/src/host.rs` (`HostInstance`, shared
+with the Universal Bridge for the rendering) and `plugin/z16`.
 
 ### 3. Host integration
 

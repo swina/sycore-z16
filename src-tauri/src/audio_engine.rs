@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 pub use z16_core::audio_engine::*;
+use z16_core::host::HostRenderer;
 use z16_core::voice_engine::{ChannelRuntime, NUM_CHANNELS};
 
 // ==================== CPU & MULTI-CORE THREADING CONFIG + OS AFFINITY ====================
@@ -630,7 +631,7 @@ impl AudioEngine {
 
     /// Universal Bridge attached: closes the own audio stream and hands out an engine rendered by
     /// the DAW's clock (`channels` interleaved outputs at `sample_rate`).
-    pub fn bridge_attach(&self, sample_rate: u32, channels: usize, max_frames: usize) -> BridgeRenderer {
+    pub fn bridge_attach(&self, sample_rate: u32, channels: usize, max_frames: usize) -> HostRenderer {
         let channels = channels.clamp(1, 16);
         self.bridged.store(true, Ordering::Release);
         self.telemetry.midi_in_muted.store(true, Ordering::Release);
@@ -640,18 +641,18 @@ impl AudioEngine {
             holder.status = format!("Universal Bridge · DAW ({} CH OUT @ {} Hz)", channels, sample_rate);
             (holder.effective_dsp_threads as usize, holder.cpu_cfg.app_max_cores as usize)
         };
-        let rt = self.core.renderer(RenderConfig {
+        let cfg = RenderConfig {
             sample_rate: sample_rate as f32,
             channels,
             dsp_threads: eff_threads,
             thread_init: Some(core_limit_init(app_max_cores)),
-        });
+        };
         self.telemetry.active_hw_channels.store(channels as u16, Ordering::Relaxed);
-        BridgeRenderer { rt, channels, scratch: vec![0.0; max_frames.max(1) * channels] }
+        HostRenderer::new(&self.core, cfg, max_frames)
     }
 
     /// The DAW let go: reopen the last (or last requested) audio device. Drop the
-    /// [`BridgeRenderer`] first so only one engine reads the command queue.
+    /// [`HostRenderer`] first so only one engine reads the command queue.
     pub fn bridge_detach(&self) {
         self.bridged.store(false, Ordering::Release);
         self.telemetry.midi_in_muted.store(false, Ordering::Release);
@@ -663,28 +664,6 @@ impl AudioEngine {
             eprintln!("[SY.CORE Z-16] Could not reopen audio after bridge: {}", e);
             let _ = self.configure(None, None, sr, buf);
         }
-    }
-}
-
-/// The engine as rendered by the Universal Bridge (DAW clock instead of an audio device).
-pub struct BridgeRenderer {
-    rt: EngineRenderer,
-    channels: usize,
-    scratch: Vec<f32>,
-}
-
-impl BridgeRenderer {
-    pub fn channels(&self) -> usize {
-        self.channels
-    }
-
-    /// Renders `frames` (pending commands applied first) and returns them interleaved.
-    pub fn render(&mut self, frames: usize) -> &[f32] {
-        let n = (frames * self.channels).min(self.scratch.len());
-        let out = &mut self.scratch[..n];
-        out.fill(0.0);
-        self.rt.render(out);
-        out
     }
 }
 

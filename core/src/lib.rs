@@ -2,7 +2,8 @@
 //!
 //! No audio device, MIDI port or UI here: the host creates an [`audio_engine::EngineCore`], sends it
 //! [`audio_engine::AudioCommand`]s (or raw MIDI through [`midi_parser::MidiParser`]) and pulls audio
-//! from an [`audio_engine::EngineRenderer`] on its own clock.
+//! from an [`audio_engine::EngineRenderer`] on its own clock. A DAW plugin uses
+//! [`host::HostInstance`], which puts these together.
 
 pub mod analyzer;
 pub mod audio_engine;
@@ -10,6 +11,7 @@ pub mod bank_manager;
 pub mod drum_kit;
 pub mod drum_machine;
 pub mod e4b_importer;
+pub mod host;
 pub mod keyboard_split;
 pub mod midi_parser;
 pub mod modulation_matrix;

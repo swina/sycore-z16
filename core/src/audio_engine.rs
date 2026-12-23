@@ -2567,6 +2567,19 @@ pub struct EngineCore {
     shadow_split: Mutex<KeyboardSplit>,
     shadow_drum: Mutex<DrumPlay>,
     dm_gc_tx: Sender<Box<DrumPlay>>,
+    /// Dropping it ends the garbage collector thread
+    gc_stop: Option<Sender<()>>,
+    gc_thread: Option<thread::JoinHandle<()>>,
+}
+
+impl Drop for EngineCore {
+    /// Waits for the garbage collector thread: a plugin's code can be unloaded right after.
+    fn drop(&mut self) {
+        self.gc_stop = None;
+        if let Some(t) = self.gc_thread.take() {
+            let _ = t.join();
+        }
+    }
 }
 
 impl EngineCore {
@@ -2577,8 +2590,10 @@ impl EngineCore {
         let (dm_gc_tx, dm_gc_rx) = bounded::<Box<DrumPlay>>(64);
 
         // Non-RT garbage collector thread: ensures SampleBuffer/ChannelProgram heap drops NEVER occur on the audio thread!
-        thread::spawn(move || loop {
+        let (gc_stop, gc_stop_rx) = bounded::<()>(0);
+        let gc_thread = thread::spawn(move || loop {
             crossbeam_channel::select! {
+                recv(gc_stop_rx) -> _ => break,
                 recv(sample_gc_rx) -> msg => {
                     if msg.is_err() { break; }
                 }
@@ -2603,6 +2618,8 @@ impl EngineCore {
             shadow_split: Mutex::new(KeyboardSplit::default()),
             shadow_drum: Mutex::new(DrumPlay::default()),
             dm_gc_tx,
+            gc_stop: Some(gc_stop),
+            gc_thread: Some(gc_thread),
         }
     }
 

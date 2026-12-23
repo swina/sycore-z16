@@ -16,7 +16,8 @@ use drum_machine::DrumConfig;
 use keyboard_split::KeyboardSplit;
 use session::{
     apply_channel_program, apply_drum, apply_keyboard_split, apply_loaded_preset, apply_multi_setup,
-    current_session_json, sanitize_split,
+    current_session_json, load_configured_data_dir, sanitize_split, StorageConfig, DRUM_FILE,
+    DRUM_LEARN_FILE, KEYBOARD_SPLIT_FILE, LAST_SESSION_FILE,
 };
 use sf2_importer::sf2_collect_sources;
 use e4b_importer::{parse_e4b_bank, E4bBankSummary, ParsedE4bBank};
@@ -24,7 +25,7 @@ use midi_router::{MidiDeviceList, MidiRouter};
 use modulation_matrix::{EnvParams, LfoParams, ModMatrixSlot, NUM_MACROS};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -57,11 +58,6 @@ pub struct FullRackState {
     pub macro_ccs: [u8; NUM_MACROS],
     pub macro_values: [f32; NUM_MACROS],
     pub bpm: f32,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct StorageConfig {
-    data_dir: Option<String>,
 }
 
 /// Audio device + MIDI input selections, restored at startup.
@@ -102,24 +98,6 @@ fn update_device_config(default_dir: &Path, f: impl FnOnce(&mut DeviceConfig)) {
             let _ = std::fs::write(default_dir.join("device_config.json"), json);
         }
     }
-}
-
-fn load_configured_data_dir(default_dir: &Path) -> PathBuf {
-    let cfg_path = default_dir.join("storage_config.json");
-    if let Ok(text) = std::fs::read_to_string(&cfg_path) {
-        if let Ok(cfg) = serde_json::from_str::<StorageConfig>(&text) {
-            if let Some(custom) = cfg.data_dir {
-                let trimmed = custom.trim();
-                if !trimmed.is_empty() {
-                    let p = bank_manager::normalize_display_path(PathBuf::from(trimmed));
-                    if std::fs::create_dir_all(&p).is_ok() {
-                        return p;
-                    }
-                }
-            }
-        }
-    }
-    bank_manager::normalize_display_path(default_dir.to_path_buf())
 }
 
 fn save_configured_data_dir(default_dir: &Path, custom_dir: Option<&Path>) -> Result<(), String> {
@@ -173,8 +151,6 @@ pub struct AppState {
 
 // ==================== DRUM MACHINE ====================
 
-const DRUM_FILE: &str = "drum_machine.json";
-const DRUM_LEARN_FILE: &str = "drum_learn.json";
 const DRUM_PRESETS_DIR: &str = "drum_presets";
 
 /// Sends the Drum Machine to the engine (and the MIDI thread's settings).
@@ -399,18 +375,10 @@ fn drum_learn_clear(state: State<'_, AppState>, action: u8) -> Vec<drum_machine:
     drum_learn_get(state)
 }
 
-const KEYBOARD_SPLIT_FILE: &str = "keyboard_split.json";
 
-/// Clamps a KEYBOARD SPLIT configuration to valid values.
 /// The stored configuration with the live LATCH states and learned CCs.
 fn current_split(state: &AppState) -> KeyboardSplit {
-    let mut cfg = *lock_unpoisoned(&state.keyboard_split);
-    let t = &state.audio.telemetry;
-    for (i, s) in cfg.splits.iter_mut().enumerate() {
-        s.latch = t.split_latch_on[i].load(Ordering::Relaxed);
-        s.latch_cc = t.split_ccs[i].load(Ordering::Relaxed);
-    }
-    cfg
+    session::live_split(&state.audio, *lock_unpoisoned(&state.keyboard_split))
 }
 
 fn store_split(state: &AppState, cfg: KeyboardSplit) -> Result<KeyboardSplit, String> {
@@ -551,7 +519,6 @@ fn snapshot_rack_parts(
 
 // ==================== LAST SESSION (16 CHANNELS) AUTOSAVE ====================
 
-const LAST_SESSION_FILE: &str = "last_session.x3multi.json";
 
 /// Writes the session file only when it differs from `last`; atomic via temp + rename.
 fn save_session_if_changed(audio: &AudioEngine, dir: &Path, last: &mut String) {
@@ -575,16 +542,10 @@ fn save_session_if_changed(audio: &AudioEngine, dir: &Path, last: &mut String) {
 #[tauri::command]
 fn subscribe_telemetry(state: State<'_, AppState>, on_frame: Channel<TelemetryFrame>) {
     let audio = Arc::clone(&state.audio);
-    let mut seq_arm = audio.telemetry.seq_arm.load(Ordering::Relaxed);
+    let seq_arm = AtomicU32::new(audio.telemetry.seq_arm.load(Ordering::Relaxed));
     thread::spawn(move || loop {
         let frame = audio.telemetry.snapshot();
-        if frame.seq_arm != seq_arm {
-            // SEQ armed / disarmed by a MIDI CC in the engine: keep the control copy in step
-            seq_arm = frame.seq_arm;
-            for (c, ch) in lock_unpoisoned(&audio.shadow_channels).iter_mut().enumerate() {
-                ch.mix.seq_enabled = seq_arm & (1 << c) != 0;
-            }
-        }
+        session::sync_seq_arm(&audio, &seq_arm);
         if on_frame.send(frame).is_err() {
             break;
         }
@@ -2553,8 +2514,7 @@ pub fn run() {
                 .ok()
                 .and_then(|t| serde_json::from_str::<Vec<drum_machine::DmLearn>>(&t).ok())
             {
-                audio.telemetry.dm_learn_any.store(!map.is_empty(), Ordering::Relaxed);
-                *lock_unpoisoned(&audio.telemetry.dm_learn) = map;
+                session::apply_drum_learn(&audio, map);
             }
 
             app.manage(AppState {

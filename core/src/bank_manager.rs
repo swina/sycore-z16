@@ -514,7 +514,14 @@ impl BankManager {
         let path = self
             .resolve_bank_path(&bank.id)
             .unwrap_or_else(|| self.bank_file_path(&bank.id));
-        let json = serde_json::to_string_pretty(bank)
+        // samples kept in the banks folder are stored relative to it: the data folder can move
+        let mut bank = bank.clone();
+        for z in bank.presets.iter_mut().flat_map(|p| p.zones.iter_mut()) {
+            if let Ok(rel) = Path::new(&z.sample_path).strip_prefix(&self.banks_dir) {
+                z.sample_path = rel.to_string_lossy().replace('\\', "/");
+            }
+        }
+        let json = serde_json::to_string_pretty(&bank)
             .map_err(|e| format!("Failed to serialize bank: {}", e))?;
         fs::write(&path, json).map_err(|e| format!("Failed to write bank: {}", e))?;
         Ok(path)
@@ -1421,20 +1428,20 @@ impl BankManager {
 
     /// Serializes the rack as a Multi-Setup without copying samples (zones keep
     /// their original sample paths). Used for the automatic last-session file.
-    pub fn multi_setup_json(
+    pub fn build_multi_setup(
         name: String,
         bpm: f32,
         channels: &[ChannelRuntime; NUM_CHANNELS],
         bus_config: &BusMatrixConfig,
         macro_ccs: &[u8; 16],
         macro_vals: &[f32; 16],
-    ) -> Result<String, String> {
+    ) -> MultiSetup {
         let mut macros = default_macros();
         for (i, m) in macros.iter_mut().enumerate() {
             m.cc = macro_ccs[i];
             m.value = macro_vals[i];
         }
-        let setup = MultiSetup {
+        MultiSetup {
             name,
             bpm,
             channels: channels
@@ -1444,16 +1451,20 @@ impl BankManager {
             bus_config: bus_config.clone(),
             macros,
             fx_layout: FX_LAYOUT,
-        };
-        serde_json::to_string_pretty(&setup)
-            .map_err(|e| format!("Failed to serialize Multi-Setup: {}", e))
+        }
     }
 
     pub fn load_multi_setup(&self, path: &Path) -> Result<MultiSetup, String> {
         let text = fs::read_to_string(path)
             .map_err(|e| format!("Failed to read Multi-Setup '{}': {}", path.display(), e))?;
-        let mut setup: MultiSetup = serde_json::from_str(&text)
+        let setup: MultiSetup = serde_json::from_str(&text)
             .map_err(|e| format!("Invalid Multi-Setup JSON: {}", e))?;
+        Ok(self.hydrate_multi_setup(setup, path.parent().unwrap_or_else(|| Path::new("."))))
+    }
+
+    /// Migrates an older setup and reads its samples. Relative sample paths are looked up in
+    /// `base_dir`, then in the banks folder (presets loaded from a bank refer to it).
+    pub fn hydrate_multi_setup(&self, mut setup: MultiSetup, base_dir: &Path) -> MultiSetup {
         if setup.fx_layout < FX_LAYOUT {
             for entry in &mut setup.channels {
                 swap_master_fx_sends(&mut entry.program);
@@ -1461,11 +1472,10 @@ impl BankManager {
             }
             setup.fx_layout = FX_LAYOUT;
         }
-        let base_dir = path.parent().unwrap_or_else(|| Path::new("."));
         for entry in &mut setup.channels {
-            rehydrate_program_samples(&mut entry.program, base_dir);
+            rehydrate_program_samples_from(&mut entry.program, &[base_dir, &self.banks_dir, &self.base_dir]);
         }
-        Ok(setup)
+        setup
     }
 }
 
@@ -1480,6 +1490,23 @@ fn load_channel_preset_from_path(path: &Path) -> Result<ChannelProgram, String> 
 }
 
 fn rehydrate_program_samples(prog: &mut ChannelProgram, base_dir: &Path) {
+    rehydrate_program_samples_from(prog, &[base_dir]);
+}
+
+/// Reads the zones' samples. A relative path is looked up in `bases`, in order, and becomes
+/// absolute once found: the program may be saved in another folder (session, multi, DAW project).
+fn rehydrate_program_samples_from(prog: &mut ChannelProgram, bases: &[&Path]) {
+    let resolve = |s: &str| -> PathBuf {
+        let p = Path::new(s);
+        if p.is_absolute() && p.exists() {
+            return p.to_path_buf();
+        }
+        bases
+            .iter()
+            .map(|b| b.join(p))
+            .find(|c| c.exists())
+            .unwrap_or_else(|| bases.first().map_or_else(|| p.to_path_buf(), |b| b.join(p)))
+    };
     let mut e4b_cache: std::collections::HashMap<String, crate::e4b_importer::ParsedE4bBank> =
         std::collections::HashMap::new();
 
@@ -1491,12 +1518,7 @@ fn rehydrate_program_samples(prog: &mut ChannelProgram, base_dir: &Path) {
         if let Some((bank_str, sid_str)) = z.sample_path.rsplit_once("#S") {
             if let Ok(sid) = sid_str.parse::<u16>() {
                 if !e4b_cache.contains_key(bank_str) {
-                    let p = Path::new(bank_str);
-                    let resolved = if p.is_absolute() && p.exists() {
-                        p.to_path_buf()
-                    } else {
-                        base_dir.join(bank_str)
-                    };
+                    let resolved = resolve(bank_str);
                     let is_sf2 = resolved
                         .extension()
                         .map(|e| e.eq_ignore_ascii_case("sf2"))
@@ -1511,23 +1533,21 @@ fn rehydrate_program_samples(prog: &mut ChannelProgram, base_dir: &Path) {
                     }
                 }
                 if let Some(parsed) = e4b_cache.get(bank_str) {
+                    let abs = resolve(bank_str);
                     if let Some(buf) = parsed.samples_by_id.get(&sid) {
                         z.sample_frames = buf.len();
                         z.sample_rate = buf.sample_rate as u32;
                         z.preview_peaks = buf.preview_peaks.clone();
                         z.sample = Some(std::sync::Arc::clone(buf));
+                        z.sample_path = format!("{}#S{}", abs.to_string_lossy(), sid);
                     }
                 }
             }
             continue;
         }
-        let p = Path::new(&z.sample_path);
-        let resolved = if p.is_absolute() && p.exists() {
-            p.to_path_buf()
-        } else {
-            base_dir.join(&z.sample_path)
-        };
+        let resolved = resolve(&z.sample_path);
         if let Ok(buf) = load_wav_file(&resolved) {
+            z.sample_path = resolved.to_string_lossy().to_string();
             z.sample_frames = buf.len();
             z.sample_rate = buf.sample_rate as u32;
             z.preview_peaks = buf.preview_peaks.clone();
@@ -2204,6 +2224,46 @@ mod transfer_tests {
         let mut p = ChannelProgram::default();
         p.name = name.to_string();
         p
+    }
+
+    /// A session or DAW project saved after loading a sampled bank preset finds the samples again
+    /// (also one saved with the path still relative to the banks folder); the bank stays relative.
+    #[test]
+    fn bank_samples_survive_a_session_saved_elsewhere() {
+        let dir = std::env::temp_dir().join("sycore_bank_rel_samples_test");
+        let _ = fs::remove_dir_all(&dir);
+        let mut mgr = BankManager::new(dir.clone());
+        let id = mgr.create_bank("Samples").unwrap().id;
+        let samples = mgr.banks_dir.join("kit_samples");
+        fs::create_dir_all(&samples).unwrap();
+        let spec = hound::WavSpec { channels: 1, sample_rate: 48000, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+        let mut w = hound::WavWriter::create(samples.join("a.wav"), spec).unwrap();
+        for i in 0..64 { w.write_sample(i as i16 * 100).unwrap(); }
+        w.finalize().unwrap();
+        let mut prog = crate::drum_kit::drum_program("Kit", Vec::new());
+        crate::drum_kit::set_note_zone(&mut prog, 36, load_wav_file(&samples.join("a.wav")).unwrap());
+        let last = prog.zones.len() - 1;
+        prog.zones[last].sample = None;
+        prog.zones[last].sample_path = "kit_samples/a.wav".into();
+        mgr.save_preset_to_bank(&id, &prog, false).unwrap();
+
+        let loaded = mgr.load_preset_by_index(0).unwrap();
+        assert!(loaded.zones[last].sample.is_some());
+        assert!(Path::new(&loaded.zones[last].sample_path).is_absolute());
+        mgr.save_preset_to_bank(&id, &loaded, false).unwrap();
+        assert_eq!(mgr.read_bank_by_id(&id).unwrap().presets[0].zones[last].sample_path, "kit_samples/a.wav");
+
+        for program in [loaded, prog] {
+            let mut chs = mgr.build_initial_channels();
+            chs[0].program = program;
+            let setup = BankManager::build_multi_setup("S".into(), 120.0, &chs, &BusMatrixConfig::default(), &[0; 16], &[0.0; 16]);
+            let other = dir.join("elsewhere");
+            fs::create_dir_all(&other).unwrap();
+            fs::write(other.join("s.json"), serde_json::to_string(&setup).unwrap()).unwrap();
+            let back = mgr.load_multi_setup(&other.join("s.json")).unwrap();
+            assert!(back.channels[0].program.zones[last].sample.is_some());
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

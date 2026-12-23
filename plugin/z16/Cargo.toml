@@ -1,0 +1,17 @@
+[package]
+name = "z16-plugin"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "SY.CORE Z-16 as a VST3 / CLAP instrument"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+nice-plug = "=0.4.2"
+z16-core = { path = "../../core" }
+
+[dev-dependencies]
+clap-sys = "0.5"
+libloading = "0.8"

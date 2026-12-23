@@ -2,6 +2,18 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-23 · plugin-native — Native VST3 / CLAP plugin (no GUI yet)
+
+- Step 2: `plugin/` builds **SY.CORE Z-16** as VST3 and CLAP: 16 parts by MIDI channel, 8 stereo outs
+  (or stereo), tempo / transport for sequencers and drum machine, macros A–P as parameters, Program
+  Change (CLAP). A new instance starts from the app's last session; the DAW project then keeps parts,
+  buses, split, drums and learned controls. Several instances can run together.
+- `core/src/host.rs`: rendering on the host's clock, now also used by the Universal Bridge.
+- `probe` example: a small CLAP host that plays the built plugin and checks save / restore.
+- Fix (app too): after a restart, parts using a sampled bank preset were silent: their sample paths
+  are relative to the banks folder and were looked up in the app's folder. Old sessions and
+  Multi-Setups are found too; banks still store relative paths.
+
 ## 2026-12-23 · plugin-native — Engine extracted to `z16-core`
 
 - Step 1 of the native VST3 / CLAP plugin (`docs/VST_PLUGIN_PLAN.md`): DSP, sequencer, drum machine,

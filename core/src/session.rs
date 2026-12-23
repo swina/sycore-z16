@@ -2,15 +2,64 @@
 //! keyboard split and the drum machine on it, and reading the 16 parts back as JSON.
 
 use crate::audio_engine::{AudioCommand, EngineCore, ALL_PARTS};
-use crate::bank_manager::{BankManager, MultiSetup};
-use crate::drum_machine::{DrumConfig, FillMode};
+use crate::bank_manager::{normalize_display_path, BankManager, MultiSetup};
+use crate::drum_machine::{DmLearn, DrumConfig, FillMode};
 use crate::keyboard_split::{KeyboardSplit, NO_CC, SPLIT_LATCH_MAX};
 use crate::lock_unpoisoned;
 use crate::modulation_matrix::NUM_MACROS;
 use crate::voice_engine::{ChannelProgram, NUM_CHANNELS};
 use crossbeam_channel::Receiver;
-use std::sync::atomic::Ordering;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
+
+/// Tauri identifier of the standalone app: the name of its folder in the user's app data.
+pub const APP_IDENTIFIER: &str = "com.sycore.z16";
+pub const LAST_SESSION_FILE: &str = "last_session.x3multi.json";
+pub const KEYBOARD_SPLIT_FILE: &str = "keyboard_split.json";
+pub const DRUM_FILE: &str = "drum_machine.json";
+pub const DRUM_LEARN_FILE: &str = "drum_learn.json";
+
+/// The standalone app's folder (settings, session, and the banks unless moved elsewhere), the same
+/// that Tauri's `app_data_dir` gives the app.
+pub fn default_app_dir() -> Option<PathBuf> {
+    let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let base = if cfg!(target_os = "windows") {
+        var("APPDATA")
+    } else if cfg!(target_os = "macos") {
+        var("HOME").map(|h| h.join("Library/Application Support"))
+    } else {
+        var("XDG_DATA_HOME").or_else(|| var("HOME").map(|h| h.join(".local/share")))
+    };
+    base.map(|b| b.join(APP_IDENTIFIER))
+}
+
+/// `storage_config.json`: where the user moved the banks.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StorageConfig {
+    pub data_dir: Option<String>,
+}
+
+/// The banks folder: the one chosen in the app, or the app's own.
+pub fn load_configured_data_dir(default_dir: &Path) -> PathBuf {
+    let cfg_path = default_dir.join("storage_config.json");
+    if let Ok(text) = std::fs::read_to_string(&cfg_path) {
+        if let Ok(cfg) = serde_json::from_str::<StorageConfig>(&text) {
+            if let Some(custom) = cfg.data_dir {
+                let trimmed = custom.trim();
+                if !trimmed.is_empty() {
+                    let p = normalize_display_path(PathBuf::from(trimmed));
+                    if std::fs::create_dir_all(&p).is_ok() {
+                        return p;
+                    }
+                }
+            }
+        }
+    }
+    normalize_display_path(default_dir.to_path_buf())
+}
+
 
 /// Puts a program on a channel and returns it as applied. A program without any active
 /// sequencer step keeps the sequence the channel already has (a generated sequence stays
@@ -19,12 +68,18 @@ pub fn apply_channel_program(audio: &EngineCore, channel: usize, mut program: Ch
     if channel >= NUM_CHANNELS {
         return program;
     }
+    program.seq_inherited = !program.sequence.steps.iter().any(|s| s.active);
+    if program.seq_inherited {
+        program.sequence = lock_unpoisoned(&audio.shadow_channels)[channel].program.sequence.clone();
+    }
+    put_channel_program(audio, channel, &program);
+    program
+}
+
+/// Puts a program on a channel exactly as it is.
+fn put_channel_program(audio: &EngineCore, channel: usize, program: &ChannelProgram) {
     {
         let mut chs = lock_unpoisoned(&audio.shadow_channels);
-        program.seq_inherited = !program.sequence.steps.iter().any(|s| s.active);
-        if program.seq_inherited {
-            program.sequence = chs[channel].program.sequence.clone();
-        }
         chs[channel].mix.aux_a_send = program.fx.master_fx1_send.clamp(0.0, 1.0);
         chs[channel].mix.aux_b_send = program.fx.master_fx2_send.clamp(0.0, 1.0);
         chs[channel].program = program.clone();
@@ -34,7 +89,6 @@ pub fn apply_channel_program(audio: &EngineCore, channel: usize, mut program: Ch
         channel,
         program: Arc::new(program.clone()),
     });
-    program
 }
 
 /// A preset loaded from a bank / file / Program Change sets the channel's SEQ button as it
@@ -53,13 +107,26 @@ pub fn apply_loaded_preset(audio: &EngineCore, channel: usize, program: ChannelP
 }
 
 /// Applies a loaded Multi-Setup (BPM, bus matrix, macros, 16 channels) to the engine.
+/// Parts without a sequence keep the channel's, as when a preset is loaded.
 pub fn apply_multi_setup(audio: &EngineCore, setup: MultiSetup) {
+    apply_setup(audio, setup, false);
+}
+
+/// Restores a setup exactly as saved: nothing of what was on the parts stays.
+pub fn restore_multi_setup(audio: &EngineCore, setup: MultiSetup) {
+    apply_setup(audio, setup, true);
+}
+
+fn apply_setup(audio: &EngineCore, setup: MultiSetup, exact: bool) {
     audio.send(AudioCommand::SetBpm(setup.bpm));
+    // published by the renderer too, but it may not be running yet when the state is read back
+    audio.telemetry.bpm_hundredths.store((setup.bpm.clamp(30.0, 300.0) * 100.0).round() as u32, Ordering::Relaxed);
     *lock_unpoisoned(&audio.shadow_bus_cfg) = setup.bus_config.clone();
     audio.send(AudioCommand::SetBusConfig(setup.bus_config));
 
     for (i, m) in setup.macros.iter().take(NUM_MACROS).enumerate() {
         audio.telemetry.macro_ccs[i].store(m.cc.min(127), Ordering::Relaxed);
+        audio.telemetry.macro_values[i].store((m.value.clamp(0.0, 1.0) * 10000.0) as u32, Ordering::Relaxed);
         audio.send(AudioCommand::SetMacroValue {
             index: i,
             value: m.value,
@@ -68,7 +135,11 @@ pub fn apply_multi_setup(audio: &EngineCore, setup: MultiSetup) {
     }
 
     for (ch_idx, entry) in setup.channels.into_iter().take(NUM_CHANNELS).enumerate() {
-        let _ = apply_channel_program(audio, ch_idx, entry.program);
+        if exact {
+            put_channel_program(audio, ch_idx, &entry.program);
+        } else {
+            let _ = apply_channel_program(audio, ch_idx, entry.program);
+        }
         lock_unpoisoned(&audio.shadow_channels)[ch_idx].mix = entry.mix;
         audio.send(AudioCommand::SetChannelMix {
             channel: ch_idx,
@@ -77,8 +148,8 @@ pub fn apply_multi_setup(audio: &EngineCore, setup: MultiSetup) {
     }
 }
 
-/// The 16 parts, buses, macros and tempo as a Multi-Setup file.
-pub fn current_session_json(audio: &EngineCore) -> Result<String, String> {
+/// The 16 parts, buses, macros and tempo.
+pub fn current_setup(audio: &EngineCore, name: &str) -> MultiSetup {
     let chs = lock_unpoisoned(&audio.shadow_channels).clone();
     let bus_cfg = lock_unpoisoned(&audio.shadow_bus_cfg).clone();
     let bpm = (audio.telemetry.bpm_hundredths.load(Ordering::Relaxed) as f32) / 100.0;
@@ -88,14 +159,47 @@ pub fn current_session_json(audio: &EngineCore) -> Result<String, String> {
         macro_ccs[i] = audio.telemetry.macro_ccs[i].load(Ordering::Relaxed);
         macro_vals[i] = (audio.telemetry.macro_values[i].load(Ordering::Relaxed) as f32) / 10000.0;
     }
-    BankManager::multi_setup_json(
-        "Last Session".to_string(),
+    BankManager::build_multi_setup(
+        name.to_string(),
         bpm,
         &chs,
         &bus_cfg,
         &macro_ccs,
         &macro_vals,
     )
+}
+
+/// [`current_setup`] as the standalone app's session file.
+pub fn current_session_json(audio: &EngineCore) -> Result<String, String> {
+    serde_json::to_string_pretty(&current_setup(audio, "Last Session"))
+        .map_err(|e| format!("Failed to serialize Multi-Setup: {}", e))
+}
+
+/// `cfg` with the live LATCH states and learned CCs.
+pub fn live_split(audio: &EngineCore, mut cfg: KeyboardSplit) -> KeyboardSplit {
+    let t = &audio.telemetry;
+    for (i, s) in cfg.splits.iter_mut().enumerate() {
+        s.latch = t.split_latch_on[i].load(Ordering::Relaxed);
+        s.latch_cc = t.split_ccs[i].load(Ordering::Relaxed);
+    }
+    cfg
+}
+
+/// SEQ armed / disarmed by a MIDI CC in the engine: keeps the control-plane parts in step.
+/// `seen` holds the last value of `SharedTelemetry::seq_arm` applied.
+pub fn sync_seq_arm(audio: &EngineCore, seen: &AtomicU32) {
+    let now = audio.telemetry.seq_arm.load(Ordering::Relaxed);
+    if seen.swap(now, Ordering::Relaxed) != now {
+        for (c, ch) in lock_unpoisoned(&audio.shadow_channels).iter_mut().enumerate() {
+            ch.mix.seq_enabled = now & (1 << c) != 0;
+        }
+    }
+}
+
+/// The learned drum / SEQ ARM controls, read by the MIDI thread.
+pub fn apply_drum_learn(audio: &EngineCore, map: Vec<DmLearn>) {
+    audio.telemetry.dm_learn_any.store(!map.is_empty(), Ordering::Relaxed);
+    *lock_unpoisoned(&audio.telemetry.dm_learn) = map;
 }
 
 pub fn sanitize_split(mut cfg: KeyboardSplit) -> KeyboardSplit {
@@ -133,49 +237,54 @@ pub fn apply_drum(audio: &EngineCore, cfg: &DrumConfig) {
 /// every sender is dropped. Run it on its own thread.
 pub fn run_program_changes(audio: &EngineCore, bank: &Mutex<BankManager>, pc_rx: Receiver<(usize, u16, u8)>) {
     while let Ok((channel, bank_sel, pc)) = pc_rx.recv() {
-        // PC unticked in the MIXER: this channel ignores Program Change
-        if !lock_unpoisoned(&audio.shadow_channels)[channel].mix.pc_enabled {
+        load_program_change(audio, bank, channel, bank_sel, pc);
+    }
+}
+
+/// Loads the preset of a MIDI Program Change on a part (reads the disk).
+pub fn load_program_change(audio: &EngineCore, bank: &Mutex<BankManager>, channel: usize, bank_sel: u16, pc: u8) {
+    // PC unticked in the MIXER: this channel ignores Program Change
+    if !lock_unpoisoned(&audio.shadow_channels)[channel].mix.pc_enabled {
+        audio.telemetry.push_midi_log(
+            (channel + 1) as u8,
+            "PC OFF",
+            format!("C{:X} {:02X}", channel, pc),
+            "Program Change ignored (PC off for this channel in the MIXER)".to_string(),
+        );
+        return;
+    }
+    match lock_unpoisoned(bank)
+        .load_preset_by_pc(bank_sel as usize, pc as usize)
+    {
+        Ok((resolved_idx, prog)) => {
+            let pname = prog.name.clone();
+            let pcat = prog.category.clone();
+            let _ = apply_loaded_preset(audio, channel, prog);
+            audio.telemetry.ch_preset_idx[channel]
+                .store(resolved_idx as u32, Ordering::Relaxed);
+            audio
+                .telemetry
+                .pc_revision
+                .fetch_add(1, Ordering::Relaxed);
             audio.telemetry.push_midi_log(
                 (channel + 1) as u8,
-                "PC OFF",
+                "PC OK",
                 format!("C{:X} {:02X}", channel, pc),
-                "Program Change ignored (PC off for this channel in the MIXER)".to_string(),
+                format!(
+                    "Loaded #{:03} \"{}\" [{}]",
+                    resolved_idx + 1,
+                    pname,
+                    pcat
+                ),
             );
-            continue;
         }
-        match lock_unpoisoned(bank)
-            .load_preset_by_pc(bank_sel as usize, pc as usize)
-        {
-            Ok((resolved_idx, prog)) => {
-                let pname = prog.name.clone();
-                let pcat = prog.category.clone();
-                let _ = apply_loaded_preset(audio, channel, prog);
-                audio.telemetry.ch_preset_idx[channel]
-                    .store(resolved_idx as u32, Ordering::Relaxed);
-                audio
-                    .telemetry
-                    .pc_revision
-                    .fetch_add(1, Ordering::Relaxed);
-                audio.telemetry.push_midi_log(
-                    (channel + 1) as u8,
-                    "PC OK",
-                    format!("C{:X} {:02X}", channel, pc),
-                    format!(
-                        "Loaded #{:03} \"{}\" [{}]",
-                        resolved_idx + 1,
-                        pname,
-                        pcat
-                    ),
-                );
-            }
-            Err(err) => {
-                audio.telemetry.push_midi_log(
-                    (channel + 1) as u8,
-                    "PC ERR",
-                    format!("C{:X} {:02X}", channel, pc),
-                    err,
-                );
-            }
+        Err(err) => {
+            audio.telemetry.push_midi_log(
+                (channel + 1) as u8,
+                "PC ERR",
+                format!("C{:X} {:02X}", channel, pc),
+                err,
+            );
         }
     }
 }
