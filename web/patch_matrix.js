@@ -42,10 +42,10 @@
   ];
 
   let Z16_BASE_DESTS = [
-    { id: "FilterCutoff", label: "VCF Filter Cutoff", group: "Z-Plane Filter", color: "#ef4444" },
-    { id: "FilterResonance", label: "VCF Resonance", group: "Z-Plane Filter", color: "#f97316" },
-    { id: "FilterMorph", label: "Z-Plane Morph A<->B", group: "Z-Plane Filter", color: "#f59e0b" },
-    { id: "FilterDrive", label: "VCF Drive / Saturation", group: "Z-Plane Filter", color: "#eab308" },
+    { id: "FilterCutoff", label: "VCF Filter Cutoff", group: "Morph Filter", color: "#ef4444" },
+    { id: "FilterResonance", label: "VCF Resonance", group: "Morph Filter", color: "#f97316" },
+    { id: "FilterMorph", label: "Filter Morph A<->B", group: "Morph Filter", color: "#f59e0b" },
+    { id: "FilterDrive", label: "VCF Drive / Saturation", group: "Morph Filter", color: "#eab308" },
     { id: "Pitch", label: "Osc Pitch (+/-12 st)", group: "Oscillators & Voice", color: "#3b82f6" },
     { id: "AmpLevel", label: "Amp Level", group: "Oscillators & Voice", color: "#06b6d4" },
     { id: "Pan", label: "Stereo Pan", group: "Oscillators & Voice", color: "#14b8a6" },

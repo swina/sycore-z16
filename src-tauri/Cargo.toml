@@ -1,7 +1,7 @@
 [package]
 name = "sycore-z16"
 version = "0.1.0"
-description = "SY.CORE Z-16 — 16-Channel Multitimbral Z-Plane Sampler & Synthesizer with Multi-Out Audio Routing and E4B/SFZ/WAV Import"
+description = "SY.CORE Z-16 — 16-Channel Multitimbral Morph Filter Sampler & Synthesizer with Multi-Out Audio Routing and E4B/SFZ/WAV Import"
 authors = ["SY.CORE Audio Instruments"]
 edition = "2021"
 

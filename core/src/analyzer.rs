@@ -1,4 +1,4 @@
-//! Sound analyzer: renders one note of a program offline (oscillator / samples + Z-Plane
+//! Sound analyzer: renders one note of a program offline (oscillator / samples + morph filter
 //! filter + envelopes, before insert FX) and reports its spectrum and harmonics.
 //! Indicative, not a measuring instrument: one Hann-windowed FFT in the sustained part.
 

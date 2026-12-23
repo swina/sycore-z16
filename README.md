@@ -2,7 +2,7 @@
 
 <img src="web/z16-screenshot.png"/>
 
-**SY.CORE Z-16** is a standalone Tauri v2 desktop 16-channel multitimbral polyphonic synthesizer & sampler inspired by the classic **E-MU Emulator X3 / E4 Ultra** architecture. It combines a zero-allocation, lock-free native Rust DSP engine (`cpal`, `midir`, `crossbeam-channel`, `hound`) with **flexible multi-out audio bus routing**, a **6/12-pole Z-Plane morphable filter bank**, a **16-slot modulation matrix** with `MIDI A`–`MIDI P` macro controls, and native **`.e4b` (E-MU E4 Bank)**, **`.sfz`**, and **`.wav` multisample folder** importers.
+**SY.CORE Z-16** is a standalone Tauri v2 desktop 16-channel multitimbral polyphonic synthesizer & sampler inspired by the hardware rack samplers of the 1990s. It combines a zero-allocation, lock-free native Rust DSP engine (`cpal`, `midir`, `crossbeam-channel`, `hound`) with **flexible multi-out audio bus routing**, a **6/12-pole morph filter morphable filter bank**, a **16-slot modulation matrix** with `MIDI A`–`MIDI P` macro controls, and native **`.e4b`**, **`.sfz`**, and **`.wav` multisample folder** importers.
 
 ## Architecture
 
@@ -16,13 +16,29 @@ Main modules (in `core/src/`, unless noted):
 - **`audio_engine.rs`** — Lock-free real-time renderer (the `cpal` device I/O, WASAPI / optional ASIO / JACK, is in `src-tauri/src/audio_engine.rs`), 8 independent stereo output buses (`OUT 1/2` .. `OUT 15/16`) plus mono direct outputs (`M1`..`M8`), bounds-safe interleaved hardware channel mapping with optional 2-channel downmix, 2 Aux FX buses (`FX A` Stereo Chorus/Delay, `FX B` Algorithmic Reverb) with selectable return bus, per-bus master gain + transparent soft-limiter, and 60fps real-time telemetry streaming.
 - **`zplane_filter.rs`** — 6-to-12-pole cascaded stereo biquad filter bank interpolating continuously between two spectral models (`Frame A` and `Frame B`, e.g., *LP 24dB Resonant* -> *Vocal Formant Ah/Ee/Oo*, *Phaser Notch*, *Metallic Comb*) via `MORPH` (-1.0..+1.0), logarithmic `CUTOFF` (20Hz–20kHz), `RESONANCE`, and inter-stage nonlinear `DRIVE`.
 - **`voice_engine.rs`** — 128-voice dynamic shared polyphony pool across 16 MIDI channels with smart voice stealing, 4-point cubic Hermite resampling, click-free crossfaded looping, key/velocity zone mapping, internal multi-waveform synth engine (Saw, Square, Sine, Sub, Noise, FM Bell), plus native **`.sfz`** and **`.wav` folder** auto-mapping importers.
-- **`e4b_importer.rs`** — Native binary **E-MU `.e4b` (FORM / E4B0 IFF)** bank parser extracting `TOC1` / `E4P1` presets, key/velocity zone mappings, loop markers, root keys, and `E4S1` / raw 16-bit PCM sample waveforms (supporting both big-endian EOS hardware banks and little-endian Emulator X conversions).
+- **`e4b_importer.rs`** — Native binary **`.e4b` (FORM / E4B0 IFF)** bank parser extracting `TOC1` / `E4P1` presets, key/velocity zone mappings, loop markers, root keys, and `E4S1` / raw 16-bit PCM sample waveforms (supporting both big-endian EOS hardware banks and little-endian Emulator X conversions).
 - **`modulation_matrix.rs`** — Per-channel 3 × 5-stage DADSR envelopes, 2 × multi-waveform LFOs (free-running or MIDI Clock synced), 16-slot modulation matrix, and 16 global `MIDI A`–`MIDI P` macros with instant MIDI Learn.
 - **`midi_parser.rs`** — 16-channel multitimbral MIDI input; the `midir` ports are in `src-tauri/src/midi_router.rs` (Notes, Velocity, Pitch Bend, ModWheel, Aftertouch, Sustain CC64, All Notes/Sound Off, per-channel Program Change, MIDI Clock BPM sync, MIDI Learn).
-- **`bank_manager.rs`** — JSON Channel Preset & Multi-Setup persistence (including multi-out bus routing, aux sends, and `MIDI A–P` CC maps) with 4 built-in factory presets (*Z-Plane Acid Lead*, *Formant Choir Pad*, *Analog Sub Bass*, *Metallic FM Keys*).
+- **`bank_manager.rs`** — JSON Channel Preset & Multi-Setup persistence (including multi-out bus routing, aux sends, and `MIDI A–P` CC maps) with 4 built-in factory presets (*Morph Acid Lead*, *Formant Choir Pad*, *Analog Sub Bass*, *Metallic FM Keys*).
 - **`session.rs`** — Puts presets, Multi-Setups, split and drum machine on the engine; Program Change worker.
 - **`sequencer.rs`** - Per-channel step sequencer. `SeqPattern` is part of a `ChannelProgram`, so a sequence is saved and loaded with its preset. `SeqRuntime` is the playback state that lives in the audio thread (`RtDspState`): the clock is counted in samples, so steps land sample-accurately and never depend on the UI. Generation happens in the UI (port of the sycore-refactor seq-gen); the engine only plays what it is given.
 P1-P8 autogenerative parameters for each step
+
+## Your samples, your responsibility
+
+**SY.CORE Z-16 does not check who owns the sounds you load.** SoundFonts (`.sf2`), `.e4b`, `.sfz`, `.wav`, `.flac` and `.z16` files are loaded by you, at your own responsibility:
+
+- **Load only material you have the right to use**: made by you, bought, or released under a license that covers your use.
+- **Sharing is a separate right.** Being allowed to play a SoundFont or a sample library does not mean you may redistribute it. Presets saved with *Collect Samples*, exported banks and `.z16` packs contain **copies of the samples**: before giving them to anyone, make sure the license allows it.
+- **Commercial music** made with third-party sounds follows the license of those sounds.
+
+The authors of SY.CORE Z-16 provide no license for third-party content and accept no liability for the content users load, export or share.
+
+## Trademarks and compatibility
+
+SY.CORE Z-16 is an independent product, not affiliated with, sponsored or endorsed by any other manufacturer. The import of `.e4b` banks is offered for compatibility with files that users already own. *E-mu*, *Emulator* and all other names cited to describe compatibility belong to their respective owners. *ASIO* is a trademark of Steinberg Media Technologies GmbH; *VST* is a trademark of Steinberg Media Technologies GmbH.
+
+The Steinberg ASIO SDK is not included in this repository. To build with `--features asio`, download it from [Steinberg](https://www.steinberg.net/asiosdk), accept its license, and unpack it in `src-tauri/vendor/asio_sdk`.
 
 ## Build & Run
 

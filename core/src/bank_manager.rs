@@ -1534,7 +1534,7 @@ fn rehydrate_program_samples_from(prog: &mut ChannelProgram, bases: &[&Path]) {
         if z.sample.is_some() || z.sample_path.is_empty() {
             continue;
         }
-        // Direct E-MU .e4b / SoundFont .sf2 sample reference (`<bank_path>#S<id>`)
+        // Direct .e4b / SoundFont .sf2 sample reference (`<bank_path>#S<id>`)
         if let Some((bank_str, sid_str)) = z.sample_path.rsplit_once("#S") {
             if let Ok(sid) = sid_str.parse::<u16>() {
                 if !e4b_cache.contains_key(bank_str) {
@@ -1742,10 +1742,10 @@ fn sanitize_filename(name: &str) -> String {
     }
 }
 
-// ==================== 4 FACTORY E-MU Z-PLANE SYNTH PRESETS ====================
+// ==================== 4 FACTORY MORPH FILTER SYNTH PRESETS ====================
 
 pub fn build_factory_presets() -> Vec<ChannelProgram> {
-    // 1. Z-Plane Acid Lead (demonstrates E-MU Cord-to-Cord modulation: MIDI A -> Coord 01)
+    // 1. Morph Acid Lead (demonstrates Cord-to-Cord modulation: MIDI A -> Coord 01)
     let mut acid_slots = [ModMatrixSlot::default(); MOD_SLOTS];
     acid_slots[0] = ModMatrixSlot {
         source: ModSource::Lfo1,
@@ -1799,7 +1799,7 @@ pub fn build_factory_presets() -> Vec<ChannelProgram> {
     };
 
     let acid_lead = ChannelProgram {
-        name: "Z-Plane Acid Lead".to_string(),
+        name: "Morph Acid Lead".to_string(),
         category: "Lead".to_string(),
         synth: SynthConfig {
             use_samples: false,

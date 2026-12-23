@@ -26,7 +26,7 @@ un host Rust, un'app Tauri diversa, un host C/C++ (JUCE, plugin wrapper) o l'hos
                                                         ▼
                          RtDspState (thread audio cpal) ── drain_commands()
                            ├─ VoicePool 128 voci, sharded su N DSP worker
-                           ├─ 16 canali: Z-Plane filter, insert FX, mix
+                           ├─ 16 canali: morph filter, insert FX, mix
                            ├─ Aux A (chorus/delay), Aux B (reverb)
                            └─ 8 bus stereo ──▶ buffer f32 interleaved ──▶ cpal ──▶ device
                                                         │

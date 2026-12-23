@@ -10,7 +10,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "SY.CORE Z-16 — 16-Channel Multitimbral Z-Plane Sampler & Synthesizer",
+        "title": "SY.CORE Z-16 — 16-Channel Multitimbral Morph Filter Sampler & Synthesizer",
         "width": 1200,
         "height": 800,
         "minWidth": 1180,

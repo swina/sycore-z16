@@ -547,7 +547,7 @@ pub enum ModDest {
     /// SLIDE (portamento) time, on the SLIDE knob's curve: +/-100 % moves the knob position over
     /// its whole range (0 ms .. 5 s), so a preset with SLIDE 0 can still glide through a cord.
     SlideTime,
-    /// E-MU Cord-to-Cord modulation: modulates the amount of Modulation Matrix Slot 01..16
+    /// Cord-to-Cord modulation: modulates the amount of Modulation Matrix Slot 01..16
     Coord01,
     Coord02,
     Coord03,
@@ -901,7 +901,7 @@ fn read_mod_source(source: ModSource, inp: &ModInputs<'_>) -> f32 {
     }
 }
 
-/// Two-pass E-MU PatchCord evaluation (zero allocations):
+/// Two-pass patch cord evaluation (zero allocations):
 /// Pass 1 resolves Cord-to-Cord modulators (`Coord01`..`Coord16`), e.g. `MIDI A -> Coord 01` modulating `01 LFO -> FilterCutoff`.
 /// Pass 2 applies each slot's effective amount to its target audio parameter.
 #[inline]

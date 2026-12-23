@@ -5,7 +5,7 @@
 //! tuning, attenuation, pan, sample offsets and loops), linked stereo samples merged into
 //! one stereo buffer. The SF2 articulation (volume / modulation envelopes, filter, the two
 //! LFOs, their routings and the SF2 default modulators) is translated into the engine's
-//! envelopes, Z-Plane filter, LFOs and Modulation Matrix, taken from the zone that plays
+//! envelopes, morph filter, LFOs and Modulation Matrix, taken from the zone that plays
 //! middle C: the engine has one articulation per program, SF2 one per zone.
 //! Output is a `ParsedE4bBank`, so the E4B bank browser, load-to-channel and merge-to-bank
 //! (with sample extraction) work unchanged. Samples are referenced as `<file>#S<id>`.

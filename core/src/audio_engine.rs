@@ -922,7 +922,7 @@ impl InsertFxProcessor {
                 (in_l * gl, in_r * gr)
             }
             InsertFxType::Bitcrush => {
-                // Vintage E-MU 12-bit / sample-rate reducer: p1 = Bit Depth, p2 = Downsample, p3 = Tone
+                // Vintage 12-bit / sample-rate reducer: p1 = Bit Depth, p2 = Downsample, p3 = Tone
                 let step = 1.0 + p2 * p2 * 26.0;
                 self.hold_count += 1.0;
                 if self.hold_count >= step {

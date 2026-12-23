@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>SY.CORE Z-16 — 16-Channel Multitimbral Z-Plane Sampler &amp; Synthesizer</title>
+<title>SY.CORE Z-16 — 16-Channel Multitimbral Morph Filter Sampler &amp; Synthesizer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Orbitron:wght@600;700;800&display=swap" rel="stylesheet" />
@@ -1432,7 +1432,7 @@ select:focus, input:focus { border-color: var(--amber); }
 .gen-an-readouts b { color: var(--phosphor); font-weight: 600; }
 .gen-an-readouts b.warn { color: #f87171; }
 .osc-voice-row select { width: 100%; font-size: 10px; padding: 2px 3px; }
-/* VOICE / SLIDE MODE / CURVE + SLIDE on one row under the Z-Plane graph */
+/* VOICE / SLIDE MODE / CURVE + SLIDE on one row under the filter graph */
 .slide-zone { display: grid; grid-template-columns: 1fr 1fr 1fr 1.6fr; gap: 6px; align-items: end; margin-top: 6px; }
 .slide-zone > .osc-voice-row { display: contents; }
 #view-voice.ctrl-mode-knobs .knob-zone.osc { row-gap: 2px; }
@@ -2462,7 +2462,7 @@ select:focus, input:focus { border-color: var(--amber); }
 </head>
 <body>
 <!-- SY.CORE Z-16 INTRO SPLASH SCREEN -->
-<div id="splash-screen" role="dialog" aria-modal="true" aria-label="SY.CORE Z-16 Hardware Z-Plane Sampler Welcome">
+<div id="splash-screen" role="dialog" aria-modal="true" aria-label="SY.CORE Z-16 Hardware Morph Filter Sampler Welcome">
   <div class="splash-bg">
     <img id="splash-bg-img" src="./sycore-splash-backdrop.jpg" alt="SY.CORE Z-16 matte black brushed aluminum studio rack synthesizer faceplate" referrerpolicy="no-referrer" />
     <div class="splash-scrim-h"></div>
@@ -2476,7 +2476,7 @@ select:focus, input:focus { border-color: var(--amber); }
     <div class="splash-screw br" aria-hidden="true"></div>
 
     <div class="splash-topbar">
-      <span>19&quot; 2U Studio Rack Z-Plane Sampler &amp; Synthesizer</span>
+      <span>19&quot; 2U Studio Rack Morph Filter Sampler &amp; Synthesizer</span>
       <div class="splash-topbar-right">
         <span id="splash-runtime-lbl">Native Rust cpal / midir</span>
         <span aria-hidden="true">&middot;</span>
@@ -2493,8 +2493,8 @@ select:focus, input:focus { border-color: var(--amber); }
             <span class="brand-a">Z-16</span>
           </h1>
           <p class="splash-desc">
-            A 16-channel multitimbral Z-Plane sampler and synthesizer with 128-voice polyphony,
-            16-slot cord-to-cord modulation matrix, E-MU .E4B / .SFZ bank management, and 8-bus multi-out audio routing.
+            A 16-channel multitimbral morph-filter sampler and synthesizer with 128-voice polyphony,
+            16-slot cord-to-cord modulation matrix, .E4B / .SFZ bank management, and 8-bus multi-out audio routing.
           </p>
         </div>
 
@@ -2505,7 +2505,7 @@ select:focus, input:focus { border-color: var(--amber); }
           </div>
           <div>
             <div class="splash-spec-k">ARCHITECTURE</div>
-            <div class="splash-spec-v">12-Pole Z-Plane Morph</div>
+            <div class="splash-spec-v">12-Pole Morph Filter</div>
           </div>
           <div>
             <div class="splash-spec-k">ROUTING &amp; BANKS</div>
@@ -2532,10 +2532,10 @@ select:focus, input:focus { border-color: var(--amber); }
 
       <div class="splash-right">
         <div class="splash-bezel">
-          <canvas id="splash-canvas" aria-label="Live Z-Plane morphing phosphor scope preview"></canvas>
+          <canvas id="splash-canvas" aria-label="Live filter morphing phosphor scope preview"></canvas>
           <div class="splash-scanlines"></div>
           <div class="splash-hud-top">
-            <span>Z-PLANE MORPH SCOPE</span>
+            <span>MORPH FILTER SCOPE</span>
             <span style="color:var(--phosphor);">12-POLE BIQUAD</span>
           </div>
           <div class="splash-hud-bot">
@@ -2672,7 +2672,7 @@ select:focus, input:focus { border-color: var(--amber); }
               </div>
               <button id="btn-oled-fav" class="oled-fav-btn" title="Add to favorites">&#9734;</button>
               <button id="btn-oled-open-loader" class="oled-title-btn" title="Click to browse Presets, .E4B Banks, .SFZ, or .WAV folders">
-                <div id="oled-preset-title" class="oled-title">01 Z-PLANE ACID LEAD</div>
+                <div id="oled-preset-title" class="oled-title">01 MORPH ACID LEAD</div>
                 <div class="oled-subline">
                   <span>BANK: <b id="oled-bank">FACTORY BANK</b></span>
                   <span>BUS: <b id="oled-bus">OUT 1/2</b></span>
@@ -2779,10 +2779,10 @@ select:focus, input:focus { border-color: var(--amber); }
 
             <div class="push-unit">
               <div class="round-btn-pair">
-                <button id="btn-flt-a-cyc" class="hw-round" title="Cycle Z-Plane Frame A Model">
+                <button id="btn-flt-a-cyc" class="hw-round" title="Cycle Filter Frame A Model">
                   <svg viewBox="0 0 24 24"><path d="M3 15c3-8 6-8 9 0s6 8 9 0" /></svg>
                 </button>
-                <button id="btn-flt-b-cyc" class="hw-round" title="Cycle Z-Plane Frame B Model">
+                <button id="btn-flt-b-cyc" class="hw-round" title="Cycle Filter Frame B Model">
                   <svg viewBox="0 0 24 24"><path d="M3 9h8v8h10" /></svg>
                 </button>
               </div>
@@ -2812,7 +2812,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
           <div class="rail-group">
             <div class="toggle-unit">
-              <button id="btn-tog-poles" class="hw-toggle" title="Toggle 24dB (12-Pole) / 12dB (6-Pole) Z-Plane Filter">
+              <button id="btn-tog-poles" class="hw-toggle" title="Toggle 24dB (12-Pole) / 12dB (6-Pole) Morph Filter">
                 <div class="hw-toggle-nut"></div>
                 <div class="hw-toggle-bat"></div>
               </button>
@@ -2890,7 +2890,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
           <div class="panel-box">
             <div class="panel-head">
-              <span class="panel-title">Z-PLANE MORPHABLE FILTER (6 / 12-POLE)</span>
+              <span class="panel-title">MORPH FILTER (6 / 12-POLE)</span>
               <div style="display:flex;gap:6px;align-items:center;">
                 <button id="btn-flt-enable" class="hw-btn active" style="padding:2px 8px;">ACTIVE</button>
                 <select id="sel-flt-poles" style="font-size:10px;">
@@ -2961,7 +2961,7 @@ select:focus, input:focus { border-color: var(--amber); }
           <div class="fx-chain-nodes">
             <span class="fx-node">OSC / SAMPLER</span>
             <span class="fx-arrow">&rarr;</span>
-            <span class="fx-node">Z-PLANE</span>
+            <span class="fx-node">MORPH FILTER</span>
             <span class="fx-arrow">&rarr;</span>
             <span id="fx-chain-slot1" class="fx-node lit-p">FX 1: DRIVE</span>
             <span class="fx-arrow">&rarr;</span>
@@ -2972,7 +2972,7 @@ select:focus, input:focus { border-color: var(--amber); }
             <span id="fx-chain-sends" class="fx-node lit">MASTER FX1 18% / FX2 14%</span>
           </div>
           <div style="display:flex;align-items:center;gap:8px;">
-            <span id="fx-chain-target" style="color:var(--amber-bright);">CH 01 &middot; Z-PLANE ACID LEAD</span>
+            <span id="fx-chain-target" style="color:var(--amber-bright);">CH 01 &middot; MORPH ACID LEAD</span>
             <div class="ctrl-style-switch" data-ctrl-switch="fx" title="Switch Preset FX controls between Rotary Knobs and Sliders">
               <button type="button" class="ctrl-style-btn" data-ctrl-mode="knobs">KNOBS</button>
               <button type="button" class="ctrl-style-btn active" data-ctrl-mode="sliders">SLIDERS</button>
@@ -3769,10 +3769,10 @@ select:focus, input:focus { border-color: var(--amber); }
       <!-- ==================== VIEW 9: PARAMETRIC PRESET GENERATOR ==================== -->
       <section id="view-gen" class="page-view">
         <div class="gen-layout">
-          <!-- LEFT: CATEGORY, MOOD, EVOLVING & Z-PLANE DNA -->
+          <!-- LEFT: CATEGORY, MOOD, EVOLVING & FILTER DNA -->
           <div class="panel-box" style="justify-content:space-between;">
             <div class="panel-head">
-              <span class="panel-title">Z-PLANE PRESET GENERATOR — TARGET: <span id="gen-target-ch" style="color:var(--phosphor);">CH 01</span></span>
+              <span class="panel-title">PRESET GENERATOR — TARGET: <span id="gen-target-ch" style="color:var(--phosphor);">CH 01</span></span>
               <button id="btn-gen-surprise" class="hw-btn" style="padding:2px 8px;">RANDOMIZE DNA</button>
             </div>
 
@@ -3788,7 +3788,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
             <div class="param-grid-2">
               <div class="param-row">
-                <div class="param-label"><span>Z-PLANE MORPH FOCUS</span></div>
+                <div class="param-label"><span>MORPH FOCUS</span></div>
                 <select id="sel-gen-zplane">
                   <option value="auto">Auto (Category + Mood)</option>
                   <option value="analog">Analog LP24 &rarr; Peak Tilt</option>
@@ -3799,8 +3799,8 @@ select:focus, input:focus { border-color: var(--amber); }
                   <option value="air">HP24 Air &rarr; Classic LP12</option>
                   <option value="virus_hypersaw">Virus TI: Hypersaw + Cord Matrix</option>
                   <option value="virus_acid">Virus TI: 303 Acid + Phaser Sweep</option>
-                  <option value="emu_vocal">E-MU X3: Vocal Formant Cord Morph</option>
-                  <option value="emu_comb">E-MU X3: Metallic Comb + S&H Matrix</option>
+                  <option value="emu_vocal">Vocal Morph + Cords</option>
+                  <option value="emu_comb">Metallic Comb + S&H Matrix</option>
                 </select>
               </div>
               <div class="param-row">
@@ -3858,7 +3858,7 @@ select:focus, input:focus { border-color: var(--amber); }
               </div>
               <div class="gen-meta-grid">
                 <span>OSC: <b id="gen-meta-osc">—</b></span>
-                <span>Z-PLANE: <b id="gen-meta-flt">—</b></span>
+                <span>MORPH FILTER: <b id="gen-meta-flt">—</b></span>
                 <span>ENV1 (AMP): <b id="gen-meta-env">—</b></span>
                 <span>MOD CORDS: <b id="gen-meta-mod">—</b></span>
               </div>
@@ -3867,7 +3867,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
             <div class="gen-analyzer">
               <div class="param-label" style="align-items:center;">
-                <span title="One note rendered offline through the whole preset (oscillator / samples, Z-Plane filter, envelopes, insert FX, AMP, LIMITER), left and right analysed apart, in its sustained part. Amber ticks: the harmonics of the note (peaks on them are musical; strong peaks between them are inharmonic / metallic). Indicative, not a measuring instrument.">SPECTRUM &amp; HARMONICS <span id="gen-an-note" style="color:var(--text-2);"></span></span>
+                <span title="One note rendered offline through the whole preset (oscillator / samples, morph filter, envelopes, insert FX, AMP, LIMITER), left and right analysed apart, in its sustained part. Amber ticks: the harmonics of the note (peaks on them are musical; strong peaks between them are inharmonic / metallic). Indicative, not a measuring instrument.">SPECTRUM &amp; HARMONICS <span id="gen-an-note" style="color:var(--text-2);"></span></span>
                 <span style="display:flex;gap:4px;align-items:center;">
                   <select id="sel-gen-an-note" title="Note analysed">
                     <option value="36">C2</option><option value="48" selected>C3</option><option value="60">C4</option><option value="72">C5</option>
@@ -3906,11 +3906,11 @@ select:focus, input:focus { border-color: var(--amber); }
   </div>
 </div>
 
-<!-- MODAL: E-MU .E4B BANK BROWSER -->
+<!-- MODAL: .E4B BANK BROWSER -->
 <div id="modal-e4b" class="modal-backdrop">
   <div class="modal-card" style="width:720px;">
     <div class="modal-head">
-      <span id="modal-e4b-title" class="modal-title">E-MU .E4B BANK BROWSER</span>
+      <span id="modal-e4b-title" class="modal-title">.E4B BANK BROWSER</span>
       <button id="btn-close-e4b" class="hw-btn" style="padding:3px 9px;">CLOSE</button>
     </div>
     <div class="modal-body">
@@ -4108,7 +4108,7 @@ select:focus, input:focus { border-color: var(--amber); }
       </div>
       <div class="param-row">
         <div class="param-label"><span>PRESET / FILE NAME</span></div>
-        <input id="inp-save-name" type="text" value="Z-Plane Acid Lead" />
+        <input id="inp-save-name" type="text" value="Morph Acid Lead" />
       </div>
       <label class="mono" style="font-size:10px;display:flex;align-items:center;gap:6px;cursor:pointer;">
         <input id="chk-save-collect" type="checkbox" checked />
@@ -4137,7 +4137,7 @@ select:focus, input:focus { border-color: var(--amber); }
   // These open a file dialog and then read the file, which can take seconds: the busy box stays on
   // from the click to the result (or the cancel), so the wait doesn't look like a failure.
   const READING_CMDS = {
-    e4b_open_bank_dialog: 'E-MU .E4B BANK',
+    e4b_open_bank_dialog: '.E4B BANK',
     sf2_open_bank_dialog: 'SOUNDFONT .SF2',
     channel_load_sfz_dialog: 'SFZ FILE',
     channel_load_wav_folder_dialog: 'WAV FOLDER',
@@ -4644,7 +4644,7 @@ select:focus, input:focus { border-color: var(--amber); }
     };
     const factory = [
       {
-        name: 'Z-Plane Acid Lead', category: 'Lead',
+        name: 'Morph Acid Lead', category: 'Lead',
         synth: { use_samples: false, waveform: 'Saw', sub_level: 0.32, noise_level: 0.04, detune_cents: 14, fm_amount: 0, fm_ratio: 2 },
         filter: { enabled: true, frame_a: 'Lp24Resonant', frame_b: 'PhaserNotch', morph: -0.55, cutoff_hz: 920, resonance: 0.62, drive: 0.48, poles: 12 },
         env1: { delay_ms: 0, attack_ms: 2, hold_ms: 0, decay_ms: 280, sustain: 0.78, release_ms: 190 },
@@ -7848,7 +7848,7 @@ select:focus, input:focus { border-color: var(--amber); }
     ctx.stroke();
   }
 
-  // ==================== Z-PLANE SPECTRAL GRAPH ====================
+  // ==================== FILTER SPECTRAL GRAPH ====================
   function evalFilterShape(model, freqHz, cutoff, res) {
     const ratio = freqHz / Math.max(25, cutoff);
     const shift = Math.max(0.2, Math.min(4.2, cutoff / 1600));
@@ -8193,7 +8193,7 @@ select:focus, input:focus { border-color: var(--amber); }
     if (IS_TAURI) invoke('bus_set_config', { config: rackState.bus_config });
   }
 
-  // ==================== MODALS, BANK MANAGER & E-MU .E4B IMPORTER ====================
+  // ==================== MODALS, BANK MANAGER & .E4B IMPORTER ====================
   function escapeHtml(s) {
     return String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -8903,7 +8903,7 @@ select:focus, input:focus { border-color: var(--amber); }
   function openE4bBrowserModal(summary) {
     browserE4bBank = summary;
     const isSf2 = /\.sf2$/i.test(summary.file_path || '');
-    document.getElementById('modal-e4b-title').textContent = isSf2 ? `SOUNDFONT .SF2 — ${summary.bank_name}` : `E-MU .E4B BANK — ${summary.bank_name}`;
+    document.getElementById('modal-e4b-title').textContent = isSf2 ? `SOUNDFONT .SF2 — ${summary.bank_name}` : `.E4B BANK — ${summary.bank_name}`;
     const chunksInfo = summary.detected_chunks ? `  |  CHUNKS: ${summary.detected_chunks}` : '';
     document.getElementById('modal-e4b-meta').textContent =
       `FILE: ${summary.file_path}  |  ${summary.presets.length} PRESETS  |  ${summary.sample_count} EXTRACTED PCM SAMPLES${chunksInfo}`;
@@ -10469,7 +10469,7 @@ select:focus, input:focus { border-color: var(--amber); }
       openSaveModal('bank');
     });
 
-    // Modal: E-MU .E4B Bank Browser + Merge to Bank
+    // Modal: .E4B Bank Browser + Merge to Bank
     document.getElementById('btn-close-e4b').addEventListener('click', () => document.getElementById('modal-e4b').classList.remove('open'));
     document.getElementById('btn-e4b-done').addEventListener('click', () => document.getElementById('modal-e4b').classList.remove('open'));
     document.getElementById('btn-e4b-sel-all').addEventListener('click', () => {
@@ -12212,7 +12212,7 @@ select:focus, input:focus { border-color: var(--amber); }
     });
   }
 
-  // ==================== PARAMETRIC Z-PLANE PRESET GENERATOR ====================
+  // ==================== PARAMETRIC PRESET GENERATOR ====================
   const GEN_CATEGORIES = [
     'Pad', 'Lead', 'Bass', 'Keys', 'Electric Piano', 'Piano',
     'Pluck', 'Drone', 'Arp/Seq', 'Brass', 'Choir', 'Strings',
@@ -12228,7 +12228,7 @@ select:focus, input:focus { border-color: var(--amber); }
     Aggressive: ['Iron', 'Voltage', 'Raptor', 'Overdrive', 'Titan', 'Serrated'],
     Ethereal: ['Celestial', 'Nebula', 'Phaedra', 'Astral', 'Mirage', 'Aether'],
     Acid: ['Resonant', 'Cobra', 'Venom', 'TB-Morph', 'Caustic', 'Squeltch'],
-    Vintage: ['Prophet', 'Emulator', 'E-MU 94', 'Tape', 'Juno', 'Heritage'],
+    Vintage: ['Oracle', 'Retro', 'Retro 94', 'Tape', 'Halo', 'Heritage'],
     Cyber: ['Vector', 'Chrome', 'Neon', 'Matrix', 'Quantum', 'Hyper'],
     Hypnotic: ['Spiral', 'Trance', 'Pendulum', 'Orbit', 'Mirage', 'Pulse'],
   };
@@ -12351,7 +12351,7 @@ select:focus, input:focus { border-color: var(--amber); }
       // integer ratios = harmonic spectra; inharmonic ratios only for metallic / FX
       : pick(cat === 'Metallic' || cat === 'FX/Atmos' ? [1.41, 2.75, 3.5, 5.25, 7.0] : [1.0, 2.0, 2.0, 3.0]);
 
-    // 2. Z-Plane Filter Frames A -> B
+    // 2. Morph Filter Frames A -> B
     let frame_a = 'Lp24Resonant';
     let frame_b = 'PeakTilt';
     if (genState.zplane === 'analog') {
@@ -12513,7 +12513,7 @@ select:focus, input:focus { border-color: var(--amber); }
       key_sync: false,
     };
 
-    // 5. 16-Slot Modulation Matrix (with E-MU Cord-to-Cord MIDI A-H & K/L Sends!)
+    // 5. 16-Slot Modulation Matrix (with Cord-to-Cord MIDI A-H & K/L Sends!)
     const mod_matrix = Array.from({ length: MOD_SLOT_COUNT }, () => ({ source: 'Off', amount: 0, dest: 'Off' }));
     const autoCords = document.getElementById('chk-gen-cords').checked;
     const primaryTarget = isEP
@@ -12586,7 +12586,7 @@ select:focus, input:focus { border-color: var(--amber); }
       mod_matrix[4] = { source: 'Lfo2', amount: 0.0, dest: 'Pitch' };
       mod_matrix[5] = { source: 'ModWheel', amount: zp === 'emu_comb' ? 0.45 : 0.14, dest: zp === 'emu_comb' ? 'Coord01' : 'Coord05' };
 
-      // C07: Aftertouch intensifica il morphing Z-Plane (Coord01)
+      // C07: Aftertouch intensifica il morphing del filtro (Coord01)
       mod_matrix[6] = { source: 'Aftertouch', amount: 0.45, dest: 'Coord01' };
 
       // C08: Env3 -> FM Amount (attacco metallico Virus TI) o FilterCutoff
@@ -12613,7 +12613,7 @@ select:focus, input:focus { border-color: var(--amber); }
       }
 
     } else {
-      // C01: LFO 1 -> Primary Z-Plane Target (base depth scaled by Evolving)
+      // C01: LFO 1 -> Primary Filter Target (base depth scaled by Evolving)
       mod_matrix[0] = { source: 'Lfo1', amount: Number(clamp(0.12 + evo * 0.62, 0.08, 0.85).toFixed(2)), dest: primaryTarget };
       // C02: MIDI A -> Coord 01 (Cord-to-Cord depth control!)
       if (autoCords) {
@@ -12720,7 +12720,7 @@ select:focus, input:focus { border-color: var(--amber); }
       slot2: mkGenSlot(fx2Type, evo),
     };
 
-    const name = `${pick(GEN_NAME_ADJS[mood] || ['Z-Plane'])} ${pick(GEN_NAME_NOUNS[cat] || [cat])}`;
+    const name = `${pick(GEN_NAME_ADJS[mood] || ['Morph'])} ${pick(GEN_NAME_NOUNS[cat] || [cat])}`;
 
     const generated = {
       name,
@@ -12811,7 +12811,7 @@ select:focus, input:focus { border-color: var(--amber); }
       m[2] = { source: 'Env2', amount: r2(rand(0.4, 0.7)), dest: 'FilterCutoff' };
       m[3] = { source: 'Velocity', amount: 0.25, dest: 'FilterCutoff' };
       const nouns = { tone: ['Kick', 'Tom', 'Conga', 'Sub Kick'], noise: ['Hat', 'Shaker', 'Snare', 'Clap'], metal: ['Cowbell', 'Rim', 'Clave', 'Zap'] }[kind];
-      generated.name = `${pick(GEN_NAME_ADJS[mood] || ['Z-Plane'])} ${pick(nouns)}`;
+      generated.name = `${pick(GEN_NAME_ADJS[mood] || ['Morph'])} ${pick(nouns)}`;
     }
 
     // the DEFAULT PRESET FX template (TEMPLATES...) replaces the generated FX and FX controllers
@@ -13209,7 +13209,7 @@ select:focus, input:focus { border-color: var(--amber); }
   const SPLASH_SKIP_KEY = 'sycore_z16_skip_splash';
   const SPLASH_STAGES = [
     '128-Voice Polyphonic Core',
-    '12-Pole Z-Plane Morph Bank',
+    '12-Pole Morph Filter Bank',
     '16-Slot Cord Mod Matrix',
     '8-Bus Multi-Out Mixer',
     'Bank & E4B / MIDI Router Ready',
@@ -13300,7 +13300,7 @@ select:focus, input:focus { border-color: var(--amber); }
         ctx.beginPath(); ctx.moveTo(x, midY - 3); ctx.lineTo(x, midY + 3); ctx.stroke();
       }
 
-      // Secondary cyan Z-Plane morph spectral formant curve
+      // Secondary cyan morph spectral formant curve
       const morphT = 0.5 + 0.5 * Math.sin(phase * 0.55);
       ctx.save();
       ctx.shadowColor = 'rgba(20, 241, 178, 0.55)';

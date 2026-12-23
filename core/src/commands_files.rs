@@ -359,7 +359,7 @@ fn run(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> Result<Opt
         }
         "e4b_open_bank_dialog" | "sf2_open_bank_dialog" => {
             let parsed = if cmd == "e4b_open_bank_dialog" {
-                e4b_importer::parse_e4b_bank(&picked!(pick(query("E-MU E4 Bank (.e4b)", &["e4b", "e4"]))))?
+                e4b_importer::parse_e4b_bank(&picked!(pick(query("E4B Bank (.e4b)", &["e4b", "e4"]))))?
             } else {
                 sf2_importer::parse_sf2_bank(&picked!(pick(query("SoundFont 2 (.sf2)", &["sf2"]))))?
             };

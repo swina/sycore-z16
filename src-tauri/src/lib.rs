@@ -1155,7 +1155,7 @@ async fn channel_load_wav_folder_dialog(
     }))
 }
 
-// ==================== E-MU .E4B BANK IMPORTER COMMANDS ====================
+// ==================== .E4B BANK IMPORTER COMMANDS ====================
 
 #[tauri::command]
 async fn e4b_open_bank_dialog(
@@ -1167,7 +1167,7 @@ async fn e4b_open_bank_dialog(
         app_clone
             .dialog()
             .file()
-            .add_filter("E-MU E4 Bank (.e4b)", &["e4b", "E4B", "e4", "E4"])
+            .add_filter("E4B Bank (.e4b)", &["e4b", "E4B", "e4", "E4"])
             .blocking_pick_file()
     })
     .await
