@@ -11,3 +11,5 @@ plugin/target/
 # Steinberg ASIO SDK: local builds only, never in the repository
 src-tauri/vendor/asio_sdk/
 docs/ASIO-SDK*.zip
+# Third-party sounds: tests use it if present
+docs/*.sf2
