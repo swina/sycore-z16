@@ -3133,6 +3133,10 @@ select:focus, input:focus { border-color: var(--amber); }
               <div class="param-row"><div class="param-label"><span id="lbl-ifx-p2-0">TONE</span><b id="val-ifx-p2-0">68%</b></div><input id="rng-ifx-p2-0" class="param-slider cyan" type="range" min="0" max="1" step="0.01" value="0.68" /></div>
               <div class="param-row"><div class="param-label"><span id="lbl-ifx-p3-0">OUTPUT TRIM</span><b id="val-ifx-p3-0">55%</b></div><input id="rng-ifx-p3-0" class="param-slider" type="range" min="0" max="1" step="0.01" value="0.55" /></div>
             </div>
+            <div id="row-ifx-gr-0" class="fx-send-meter-wrap" style="display:none;">
+              <div class="param-label"><span>GAIN REDUCTION</span><b id="val-ifx-gr-0" style="color:var(--phosphor);">0.0 dB</b></div>
+              <div class="fx-send-meter-track"><div id="bar-ifx-gr-0" class="fx-send-meter-fill gr" style="width:0%;"></div></div>
+            </div>
             <div style="margin-top:auto;display:flex;flex-direction:column;gap:4px;">
               <div class="param-label"><span>FX 1 MIX CONTROLLER (MIDI A&ndash;P)</span><span id="badge-ifx-cord-0" class="fx-cord-badge">UNASSIGNED</span></div>
               <div class="fx-mod-row">
@@ -3156,6 +3160,10 @@ select:focus, input:focus { border-color: var(--amber); }
               <div class="param-row"><div class="param-label"><span id="lbl-ifx-p1-1">TIME</span><b id="val-ifx-p1-1">310 ms</b></div><input id="rng-ifx-p1-1" class="param-slider" type="range" min="0" max="1" step="0.01" value="0.36" /></div>
               <div class="param-row"><div class="param-label"><span id="lbl-ifx-p2-1">FEEDBACK</span><b id="val-ifx-p2-1">36%</b></div><input id="rng-ifx-p2-1" class="param-slider cyan" type="range" min="0" max="1" step="0.01" value="0.40" /></div>
               <div class="param-row"><div class="param-label"><span id="lbl-ifx-p3-1">TONE</span><b id="val-ifx-p3-1">62%</b></div><input id="rng-ifx-p3-1" class="param-slider" type="range" min="0" max="1" step="0.01" value="0.62" /></div>
+            </div>
+            <div id="row-ifx-gr-1" class="fx-send-meter-wrap" style="display:none;">
+              <div class="param-label"><span>GAIN REDUCTION</span><b id="val-ifx-gr-1" style="color:var(--phosphor);">0.0 dB</b></div>
+              <div class="fx-send-meter-track"><div id="bar-ifx-gr-1" class="fx-send-meter-fill gr" style="width:0%;"></div></div>
             </div>
             <div style="margin-top:auto;display:flex;flex-direction:column;gap:4px;">
               <div class="param-label"><span>FX 2 MIX CONTROLLER (MIDI A&ndash;P)</span><span id="badge-ifx-cord-1" class="fx-cord-badge">UNASSIGNED</span></div>
@@ -4589,6 +4597,13 @@ select:focus, input:focus { border-color: var(--amber); }
       p1: ['DRIVE', (v) => `${Math.round(v * 100)}%`],
       p2: ['TONE', (v) => `${Math.round(v * 100)}%`],
       p3: ['OUTPUT TRIM', (v) => `${Math.round((0.35 + v * 1.15) * 100)}%`],
+    },
+    Compressor: {
+      label: 'Compressor (4:1, auto make-up)', short: 'COMP',
+      defaults: { mix: 1.0, param1: 0.45, param2: 0.70, param3: 0.45 },
+      p1: ['AMOUNT', (v) => `${Math.round(v * 100)}%`],
+      p2: ['ATTACK', (v) => { const ms = 0.1 * Math.pow(500, v); return `${ms.toFixed(ms < 10 ? 1 : 0)} ms`; }],
+      p3: ['RELEASE', (v) => `${Math.round(40 * Math.pow(20, v))} ms`],
     },
     EqTilt: {
       label: '3-Band Tilt EQ', short: 'EQ TILT',
@@ -7936,6 +7951,7 @@ select:focus, input:focus { border-color: var(--amber); }
     // Per-Preset Insert FX Slots (Slot 1 & Slot 2)
     [fx.slot1, fx.slot2].forEach((slot, idx) => {
       const spec = INSERT_FX_SPECS[slot.fx_type] || INSERT_FX_SPECS.Off;
+      document.getElementById(`row-ifx-gr-${idx}`).style.display = slot.fx_type === 'Compressor' ? '' : 'none';
       const isLive = slot.enabled && slot.fx_type !== 'Off';
       const card = document.getElementById(`ifx-card-${idx}`);
       card.classList.toggle('bypassed', !isLive);
@@ -9441,6 +9457,12 @@ select:focus, input:focus { border-color: var(--amber); }
     }
 
     // Main OLED Meter (tracks Bus 0 MAIN 1/2 OR selected channel peak)
+    if (activePage === 'fx' && f.insert_gr_db) {
+      f.insert_gr_db[selectedCh].forEach((gr, k) => {
+        document.getElementById(`bar-ifx-gr-${k}`).style.width = `${Math.min(100, Math.round((gr / 24) * 100))}%`;
+        document.getElementById(`val-ifx-gr-${k}`).textContent = `${gr > 0.05 ? '-' : ''}${gr.toFixed(1)} dB`;
+      });
+    }
     if (activePage === 'fx' && f.channel_gr_db) {
       const gr = f.channel_gr_db[selectedCh] || 0;
       const grBar = document.getElementById('bar-fx-gr');

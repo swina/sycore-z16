@@ -86,6 +86,8 @@ pub struct SharedTelemetry {
     pub ch_peaks: [AtomicU32; NUM_CHANNELS],
     /// Preset LIMITER gain reduction per channel, hundredths of a dB
     pub ch_gr: [AtomicU32; NUM_CHANNELS],
+    /// Compressor gain reduction of insert FX 1 and 2 per channel, hundredths of a dB
+    pub ch_insert_gr: [[AtomicU32; 2]; NUM_CHANNELS],
     pub ch_activity: [AtomicU32; NUM_CHANNELS],
     pub ch_preset_idx: [AtomicU32; NUM_CHANNELS],
     pub pc_revision: AtomicU64,
@@ -161,6 +163,7 @@ impl SharedTelemetry {
             active_hw_channels: AtomicU16::new(2),
             ch_peaks: std::array::from_fn(|_| AtomicU32::new(0)),
             ch_gr: std::array::from_fn(|_| AtomicU32::new(0)),
+            ch_insert_gr: std::array::from_fn(|_| std::array::from_fn(|_| AtomicU32::new(0))),
             ch_activity: std::array::from_fn(|_| AtomicU32::new(0)),
             ch_preset_idx: std::array::from_fn(|i| AtomicU32::new(i as u32)),
             pc_revision: AtomicU64::new(0),
@@ -278,6 +281,7 @@ impl SharedTelemetry {
             active_channels: self.active_hw_channels.load(Ordering::Relaxed),
             channel_peaks,
             channel_gr_db: std::array::from_fn(|i| self.ch_gr[i].load(Ordering::Relaxed) as f32 / 100.0),
+            insert_gr_db: std::array::from_fn(|i| std::array::from_fn(|k| self.ch_insert_gr[i][k].load(Ordering::Relaxed) as f32 / 100.0)),
             channel_activity,
             channel_preset_indices,
             pc_revision: self.pc_revision.load(Ordering::Relaxed),
@@ -353,6 +357,8 @@ pub struct TelemetryFrame {
     pub channel_peaks: [f32; NUM_CHANNELS],
     /// Preset LIMITER gain reduction, dB (>= 0)
     pub channel_gr_db: [f32; NUM_CHANNELS],
+    /// Compressor gain reduction of insert FX 1 and 2, dB (>= 0)
+    pub insert_gr_db: [[f32; 2]; NUM_CHANNELS],
     pub channel_activity: [f32; NUM_CHANNELS],
     pub channel_preset_indices: [u32; NUM_CHANNELS],
     pub pc_revision: u64,
@@ -698,6 +704,58 @@ impl AuxReverb {
 
 // ==================== PER-PRESET INSERT FX PROCESSOR (ZERO RT ALLOC) ====================
 
+/// Stereo-linked compressor of the insert FX: 4:1, soft knee, automatic make-up.
+struct Compressor {
+    /// Gain reduction now, dB (>= 0)
+    gr_db: f32,
+    /// Highest gain reduction since the last `take_gr` (meter)
+    peak_gr_db: f32,
+    /// ATTACK / RELEASE knobs the coefficients below were computed for
+    times: (f32, f32),
+    attack: f32,
+    release: f32,
+}
+
+impl Compressor {
+    /// Threshold at AMOUNT 100 %
+    const MAX_THRESHOLD_DB: f32 = 36.0;
+    const KNEE_DB: f32 = 6.0;
+    /// 1 - 1 / ratio
+    const SLOPE: f32 = 0.75;
+
+    fn new() -> Self {
+        Self { gr_db: 0.0, peak_gr_db: 0.0, times: (-1.0, -1.0), attack: 1.0, release: 1.0 }
+    }
+
+    /// Gain to apply to a frame whose louder side is `peak`. `amount` lowers the threshold from 0 to
+    /// -36 dBFS and gives back half of what a full-scale sound loses, so at 0 nothing changes.
+    #[inline]
+    fn gain(&mut self, peak: f32, amount: f32, attack: f32, release: f32, sr: f32) -> f32 {
+        if self.times != (attack, release) {
+            self.times = (attack, release);
+            let coef = |ms: f32| 1.0 - (-1000.0 / (ms * sr)).exp();
+            self.attack = coef(0.1 * 500.0f32.powf(attack)); // 0.1 .. 50 ms
+            self.release = coef(40.0 * 20.0f32.powf(release)); // 40 .. 800 ms
+        }
+        let depth = amount * Self::MAX_THRESHOLD_DB;
+        // the first quarter of AMOUNT fades the compressor in
+        let fade = (amount * 4.0).min(1.0);
+        let (knee, slope) = (Self::KNEE_DB * fade, Self::SLOPE * fade);
+        let level = if peak.is_finite() { 20.0 * peak.max(1e-6).log10() } else { 0.0 };
+        let over = level + depth;
+        let target = if 2.0 * over <= -knee {
+            0.0
+        } else if 2.0 * over < knee {
+            slope * (over + knee * 0.5).powi(2) / (2.0 * knee)
+        } else {
+            slope * over
+        };
+        self.gr_db += (target - self.gr_db) * if target > self.gr_db { self.attack } else { self.release };
+        self.peak_gr_db = self.peak_gr_db.max(self.gr_db);
+        crate::voice_engine::db_to_gain(0.5 * slope * depth - self.gr_db)
+    }
+}
+
 pub(crate) struct InsertFxProcessor {
     buf_l: Vec<f32>,
     buf_r: Vec<f32>,
@@ -714,6 +772,7 @@ pub(crate) struct InsertFxProcessor {
     hold_l: f32,
     hold_r: f32,
     hold_count: f32,
+    comp: Compressor,
 }
 
 impl InsertFxProcessor {
@@ -735,7 +794,13 @@ impl InsertFxProcessor {
             hold_l: 0.0,
             hold_r: 0.0,
             hold_count: 0.0,
+            comp: Compressor::new(),
         }
+    }
+
+    /// Highest gain reduction of the Compressor since the last call, dB.
+    fn take_gr(&mut self) -> f32 {
+        std::mem::take(&mut self.comp.peak_gr_db)
     }
 
     #[inline]
@@ -750,6 +815,7 @@ impl InsertFxProcessor {
         self.hp_r = 0.0;
         self.hold_l = 0.0;
         self.hold_r = 0.0;
+        self.comp.gr_db = 0.0;
     }
 
     #[inline]
@@ -920,6 +986,11 @@ impl InsertFxProcessor {
                 let gl = 1.0 - p2 * (1.0 - l_mod);
                 let gr = 1.0 - p2 * (1.0 - r_mod);
                 (in_l * gl, in_r * gr)
+            }
+            InsertFxType::Compressor => {
+                // p1 = Amount, p2 = Attack, p3 = Release
+                let g = self.comp.gain(in_l.abs().max(in_r.abs()), p1, p2, p3, sr);
+                (in_l * g, in_r * g)
             }
             InsertFxType::Bitcrush => {
                 // Vintage 12-bit / sample-rate reducer: p1 = Bit Depth, p2 = Downsample, p3 = Tone
@@ -2531,6 +2602,10 @@ impl RtDspState {
             let gr_now = (-20.0 * self.limiters[c].take_min_gain().max(1e-6).log10() * 100.0) as u32;
             let gr_prev = self.telemetry.ch_gr[c].load(Ordering::Relaxed);
             self.telemetry.ch_gr[c].store(gr_now.max((gr_prev * 8) / 10), Ordering::Relaxed);
+            for (k, gr) in [self.insert_fx1[c].take_gr(), self.insert_fx2[c].take_gr()].into_iter().enumerate() {
+                let slot = &self.telemetry.ch_insert_gr[c][k];
+                slot.store(((gr * 100.0) as u32).max(slot.load(Ordering::Relaxed) * 8 / 10), Ordering::Relaxed);
+            }
             let prev = self.telemetry.ch_peaks[c].load(Ordering::Relaxed);
             let cur = (ch_peaks[c].min(1.0) * 10000.0) as u32;
             let smoothed = cur.max((prev * 7) / 10);
@@ -2795,5 +2870,70 @@ mod fingerprint_tests {
         println!("render fingerprint: {:x}", one.0);
         assert!(one.1 > 0.01, "silent");
         assert_eq!(one, three);
+    }
+}
+
+#[cfg(test)]
+mod compressor_tests {
+    use super::*;
+
+    const SR: f32 = 48000.0;
+
+    fn slot(amount: f32, attack: f32, release: f32, mix: f32) -> InsertFxSlot {
+        InsertFxSlot { fx_type: InsertFxType::Compressor, enabled: true, mix, param1: amount, param2: attack, param3: release }
+    }
+
+    /// Peak of the output's last 100 ms for a second of a 220 Hz sine at `db`.
+    fn level_out(s: &InsertFxSlot, db: f32) -> f32 {
+        let mut fx = InsertFxProcessor::new(SR);
+        let a = crate::voice_engine::db_to_gain(db);
+        let mut peak = 0.0f32;
+        for i in 0..48000 {
+            let x = a * (i as f32 * 220.0 * TAU_F32 / SR).sin();
+            let (l, r) = fx.process(x, x * 0.5, s, 0.0, 0.0, SR);
+            assert!(l.is_finite() && (r - l * 0.5).abs() < 1e-6, "the stereo image moved");
+            if i > 43200 {
+                peak = peak.max(l.abs());
+            }
+        }
+        20.0 * peak.log10()
+    }
+
+    #[test]
+    fn it_narrows_the_dynamics() {
+        for db in [6.0, -1.0, -12.0, -40.0] {
+            assert!((level_out(&slot(0.0, 0.3, 0.5, 1.0), db) - db).abs() < 0.05, "amount 0 changes {db} dB");
+        }
+        let s = slot(0.7, 0.3, 0.5, 1.0);
+        let (loud, soft) = (level_out(&s, -3.0), level_out(&s, -23.0));
+        assert!(loud - soft > 4.0 && loud - soft < 9.0, "20 dB became {} dB", loud - soft); // 4:1
+        assert!(level_out(&s, -50.0) > -45.0, "no make-up");
+        let parallel = slot(0.7, 0.3, 0.5, 0.5);
+        assert!(level_out(&parallel, -3.0) - level_out(&parallel, -23.0) > loud - soft + 2.0);
+    }
+
+    #[test]
+    fn attack_and_release_follow_the_knobs() {
+        // gain reduction after 5 ms of a loud sound, and 100 ms after it stops
+        let run = |attack: f32, release: f32| {
+            let (s, mut fx) = (slot(0.6, attack, release, 1.0), InsertFxProcessor::new(SR));
+            for _ in 0..240 {
+                fx.process(0.9, 0.9, &s, 0.0, 0.0, SR);
+            }
+            let early = fx.comp.gr_db;
+            for _ in 0..24000 {
+                fx.process(0.9, 0.9, &s, 0.0, 0.0, SR);
+            }
+            let full = fx.take_gr();
+            for _ in 0..4800 {
+                fx.process(0.0, 0.0, &s, 0.0, 0.0, SR);
+            }
+            (early / full, fx.comp.gr_db / full)
+        };
+        assert!(run(0.0, 0.5).0 > 0.95 && run(1.0, 0.5).0 < 0.2);
+        assert!(run(0.3, 0.0).1 < 0.15 && run(0.3, 1.0).1 > 0.8);
+        let mut fx = InsertFxProcessor::new(SR);
+        fx.process(f32::NAN, 0.0, &slot(1.0, 0.0, 0.0, 1.0), 0.0, 0.0, SR);
+        assert!(fx.process(0.5, 0.5, &slot(1.0, 0.0, 0.0, 1.0), 0.0, 0.0, SR).0.is_finite());
     }
 }

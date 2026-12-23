@@ -90,7 +90,8 @@ Conceived and developed by **Antonio Nardone** · Copyright (C) 2026 · GNU GPL 
                     ▼
 [ Per-Preset Insert FX Chain ]
   Insert FX Slot 1  ──►  Insert FX Slot 2
-  (Chorus / Phaser / Flanger / Delay / Drive / Tilt EQ / Tremolo / Bitcrush)
+  (Chorus / Phaser / Flanger / Delay / Drive / Compressor / Tilt EQ /
+   Tremolo / Bitcrush)
                     │
                     ├──► Dry Channel Mix (Volume / Pan / Mute / Solo)
                     │        └──► Assigned Output Bus (OUT 1/2..15/16 or MONO 1..8)
@@ -456,9 +457,12 @@ Each preset can load up to **2 independent stereo insert processors** wired in s
 | **Jet Stereo Flanger** | Rate (`0.08–3.28 Hz`) | Depth (`0–100%`) | Feedback (`0–82%`) |
 | **Ping-Pong Tape Delay** | Time (`35–795 ms`) | Feedback (`0–88%`) | Damp / Tone (`0–100%`) |
 | **Tube / Tape Overdrive** | Drive (`0–100%`) | Tone (`0–100%`) | Output Trim (`35–150%`) |
+| **Compressor** | Amount (`0–100%`) | Attack (`0.1–50 ms`) | Release (`40–800 ms`) |
 | **3-Band Tilt EQ** | Low Shelf (`±9.0 dB`) | High Shelf (`±9.0 dB`) | Mid Body (`±7.0 dB`) |
 | **Stereo Tremolo / Auto-Pan** | Rate (`0.25–12.00 Hz`) | Depth (`0–100%`) | Stereo Spread (`0–100%`) |
 | **Vintage 12-Bit / Lo-Fi Crush** | Bit Depth (`16 → 2 bit`) | Downsample (`1x–20x`) | LPF Tone (`0–100%`) |
+
+**Compressor** — 4:1 with a soft knee, both sides together (the stereo image stays still). **AMOUNT** lowers the threshold (0 to −36 dBFS) and makes up the level by itself: at 0 nothing changes. A slow **ATTACK** lets the hit through, a fast one flattens it; a short **RELEASE** pumps, a long one is smoother. **DRY / WET MIX** below 100 % is parallel compression, good on drums. **GAIN REDUCTION** shows how much it is working. It acts on the whole part: on the drum part, on the whole kit. AMOUNT can be moved from the Modulation Matrix (`Preset FX 1 / 2 Param 1`).
 
 ---
 

@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-24 · screenshots-fixes — Compressor
+
+- New insert effect: 4:1, soft knee, stereo-linked, automatic make-up, AMOUNT / ATTACK / RELEASE and a
+  gain reduction meter. Existing presets don't change. Presets that use it need this version or later.
+
 ## 2026-12-24 · screenshots-fixes — Rename a preset
 
 - **✎** in the preset list. Before, the only way was to save under a new name and delete the old preset.

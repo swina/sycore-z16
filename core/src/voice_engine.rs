@@ -502,6 +502,7 @@ pub enum InsertFxType {
     EqTilt,
     Tremolo,
     Bitcrush,
+    Compressor,
 }
 
 impl Default for InsertFxType {
