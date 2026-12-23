@@ -6,7 +6,8 @@ Every change, newest first, with date and branch.
 
 - UI, manual, window title and factory presets: "Z-Plane" is now **Morph Filter** / **Morph**, "E-MU"
   is no longer used as a label (`.E4B` alone). The generator and the factory pack no longer use names
-  of other makers' instruments (13 presets of the pack renamed, same sounds). Names inside the saved
+  of other makers' instruments (14 presets of the pack renamed, same sounds), e.g. *Rd EP 73*,
+  *Reed EP*, *FM Tine*, *SolStrings*, *Concert Grand*. Names inside the saved
   files are unchanged: presets, sessions and DAW projects open as before.
 - README: users answer for the samples they load and share; trademarks; how to get the ASIO SDK.
 - The Steinberg ASIO SDK is out of the repository (also on `main`): the Windows workflows download it

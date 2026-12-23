@@ -602,7 +602,7 @@ The **PRESET GEN** page generates complete, musical, stage-ready patches tailore
 | **Lead** | Cutting resonant solos, expressive velocity/modwheel vibrato, tape delay/drive |
 | **Bass** | Tight sub-reinforced foundations, punchy filter envelopes, controlled low-end drive |
 | **Keys** | Classic polyphonic synth keys, clavinets, and bright harmonic bells |
-| **Electric Piano** | Rhodes / Wurlitzer / DX tine FM synthesis, velocity-to-bark & brightness, auto-pan/tremolo, phaser/chorus, Cmaj9 auditioning |
+| **Electric Piano** | Tine / reed / FM electric pianos, velocity-to-bark & brightness, auto-pan/tremolo, phaser/chorus, Cmaj9 auditioning |
 | **Piano** | Acoustic grand/upright hammer transient + harmonic body, velocity-scaled spectral tilt EQ, natural string decay & hall reverb, Cmaj9 auditioning |
 | **Pluck** | Percussive fast-decay envelopes, ping-pong delay, snappy resonant filter |
 | **Drone** | Long evolving harmonic beds, slow multi-bar LFOs, deep spectral drift |

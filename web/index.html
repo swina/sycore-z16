@@ -12237,14 +12237,14 @@ select:focus, input:focus { border-color: var(--amber); }
     Lead: ['Lead', 'Laser', 'Soloist', 'Viper', 'Cut', 'Flare'],
     Bass: ['Sub', 'Bass', 'Foundation', 'Growl', 'Anchor', 'Pulse'],
     Keys: ['Keys', 'Tine', 'Clav', 'Bell', 'Ivory', 'Harpsi'],
-    'Electric Piano': ['Rhodes 73', 'Mark I EP', 'Wurli 200', 'DX Tine', 'Suitcase EP', 'Dyno Tine'],
-    Piano: ['Grand', 'Concert C7', 'Felt Piano', 'Upright', 'Studio Ivory', 'Hammer Grand'],
+    'Electric Piano': ['Rd EP 73', 'Mark I EP', 'Reed EP', 'FM Tine', 'Suitcase EP', 'Bright Tine'],
+    Piano: ['Grand', 'Concert Grand', 'Felt Piano', 'Upright', 'Studio Ivory', 'Hammer Grand'],
     Pluck: ['Pluck', 'Harp', 'Pizz', 'Spark', 'Drop', 'Kalimba'],
     Drone: ['Monolith', 'Drone', 'Void', 'Bed', 'Continuum', 'Reactor'],
     'Arp/Seq': ['Seq 960', 'Arp', 'Matrix', 'Step', 'Circuit', 'Clock'],
     Brass: ['Horns', 'Brass', 'Fanfare', 'Stab', 'Polybrass', 'Swarm'],
     Choir: ['Choir', 'Vox', 'Formant', 'Soprano', 'Chorus', 'Angels'],
-    Strings: ['Ensemble', 'Strings', 'Solina', 'Chamber', 'Bow', 'Arco'],
+    Strings: ['Ensemble', 'Strings', 'SolStrings', 'Chamber', 'Bow', 'Arco'],
     'FX/Atmos': ['Telemetry', 'Atmos', 'Sweep', 'Transmission', 'Rift', 'Pulse'],
     Metallic: ['Comb', 'Anvil', 'Gong', 'Chime', 'Alloy', 'Resonator'],
     Organ: ['Drawbar', 'Tonewheel', 'Combo Organ', 'Gospel Organ', 'Pipe Organ', 'Chapel'],
@@ -12682,7 +12682,7 @@ select:focus, input:focus { border-color: var(--amber); }
       // Musical sweet spots for Electric Piano & Piano insert FX
       if (isEP && fxType === 'Tremolo') {
         slot.mix = Number(clamp(0.32 + evo * 0.34, 0.24, 0.72).toFixed(2));
-        slot.param1 = Number(clamp(rand(0.24, 0.42), 0.18, 0.48).toFixed(2)); // ~3–5 Hz Rhodes tremolo
+        slot.param1 = Number(clamp(rand(0.24, 0.42), 0.18, 0.48).toFixed(2)); // ~3–5 Hz electric piano tremolo
         slot.param2 = Number(clamp(0.45 + evo * 0.32, 0.35, 0.82).toFixed(2));
         slot.param3 = 0.82; // Wide stereo auto-pan
       } else if (isPiano && fxType === 'EqTilt') {
