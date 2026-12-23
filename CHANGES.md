@@ -2,6 +2,16 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-23 · plugin-native — Engine extracted to `z16-core`
+
+- Step 1 of the native VST3 / CLAP plugin (`docs/VST_PLUGIN_PLAN.md`): DSP, sequencer, drum machine,
+  MIDI parser, presets / banks and importers moved to `core/` (`z16-core`), with no audio device, MIDI
+  port or Tauri. The app keeps `cpal`, `midir`, CPU affinity, the UI commands and the bridge.
+- New `EngineCore` / `EngineRenderer` (host-driven rendering) and `session.rs`. The rendered audio is
+  bit-identical to before (new fingerprint test).
+- Fix: debug builds (`tauri dev`) crashed when the engine started (integer overflow in the sequencer
+  seed; release builds were not affected, same value now).
+
 ## 2026-12-23 · main — OLED filter: ON/OFF, random types, UNDO
 
 - OLED filter header: **ON / OFF** (bypass) and **UNDO** (the preset's filter as loaded or last saved,

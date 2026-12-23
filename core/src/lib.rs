@@ -1,0 +1,29 @@
+//! SY.CORE Z-16 engine, shared by the standalone app (`src-tauri`) and the plugin.
+//!
+//! No audio device, MIDI port or UI here: the host creates an [`audio_engine::EngineCore`], sends it
+//! [`audio_engine::AudioCommand`]s (or raw MIDI through [`midi_parser::MidiParser`]) and pulls audio
+//! from an [`audio_engine::EngineRenderer`] on its own clock.
+
+pub mod analyzer;
+pub mod audio_engine;
+pub mod bank_manager;
+pub mod drum_kit;
+pub mod drum_machine;
+pub mod e4b_importer;
+pub mod keyboard_split;
+pub mod midi_parser;
+pub mod modulation_matrix;
+pub mod sequencer;
+pub mod session;
+pub mod sf2_importer;
+pub mod voice_engine;
+pub mod zip_reader;
+pub mod zip_writer;
+pub mod zplane_filter;
+
+use std::sync::{Mutex, MutexGuard};
+
+/// Locks `m` even if a thread panicked while holding it.
+pub fn lock_unpoisoned<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}

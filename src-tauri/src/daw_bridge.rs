@@ -25,12 +25,12 @@ pub struct Z16Bridge {
     /// Index of the last MIDI Clock pulse sent (24 per quarter note).
     last_tick: i64,
     /// Last 7-bit value of each plugin macro logged in the MIDI Monitor (255 = none yet).
-    logged_params: [u8; crate::modulation_matrix::NUM_MACROS],
+    logged_params: [u8; z16_core::modulation_matrix::NUM_MACROS],
 }
 
 impl Z16Bridge {
     pub fn new(engine: Arc<AudioEngine>, parser: MidiParser) -> Self {
-        Self { engine, parser, renderer: None, last_tempo: 0.0, playing: false, last_tick: i64::MIN, logged_params: [255; crate::modulation_matrix::NUM_MACROS] }
+        Self { engine, parser, renderer: None, last_tempo: 0.0, playing: false, last_tick: i64::MIN, logged_params: [255; z16_core::modulation_matrix::NUM_MACROS] }
     }
 
     fn send(&self, cmd: AudioCommand) {
@@ -89,7 +89,7 @@ impl BridgeHandler for Z16Bridge {
         while changed != 0 {
             let i = changed.trailing_zeros() as usize;
             changed &= changed - 1;
-            if i < crate::modulation_matrix::NUM_MACROS {
+            if i < z16_core::modulation_matrix::NUM_MACROS {
                 let v = b.params[i].clamp(0.0, 1.0);
                 self.send(AudioCommand::SetMacroValue { index: i, value: v, channels: parts });
                 let v7 = (v * 127.0).round() as u8;

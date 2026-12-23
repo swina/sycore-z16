@@ -726,3 +726,87 @@ mod tests {
         }
     }
 }
+
+// ==================== SEVERAL .SF2 FILES / ZIPS ====================
+
+/// The .sf2 files to import: loose ones as they are, the ones inside zips extracted to `tmp`.
+pub fn sf2_collect_sources(paths: &[String], tmp: &std::path::Path, errors: &mut Vec<String>) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    for p in paths {
+        let path = std::path::Path::new(p);
+        let is_zip = path.extension().map(|e| e.eq_ignore_ascii_case("zip")).unwrap_or(false);
+        if !is_zip {
+            out.push(path.to_path_buf());
+            continue;
+        }
+        let zip = match crate::zip_reader::ZipArchive::open(path) {
+            Ok(z) => z,
+            Err(e) => {
+                errors.push(format!("{}: {}", p, e));
+                continue;
+            }
+        };
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("zip");
+        let dir = tmp.join(sanitize_name(stem));
+        let mut found = 0;
+        for entry in &zip.entries {
+            let lower = entry.name.to_ascii_lowercase();
+            if !lower.ends_with(".sf2") || lower.starts_with("__macosx/") || lower.contains("/._") {
+                continue;
+            }
+            found += 1;
+            let base = entry.name.rsplit('/').next().unwrap_or("bank.sf2");
+            let dest = dir.join(sanitize_name(base));
+            match zip.read(entry).and_then(|bytes| {
+                std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                std::fs::write(&dest, bytes).map_err(|e| e.to_string())
+            }) {
+                Ok(()) => out.push(dest),
+                Err(e) => errors.push(format!("{} / {}: {}", stem, entry.name, e)),
+            }
+        }
+        if found == 0 {
+            errors.push(format!("{}: no .sf2 inside", p));
+        }
+    }
+    out
+}
+
+fn sanitize_name(s: &str) -> String {
+    s.chars()
+        .map(|c| if c.is_alphanumeric() || " ._-()".contains(c) { c } else { '_' })
+        .collect()
+}
+
+#[cfg(test)]
+mod sf2_batch_tests {
+    use super::*;
+
+    /// A zip holding the choir .sf2 twice (deflated, in a folder) plus junk: both .sf2 are
+    /// extracted and parse; macOS resource forks and other files are skipped.
+    #[test]
+    fn zip_of_soundfonts_is_extracted_and_parsed() {
+        let sf2 = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/554-Flobakks Choir  Aahs 736KB.sf2");
+        let Ok(bytes) = std::fs::read(&sf2) else { return };
+        let zip = crate::zip_reader::tests::build_zip(&[
+            ("Choirs/Choir A.sf2", &bytes, true),
+            ("Choirs/Choir B.SF2", &bytes, false),
+            ("__MACOSX/Choirs/._Choir A.sf2", b"junk", false),
+            ("readme.txt", b"hello", true),
+        ]);
+        let base = std::env::temp_dir().join("sycore_sf2_batch_test");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let zip_path = base.join("choirs.zip");
+        std::fs::write(&zip_path, zip).unwrap();
+        let mut errors = Vec::new();
+        let sources = sf2_collect_sources(&[zip_path.to_string_lossy().to_string()], &base.join("x"), &mut errors);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(sources.len(), 2);
+        for s in &sources {
+            let bank = parse_sf2_bank(s).expect("parse extracted sf2");
+            assert_eq!(bank.programs[0].zones.len(), 8);
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}

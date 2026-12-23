@@ -1,6 +1,6 @@
 # SY.CORE Z-16 as a VST3 / CLAP plugin — plan (nice-plug)
 
-Status: **planning only, not started** (2026-12-19). See also `bridge/README.md`: the **Universal Bridge** plugin (2026-12-21) already plays the standalone Z-16 inside a DAW via shared memory; a native plugin build remains the longer-term option.
+Status: **step 1 done** (2026-12-23, branch `plugin-native`): the engine is in `core/` (`z16-core`). Next: step 2. See also `bridge/README.md`: the **Universal Bridge** plugin (2026-12-21) already plays the standalone Z-16 inside a DAW via shared memory; a native plugin build remains the longer-term option.
 
 ## Why nice-plug
 
@@ -41,7 +41,14 @@ Cargo workspace:
 | `src-tauri` | current desktop app | `z16-core` + cpal + midir + tauri |
 | `z16-plugin` | nice-plug plugin | `z16-core` + nice-plug |
 
-Done when the desktop app builds and behaves exactly as before.
+Done: `EngineCore` (control plane) + `EngineRenderer` (audio thread) in `core/src/audio_engine.rs`,
+`session.rs` for whole-state operations. The three crates stay separate (path dependencies, no root
+workspace), so the app's build output and the CI paths don't change. The process CPU affinity stays
+in the app: a plugin passes `thread_init: None`, `dsp_threads: 1`.
+
+Check: `render_is_deterministic` renders a fixed performance and prints a fingerprint of the samples
+(`cargo test --manifest-path core/Cargo.toml fingerprint -- --nocapture`); it was the same before and
+after the extraction.
 
 ### 2. Minimal plugin (no GUI)
 

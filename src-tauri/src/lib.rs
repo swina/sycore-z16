@@ -1,27 +1,24 @@
-mod analyzer;
 mod audio_engine;
-mod bank_manager;
 mod daw_bridge;
-mod drum_kit;
-mod drum_machine;
-mod e4b_importer;
-mod keyboard_split;
-use keyboard_split::KeyboardSplit;
-use drum_machine::DrumConfig;
 mod midi_router;
-mod modulation_matrix;
-mod sequencer;
-mod sf2_importer;
-mod zip_reader;
-mod zip_writer;
-mod voice_engine;
-mod zplane_filter;
+
+use z16_core::{
+    analyzer, bank_manager, drum_kit, drum_machine, e4b_importer, keyboard_split, lock_unpoisoned,
+    modulation_matrix, sequencer, session, sf2_importer, voice_engine, zplane_filter,
+};
 
 use audio_engine::{
     AudioCommand, AudioCpuConfig, AudioEngine, AudioHardwareInfo, BusMatrixConfig, TelemetryFrame,
 };
 use bank_manager::{BankInfo, BankManager, PresetSummary};
 use crossbeam_channel::bounded;
+use drum_machine::DrumConfig;
+use keyboard_split::KeyboardSplit;
+use session::{
+    apply_channel_program, apply_drum, apply_keyboard_split, apply_loaded_preset, apply_multi_setup,
+    current_session_json, sanitize_split,
+};
+use sf2_importer::sf2_collect_sources;
 use e4b_importer::{parse_e4b_bank, E4bBankSummary, ParsedE4bBank};
 use midi_router::{MidiDeviceList, MidiRouter};
 use modulation_matrix::{EnvParams, LfoParams, ModMatrixSlot, NUM_MACROS};
@@ -107,10 +104,6 @@ fn update_device_config(default_dir: &Path, f: impl FnOnce(&mut DeviceConfig)) {
     }
 }
 
-fn lock_unpoisoned<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
-}
-
 fn load_configured_data_dir(default_dir: &Path) -> PathBuf {
     let cfg_path = default_dir.join("storage_config.json");
     if let Ok(text) = std::fs::read_to_string(&cfg_path) {
@@ -185,12 +178,6 @@ const DRUM_LEARN_FILE: &str = "drum_learn.json";
 const DRUM_PRESETS_DIR: &str = "drum_presets";
 
 /// Sends the Drum Machine to the engine (and the MIDI thread's settings).
-fn apply_drum(audio: &AudioEngine, cfg: &DrumConfig) {
-    audio.telemetry.dm_fill_now.store(cfg.fill_mode == drum_machine::FillMode::Now, Ordering::Relaxed);
-    audio.telemetry.dm_sync_retrig.store(cfg.sync_retrig, Ordering::Relaxed);
-    audio.send(AudioCommand::SetDrumPlay(Box::new(cfg.to_play())));
-}
-
 fn store_drum(state: &AppState, cfg: DrumConfig) -> Result<DrumConfig, String> {
     let cfg = cfg.sanitize();
     apply_drum(&state.audio, &cfg);
@@ -415,30 +402,6 @@ fn drum_learn_clear(state: State<'_, AppState>, action: u8) -> Vec<drum_machine:
 const KEYBOARD_SPLIT_FILE: &str = "keyboard_split.json";
 
 /// Clamps a KEYBOARD SPLIT configuration to valid values.
-fn sanitize_split(mut cfg: KeyboardSplit) -> KeyboardSplit {
-    cfg.midi_in = cfg.midi_in.clamp(1, 16);
-    for s in cfg.splits.iter_mut() {
-        s.lo = s.lo.min(127);
-        s.hi = s.hi.min(127);
-        s.latch_hold = s.latch_hold.clamp(1, keyboard_split::SPLIT_LATCH_MAX as u8);
-        if s.latch_cc > 127 {
-            s.latch_cc = keyboard_split::NO_CC;
-        }
-    }
-    cfg
-}
-
-/// Sends a KEYBOARD SPLIT configuration to the MIDI thread (atomics) and the engine.
-fn apply_keyboard_split(audio: &AudioEngine, cfg: &KeyboardSplit) {
-    let t = &audio.telemetry;
-    t.split_in_ch.store(cfg.active_channel().map_or(0, |c| c as u8 + 1), Ordering::Relaxed);
-    t.split_union.store(cfg.union_parts(), Ordering::Relaxed);
-    for (i, s) in cfg.splits.iter().enumerate() {
-        t.split_ccs[i].store(s.latch_cc, Ordering::Relaxed);
-    }
-    audio.send(AudioCommand::SetKeyboardSplit(*cfg));
-}
-
 /// The stored configuration with the live LATCH states and learned CCs.
 fn current_split(state: &AppState) -> KeyboardSplit {
     let mut cfg = *lock_unpoisoned(&state.keyboard_split);
@@ -586,54 +549,9 @@ fn snapshot_rack_parts(
     }
 }
 
-/// Applies a loaded Multi-Setup (BPM, bus matrix, macros, 16 channels) to the engine.
-fn apply_multi_setup(audio: &AudioEngine, setup: bank_manager::MultiSetup) {
-    audio.send(AudioCommand::SetBpm(setup.bpm));
-    *lock_unpoisoned(&audio.shadow_bus_cfg) = setup.bus_config.clone();
-    audio.send(AudioCommand::SetBusConfig(setup.bus_config));
-
-    for (i, m) in setup.macros.iter().take(NUM_MACROS).enumerate() {
-        audio.telemetry.macro_ccs[i].store(m.cc.min(127), Ordering::Relaxed);
-        audio.send(AudioCommand::SetMacroValue {
-            index: i,
-            value: m.value,
-            channels: audio_engine::ALL_PARTS,
-        });
-    }
-
-    for (ch_idx, entry) in setup.channels.into_iter().take(NUM_CHANNELS).enumerate() {
-        let _ = apply_channel_program(audio, ch_idx, entry.program);
-        lock_unpoisoned(&audio.shadow_channels)[ch_idx].mix = entry.mix;
-        audio.send(AudioCommand::SetChannelMix {
-            channel: ch_idx,
-            mix: entry.mix,
-        });
-    }
-}
-
 // ==================== LAST SESSION (16 CHANNELS) AUTOSAVE ====================
 
 const LAST_SESSION_FILE: &str = "last_session.x3multi.json";
-
-fn current_session_json(audio: &AudioEngine) -> Result<String, String> {
-    let chs = lock_unpoisoned(&audio.shadow_channels).clone();
-    let bus_cfg = lock_unpoisoned(&audio.shadow_bus_cfg).clone();
-    let bpm = (audio.telemetry.bpm_hundredths.load(Ordering::Relaxed) as f32) / 100.0;
-    let mut macro_ccs = [0u8; NUM_MACROS];
-    let mut macro_vals = [0.0f32; NUM_MACROS];
-    for i in 0..NUM_MACROS {
-        macro_ccs[i] = audio.telemetry.macro_ccs[i].load(Ordering::Relaxed);
-        macro_vals[i] = (audio.telemetry.macro_values[i].load(Ordering::Relaxed) as f32) / 10000.0;
-    }
-    BankManager::multi_setup_json(
-        "Last Session".to_string(),
-        bpm,
-        &chs,
-        &bus_cfg,
-        &macro_ccs,
-        &macro_vals,
-    )
-}
 
 /// Writes the session file only when it differs from `last`; atomic via temp + rename.
 fn save_session_if_changed(audio: &AudioEngine, dir: &Path, last: &mut String) {
@@ -650,46 +568,6 @@ fn save_session_if_changed(audio: &AudioEngine, dir: &Path, last: &mut String) {
     {
         *last = json;
     }
-}
-
-/// Puts a program on a channel and returns it as applied. A program without any active
-/// sequencer step keeps the sequence the channel already has (a generated sequence stays
-/// available while presets are changed).
-fn apply_channel_program(audio: &AudioEngine, channel: usize, mut program: ChannelProgram) -> ChannelProgram {
-    if channel >= NUM_CHANNELS {
-        return program;
-    }
-    {
-        let mut chs = lock_unpoisoned(&audio.shadow_channels);
-        program.seq_inherited = !program.sequence.steps.iter().any(|s| s.active);
-        if program.seq_inherited {
-            program.sequence = chs[channel].program.sequence.clone();
-        }
-        chs[channel].mix.aux_a_send = program.fx.master_fx1_send.clamp(0.0, 1.0);
-        chs[channel].mix.aux_b_send = program.fx.master_fx2_send.clamp(0.0, 1.0);
-        chs[channel].program = program.clone();
-    }
-    lock_unpoisoned(&audio.filter_origin)[channel] = program.filter;
-    audio.send(AudioCommand::SetChannelProgram {
-        channel,
-        program: Arc::new(program.clone()),
-    });
-    program
-}
-
-/// A preset loaded from a bank / file / Program Change sets the channel's SEQ button as it
-/// was saved: armed only if the preset was saved armed, otherwise disarmed.
-fn apply_loaded_preset(audio: &AudioEngine, channel: usize, program: ChannelProgram) -> ChannelProgram {
-    let program = apply_channel_program(audio, channel, program);
-    if channel < NUM_CHANNELS {
-        let mix = {
-            let mut chs = lock_unpoisoned(&audio.shadow_channels);
-            chs[channel].mix.seq_enabled = program.seq_armed;
-            chs[channel].mix
-        };
-        audio.send(AudioCommand::SetChannelMix { channel, mix });
-    }
-    program
 }
 
 // ==================== TAURI IPC COMMANDS ====================
@@ -1129,7 +1007,7 @@ fn channel_set_mod_slot(
     slot_idx: usize,
     slot: ModMatrixSlot,
 ) {
-    if channel < NUM_CHANNELS && slot_idx < crate::modulation_matrix::MOD_SLOTS {
+    if channel < NUM_CHANNELS && slot_idx < modulation_matrix::MOD_SLOTS {
         lock_unpoisoned(&state.audio.shadow_channels)[channel]
             .program
             .mod_matrix[slot_idx] = slot;
@@ -1510,55 +1388,6 @@ struct Sf2BatchResult {
     errors: Vec<String>,
     /// non-fatal notes (untranslated modulators, ...)
     warnings: usize,
-}
-
-/// The .sf2 files to import: loose ones as they are, the ones inside zips extracted to `tmp`.
-fn sf2_collect_sources(paths: &[String], tmp: &std::path::Path, errors: &mut Vec<String>) -> Vec<std::path::PathBuf> {
-    let mut out = Vec::new();
-    for p in paths {
-        let path = std::path::Path::new(p);
-        let is_zip = path.extension().map(|e| e.eq_ignore_ascii_case("zip")).unwrap_or(false);
-        if !is_zip {
-            out.push(path.to_path_buf());
-            continue;
-        }
-        let zip = match zip_reader::ZipArchive::open(path) {
-            Ok(z) => z,
-            Err(e) => {
-                errors.push(format!("{}: {}", p, e));
-                continue;
-            }
-        };
-        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("zip");
-        let dir = tmp.join(sanitize_name(stem));
-        let mut found = 0;
-        for entry in &zip.entries {
-            let lower = entry.name.to_ascii_lowercase();
-            if !lower.ends_with(".sf2") || lower.starts_with("__macosx/") || lower.contains("/._") {
-                continue;
-            }
-            found += 1;
-            let base = entry.name.rsplit('/').next().unwrap_or("bank.sf2");
-            let dest = dir.join(sanitize_name(base));
-            match zip.read(entry).and_then(|bytes| {
-                std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-                std::fs::write(&dest, bytes).map_err(|e| e.to_string())
-            }) {
-                Ok(()) => out.push(dest),
-                Err(e) => errors.push(format!("{} / {}: {}", stem, entry.name, e)),
-            }
-        }
-        if found == 0 {
-            errors.push(format!("{}: no .sf2 inside", p));
-        }
-    }
-    out
-}
-
-fn sanitize_name(s: &str) -> String {
-    s.chars()
-        .map(|c| if c.is_alphanumeric() || " ._-()".contains(c) { c } else { '_' })
-        .collect()
 }
 
 /// Imports several .sf2 (loose or inside zips) into banks: one bank per .sf2, or all into one
@@ -2640,57 +2469,10 @@ pub fn run() {
                 Arc::clone(&audio.telemetry),
             ));
 
-            // Background worker handling MIDI Program Change (0xC0 + Bank Select) without locking MIDI/Audio threads
+            // Program Change (0xC0 + Bank Select) without locking the MIDI / audio threads
             let audio_pc = Arc::clone(&audio);
             let bank_pc = Arc::clone(&bank);
-            thread::spawn(move || {
-                while let Ok((channel, bank_sel, pc)) = pc_rx.recv() {
-                    // PC unticked in the MIXER: this channel ignores Program Change
-                    if !lock_unpoisoned(&audio_pc.shadow_channels)[channel].mix.pc_enabled {
-                        audio_pc.telemetry.push_midi_log(
-                            (channel + 1) as u8,
-                            "PC OFF",
-                            format!("C{:X} {:02X}", channel, pc),
-                            "Program Change ignored (PC off for this channel in the MIXER)".to_string(),
-                        );
-                        continue;
-                    }
-                    match lock_unpoisoned(&bank_pc)
-                        .load_preset_by_pc(bank_sel as usize, pc as usize)
-                    {
-                        Ok((resolved_idx, prog)) => {
-                            let pname = prog.name.clone();
-                            let pcat = prog.category.clone();
-                            let _ = apply_loaded_preset(&audio_pc, channel, prog);
-                            audio_pc.telemetry.ch_preset_idx[channel]
-                                .store(resolved_idx as u32, Ordering::Relaxed);
-                            audio_pc
-                                .telemetry
-                                .pc_revision
-                                .fetch_add(1, Ordering::Relaxed);
-                            audio_pc.telemetry.push_midi_log(
-                                (channel + 1) as u8,
-                                "PC OK",
-                                format!("C{:X} {:02X}", channel, pc),
-                                format!(
-                                    "Loaded #{:03} \"{}\" [{}]",
-                                    resolved_idx + 1,
-                                    pname,
-                                    pcat
-                                ),
-                            );
-                        }
-                        Err(err) => {
-                            audio_pc.telemetry.push_midi_log(
-                                (channel + 1) as u8,
-                                "PC ERR",
-                                format!("C{:X} {:02X}", channel, pc),
-                                err,
-                            );
-                        }
-                    }
-                }
-            });
+            thread::spawn(move || session::run_program_changes(&audio_pc, &bank_pc, pc_rx));
 
             // Restore the last audio device and MIDI input (by name). Failures fall
             // back to defaults and never overwrite the saved selection.
@@ -2897,37 +2679,4 @@ pub fn run() {
                 save_session_if_changed(&state.audio, &state.default_data_dir, &mut last);
             }
         });
-}
-
-#[cfg(test)]
-mod sf2_batch_tests {
-    use super::*;
-
-    /// A zip holding the choir .sf2 twice (deflated, in a folder) plus junk: both .sf2 are
-    /// extracted and parse; macOS resource forks and other files are skipped.
-    #[test]
-    fn zip_of_soundfonts_is_extracted_and_parsed() {
-        let sf2 = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/554-Flobakks Choir  Aahs 736KB.sf2");
-        let Ok(bytes) = std::fs::read(&sf2) else { return };
-        let zip = crate::zip_reader::tests::build_zip(&[
-            ("Choirs/Choir A.sf2", &bytes, true),
-            ("Choirs/Choir B.SF2", &bytes, false),
-            ("__MACOSX/Choirs/._Choir A.sf2", b"junk", false),
-            ("readme.txt", b"hello", true),
-        ]);
-        let base = std::env::temp_dir().join("sycore_sf2_batch_test");
-        let _ = std::fs::remove_dir_all(&base);
-        std::fs::create_dir_all(&base).unwrap();
-        let zip_path = base.join("choirs.zip");
-        std::fs::write(&zip_path, zip).unwrap();
-        let mut errors = Vec::new();
-        let sources = sf2_collect_sources(&[zip_path.to_string_lossy().to_string()], &base.join("x"), &mut errors);
-        assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(sources.len(), 2);
-        for s in &sources {
-            let bank = sf2_importer::parse_sf2_bank(s).expect("parse extracted sf2");
-            assert_eq!(bank.programs[0].zones.len(), 8);
-        }
-        let _ = std::fs::remove_dir_all(&base);
-    }
 }
