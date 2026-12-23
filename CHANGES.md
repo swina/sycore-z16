@@ -2,6 +2,22 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-23 · plugin-native — Preset list refreshed after an import
+
+- Banks & Presets (app and plugin): merging an E4B / SF2, importing several SF2 or saving a preset
+  with the page open now updates the list at once; imports also clear the filters.
+- E4B / SF2 / SFZ / WAV folder / bank / pack / Multi: a "choose it, then wait while it is read" box
+  stays on from the click until the file is loaded, instead of a few seconds of nothing.
+
+## 2026-12-23 · plugin-native — Plugin: presets, banks, imports and files
+
+- The plugin's window now does everything the app's does (`core/src/commands_files.rs`): saving
+  presets, banks, categories, packs, zones, SFZ / WAV / E4B / SF2 imports, templates, sequence session,
+  drum presets and samples, multis, with native file dialogs. The banks folder is still chosen in the app.
+- Macro knobs moved in the page move the host's Macro parameters.
+- App and plugin can be open together: bank files are replaced in one step, templates and the sequence
+  session are merged when saved (`core/src/shared_file.rs`). An instance never changes the app's bank.
+
 ## 2026-12-23 · plugin-native — Plugin window (webview trial)
 
 - The plugin opens the app's page (`web/`) inside the DAW: resizable, scaled to the window, meters and

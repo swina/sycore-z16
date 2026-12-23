@@ -4134,13 +4134,30 @@ select:focus, input:focus { border-color: var(--amber); }
 
   const IS_TAURI = Boolean(window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke);
   const rawInvoke = IS_TAURI ? window.__TAURI__.core.invoke : null;
+  // These open a file dialog and then read the file, which can take seconds: the busy box stays on
+  // from the click to the result (or the cancel), so the wait doesn't look like a failure.
+  const READING_CMDS = {
+    e4b_open_bank_dialog: 'E-MU .E4B BANK',
+    sf2_open_bank_dialog: 'SOUNDFONT .SF2',
+    channel_load_sfz_dialog: 'SFZ FILE',
+    channel_load_wav_folder_dialog: 'WAV FOLDER',
+    bank_import_dialog: 'BANK FILE',
+    bank_pack_pick_dialog: 'SOUND PACK .Z16',
+    multi_load_dialog: 'MULTI-SETUP',
+  };
   // Every backend call goes through here so preset edits / loads / saves can
   // update the "modified, not saved" flag of the affected MIDI CH.
   const invoke = IS_TAURI
     ? async (cmd, args) => {
-        const res = await rawInvoke(cmd, args);
-        trackPresetDirty(cmd, args || {}, res);
-        return res;
+        const reading = READING_CMDS[cmd];
+        if (reading) showBusy(`${reading}: CHOOSE IT, THEN WAIT WHILE IT IS READ…`);
+        try {
+          const res = await rawInvoke(cmd, args);
+          trackPresetDirty(cmd, args || {}, res);
+          return res;
+        } finally {
+          if (reading) hideBusy();
+        }
       }
     : null;
 
@@ -6452,7 +6469,8 @@ select:focus, input:focus { border-color: var(--amber); }
     return `${cords.length} cord(s): ${cords.map(tplCordText).join(', ')}`;
   }
 
-  function openTemplates(kind) {
+  async function openTemplates(kind) {
+    await templatesLoad(); // the app and the plugin share them
     tplKind = kind;
     tplSel = tplCurrentIndex();
     tplArmed = '';
@@ -8678,6 +8696,13 @@ select:focus, input:focus { border-color: var(--amber); }
     switchPage('banks', true);
   }
 
+  /** New presets in the banks (import, merge): the list shows them all. */
+  function showImportedPresets() {
+    resetBankFilterAndSelection();
+    renderBankManagerModal();
+    syncMainPanel();
+  }
+
   function prepareLoaderView(chIdx) {
     loaderTargetCh = chIdx;
     document.getElementById('bank-new-bar').classList.remove('open');
@@ -8865,7 +8890,7 @@ select:focus, input:focus { border-color: var(--amber); }
     try {
       const r = await invoke('sf2_import_files', { paths: sf2BatchPaths, singleBank: single ? bankName : null, onProgress: progress });
       rackState = r.state;
-      syncMainPanel();
+      showImportedPresets();
       const errs = r.errors.length ? ` · ${r.errors.length} error(s): ${r.errors[0]}` : '';
       showToast(`Imported ${r.presets} preset(s) from ${r.files} .sf2 into ${r.banks.length} bank(s)${r.warnings ? ` · ${r.warnings} note(s)` : ''}${errs}`, r.errors.length > 0 && r.files === 0);
     } catch (err) {
@@ -10493,7 +10518,7 @@ select:focus, input:focus { border-color: var(--amber); }
             collectSamples,
             onProgress: progress,
           });
-          syncMainPanel();
+          showImportedPresets();
           document.getElementById('modal-e4b').classList.remove('open');
           const b = (rackState.banks || []).find((x) => x.id === rackState.active_bank_id);
           showToast(`Merged ${selIndices.length} E4B preset(s) into "${b ? b.name : 'Bank'}"`);
@@ -10514,7 +10539,7 @@ select:focus, input:focus { border-color: var(--amber); }
           return p;
         });
         const added = appendProgramsToPreviewBank(destId, progs);
-        syncMainPanel();
+        showImportedPresets();
         document.getElementById('modal-e4b').classList.remove('open');
         showToast(`Merged ${added} E4B preset(s) into "${previewBanks[destId].name}"`);
       }
@@ -10570,6 +10595,7 @@ select:focus, input:focus { border-color: var(--amber); }
               category,
             });
             syncAllViewsFromChannel();
+            if (activePage === 'banks') renderBankManagerModal();
             const b = (rackState.banks || []).find((x) => x.id === bankId);
             showToast(`Saved "${name}" to bank "${b ? b.name : bankId}"`);
           } catch (err) { showToast(String(err), true); }
@@ -10639,6 +10665,7 @@ select:focus, input:focus { border-color: var(--amber); }
     try {
       if (IS_TAURI) {
         rackState = await invoke('bank_save_channel_preset', { channel: selectedCh, bankId, presetName: name, collectSamples });
+        if (activePage === 'banks') renderBankManagerModal();
       } else {
         const copy = JSON.parse(JSON.stringify(prog));
         copy.name = name;

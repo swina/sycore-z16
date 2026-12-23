@@ -9,6 +9,7 @@
   class Channel { constructor() { this.onmessage = () => {}; } toJSON() { return null; } }
 
   let restored = null;
+  let progress = null; // channel of the import running
   const poll = async (ch) => {
     try {
       const f = await post('telemetry');
@@ -16,10 +17,12 @@
       if (restored !== null && f.restored !== restored) { location.reload(); return; }
       restored = f.restored;
       ch.onmessage(f.frame);
+      if (f.progress && progress) progress.onmessage(f.progress);
     } catch (e) { console.warn(e); }
     setTimeout(poll, document.hidden ? 500 : 30, ch);
   };
   const invoke = async (cmd, args) => {
+    if (args && args.onProgress) progress = args.onProgress;
     if (cmd !== 'subscribe_telemetry') return post(cmd, args);
     poll(args.onFrame);
     post('ui_log', { text: 'ready' });

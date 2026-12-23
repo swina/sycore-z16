@@ -1,11 +1,13 @@
 //! The UI's backend calls on a [`HostInstance`]: same names, camelCase arguments and results as the
 //! standalone app's Tauri commands, as JSON, so the same web page drives both.
 //!
-//! What a plugin instance changes stays in the instance (and so in the DAW project): the app's
-//! settings files are read, never written.
+//! What a plugin instance changes stays in the instance (and so in the DAW project), not in the app's
+//! settings. Banks, templates, drum presets and the sequence session are shared with the app; the
+//! commands that write them are in [`crate::commands_files`].
 
 use crate::audio_engine::{AudioCommand, ALL_PARTS};
 use crate::drum_machine::{self, DmLearn};
+use crate::commands_files::{self, UiHost};
 use crate::host::HostInstance;
 use crate::keyboard_split::MAX_SPLITS;
 use crate::modulation_matrix::{MOD_SLOTS, NUM_MACROS};
@@ -19,15 +21,15 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 /// Reads argument `name`; a missing one is `null` (so `None` for an `Option`).
-fn arg<T: DeserializeOwned>(args: &Value, name: &str) -> Result<T, String> {
+pub(crate) fn arg<T: DeserializeOwned>(args: &Value, name: &str) -> Result<T, String> {
     serde_json::from_value(args.get(name).cloned().unwrap_or(Value::Null)).map_err(|e| format!("Argument '{name}': {e}"))
 }
 
-fn ok(v: impl Serialize) -> Result<Value, String> {
+pub(crate) fn ok(v: impl Serialize) -> Result<Value, String> {
     serde_json::to_value(v).map_err(|e| e.to_string())
 }
 
-fn channel(args: &Value) -> Result<usize, String> {
+pub(crate) fn channel(args: &Value) -> Result<usize, String> {
     arg::<usize>(args, "channel").and_then(|c| if c < NUM_CHANNELS { Ok(c) } else { Err("Invalid channel".into()) })
 }
 
@@ -35,12 +37,8 @@ fn learn_slot(v: Option<u8>, count: usize) -> i32 {
     v.filter(|&i| (i as usize) < count).map_or(-1, |i| i as i32)
 }
 
-fn read_json(inst: &HostInstance, file: &str) -> Option<Value> {
-    serde_json::from_str(&std::fs::read_to_string(inst.app_dir.join(file)).ok()?).ok()
-}
-
 /// Runs one command. It may read the disk: never call it on the audio thread.
-pub fn dispatch(inst: &HostInstance, cmd: &str, a: &Value) -> Result<Value, String> {
+pub fn dispatch(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> Result<Value, String> {
     let core = &*inst.core;
     let tel = &core.telemetry;
     let snapshot = |c: usize| {
@@ -198,8 +196,8 @@ pub fn dispatch(inst: &HostInstance, cmd: &str, a: &Value) -> Result<Value, Stri
             tel.ch_preset_idx[channel].store(index as u32, Ordering::Relaxed);
             return ok(snapshot(channel));
         }
-        "templates_load" => return Ok(read_json(inst, "templates.json").filter(Value::is_object).unwrap_or(json!({ "fx": [], "matrix": [] }))),
-        "seq_session_load" => return Ok(read_json(inst, "seq_session.json").filter(Value::is_array).unwrap_or(json!([]))),
+        "templates_load" => return Ok(inst.templates.load()),
+        "seq_session_load" => return Ok(inst.seq_session.load()),
 
         // ---- sequencers
         "seq_play" => core.send(AudioCommand::SeqPlay { channel: channel(a)?, play: arg(a, "play")? }),
@@ -245,7 +243,6 @@ pub fn dispatch(inst: &HostInstance, cmd: &str, a: &Value) -> Result<Value, Stri
             let kind = arg::<Option<u8>>(a, "kind")?.map_or(usize::MAX, |k| k as usize);
             return ok(drum_machine::gen_fill(kind, &mut drum_machine::Rng(seed)));
         }
-        "drum_presets_list" => return ok(json!([])),
         "drum_learn_arm" => tel.dm_learn_armed.store(learn_slot(arg(a, "action")?, drum_machine::DL_ACTIONS as usize), Ordering::Relaxed),
         "drum_learn_get" => return ok(&*lock_unpoisoned(&tel.dm_learn)),
         "drum_learn_set_cc" => {
@@ -266,7 +263,9 @@ pub fn dispatch(inst: &HostInstance, cmd: &str, a: &Value) -> Result<Value, Stri
             return ok(map);
         }
 
-        _ => return Err(format!("Not available in the plugin yet ({cmd}): use the standalone app")),
+        _ => {
+            return commands_files::dispatch(inst, ui, cmd, a).unwrap_or_else(|| Err(format!("Not available in the plugin: {cmd}")));
+        }
     }
     Ok(Value::Null)
 }
@@ -275,12 +274,71 @@ pub fn dispatch(inst: &HostInstance, cmd: &str, a: &Value) -> Result<Value, Stri
 mod tests {
     use super::*;
 
+    /// Dialogs that answer with a fixed file.
+    struct Ui(Option<std::path::PathBuf>);
+    impl UiHost for Ui {
+        fn pick_files(&self, _: commands_files::FileQuery, _: bool) -> Vec<std::path::PathBuf> {
+            self.0.clone().into_iter().collect()
+        }
+        fn pick_folder(&self, _: Option<std::path::PathBuf>) -> Option<std::path::PathBuf> {
+            self.0.clone()
+        }
+        fn save_file(&self, _: commands_files::FileQuery) -> Option<std::path::PathBuf> {
+            self.0.clone()
+        }
+        fn progress(&self, _: Value) {}
+    }
+
+    /// Two instances on the same folder: presets and banks are shared, the current bank is not.
+    #[test]
+    fn banks_and_files() {
+        let dir = std::env::temp_dir().join("sycore_commands_files_test");
+        let _ = std::fs::remove_dir_all(&dir);
+        let (a, b) = (HostInstance::new(&dir), HostInstance::new(&dir));
+        let file = Ui(Some(dir.join("out.json")));
+        let call = |i: &HostInstance, cmd: &str, args: Value| dispatch(i, &file, cmd, &args);
+
+        let s = call(&a, "bank_create", json!({ "name": "Mine" })).unwrap();
+        let id = s["active_bank_id"].clone();
+        let save = json!({ "channel": 0, "bankId": id, "presetName": "First", "collectSamples": false, "category": "Lead" });
+        let s = call(&a, "bank_save_channel_preset", save).unwrap();
+        assert_eq!((&s["presets"][0]["name"], &s["channels"][0]["program"]["category"]), (&json!("First"), &json!("Lead")));
+        let sb = call(&b, "get_full_state", json!({})).unwrap();
+        assert_ne!(sb["active_bank_id"], id);
+        assert!(sb["banks"].as_array().unwrap().iter().any(|x| x["id"] == id));
+        assert!(!dir.join("last_bank.json").exists(), "the app's current bank changed");
+        call(&a, "bank_category_add", json!({ "name": "From A" })).unwrap();
+        let s = call(&b, "bank_category_add", json!({ "name": "From B" })).unwrap();
+        assert!(s["categories"].as_array().unwrap().contains(&json!("From A")));
+
+        call(&a, "preset_save_channel_dialog", json!({ "channel": 0, "presetName": "Out", "collectSamples": false })).unwrap();
+        let p = call(&b, "preset_load_json_dialog", json!({ "channel": 7 })).unwrap();
+        assert_eq!(p["program"]["name"], "Out");
+        let (cancel, args) = (Ui(None), json!({ "channel": 7 }));
+        assert_eq!(dispatch(&b, &cancel, "preset_load_json_dialog", &args), Ok(Value::Null));
+        call(&a, "multi_save_dialog", json!({ "multiName": "M", "collectSamples": false })).unwrap();
+        assert_eq!(call(&b, "multi_load_dialog", json!({})).unwrap()["channels"][0]["program"]["name"], "Out");
+
+        let kit = call(&a, "drum_synth_kit", json!({ "part": 9 })).unwrap();
+        let zones = kit["program"]["zones"].as_array().unwrap().len();
+        assert!(zones > 1);
+        let left = call(&a, "channel_remove_zone", json!({ "channel": 9, "zoneIndex": 0 })).unwrap();
+        assert_eq!(left["program"]["zones"].as_array().unwrap().len(), zones - 1);
+        let mut drum = call(&a, "drum_get", json!({})).unwrap();
+        drum["swing"] = json!(0.0);
+        call(&a, "drum_preset_save", json!({ "name": "Beat", "config": drum })).unwrap();
+        assert_eq!(call(&b, "drum_presets_list", json!({})).unwrap(), json!(["Beat"]));
+        assert_eq!(call(&b, "drum_preset_load", json!({ "name": "Beat" })).unwrap()["preset_name"], "Beat");
+        drop((a, b));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn the_ui_calls_reach_the_instance() {
         let dir = std::env::temp_dir().join("sycore_commands_test");
         let _ = std::fs::remove_dir_all(&dir);
         let inst = HostInstance::new(&dir);
-        let call = |cmd: &str, args: Value| dispatch(&inst, cmd, &args);
+        let call = |cmd: &str, args: Value| dispatch(&inst, &Ui(None), cmd, &args);
 
         let state = call("get_full_state", json!({})).unwrap();
         assert_eq!(state["channels"].as_array().unwrap().len(), 16);
@@ -296,7 +354,7 @@ mod tests {
 
         assert!(call("channel_set_filter", json!({ "channel": 99, "filter": {} })).is_err());
         assert!(call("channel_set_filter", json!({ "channel": 1, "filter": {} })).is_err());
-        assert!(call("bank_import_dialog", json!({})).unwrap_err().contains("standalone"));
+        assert!(call("no_such_command", json!({})).is_err());
         drop(inst);
         let _ = std::fs::remove_dir_all(&dir);
     }

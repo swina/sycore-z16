@@ -9,6 +9,7 @@ use crate::voice_engine::{
 };
 use crate::zplane_filter::{FilterModel, ZPlaneParams};
 use serde::{Deserialize, Serialize};
+use crate::shared_file::write_atomic;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -195,6 +196,8 @@ pub struct BankManager {
     pub categories_path: PathBuf,
     pub categories: Vec<String>,
     pub active_bank_id: String,
+    /// Whether the active bank is written for the next launch (not by plugin instances)
+    pub remember_bank: bool,
     pub factory_presets: Vec<ChannelProgram>,
 }
 
@@ -318,6 +321,7 @@ impl BankManager {
             categories_path,
             categories,
             active_bank_id: FACTORY_BANK_ID.to_string(),
+            remember_bank: true,
             factory_presets,
         };
         // Reopen the bank that was active when the app was last closed, if it still exists
@@ -342,9 +346,12 @@ impl BankManager {
     /// Sets the active bank and remembers it for the next launch.
     pub fn set_active_bank(&mut self, bank_id: &str) {
         self.active_bank_id = bank_id.to_string();
+        if !self.remember_bank {
+            return;
+        }
         let json = serde_json::json!({ "active_bank_id": bank_id });
         if let Ok(text) = serde_json::to_string_pretty(&json) {
-            let _ = fs::write(self.last_bank_path(), text);
+            let _ = write_atomic(&self.last_bank_path(), text);
         }
     }
 
@@ -523,7 +530,7 @@ impl BankManager {
         }
         let json = serde_json::to_string_pretty(&bank)
             .map_err(|e| format!("Failed to serialize bank: {}", e))?;
-        fs::write(&path, json).map_err(|e| format!("Failed to write bank: {}", e))?;
+        write_atomic(&path, json).map_err(|e| format!("Failed to write bank: {}", e))?;
         Ok(path)
     }
 
@@ -766,7 +773,7 @@ impl BankManager {
             }
             favs.retain(|_, v| !v.is_empty());
             if let Ok(json) = serde_json::to_string_pretty(&favs) {
-                let _ = fs::write(self.favorites_path(), json);
+                let _ = write_atomic(&self.favorites_path(), json);
             }
         }
         Ok(indices.len())
@@ -778,6 +785,7 @@ impl BankManager {
         preset_indices: &[usize],
         category: &str,
     ) -> Result<usize, String> {
+        self.reload_categories();
         let trimmed = category.trim();
         if trimmed.is_empty() {
             return Err("Category cannot be empty".to_string());
@@ -801,10 +809,18 @@ impl BankManager {
         Ok(updated)
     }
 
+    /// Takes the list another process may have changed since.
+    fn reload_categories(&mut self) {
+        let read = fs::read_to_string(&self.categories_path).ok().and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok());
+        if let Some(c) = read.filter(|v| !v.is_empty()) {
+            self.categories = c;
+        }
+    }
+
     fn save_categories(&self) -> Result<(), String> {
         let json = serde_json::to_string_pretty(&self.categories)
             .map_err(|e| format!("Failed to serialize categories: {}", e))?;
-        fs::write(&self.categories_path, json)
+        write_atomic(&self.categories_path, json)
             .map_err(|e| format!("Failed to write categories: {}", e))?;
         Ok(())
     }
@@ -814,6 +830,7 @@ impl BankManager {
     }
 
     pub fn add_category(&mut self, name: &str) -> Result<(), String> {
+        self.reload_categories();
         let trimmed = name.trim();
         if trimmed.is_empty() {
             return Err("Category name cannot be empty".to_string());
@@ -847,6 +864,7 @@ impl BankManager {
     }
 
     pub fn rename_category(&mut self, old_name: &str, new_name: &str) -> Result<usize, String> {
+        self.reload_categories();
         let old_t = old_name.trim();
         let new_t = new_name.trim();
         if old_t.is_empty() || new_t.is_empty() {
@@ -874,6 +892,7 @@ impl BankManager {
     }
 
     pub fn delete_category(&mut self, name: &str) -> Result<usize, String> {
+        self.reload_categories();
         let trimmed = name.trim();
         if trimmed.eq_ignore_ascii_case("User") {
             return Err("Default 'User' category cannot be deleted".to_string());
@@ -1156,6 +1175,7 @@ impl BankManager {
         src_path: &Path,
         bank_name: Option<&str>,
     ) -> Result<(BankInfo, usize), String> {
+        self.reload_categories();
         let manifest = Self::read_pack_manifest(src_path)?;
         let zip = crate::zip_reader::ZipArchive::open(src_path)?;
         let tmp = unique_temp_dir("sycore_pack_in");
@@ -1279,7 +1299,7 @@ impl BankManager {
         favs.retain(|_, v| !v.is_empty());
         let json = serde_json::to_string_pretty(&favs)
             .map_err(|e| format!("Failed to serialize favorites: {}", e))?;
-        fs::write(self.favorites_path(), json)
+        write_atomic(&self.favorites_path(), json)
             .map_err(|e| format!("Failed to save favorites: {}", e))?;
         Ok(now_fav)
     }

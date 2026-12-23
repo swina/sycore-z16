@@ -9,14 +9,16 @@ use nice_plug::prelude::*;
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::error::Error;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{channel, Sender};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use wry::http::{Request, Response};
 use wry::{Rect, RequestAsyncResponder, WebContext, WebView, WebViewBuilder};
 use z16_core::commands;
+use z16_core::commands_files::{is_slow, FileQuery, UiHost};
 
 /// Size the page is laid out for; in a smaller window it is scaled down to fit.
 const PAGE: (f64, f64) = (1200.0, 800.0);
@@ -80,19 +82,68 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
     }
 }
 
+/// Native file dialogs and the progress shown by the page.
+#[derive(Default)]
+struct Dialogs {
+    progress: Mutex<Option<serde_json::Value>>,
+}
+
+impl Dialogs {
+    fn dialog(q: FileQuery) -> rfd::FileDialog {
+        // no owner window: it would tie the dialog's thread to the DAW's
+        let mut d = rfd::FileDialog::new();
+        if !q.extensions.is_empty() {
+            d = d.add_filter(q.filter, q.extensions);
+        }
+        if let Some(dir) = q.dir.filter(|d| d.is_dir()) {
+            d = d.set_directory(dir);
+        }
+        match q.name {
+            Some(n) => d.set_file_name(n),
+            None => d,
+        }
+    }
+}
+
+impl UiHost for Dialogs {
+    fn pick_files(&self, q: FileQuery, many: bool) -> Vec<PathBuf> {
+        let d = Self::dialog(q);
+        if many {
+            d.pick_files().unwrap_or_default()
+        } else {
+            d.pick_file().into_iter().collect()
+        }
+    }
+
+    fn pick_folder(&self, dir: Option<PathBuf>) -> Option<PathBuf> {
+        Self::dialog(FileQuery { dir, ..Default::default() }).pick_folder()
+    }
+
+    fn save_file(&self, q: FileQuery) -> Option<PathBuf> {
+        Self::dialog(q).save_file()
+    }
+
+    fn progress(&self, p: serde_json::Value) {
+        *self.progress.lock().unwrap_or_else(|e| e.into_inner()) = Some(p);
+    }
+}
+
 /// One command from the page: `(status, JSON)`.
-fn run(params: &Z16Params, cmd: &str, body: &[u8]) -> (u16, Vec<u8>) {
+fn run(params: &Z16Params, ui: &Dialogs, cmd: &str, body: &[u8]) -> (u16, Vec<u8>) {
     let engine = &params.engine;
     let inst = engine.start();
     let result = match cmd {
         "telemetry" => serde_json::to_value(inst.core.telemetry.snapshot())
-            .map(|frame| serde_json::json!({ "frame": frame, "restored": engine.restored.load(Ordering::Acquire) }))
+            .map(|frame| {
+                let progress = ui.progress.lock().unwrap_or_else(|e| e.into_inner()).take();
+                serde_json::json!({ "frame": frame, "restored": engine.restored.load(Ordering::Acquire), "progress": progress })
+            })
             .map_err(|e| e.to_string()),
         "ui_log" => {
             nice_log!("Z-16 page: {}", String::from_utf8_lossy(body));
             Ok(serde_json::Value::Null)
         }
-        _ => serde_json::from_slice(body).map_err(|e| e.to_string()).and_then(|args| commands::dispatch(inst, cmd, &args)),
+        _ => serde_json::from_slice(body).map_err(|e| e.to_string()).and_then(|args| commands::dispatch(inst, ui, cmd, &args)),
     };
     match result {
         Ok(v) => (200, v.to_string().into_bytes()),
@@ -103,6 +154,7 @@ fn run(params: &Z16Params, cmd: &str, body: &[u8]) -> (u16, Vec<u8>) {
 /// The window's state, shared with the deferred creation of the webview.
 struct Inner {
     params: Arc<Z16Params>,
+    gui: GuiContext,
     view: RefCell<Option<WebView>>,
     worker: Cell<Option<JoinHandle<()>>>,
     parent: Cell<Option<ParentWindowHandle>>,
@@ -156,17 +208,29 @@ impl Inner {
         // commands run in order on their own thread: loading a preset must not freeze the DAW
         let (tx, rx) = channel::<Job>();
         let params = Arc::clone(&self.params);
+        let ui = Arc::new(Dialogs::default());
+        let dialogs = Arc::clone(&ui);
         self.worker.set(Some(std::thread::Builder::new().name("z16-ui".into()).spawn(move || {
+            let mut slow: Vec<JoinHandle<()>> = Vec::new();
             for job in rx {
-                let (status, json) = run(&params, &job.cmd, &job.body);
-                job.responder.respond(reply(status, "application/json", json));
+                slow.retain(|t| !t.is_finished());
+                if is_slow(&job.cmd) {
+                    let (params, dialogs) = (Arc::clone(&params), Arc::clone(&dialogs));
+                    slow.extend(std::thread::Builder::new().name("z16-files".into()).spawn(move || answer(&params, &dialogs, job)).ok());
+                } else {
+                    answer(&params, &dialogs, job);
+                }
+            }
+            for t in slow {
+                let _ = t.join();
             }
         })?));
         let data = z16_core::session::default_app_dir().map(|d| d.join("plugin-webview"));
         let mut context = WebContext::new(data);
         let params = Arc::clone(&self.params);
+        let context_gui = self.gui.clone();
         Ok(WebViewBuilder::new_with_web_context(&mut context)
-            .with_asynchronous_custom_protocol("z16".into(), move |_, request, responder| serve(&params, &tx, request, responder))
+            .with_asynchronous_custom_protocol("z16".into(), move |_, request, responder| serve(&params, &ui, &context_gui, &tx, request, responder))
             .with_initialization_script(include_str!("shim.js"))
             .with_background_color((7, 10, 14, 255))
             .with_bounds(bounds(self.size.get()))
@@ -322,11 +386,12 @@ impl Editor for WebEditor {
         parent: Option<ParentWindowHandle>,
         _wait_for_parent: bool,
         _fallback_scale_factor: Option<f64>,
-        _gui_context: GuiContext,
+        gui_context: GuiContext,
         _host: Option<HostMethods>,
     ) -> Result<SpawnedEditor<WebHandle>, Box<dyn Error>> {
         let window = WebWindow(Rc::new(Inner {
             params: Arc::clone(&self.params),
+            gui: gui_context,
             view: RefCell::new(None),
             worker: Cell::new(None),
             parent: Cell::new(parent),
@@ -352,16 +417,37 @@ impl Editor for WebEditor {
     }
 }
 
-fn serve(params: &Z16Params, jobs: &Sender<Job>, request: Request<Vec<u8>>, responder: RequestAsyncResponder) {
+fn answer(params: &Z16Params, ui: &Dialogs, job: Job) {
+    let (status, json) = run(params, ui, &job.cmd, &job.body);
+    job.responder.respond(reply(status, "application/json", json));
+}
+
+/// A macro knob moved in the page moves the host's parameter too (so it can be automated).
+fn macro_to_host(params: &Z16Params, gui: &GuiContext, body: &[u8]) -> Option<()> {
+    let args: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let param = &params.macros.get(args["index"].as_u64()? as usize)?.value;
+    let value = (args["value"].as_f64()? as f32).clamp(0.0, 1.0);
+    let set = gui.param_setter();
+    set.begin_set_parameter(param);
+    set.set_parameter(param, value);
+    set.end_set_parameter(param);
+    Some(())
+}
+
+/// Called on the host's main thread.
+fn serve(params: &Z16Params, ui: &Dialogs, gui: &GuiContext, jobs: &Sender<Job>, request: Request<Vec<u8>>, responder: RequestAsyncResponder) {
     let path = request.uri().path().to_string();
     match path.strip_prefix("/ipc/") {
         None => responder.respond(asset(&path)),
         // meters, 30 times a second: not behind the queue
         Some("telemetry") => {
-            let (status, json) = run(params, "telemetry", &[]);
+            let (status, json) = run(params, ui, "telemetry", &[]);
             responder.respond(reply(status, "application/json", json));
         }
         Some(cmd) => {
+            if cmd == "macro_set_value" {
+                let _ = macro_to_host(params, gui, request.body());
+            }
             let _ = jobs.send(Job { cmd: cmd.to_string(), body: request.into_body(), responder });
         }
     }

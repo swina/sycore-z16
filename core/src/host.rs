@@ -5,10 +5,12 @@
 use crate::audio_engine::{AudioCommand, EngineCore, EngineRenderer, RenderConfig};
 use crate::bank_manager::{BankManager, MultiSetup};
 use crate::drum_machine::{DmLearn, DrumConfig};
+use crate::e4b_importer::ParsedE4bBank;
 use crate::keyboard_split::KeyboardSplit;
 use crate::lock_unpoisoned;
 use crate::midi_parser::MidiParser;
 use crate::session;
+use crate::shared_file::SharedLists;
 use crossbeam_channel::{bounded, RecvTimeoutError, Sender};
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
@@ -201,6 +203,11 @@ pub struct HostInstance {
     pub(crate) app_dir: PathBuf,
     pub(crate) split: Mutex<KeyboardSplit>,
     pub(crate) drum: Mutex<DrumConfig>,
+    /// Lists shared with the app and the other instances
+    pub(crate) templates: SharedLists,
+    pub(crate) seq_session: SharedLists,
+    /// The .e4b / .sf2 open in the import browser
+    pub(crate) loaded_e4b: Mutex<Option<ParsedE4bBank>>,
     pc_tx: Sender<(usize, u16, u8)>,
     /// Last `SharedTelemetry::seq_arm` copied to the control-plane parts
     seq_arm: Arc<AtomicU32>,
@@ -211,7 +218,8 @@ pub struct HostInstance {
 impl HostInstance {
     /// Factory presets on the parts, banks from the standalone app's data folder.
     pub fn new(app_dir: &Path) -> Self {
-        let bank = BankManager::new(session::load_configured_data_dir(app_dir));
+        let mut bank = BankManager::new(session::load_configured_data_dir(app_dir));
+        bank.remember_bank = false;
         let core = Arc::new(EngineCore::new(bank.build_initial_channels(), true));
         let bank = Arc::new(Mutex::new(bank));
         let (pc_tx, pc_rx) = bounded::<(usize, u16, u8)>(64);
@@ -239,6 +247,9 @@ impl HostInstance {
             app_dir: app_dir.to_path_buf(),
             split: Mutex::new(KeyboardSplit::default()),
             drum: Mutex::new(DrumConfig::default()),
+            templates: session::shared_templates(app_dir),
+            seq_session: session::shared_seq_session(app_dir),
+            loaded_e4b: Mutex::new(None),
             pc_tx,
             seq_arm,
             stop,
@@ -308,7 +319,6 @@ impl HostInstance {
         let setup = {
             let mut bank = lock_unpoisoned(&self.bank);
             if bank.resolve_bank_path(&s.bank_id).is_some() {
-                // this instance only: `set_active_bank` would change the app's bank too
                 bank.active_bank_id = s.bank_id;
             }
             let base = bank.base_dir.clone();

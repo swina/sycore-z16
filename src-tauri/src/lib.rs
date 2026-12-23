@@ -2,6 +2,7 @@ mod audio_engine;
 mod daw_bridge;
 mod midi_router;
 
+use z16_core::shared_file::SharedLists;
 use z16_core::{
     analyzer, bank_manager, drum_kit, drum_machine, e4b_importer, keyboard_split, lock_unpoisoned,
     modulation_matrix, sequencer, session, sf2_importer, voice_engine, zplane_filter,
@@ -126,6 +127,9 @@ pub struct AppState {
     pub keyboard_split: Mutex<KeyboardSplit>,
     /// DRUM MACHINE state (autosaved in `drum_machine.json`)
     pub drum: Mutex<DrumConfig>,
+    /// Lists that plugin instances may change too
+    pub templates: SharedLists,
+    pub seq_session: SharedLists,
 }
 
 // ==================== DRUM MACHINE ====================
@@ -583,48 +587,24 @@ fn channel_set_sequence(
 /// Sequence session (stored and generated sequences that can be recalled), seq_session.json.
 #[tauri::command]
 fn seq_session_load(state: State<'_, AppState>) -> serde_json::Value {
-    std::fs::read_to_string(state.default_data_dir.join("seq_session.json"))
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_else(|| serde_json::json!([]))
+    state.seq_session.load()
 }
 
 /// User templates (PRESET FX settings with their controllers, Modulation Matrix), templates.json:
 /// `{ "fx": [ {name, created, fx, cords} ], "matrix": [ {name, created, slots} ] }`.
 #[tauri::command]
 fn templates_load(state: State<'_, AppState>) -> serde_json::Value {
-    std::fs::read_to_string(state.default_data_dir.join("templates.json"))
-        .ok()
-        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({ "fx": [], "matrix": [] }))
+    state.templates.load()
 }
 
 #[tauri::command]
 fn templates_save(state: State<'_, AppState>, templates: serde_json::Value) -> Result<(), String> {
-    let ok = templates.get("fx").map(|v| v.is_array()).unwrap_or(false)
-        && templates.get("matrix").map(|v| v.is_array()).unwrap_or(false);
-    if !ok {
-        return Err("Templates must hold 'fx' and 'matrix' lists".to_string());
-    }
-    std::fs::create_dir_all(&state.default_data_dir)
-        .map_err(|e| format!("Failed to prepare data folder: {}", e))?;
-    let json = serde_json::to_string_pretty(&templates).map_err(|e| e.to_string())?;
-    std::fs::write(state.default_data_dir.join("templates.json"), json)
-        .map_err(|e| format!("Failed to save templates: {}", e))
+    state.templates.save(templates)
 }
 
 #[tauri::command]
 fn seq_session_save(state: State<'_, AppState>, entries: serde_json::Value) -> Result<(), String> {
-    if !entries.is_array() {
-        return Err("Sequence session must be a list".to_string());
-    }
-    std::fs::create_dir_all(&state.default_data_dir)
-        .map_err(|e| format!("Failed to prepare data folder: {}", e))?;
-    let json = serde_json::to_string_pretty(&entries)
-        .map_err(|e| format!("Failed to serialize sequence session: {}", e))?;
-    std::fs::write(state.default_data_dir.join("seq_session.json"), json)
-        .map_err(|e| format!("Failed to save sequence session: {}", e))
+    state.seq_session.save(entries)
 }
 
 /// Exports the whole sequence session to a .json file chosen by the user.
@@ -2438,6 +2418,8 @@ pub fn run() {
                 session::apply_drum_learn(&audio, map);
             }
 
+            let templates = session::shared_templates(&default_data_dir);
+            let seq_session = session::shared_seq_session(&default_data_dir);
             app.manage(AppState {
                 audio,
                 midi,
@@ -2447,6 +2429,8 @@ pub fn run() {
                 _bridge: bridge,
                 keyboard_split: Mutex::new(split_cfg),
                 drum: Mutex::new(drum_cfg),
+                templates,
+                seq_session,
             });
             Ok(())
         })

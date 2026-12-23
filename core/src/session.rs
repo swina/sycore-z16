@@ -6,6 +6,7 @@ use crate::bank_manager::{normalize_display_path, BankInfo, BankManager, MultiSe
 use crate::drum_machine::{DmLearn, DrumConfig, FillMode};
 use crate::keyboard_split::{KeyboardSplit, NO_CC, SPLIT_LATCH_MAX};
 use crate::lock_unpoisoned;
+use crate::shared_file::SharedLists;
 use crate::modulation_matrix::NUM_MACROS;
 use crate::voice_engine::{ChannelMix, ChannelProgram, NUM_CHANNELS};
 use crossbeam_channel::Receiver;
@@ -33,6 +34,17 @@ pub fn default_app_dir() -> Option<PathBuf> {
         var("XDG_DATA_HOME").or_else(|| var("HOME").map(|h| h.join(".local/share")))
     };
     base.map(|b| b.join(APP_IDENTIFIER))
+}
+
+/// User templates (PRESET FX settings with their controllers, Modulation Matrix):
+/// `{ "fx": [ {name, created, fx, cords} ], "matrix": [ {name, created, slots} ] }`.
+pub fn shared_templates(app_dir: &Path) -> SharedLists {
+    SharedLists::new(app_dir.join("templates.json"), serde_json::json!({ "fx": [], "matrix": [] }))
+}
+
+/// Sequence session: stored and generated sequences that can be recalled.
+pub fn shared_seq_session(app_dir: &Path) -> SharedLists {
+    SharedLists::new(app_dir.join("seq_session.json"), serde_json::json!([]))
 }
 
 /// `storage_config.json`: where the user moved the banks.
