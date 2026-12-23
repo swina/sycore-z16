@@ -99,3 +99,12 @@ funzionare: la tastiera traspone la sequenza.
 | 3 | Pad spento di una parte dal vivo: ignora la tastiera o abbassa solo il volume? | Ignora la tastiera, le code finiscono |
 | 4 | Quanti pad visibili? | Fino a 16 + DRUMS, che si ingrandiscono se sono pochi |
 | 5 | Prima o dopo la 0.9.0? | **Dopo, nella 0.10**: tocca il cuore del sequencer e la 0.9.0 è quasi pronta |
+
+
+## Decisioni
+
+1. OK Temporaneo
+2. alla battuta, alla misura successiva 
+3. Ignora la tastiera
+4. OK proposta
+5. dopo la 0.9.0 ma la farei in una branch per poterla provare
