@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-24 · screenshots-fixes — Plan: Performance view
+
+- `docs/PERFORMANCE_VIEW_PLAN.md`: proposal for a page with a general PLAY and touch pads that bring parts
+  in and out in time. Nothing implemented.
+
 ## 2026-12-24 · screenshots-fixes — Compressor in PRESET AMP
 
 - A compressor on the whole preset, after the inserts and before gain and limiter: no slot used, off by
