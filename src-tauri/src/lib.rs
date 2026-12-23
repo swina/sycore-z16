@@ -331,7 +331,8 @@ async fn drum_load_sample(app: AppHandle, state: State<'_, AppState>, track: usi
     let path = file_path.into_path().map_err(|e| format!("Invalid path: {}", e))?;
     let (sample, _) = voice_engine::load_sample_file(&path)?;
     let mut program = lock_unpoisoned(&state.audio.shadow_channels)[part].program.clone();
-    if program.zones.is_empty() {
+    let new_kit = program.zones.is_empty();
+    if new_kit {
         // a synth preset on the part: start a drum kit there
         program = drum_kit::drum_program("Drum Kit", Vec::new());
     }
@@ -339,7 +340,12 @@ async fn drum_load_sample(app: AppHandle, state: State<'_, AppState>, track: usi
     if let Some(z) = program.zones.last_mut() {
         z.name = format!("{} · {}", name, z.name);
     }
+    // a new sample in the same preset: its original filter stays
+    let origin = (!new_kit).then(|| lock_unpoisoned(&state.audio.filter_origin)[part]);
     let _ = apply_channel_program(&state.audio, part, program);
+    if let Some(f) = origin {
+        lock_unpoisoned(&state.audio.filter_origin)[part] = f;
+    }
     let chs = lock_unpoisoned(&state.audio.shadow_channels);
     Ok(Some(ChannelSnapshot { index: part, program: chs[part].program.clone(), mix: chs[part].mix }))
 }
@@ -382,6 +388,19 @@ fn drum_learn_get(state: State<'_, AppState>) -> Vec<drum_machine::DmLearn> {
         let _ = std::fs::write(state.default_data_dir.join(DRUM_LEARN_FILE), json);
     }
     map
+}
+
+/// Assigns CC `cc` (any MIDI channel) to an action without MIDI Learn.
+#[tauri::command]
+fn drum_learn_set_cc(state: State<'_, AppState>, action: u8, cc: u8) -> Result<Vec<drum_machine::DmLearn>, String> {
+    if action >= drum_machine::DL_ACTIONS || cc == 0 || cc == 32 || cc >= 120 {
+        return Err(format!("CC#{} can't be assigned (use 1-119, not 32)", cc));
+    }
+    if let Ok(mut m) = state.audio.telemetry.dm_learn.lock() {
+        drum_machine::DmLearn { kind: 1, number: cc, channel: drum_machine::DL_ANY_CH, action }.assign(&mut m);
+        state.audio.telemetry.dm_learn_any.store(true, Ordering::Relaxed);
+    }
+    Ok(drum_learn_get(state))
 }
 
 #[tauri::command]
@@ -650,6 +669,7 @@ fn apply_channel_program(audio: &AudioEngine, channel: usize, mut program: Chann
         chs[channel].mix.aux_b_send = program.fx.master_fx2_send.clamp(0.0, 1.0);
         chs[channel].program = program.clone();
     }
+    lock_unpoisoned(&audio.filter_origin)[channel] = program.filter;
     audio.send(AudioCommand::SetChannelProgram {
         channel,
         program: Arc::new(program.clone()),
@@ -676,9 +696,17 @@ fn apply_loaded_preset(audio: &AudioEngine, channel: usize, program: ChannelProg
 
 #[tauri::command]
 fn subscribe_telemetry(state: State<'_, AppState>, on_frame: Channel<TelemetryFrame>) {
-    let tel = Arc::clone(&state.audio.telemetry);
+    let audio = Arc::clone(&state.audio);
+    let mut seq_arm = audio.telemetry.seq_arm.load(Ordering::Relaxed);
     thread::spawn(move || loop {
-        let frame = tel.snapshot();
+        let frame = audio.telemetry.snapshot();
+        if frame.seq_arm != seq_arm {
+            // SEQ armed / disarmed by a MIDI CC in the engine: keep the control copy in step
+            seq_arm = frame.seq_arm;
+            for (c, ch) in lock_unpoisoned(&audio.shadow_channels).iter_mut().enumerate() {
+                ch.mix.seq_enabled = seq_arm & (1 << c) != 0;
+            }
+        }
         if on_frame.send(frame).is_err() {
             break;
         }
@@ -1036,6 +1064,12 @@ fn channel_set_filter(state: State<'_, AppState>, channel: usize, filter: ZPlane
             .audio
             .send(AudioCommand::SetChannelFilter { channel, filter });
     }
+}
+
+/// The channel's filter as its preset was loaded or last saved.
+#[tauri::command]
+fn channel_filter_origin(state: State<'_, AppState>, channel: usize) -> Result<ZPlaneParams, String> {
+    lock_unpoisoned(&state.audio.filter_origin).get(channel).copied().ok_or_else(|| "Invalid channel".to_string())
 }
 
 #[tauri::command]
@@ -1821,6 +1855,7 @@ async fn bank_save_channel_preset(
     let default_data_dir = state.default_data_dir.clone();
     tauri::async_runtime::spawn_blocking(move || -> Result<FullRackState, String> {
         lock_unpoisoned(&bank).save_preset_to_bank(&bank_id, &prog, collect_samples)?;
+        lock_unpoisoned(&audio.filter_origin)[channel] = prog.filter;
         Ok(snapshot_rack_parts(&audio, &bank, &default_data_dir))
     })
     .await
@@ -2445,11 +2480,13 @@ async fn preset_save_channel_dialog(
         .into_path()
         .map_err(|e| format!("Invalid save path: {}", e))?;
     let bank = Arc::clone(&state.bank);
+    let filter = prog.filter;
     let saved = tauri::async_runtime::spawn_blocking(move || {
         lock_unpoisoned(&bank).save_channel_preset(&path_buf, &prog, collect_samples)
     })
     .await
     .map_err(|e| format!("Preset save task failed: {}", e))??;
+    lock_unpoisoned(&state.audio.filter_origin)[channel] = filter;
     Ok(Some(saved))
 }
 
@@ -2794,6 +2831,7 @@ pub fn run() {
             drum_learn_arm,
             drum_learn_get,
             drum_learn_clear,
+            drum_learn_set_cc,
             seq_session_export,
             seq_session_import,
             seq_arm_learn,
@@ -2804,6 +2842,7 @@ pub fn run() {
             channel_set_mix,
             channel_set_fx,
             channel_set_filter,
+            channel_filter_origin,
             channel_set_synth,
             channel_set_env,
             channel_set_lfo,

@@ -317,7 +317,11 @@ pub const DL_FILL: u8 = 1;
 pub const DL_REPEAT: u8 = 2;
 /// Pattern A = 3 ... H = 10
 pub const DL_PATTERN_A: u8 = 3;
-pub const DL_ACTIONS: u8 = DL_PATTERN_A + DM_PATTERNS as u8;
+/// Not a drum action: arms / disarms the SEQ of the parts listening to the CC's MIDI channel (CC only)
+pub const DL_SEQ_ARM: u8 = DL_PATTERN_A + DM_PATTERNS as u8;
+pub const DL_ACTIONS: u8 = DL_SEQ_ARM + 1;
+/// `DmLearn::channel`: any MIDI channel
+pub const DL_ANY_CH: u8 = 16;
 
 /// A learned control: a note or CC (on a MIDI channel) that drives a Drum Machine action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -325,9 +329,25 @@ pub struct DmLearn {
     /// 0 = note, 1 = CC
     pub kind: u8,
     pub number: u8,
-    /// MIDI channel 0..15
+    /// MIDI channel 0..15, or `DL_ANY_CH`
     pub channel: u8,
     pub action: u8,
+}
+
+impl DmLearn {
+    pub fn matches(&self, kind: u8, number: u8, channel: u8) -> bool {
+        self.kind == kind && self.number == number && (self.channel >= DL_ANY_CH || self.channel == channel)
+    }
+
+    /// Puts this control in `map`, in place of its action's old one and of any control on the
+    /// same message.
+    pub fn assign(self, map: &mut Vec<DmLearn>) {
+        map.retain(|l| {
+            l.action != self.action
+                && !(l.matches(self.kind, self.number, self.channel) || self.matches(l.kind, l.number, l.channel))
+        });
+        map.push(self);
+    }
 }
 
 // ---------------------------------------------------------------- fill generator

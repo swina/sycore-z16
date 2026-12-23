@@ -248,6 +248,8 @@ pub struct SharedTelemetry {
     pub seq_trigger: [AtomicU16; NUM_CHANNELS],
     /// Sequencer MIDI Learn: channel armed, or -1
     pub seq_learn_armed: AtomicI32,
+    /// SEQ ARM switched by MIDI CC: change counter (high 16 bits), armed parts (low 16 bits)
+    pub seq_arm: AtomicU32,
     /// SEQ DENSITY (global, live), 0..=1000 = 0..100 %
     pub seq_density: AtomicU32,
     /// MIDI CC controlling SEQ DENSITY (255 = none) and its MIDI Learn
@@ -339,6 +341,7 @@ impl SharedTelemetry {
             seq_step: std::array::from_fn(|_| AtomicU8::new(SEQ_STEP_STOPPED)),
             seq_trigger: std::array::from_fn(|_| AtomicU16::new(crate::sequencer::SEQ_TRIGGER_NONE)),
             seq_learn_armed: AtomicI32::new(-1),
+            seq_arm: AtomicU32::new(0),
             seq_density: AtomicU32::new(1000),
             seq_density_cc: AtomicU8::new(255),
             seq_density_learn: AtomicBool::new(false),
@@ -446,6 +449,7 @@ impl SharedTelemetry {
             seq_density_learn: self.seq_density_learn.load(Ordering::Relaxed),
             seq_clock_mode: self.seq_clock_mode.load(Ordering::Relaxed),
             ext_clock_active: self.ext_clock_active.load(Ordering::Relaxed),
+            seq_arm: self.seq_arm.load(Ordering::Relaxed),
             seq_learn_armed: {
                 let a = self.seq_learn_armed.load(Ordering::Relaxed);
                 if (0..NUM_CHANNELS as i32).contains(&a) {
@@ -509,6 +513,8 @@ pub struct TelemetryFrame {
     pub seq_steps: [u8; NUM_CHANNELS],
     pub seq_triggers: [u16; NUM_CHANNELS],
     pub seq_learn_armed: Option<u8>,
+    /// SEQ ARM switched by MIDI CC: change counter << 16 | armed parts
+    pub seq_arm: u32,
     /// KEYBOARD SPLIT: LATCH on per split, learned LATCH CCs, split armed for LATCH learn
     pub split_latch_on: [bool; MAX_SPLITS],
     pub split_ccs: [Option<u8>; MAX_SPLITS],
@@ -616,6 +622,8 @@ pub enum AudioCommand {
     SeqPlay { channel: usize, play: bool },
     /// Start a stopped sequencer / stop a playing one (MIDI trigger).
     SeqToggle { channel: usize },
+    /// Arms / disarms the SEQ of the parts in the mask (learned MIDI CC).
+    SeqArmToggle { channels: u16 },
     /// A note played straight on the channel, never taken by its sequencer (step audition).
     AuditionOn { channel: usize, note: u8, velocity: u8 },
     AuditionOff { channel: usize, note: u8 },
@@ -1526,41 +1534,8 @@ impl RtDspState {
                         let _ = self.prog_gc_tx.try_send(old);
                     }
                 }
-                AudioCommand::SetChannelMix { channel, mix } => {
-                    if channel < NUM_CHANNELS {
-                        let was_enabled = self.ch_ctrl[channel].mix.seq_enabled;
-                        let routing_changed = self.ch_ctrl[channel].mix.midi_in != mix.midi_in;
-                        self.ch_ctrl[channel].mix = mix;
-                        if routing_changed {
-                            let midi_in: [u8; NUM_CHANNELS] =
-                                std::array::from_fn(|c| self.ch_ctrl[c].mix.midi_in_channel(c));
-                            self.telemetry.set_midi_in_routing(&midi_in);
-                            // notes held through the old routing would never get their note off
-                            self.ch_sustain[channel] = false;
-                            self.voice_pool.all_notes_off_channel(channel);
-                        }
-                        if was_enabled && !mix.seq_enabled {
-                            // SEQ off: stop, forget held keys (their notes went to the sequencer)
-                            self.seq_stop(channel);
-                            self.seq[channel].keys = 0;
-                        } else if !was_enabled
-                            && mix.seq_enabled
-                            && self.programs[channel].sequence.trigger_mode == SeqTriggerMode::Manual
-                            && !self.seq[channel].playing
-                        {
-                            self.seq[channel].start();
-                        }
-                        if !mix.latch {
-                            self.latch_release(channel, 0);
-                        } else {
-                            self.latch_release(channel, mix.latch_hold.clamp(1, 6) as usize);
-                        }
-                        if let Some(prog) = Arc::get_mut(&mut self.programs[channel]) {
-                            prog.fx.master_fx1_send = mix.aux_a_send.clamp(0.0, 1.0);
-                            prog.fx.master_fx2_send = mix.aux_b_send.clamp(0.0, 1.0);
-                        }
-                    }
-                }
+                AudioCommand::SetChannelMix { channel, mix } => self.rt_set_channel_mix(channel, mix),
+                AudioCommand::SeqArmToggle { channels } => self.rt_seq_arm_toggle(channels),
                 AudioCommand::SetChannelFilter { channel, filter } => {
                     if channel < NUM_CHANNELS {
                         if let Some(prog) = Arc::get_mut(&mut self.programs[channel]) {
@@ -1683,6 +1658,55 @@ impl RtDspState {
                 }
             }
         }
+    }
+
+    fn rt_set_channel_mix(&mut self, channel: usize, mix: ChannelMix) {
+        if channel < NUM_CHANNELS {
+            let was_enabled = self.ch_ctrl[channel].mix.seq_enabled;
+            let routing_changed = self.ch_ctrl[channel].mix.midi_in != mix.midi_in;
+            self.ch_ctrl[channel].mix = mix;
+            if routing_changed {
+                let midi_in: [u8; NUM_CHANNELS] =
+                    std::array::from_fn(|c| self.ch_ctrl[c].mix.midi_in_channel(c));
+                self.telemetry.set_midi_in_routing(&midi_in);
+                // notes held through the old routing would never get their note off
+                self.ch_sustain[channel] = false;
+                self.voice_pool.all_notes_off_channel(channel);
+            }
+            if was_enabled && !mix.seq_enabled {
+                // SEQ off: stop, forget held keys (their notes went to the sequencer)
+                self.seq_stop(channel);
+                self.seq[channel].keys = 0;
+            } else if !was_enabled
+                && mix.seq_enabled
+                && self.programs[channel].sequence.trigger_mode == SeqTriggerMode::Manual
+                && !self.seq[channel].playing
+            {
+                self.seq[channel].start();
+            }
+            if !mix.latch {
+                self.latch_release(channel, 0);
+            } else {
+                self.latch_release(channel, mix.latch_hold.clamp(1, 6) as usize);
+            }
+            if let Some(prog) = Arc::get_mut(&mut self.programs[channel]) {
+                prog.fx.master_fx1_send = mix.aux_a_send.clamp(0.0, 1.0);
+                prog.fx.master_fx2_send = mix.aux_b_send.clamp(0.0, 1.0);
+            }
+        }
+    }
+
+    /// SEQ ARM (MIDI CC): any of the parts armed -> all off, else all on. Published for the UI.
+    fn rt_seq_arm_toggle(&mut self, channels: u16) {
+        let on = !(0..NUM_CHANNELS).any(|c| channels & (1 << c) != 0 && self.ch_ctrl[c].mix.seq_enabled);
+        for c in (0..NUM_CHANNELS).filter(|c| channels & (1 << c) != 0) {
+            let mut mix = self.ch_ctrl[c].mix;
+            mix.seq_enabled = on;
+            self.rt_set_channel_mix(c, mix);
+        }
+        let mask = (0..NUM_CHANNELS).filter(|&c| self.ch_ctrl[c].mix.seq_enabled).fold(0u32, |m, c| m | 1 << c);
+        let rev = (self.telemetry.seq_arm.load(Ordering::Relaxed) >> 16).wrapping_add(1) & 0xFFFF;
+        self.telemetry.seq_arm.store(rev << 16 | mask, Ordering::Relaxed);
     }
 
     fn rt_note_on(&mut self, channel: usize, note: u8, velocity: u8) {
@@ -2722,6 +2746,8 @@ pub struct AudioEngine {
     stream_holder: Mutex<ActiveStreamHolder>,
     /// Control-plane shadow mirror of all 16 channels & bus config for UI reads and stream restarts.
     pub shadow_channels: Mutex<[ChannelRuntime; NUM_CHANNELS]>,
+    /// Each part's filter as its preset was loaded / last saved (UNDO of the OLED filter)
+    pub filter_origin: Mutex<[ZPlaneParams; NUM_CHANNELS]>,
     pub shadow_bus_cfg: Mutex<BusMatrixConfig>,
     /// A DAW drives the engine through the Universal Bridge: no own audio stream.
     bridged: std::sync::atomic::AtomicBool,
@@ -2789,6 +2815,7 @@ impl AudioEngine {
                 effective_dsp_threads: eff_threads,
                 affinity_status,
             }),
+            filter_origin: Mutex::new(std::array::from_fn(|c| initial_channels[c].program.filter)),
             shadow_channels: Mutex::new(initial_channels),
             shadow_bus_cfg: Mutex::new(BusMatrixConfig::default()),
             bridged: std::sync::atomic::AtomicBool::new(false),

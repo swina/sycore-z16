@@ -165,6 +165,8 @@ pub struct MidiParser {
     seq_cc_hi: [bool; 16],
     /// last level of each KEYBOARD SPLIT LATCH CC (LATCH toggles on the rising edge, >= 64)
     split_cc_hi: [bool; MAX_SPLITS],
+    /// last level of each CC per MIDI channel (bit = CC, >= 64), for the learned drum / SEQ ARM CCs
+    learn_cc_hi: [u128; 16],
 }
 
 impl MidiParser {
@@ -184,6 +186,7 @@ impl MidiParser {
             bank_lsb: [0; 16],
             seq_cc_hi: [false; 16],
             split_cc_hi: [false; MAX_SPLITS],
+            learn_cc_hi: [0; 16],
         }
     }
 
@@ -193,7 +196,7 @@ impl MidiParser {
     }
 
     pub fn handle(&mut self, msg: &[u8]) {
-        let Self { cmd_tx, pc_tx, telemetry, last_clock, smoothed_bpm, clock_ticks, bank_msb, bank_lsb, seq_cc_hi, split_cc_hi } = self;
+        let Self { cmd_tx, pc_tx, telemetry, last_clock, smoothed_bpm, clock_ticks, bank_msb, bank_lsb, seq_cc_hi, split_cc_hi, learn_cc_hi } = self;
         if msg.is_empty() {
             return;
         }
@@ -270,8 +273,8 @@ impl MidiParser {
         };
         each_part(parts, |p| telemetry.ch_activity[p].store(10000, Ordering::Relaxed));
 
-        // DRUM MACHINE MIDI Learn / learned controls (consume the message)
-        if drum_learn_handle(&telemetry, &cmd_tx, msg_type, channel, msg, mon, &raw_hex) {
+        // DRUM MACHINE / SEQ ARM MIDI Learn and learned controls (consume the message)
+        if drum_learn_handle(&telemetry, &cmd_tx, msg_type, channel, parts, &mut learn_cc_hi[channel], msg, mon, &raw_hex) {
             return;
         }
 
@@ -666,49 +669,62 @@ fn seq_toggle_mask(cmd_tx: &Sender<AudioCommand>, mask: u16) {
 }
 
 /// DRUM MACHINE MIDI Learn: an armed action takes the next note / CC; a learned note / CC
-/// then drives it (press = note on / CC >= 64, release = note off / CC < 64). True = consumed.
+/// then drives it (press = note on / CC rising to >= 64, release = note off / CC < 64).
+/// SEQ ARM works the same way on `parts` (CC only, any MIDI channel). True = consumed.
+#[allow(clippy::too_many_arguments)]
 fn drum_learn_handle(
     telemetry: &SharedTelemetry,
     cmd_tx: &Sender<AudioCommand>,
     msg_type: u8,
     channel: usize,
+    parts: u16,
+    cc_hi: &mut u128,
     msg: &[u8],
     mon: bool,
     raw_hex: &str,
 ) -> bool {
-    use crate::drum_machine::{DmLearn, DL_FILL, DL_PATTERN_A, DL_PLAY, DL_REPEAT};
+    use crate::drum_machine::{DmLearn, DL_ANY_CH, DL_FILL, DL_PATTERN_A, DL_PLAY, DL_REPEAT, DL_SEQ_ARM};
     if msg.len() < 3 {
         return false;
     }
     let (kind, number, press, release) = match msg_type {
         0x90 if msg[2] > 0 => (0u8, msg[1] & 0x7F, true, false),
         0x90 | 0x80 => (0u8, msg[1] & 0x7F, false, true),
-        0xB0 => (1u8, msg[1] & 0x7F, msg[2] >= 64, msg[2] < 64),
+        0xB0 => {
+            // a knob or fader sends many values: only the crossing of 64 is a press
+            let bit = 1u128 << (msg[1] & 0x7F);
+            let (was, hi) = (*cc_hi & bit != 0, msg[2] >= 64);
+            *cc_hi = if hi { *cc_hi | bit } else { *cc_hi & !bit };
+            (1u8, msg[1] & 0x7F, hi && !was, !hi)
+        }
         _ => return false,
     };
     let armed = telemetry.dm_learn_armed.load(Ordering::Relaxed);
-    if armed >= 0 && press && !(kind == 1 && (number == 0 || number == 32 || number >= 120)) {
+    let moved = press || kind == 1; // any CC value is learned
+    let learnable = armed != DL_SEQ_ARM as i32 || kind == 1;
+    if armed >= 0 && moved && learnable && !(kind == 1 && (number == 0 || number == 32 || number >= 120)) {
         telemetry.dm_learn_armed.store(-1, Ordering::Relaxed);
         if let Ok(mut map) = telemetry.dm_learn.lock() {
-            map.retain(|l| l.action != armed as u8 && !(l.kind == kind && l.number == number && l.channel == channel as u8));
-            map.push(DmLearn { kind, number, channel: channel as u8, action: armed as u8 });
+            let ch = if armed == DL_SEQ_ARM as i32 { DL_ANY_CH } else { channel as u8 };
+            DmLearn { kind, number, channel: ch, action: armed as u8 }.assign(&mut map);
             telemetry.dm_learn_any.store(true, Ordering::Relaxed);
         }
         let src = if kind == 0 { format!("{} (#{:03})", midi_note_label(number), number) } else { format!("CC#{:02}", number) };
-        telemetry.push_midi_log((channel + 1) as u8, "LEARN", String::new(), format!("DRUM {} learned -> {}", drum_action_name(armed as u8), src));
+        telemetry.push_midi_log((channel + 1) as u8, "LEARN", String::new(), format!("{} learned -> {}", drum_action_name(armed as u8), src));
         return true;
     }
     if !telemetry.dm_learn_any.load(Ordering::Relaxed) {
         return false;
     }
     let action = match telemetry.dm_learn.lock() {
-        Ok(map) => map.iter().find(|l| l.kind == kind && l.number == number && l.channel == channel as u8).map(|l| l.action),
+        Ok(map) => map.iter().find(|l| l.matches(kind, number, channel as u8)).map(|l| l.action),
         Err(_) => None,
     };
     let Some(action) = action else { return false };
     if press {
         let cmd = match action {
             DL_PLAY => AudioCommand::DrumToggle,
+            DL_SEQ_ARM => AudioCommand::SeqArmToggle { channels: parts },
             DL_FILL => AudioCommand::DrumFill { now: telemetry.dm_fill_now.load(Ordering::Relaxed) },
             DL_REPEAT => AudioCommand::DrumRepeatHold(true),
             a => AudioCommand::DrumSelect {
@@ -718,7 +734,7 @@ fn drum_learn_handle(
         };
         let _ = cmd_tx.try_send(cmd);
         if mon {
-            telemetry.push_midi_log((channel + 1) as u8, "DRUM", raw_hex.to_string(), format!("-> DRUM {}", drum_action_name(action)));
+            telemetry.push_midi_log((channel + 1) as u8, if action == DL_SEQ_ARM { "SEQ" } else { "DRUM" }, raw_hex.to_string(), format!("-> {}", drum_action_name(action)));
         }
     } else if release && action == DL_REPEAT {
         let _ = cmd_tx.try_send(AudioCommand::DrumRepeatHold(false));
@@ -727,11 +743,66 @@ fn drum_learn_handle(
 }
 
 fn drum_action_name(a: u8) -> String {
-    use crate::drum_machine::{DL_FILL, DL_PATTERN_A, DL_PLAY, DL_REPEAT};
+    use crate::drum_machine::{DL_FILL, DL_PATTERN_A, DL_PLAY, DL_REPEAT, DL_SEQ_ARM};
     match a {
-        DL_PLAY => "PLAY/STOP".to_string(),
-        DL_FILL => "FILL".to_string(),
-        DL_REPEAT => "REPEAT (hold)".to_string(),
-        a => format!("PATTERN {}", (b'A' + a.saturating_sub(DL_PATTERN_A).min(7)) as char),
+        DL_PLAY => "DRUM PLAY/STOP".to_string(),
+        DL_FILL => "DRUM FILL".to_string(),
+        DL_REPEAT => "DRUM REPEAT (hold)".to_string(),
+        DL_SEQ_ARM => "SEQ ARM".to_string(),
+        a => format!("DRUM PATTERN {}", (b'A' + a.saturating_sub(DL_PATTERN_A).min(7)) as char),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::drum_machine::{DmLearn, DL_ANY_CH, DL_PLAY, DL_SEQ_ARM};
+    use crossbeam_channel::{unbounded, Receiver};
+
+    fn parser() -> (MidiParser, Receiver<AudioCommand>, Arc<SharedTelemetry>) {
+        let (tx, rx) = unbounded();
+        let (pc_tx, _) = unbounded();
+        let tel = Arc::new(SharedTelemetry::new(true));
+        (MidiParser::new(tx, pc_tx, Arc::clone(&tel)), rx, tel)
+    }
+
+    #[test]
+    fn seq_arm_cc_learns_and_toggles_the_channels_parts() {
+        let (mut p, rx, tel) = parser();
+        tel.midi_in_parts[2].store(0b1100, Ordering::Relaxed);
+        tel.dm_learn_armed.store(DL_SEQ_ARM as i32, Ordering::Relaxed);
+        p.handle(&[0x90, 60, 100]); // a note is not learned: it plays
+        assert!(matches!(rx.try_recv(), Ok(AudioCommand::NoteOn { .. })));
+        p.handle(&[0xB0, 80, 127]); // learned on channel 1, does nothing yet
+        assert_eq!(tel.dm_learn_armed.load(Ordering::Relaxed), -1);
+        assert_eq!(*tel.dm_learn.lock().unwrap(), vec![DmLearn { kind: 1, number: 80, channel: DL_ANY_CH, action: DL_SEQ_ARM }]);
+        assert!(rx.try_recv().is_err());
+        // works from any channel, on the parts listening to it, once per press
+        for v in [70, 100, 127, 0] {
+            p.handle(&[0xB2, 80, v]);
+        }
+        assert!(matches!(rx.try_recv(), Ok(AudioCommand::SeqArmToggle { channels: 0b1100 })));
+        assert!(rx.try_recv().is_err());
+    }
+
+    #[test]
+    fn drum_play_cc_toggles_once_per_press() {
+        let (mut p, rx, tel) = parser();
+        DmLearn { kind: 1, number: 81, channel: DL_ANY_CH, action: DL_PLAY }.assign(&mut tel.dm_learn.lock().unwrap());
+        tel.dm_learn_any.store(true, Ordering::Relaxed);
+        for v in [10, 64, 90, 127, 20, 127] {
+            p.handle(&[0xB4, 81, v]);
+        }
+        let n = rx.try_iter().filter(|c| matches!(c, AudioCommand::DrumToggle)).count();
+        assert_eq!(n, 2);
+    }
+
+    #[test]
+    fn a_control_drives_one_action() {
+        let mut map = Vec::new();
+        DmLearn { kind: 1, number: 80, channel: 3, action: DL_PLAY }.assign(&mut map);
+        DmLearn { kind: 1, number: 80, channel: DL_ANY_CH, action: DL_SEQ_ARM }.assign(&mut map);
+        assert_eq!(map.len(), 1);
+        assert_eq!(map[0].action, DL_SEQ_ARM);
     }
 }
