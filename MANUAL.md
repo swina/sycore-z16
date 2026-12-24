@@ -694,6 +694,7 @@ Touch = the part enters or leaves (and is selected). Each pad shows the part, th
 | Sky | Assigned, off |
 | Amber | Ready: on, starts with PLAY. Blinking: enters or leaves at the next change, with the beats left; touch the blinking pad of the lower row to call it off |
 | Green | Playing |
+| Red | The part selected (not in EDIT), dark when it is off. Its state is written on it |
 
 - **At the beginning nothing is armed**: when a performance is loaded, or the app starts, the parts with sequences and the drums are off. Touch pads **9–16** to arm them, before PLAY or while it runs. In a DAW project the pads are as they were saved.
 - A touch **only selects** the part: whatever plays goes on. To bring it in or out use its sequences, in the lower row.
@@ -705,6 +706,16 @@ Touch = the part enters or leaves (and is selected). Each pad shows the part, th
 - **Two quick touches**: **1×**, the sequence plays a single time, then all is as it was: the sequence before, or the part off.
 - Light orange = in use. On the **DRUMS** pad the lower row has the patterns **A–H** (1× = one bar).
 - A single time shorter than a bar, or not a whole number of bars, is followed by silence up to the next bar, so everything stays together.
+
+### Stages
+A **stage** keeps a combination: which of the pads 1–8 are on, and with which sequence or drum pattern. Eight of them, in the row under the pads.
+
+- **STORE**, then a stage: writes it, over what was there. STORE again calls it off. While something waits for the change, what is coming is stored.
+- **A touch** on a stage recalls it: all the parts change together, at the next change. What is already so goes on undisturbed. With the transport stopped it arms the pads for PLAY.
+- Violet = stored, bright = the pads are like that now, blinking = from the next change.
+- Right-click: MIDI Learn (STORE too) and **Empty the stage**.
+- A stage remembers the **places** of the sequences (pads 9–16), not the notes: if you put another sequence there, the stage plays that one. Volumes and encoders are not in it.
+- Stages are saved with the performance: use SAVE to keep them.
 
 ### SHIFT: generate
 - Tap **⇧** (it stays on until tapped again), or hold it with a finger, and touch a pad **9–16**: a new sequence is written on it, with the sequencer's GENERATE; on **DRUMS**, a new pattern, with the Drum Machine's GENERATE. **Shift + click** on a pad does the same.
@@ -731,11 +742,13 @@ Right-click (or a long touch) on a pad, a button, an encoder or a fader opens a 
 ### Launchkey MK4
 In the app (not in the plugin) the 16 pads of a Novation Launchkey MK4 are those of this page while **PERFORMANCE** is on (●), without any MIDI Learn: the upper row for the parts, the lower one for the sequences of the selected part, or the drum patterns. Same gestures: two quick touches of a lower pad play it a single time.
 
-- **Upper row**: blue = off, yellow = ready, green = on. The selected part is brighter.
+- **Upper row**: blue = off, yellow = ready, green = on. The selected part is red, dark if it is off.
 - **Lower row**: dark blue = a sequence not in use, orange = in loop, white = a single time.
 - A pad that waits for the change blinks. A free pad is unlit.
 - **Play** starts and stops the general transport, **Stop** stops it, **Track ◂ ▸** select the pad before or after.
-- Knobs, faders, keys and wheels work as always, with the controls already learned. With *Shift* + a pad the keyboard goes to its other pad modes, and back with *DAW*.
+- **Buttons under the faders**: stages 1–8, and the ninth is STORE (it blinks red until you choose the stage). Dark violet = stored, bright = the pads are like that.
+- **Faders** (49 and 61): volumes of pads 1–8, the ninth is the master. A fader moves the volume only after reaching it, so the sound never jumps.
+- Knobs, keys and wheels work as always, with the controls already learned. With *Shift* + a pad the keyboard goes to its other pad modes, and back with *DAW*.
 - With PERFORMANCE off, or when the app closes, the keyboard has its own pads again.
 
 The switch is in **MIDI > MIDI SETTINGS**, and shows whether the keyboard is **IN USE**. Turn it OFF to leave the pads to another program, such as a DAW open at the same time; **USED BY ANOTHER PROGRAM** means that it got there first.

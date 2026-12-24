@@ -2,6 +2,15 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-24 · launchkey — Stages
+
+- PERFORM: eight **stages** keep which parts are on and with which sequences or patterns; one touch brings them
+  all back at the next change. STORE + a stage writes it. Saved with the performance; MIDI Learn on each.
+- Launchkey MK4: the buttons under the faders are the stages and STORE, with lights; the faders are the volumes of
+  the pads and the master, without jumps.
+- The selected part's pad is red, on the page and on the keyboard.
+- The drum pattern chosen with the transport stopped is shown at once on pads 9-16.
+
 ## 2026-12-24 · launchkey — Pads 1-8 only select
 
 - In PERFORM a pad of the upper row selects the part and no longer switches it off: that is done with its
