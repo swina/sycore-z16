@@ -20,6 +20,7 @@ Every change, newest first, with date and branch.
   parameters) and its volume; filter of the selected part, master volume and meter.
 - MIDI Learn on pads, buttons, encoders and faders with a right-click menu, also to remove it.
 - **SAVE / LOAD…**: performances with a name, with parts, sounds, pads, drums, split and tempo.
+- The pads look like those of a hardware controller: rubber lit from below, that goes down when pressed.
 - In EDIT the page shows the MAIN PANEL display of the pad's part.
 - The performance's parts follow the transport whatever the TRIGGER of their sequence; presets are not
   changed. A live part whose pad is off ignores the keyboard. `core/src/performance.rs`.

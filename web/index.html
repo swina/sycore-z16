@@ -454,26 +454,35 @@ html, body {
 .pf-beats { display: flex; gap: 4px; }
 .pf-beats i { width: 9px; height: 9px; border-radius: 50%; border: 1px solid #3a4656; }
 .pf-beats i.on { background: var(--amber-bright); border-color: var(--amber-bright); }
-.pf-pads { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; }
+.pf-pads { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 9px 8px; }
 .pf-pad {
   position: relative; display: flex; flex-direction: column; justify-content: space-between; aspect-ratio: 1; min-width: 0;
   padding: 7px 8px; overflow: hidden; text-align: left; cursor: pointer; font-family: var(--font-mono); font-size: 11px;
-  color: #7c8a9b; background: transparent; border: 2px solid #2b3441; border-radius: 7px;
+  --hi: #353c46; --mid: #23282f; --lo: #14171c; --edge: #0a0c0f; --glow: transparent; --ring: 0 0 0 0 transparent;
+  color: #9aa8b8; border: 1px solid var(--edge); border-radius: 9px;
+  /* a rubber pad lit from below: bright in the middle, darker towards the edges, a bevel all round */
+  background: radial-gradient(circle at 50% 46%, var(--hi) 0%, var(--mid) 52%, var(--lo) 100%);
+  box-shadow: var(--ring), 0 0 16px var(--glow), 0 3px 5px rgba(0,0,0,0.75),
+    inset 0 1px 1px rgba(255,255,255,0.28), inset 0 -3px 5px rgba(0,0,0,0.38), inset 0 0 0 2px rgba(0,0,0,0.12);
   touch-action: manipulation; user-select: none; -webkit-user-select: none;
 }
-.pf-pad:active { transform: scale(0.97); }
+.pf-pad:active {
+  transform: translateY(1px) scale(0.985);
+  box-shadow: var(--ring), 0 0 22px var(--glow), 0 1px 2px rgba(0,0,0,0.8), inset 0 3px 7px rgba(0,0,0,0.45), inset 0 0 0 2px rgba(0,0,0,0.15);
+}
 .pf-pad:focus-visible { outline: 2px solid var(--amber-bright); outline-offset: 2px; }
 .pf-pad b { font-size: 12px; line-height: 1.2; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .pf-pad .pf-line { display: flex; justify-content: space-between; gap: 4px; font-weight: 700; white-space: nowrap; }
 .pf-pad.sky, .pf-pad.amber, .pf-pad.green, .pf-pad.orange { color: #0a1017; }
-.pf-pad.sky { background: #a5dcfb; border-color: #a5dcfb; }
-.pf-pad.amber { background: #ffc24d; border-color: #ffc24d; }
-.pf-pad.green { background: #86efac; border-color: #86efac; }
-.pf-pad.orange { background: #ffcf9e; border-color: #ffcf9e; }
-.pf-pad.filled { color: var(--text-0); border-color: #4d7f9d; }
+.pf-pad.sky { --hi: #d2efff; --mid: #93cdee; --lo: #6fa9cb; --edge: #3d6d88; --glow: rgba(125,200,245,0.22); }
+.pf-pad.amber { --hi: #ffe3a0; --mid: #ffbd3f; --lo: #d98f12; --edge: #8a5a08; --glow: rgba(255,170,40,0.42); }
+.pf-pad.green { --hi: #ccffdc; --mid: #6fe79b; --lo: #3db56c; --edge: #1f6e3f; --glow: rgba(80,235,140,0.5); }
+.pf-pad.orange { --hi: #ffe9d2; --mid: #ffc288; --lo: #dd9550; --edge: #8c5723; --glow: rgba(255,175,100,0.42); }
+/* holds a sequence that is not in use: unlit, with a blue rim */
+.pf-pad.filled { color: var(--text-0); --hi: #3d4b59; --mid: #28323d; --lo: #171d24; --edge: #4d7f9d; }
 .pf-pad.waits { animation: pf-blink 0.5s steps(2, jump-none) infinite; }
 @keyframes pf-blink { from { filter: none; } to { filter: brightness(0.55); } }
-.pf-pad.cur { box-shadow: 0 0 0 2px #0b0e13, 0 0 0 4px #ffffff; }
+.pf-pad.cur { --ring: 0 0 0 2px #0b0e13, 0 0 0 4px #ffffff; }
 .pf-panel.off .pf-pads { opacity: 0.45; }
 .pf-pad .pf-prog { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: rgba(10,16,23,0.55); }
 .pf-learning { outline: 2px dashed #ff6f9f; outline-offset: 2px; }

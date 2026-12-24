@@ -690,7 +690,7 @@ Touch = the part enters or leaves (and is selected).
 
 | Colour | Meaning |
 |---|---|
-| Transparent | Free pad |
+| Dark | Free pad |
 | Sky | Assigned, off |
 | Amber | Ready: on, starts with PLAY. Blinking: enters or leaves at the next change, with the beats left; touch again to call it off |
 | Green | Playing |
