@@ -472,6 +472,9 @@ html, body {
 }
 .pf-pad:focus-visible { outline: 2px solid var(--amber-bright); outline-offset: 2px; }
 .pf-pad b { font-size: 12px; line-height: 1.2; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.pf-what { min-width: 0; }
+.pf-what b { -webkit-line-clamp: 2 !important; }
+.pf-cat { display: block; margin-top: 2px; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pf-pad .pf-line { display: flex; justify-content: space-between; gap: 4px; font-weight: 700; white-space: nowrap; }
 .pf-pad.sky, .pf-pad.amber, .pf-pad.green, .pf-pad.orange { color: #0a1017; }
 .pf-pad.sky { --hi: #d2efff; --mid: #93cdee; --lo: #6fa9cb; --edge: #3d6d88; --glow: rgba(125,200,245,0.22); }
@@ -6361,6 +6364,7 @@ select:focus, input:focus { border-color: var(--amber); }
   const pfPad = () => pfCfg.pads[pfCfg.selected] || null;
   const perfIsSeq = (part) => part < PF_DRUMS && Boolean(rackState?.channels[part]?.mix.seq_enabled);
   const perfName = (part) => (part === PF_DRUMS ? 'DRUM MACHINE' : rackState?.channels[part]?.program.name || '—');
+  const perfCat = (part) => (rackState?.channels[part]?.program.category || 'User').trim() || 'User';
   const perfCode = (part) => (part === PF_DRUMS ? 'DRUMS' : `P${String(part + 1).padStart(2, '0')}`);
 
   async function perfLoad() {
@@ -6441,7 +6445,7 @@ select:focus, input:focus { border-color: var(--amber); }
     pfUseRev++;
     if (activePage === 'perform') perfPlaceOled(true);
     const upper = pfCfg.pads.map((p, i) => `<button type="button" class="pf-pad" data-pf-i="${i}">${p
-      ? `<span class="pf-line"><span>${perfCode(p.part)}</span><span data-kind></span></span><b>${escapeHtml(perfName(p.part))}</b><span class="pf-line"><span data-state></span><span class="pf-midi"></span></span><span class="pf-prog"></span>`
+      ? `<span class="pf-line"><span>${perfCode(p.part)}</span><span data-kind></span></span><span class="pf-what"><b>${escapeHtml(perfName(p.part))}</b>${p.part === PF_DRUMS ? '' : `<span class="pf-cat" title="${escapeHtml(perfCat(p.part))}">${escapeHtml(perfCat(p.part))}</span>`}</span><span class="pf-line"><span data-state></span><span class="pf-midi"></span></span><span class="pf-prog"></span>`
       : `<span class="pf-line"><span>${i + 1}</span></span><b>${pfEdit ? '+ PART' : ''}</b><span class="pf-line"><span></span><span class="pf-midi"></span></span>`}</button>`);
     const lower = Array.from({ length: 8 }, (_, k) => {
       const q = perfSlot(k);

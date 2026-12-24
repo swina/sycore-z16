@@ -686,7 +686,7 @@ The **PERFORM** page is made for playing live, also on a touch screen: a general
 - **< >** select a pad. **CHANGE** (*Next bar*, *Next beat*, *Every 2 / 4 bars*, *At once*): when what you touch while playing takes effect. **BAR** and the four dots show where you are. **EDIT** assigns the pads. **⇧** (SHIFT) generates, see below.
 
 ### Upper row: parts
-Touch = the part enters or leaves (and is selected).
+Touch = the part enters or leaves (and is selected). Each pad shows the part, the preset and its category.
 
 | Colour | Meaning |
 |---|---|
