@@ -698,7 +698,7 @@ Touch = the part enters or leaves (and is selected). Each pad shows the part, th
 
 - **At the beginning nothing is armed**: when a performance is loaded, or the app starts, the parts with sequences and the drums are off. Touch pads **9–16** to arm them, before PLAY or while it runs. In a DAW project the pads are as they were saved.
 - A touch **only selects** the part: whatever plays goes on. To bring it in or out use its sequences, in the lower row.
-- A part **without sequences** on the lower row (one played from the keyboard) is switched by its own pad: a touch selects it, another one is on / off.
+- The part on **MIDI channel 1** (P01, unless MIDI IN says otherwise) is the one **played from the keyboard**: its pads 9–16 are **presets**, see below. Any part with nothing on the lower row is switched by its own pad: a touch selects it, another one is on / off.
 - **SEQ** parts (SEQ armed) enter from step 1 and follow the general PLAY **whatever their TRIGGER is**; the preset is not changed. **LIVE** parts (the others): off = they ignore the keyboard; notes already held go on until released.
 
 ### Lower row: sequences of the selected part
@@ -714,8 +714,18 @@ A **stage** keeps a combination: which of the pads 1–8 are on, and with which 
 - **A touch** on a stage recalls it: all the parts change together, at the next change. What is already so goes on undisturbed. With the transport stopped it arms the pads for PLAY.
 - Violet = stored, bright = the pads are like that now, blinking = from the next change.
 - Right-click: MIDI Learn (STORE too) and **Empty the stage**.
-- A stage remembers the **places** of the sequences (pads 9–16), not the notes: if you put another sequence there, the stage plays that one. Volumes and encoders are not in it.
+- A stage remembers the **places** of the sequences (pads 9–16), not the notes: if you put another sequence there, the stage plays that one.
+- It keeps the **controllers** too: the three encoders and the volume of each pad, and the preset of the played part. They change with the sequences, at the next change; touch the active stage again to put them back after moving them. The master volume is not in it.
+- Stages stored before this version have no controllers: store them again.
 - Stages are saved with the performance: use SAVE to keep them.
+
+### Presets of the played part
+On the part played from the keyboard (MIDI channel 1) the pads **9–16** change its sound. In EDIT, touch one and choose a preset of the active bank, or the sound the part has now, with your changes.
+
+- A touch puts the preset on **at once**, without waiting for the bar; the active one, touched again, switches the part off or on.
+- Only the sound changes: the part keeps its own sequence and SEQ.
+- The preset is copied in the performance: changing it in the bank, or another bank, doesn't touch it. Samples stay where they are.
+- If the part already has sequences on its pads, those stay: free them to use presets.
 
 ### SHIFT: generate
 - Tap **⇧** (it stays on until tapped again), or hold it with a finger, and touch a pad **9–16**: a new sequence is written on it, with the sequencer's GENERATE; on **DRUMS**, a new pattern, with the Drum Machine's GENERATE. **Shift + click** on a pad does the same.
