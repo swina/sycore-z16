@@ -115,14 +115,21 @@ pub struct PerfConfig {
     /// Pad whose sequences the lower row shows
     #[serde(default)]
     pub selected: u8,
+    /// DENSITY of the Drum Machine while it is in the performance, 0..=1
+    #[serde(default = "full")]
+    pub drum_density: f32,
     /// Pads 1-8; `None` = free
     #[serde(default)]
     pub pads: Vec<Option<PerfPad>>,
 }
 
+fn full() -> f32 {
+    1.0
+}
+
 impl Default for PerfConfig {
     fn default() -> Self {
-        Self { name: String::new(), enabled: false, quant: PerfQuant::default(), selected: 0, pads: vec![None; PERF_PADS] }
+        Self { name: String::new(), enabled: false, quant: PerfQuant::default(), selected: 0, drum_density: full(), pads: vec![None; PERF_PADS] }
     }
 }
 
@@ -131,6 +138,7 @@ impl PerfConfig {
         let mut seen = 0u32;
         self.pads.resize(PERF_PADS, None);
         self.selected = self.selected.min(PERF_PADS as u8 - 1);
+        self.drum_density = if self.drum_density.is_finite() { self.drum_density.clamp(0.0, 1.0) } else { 1.0 };
         for slot in &mut self.pads {
             let ok = slot.as_ref().is_some_and(|p| p.part <= PERF_DRUMS && seen & (1 << p.part) == 0);
             match slot {

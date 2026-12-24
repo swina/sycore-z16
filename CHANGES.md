@@ -16,7 +16,7 @@ Every change, newest first, with date and branch.
   the selected part (patterns for the drums), changes on the next bar, beat, 2 / 4 bars or at once.
 - A sequence pad: one touch = in loop, or off; two = a single time, then as it was. Sequences are chosen from a list
   with full names and preview; the Sequence Session window shows the names in full too.
-- Under the pads, three encoders for each part (cutoff, resonance, density of its sequence, or any of 20
+- Under the pads, three encoders for each part (cutoff, resonance, density of its sequence or of the drums, or any of 20
   parameters) and its volume; filter of the selected part, master volume and meter.
 - MIDI Learn on pads, buttons, encoders and faders with a right-click menu, also to remove it.
 - **SAVE / LOAD…**: performances with a name, with parts, sounds, pads, drums, split and tempo.

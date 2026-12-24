@@ -150,6 +150,8 @@ pub struct SharedTelemetry {
     /// Learned controllers of the PERFORMANCE encoders and sliders: value + 1 still to apply (0 = none)
     pub perf_ctl: [AtomicU8; crate::perf_controls::CTL_COUNT as usize],
     pub perf_ctl_rev: AtomicU32,
+    /// DENSITY of the drums in the PERFORMANCE, 0..=1000
+    pub perf_drum_density: AtomicU32,
     /// A MIDI input was opened, closed, plugged or unplugged
     pub midi_rev: AtomicU32,
     pub dm_step: AtomicU8,
@@ -213,6 +215,7 @@ impl SharedTelemetry {
             perf_edit: AtomicU32::new(0),
             perf_ctl: std::array::from_fn(|_| AtomicU8::new(0)),
             perf_ctl_rev: AtomicU32::new(0),
+            perf_drum_density: AtomicU32::new(1000),
             midi_rev: AtomicU32::new(0),
             dm_step: AtomicU8::new(0),
             dm_pattern: AtomicU8::new(0),
@@ -2120,6 +2123,11 @@ impl RtDspState {
             return;
         }
         let was_playing = self.dm_rt.playing;
+        self.dm_rt.density = if self.perf.has(PERF_DRUMS as usize) {
+            self.telemetry.perf_drum_density.load(Ordering::Relaxed) as f32 / 1000.0
+        } else {
+            1.0
+        };
         let clk = self.dm_clock();
         let out = self.dm_rt.process_due(&self.dm, &clk);
         if !out.is_empty() {
@@ -3177,7 +3185,9 @@ impl EngineCore {
 
     /// PERFORMANCE as it is now, live state of the pads included.
     pub fn performance(&self) -> PerfConfig {
-        crate::lock_unpoisoned(&self.shadow_perf).clone().with_on(self.telemetry.perf_on.load(Ordering::Relaxed))
+        let drum_density = self.telemetry.perf_drum_density.load(Ordering::Relaxed) as f32 / 1000.0;
+        let cfg = crate::lock_unpoisoned(&self.shadow_perf).clone().with_on(self.telemetry.perf_on.load(Ordering::Relaxed));
+        PerfConfig { drum_density, ..cfg }
     }
 
     /// `restore`: the pads take the state in `cfg` (a file opened); else only the new ones do.
@@ -3186,6 +3196,9 @@ impl EngineCore {
         let old = self.performance().play();
         let new = cfg.play();
         let kept = if restore { 0 } else { old.members & new.members };
+        if restore {
+            self.telemetry.perf_drum_density.store((cfg.drum_density * 1000.0).round() as u32, Ordering::Relaxed);
+        }
         // published by the renderer too, but it may not be running yet when the state is read back
         self.telemetry.perf_on.store((old.on & kept) | (new.on & !kept), Ordering::Relaxed);
         *crate::lock_unpoisoned(&self.shadow_perf) = cfg;

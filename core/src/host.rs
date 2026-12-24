@@ -772,6 +772,15 @@ mod tests {
         perf_controls::set(&core, CTL_MASTER, 0.0);
         rig.frames(5_000);
         assert_eq!(rig.frames(100_000), None);
+        // the drums have a density of their own, kept with the performance
+        let mut cfg = core.performance();
+        cfg.pads[2] = Some(PerfPad { part: PERF_DRUMS, on: true, slot: None, seqs: Vec::new(), params: PerfParam::DEFAULTS });
+        core.set_performance(cfg.clone(), false);
+        perf_controls::set(&core, 2 * PAD_CTLS as u8 + 2, 0.25);
+        let c = perf_controls::all(&core).pads[2].as_ref().unwrap().ctls[2].clone();
+        assert_eq!((c.param, c.value, c.text.as_str()), (Some(PerfParam::Density), 0.25, "25%"));
+        core.set_performance(cfg, false); // the page may send an older copy
+        assert_eq!(rig.inst.state().multi.performance.unwrap().drum_density, 0.25);
         // a part played live has the reverb in place of DENSITY; a free pad does nothing
         core.send(AudioCommand::SeqArmToggle { channels: 0b11 });
         lock_unpoisoned(&core.shadow_channels)[0].mix.seq_enabled = false;

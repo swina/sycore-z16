@@ -308,6 +308,19 @@ impl Default for DrumPlay {
     }
 }
 
+/// As the sequencers' DENSITY: of a track's hits only the strongest `round(density * hits)` play (the
+/// place in the bar decides, then the velocity, then who comes first).
+fn density_keeps(steps: &[DmStep], at: usize, density: f32) -> bool {
+    if density >= 0.999 {
+        return true;
+    }
+    let weight = |i: usize| (crate::sequencer::metric_weight(i), steps[i].accent, steps[i].vel);
+    let mine = weight(at);
+    let hits = steps.iter().filter(|s| s.on).count();
+    let stronger = (0..steps.len()).filter(|&i| i != at && steps[i].on && (weight(i) > mine || (weight(i) == mine && i < at))).count();
+    stronger < (density.max(0.0) * hits as f32).round() as usize
+}
+
 // ---------------------------------------------------------------- MIDI Learn
 
 /// MIDI Learn actions.
@@ -538,6 +551,8 @@ pub struct DrumRuntime {
     pub bars: u64,
     /// REPEAT held from MIDI (Learn)
     pub repeat_held: bool,
+    /// DENSITY of the PERFORMANCE, 0..=1: lower, and each track loses its weakest hits first
+    pub density: f32,
     queue: [(f64, DmEvent); QUEUE],
     qn: usize,
     rng: Rng,
@@ -559,6 +574,7 @@ impl Default for DrumRuntime {
             chain_pos: 0,
             bars: 0,
             repeat_held: false,
+            density: 1.0,
             queue: [(0.0, DmEvent::default()); QUEUE],
             qn: 0,
             rng: Rng(0x9E37_79B9),
@@ -820,13 +836,14 @@ impl DrumRuntime {
             }
             // the fill replaces the tracks it plays, the others go on (augment)
             let use_fill = fill_on && self.fill_steps[t].iter().any(|s| s.on);
-            let st = if use_fill {
-                self.fill_steps[t][g]
+            let (steps, at) = if use_fill {
+                (&self.fill_steps[t][..], g)
             } else {
-                let len = cfg.lengths[p][t].clamp(1, DM_STEPS as u8) as u64;
-                cfg.patterns[p][t][(self.count % len) as usize]
+                let len = cfg.lengths[p][t].clamp(1, DM_STEPS as u8) as usize;
+                (&cfg.patterns[p][t][..len], (self.count % len as u64) as usize)
             };
-            if !st.on {
+            let st = steps[at];
+            if !st.on || !density_keeps(steps, at, self.density) {
                 continue;
             }
             let mut vel = st.vel as f32;
@@ -895,6 +912,19 @@ mod tests {
             t += step;
         }
         evs
+    }
+
+    #[test]
+    fn density_drops_the_weakest_hits_first() {
+        let mut steps = [DmStep::default(); DM_STEPS];
+        for i in (0..16).step_by(2) {
+            steps[i] = DmStep::hit(90); // 8ths
+        }
+        let left = |d: f32| (0..16).filter(|&i| steps[i].on && density_keeps(&steps, i, d)).collect::<Vec<_>>();
+        assert_eq!(left(1.0), [0, 2, 4, 6, 8, 10, 12, 14]);
+        assert_eq!(left(0.5), [0, 4, 8, 12]);
+        assert_eq!(left(0.25), [0, 8]);
+        assert!(left(0.0).is_empty());
     }
 
     #[test]

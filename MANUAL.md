@@ -704,7 +704,7 @@ Touch = the part enters or leaves (and is selected).
 - A single time shorter than a bar, or not a whole number of bars, is followed by silence up to the next bar, so everything stays together.
 
 ### Encoders and faders (under the pads, not in EDIT)
-- Under each upper pad: three encoders and the **volume** of its part, with its level beside the fader. Encoders: **CUTOFF**, **RESONANCE** and, for a part with a sequence, **DENSITY** (thins that part's sequence only, on top of the general SEQ DENSITY); the others have **REVERB** there.
+- Under each upper pad: three encoders and the **volume** of its part, with its level beside the fader. Encoders: **CUTOFF**, **RESONANCE** and, for a part with a sequence and for the drums, **DENSITY**; the parts played live have **REVERB** there. DENSITY thins that part's sequence only (on top of the general SEQ DENSITY); on the drums each track loses its weakest hits first, the pattern is not changed.
 - **Right-click** an encoder to choose what it moves: filter, amp envelope, oscillators, sends, inserts, compressor, pan, density. The choice is kept with the pad.
 - Drag up or down (**Shift** = fine), wheel or arrow keys. Double-click a fader: 100 %. Several fingers move several controls.
 - On the **DRUMS** pad they act on the part the drums play (10). Moving cutoff or resonance switches the filter on if it was off, as in the drum kit.

@@ -49,7 +49,7 @@ pub enum PerfParam {
     Insert2Param,
     Compressor,
     Pan,
-    /// Of the part's sequence, on top of the general SEQ DENSITY, while it is in the performance
+    /// Of the part's sequence, on top of the general SEQ DENSITY, or of the drums, while in the performance
     Density,
 }
 
@@ -198,22 +198,27 @@ pub struct Controls {
 }
 
 /// The part a pad's controls act on (for the drums, the one its first track plays), and its encoders:
-/// where there is no sequence, DENSITY gives its place to the reverb.
+/// a part played live has the reverb in place of DENSITY.
 fn target(audio: &EngineCore, cfg: &PerfConfig, pad: usize) -> Option<(usize, [PerfParam; ENCODERS])> {
     let p = cfg.pads.get(pad)?.as_ref()?;
     let drums = p.part == PERF_DRUMS;
     let part = if drums { audio.drum_part() } else { p.part as usize };
-    let seq = !drums && lock_unpoisoned(&audio.shadow_channels)[part].mix.seq_enabled;
+    let seq = drums || lock_unpoisoned(&audio.shadow_channels)[part].mix.seq_enabled;
     Some((part, p.params.map(|x| if x == PerfParam::Density && !seq { PerfParam::Reverb } else { x })))
+}
+
+fn is_drums(cfg: &PerfConfig, pad: usize) -> bool {
+    cfg.pads.get(pad).and_then(|p| p.as_ref()).is_some_and(|p| p.part == PERF_DRUMS)
 }
 
 fn pad_controls(audio: &EngineCore, cfg: &PerfConfig, pad: usize) -> Option<PadControls> {
     let (part, params) = target(audio, cfg, pad)?;
+    let drums = is_drums(cfg, pad);
     let ch = &lock_unpoisoned(&audio.shadow_channels)[part];
     let mut ctls: Vec<Shown> = params
         .into_iter()
         .map(|p| {
-            let value = read(ch, p);
+            let value = if drums && p == PerfParam::Density { cfg.drum_density } else { read(ch, p) };
             Shown { param: Some(p), value, text: text(p, value) }
         })
         .collect();
@@ -244,7 +249,12 @@ pub fn set(audio: &EngineCore, ctl: u8, value: f32) {
         return audio.send(AudioCommand::SetBusConfig(cfg));
     }
     let (pad, k) = (ctl as usize / PAD_CTLS, ctl as usize % PAD_CTLS);
-    let Some((part, params)) = target(audio, &audio.performance(), pad) else { return };
+    let cfg = audio.performance();
+    let Some((part, params)) = target(audio, &cfg, pad) else { return };
+    if params.get(k) == Some(&PerfParam::Density) && is_drums(&cfg, pad) {
+        audio.telemetry.perf_drum_density.store((v * 1000.0).round() as u32, Ordering::Relaxed);
+        return;
+    }
     let ch = &mut lock_unpoisoned(&audio.shadow_channels)[part];
     match params.get(k) {
         Some(&p) => write(audio, part, ch, p, v),

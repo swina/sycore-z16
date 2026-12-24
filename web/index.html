@@ -6834,7 +6834,7 @@ select:focus, input:focus { border-color: var(--amber); }
     menu.className = 'pf-menu';
     menu.setAttribute('role', 'menu');
     menu.innerHTML = `<div>${escapeHtml(name)}<br>${escapeHtml(src)}</div><button type="button" role="menuitem" data-m="learn">${armed ? 'Stop learning' : 'MIDI Learn'}</button><button type="button" role="menuitem" data-m="clear" ${l ? '' : 'disabled'}>Remove MIDI</button>${enc
-      ? `<div>Moves</div><select aria-label="What the encoder moves">${PF_PARAMS.filter(([k]) => k !== 'Density' || perfIsSeq(pfCfg.pads[enc.pad].part)).map(([k, t]) => `<option value="${k}"${k === enc.param ? ' selected' : ''}>${t}</option>`).join('')}</select>` : ''}`;
+      ? `<div>Moves</div><select aria-label="What the encoder moves">${PF_PARAMS.filter(([k]) => k !== 'Density' || pfCfg.pads[enc.pad].part === PF_DRUMS || perfIsSeq(pfCfg.pads[enc.pad].part)).map(([k, t]) => `<option value="${k}"${k === enc.param ? ' selected' : ''}>${t}</option>`).join('')}</select>` : ''}`;
     document.body.appendChild(menu);
     menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - menu.offsetWidth - 6))}px`;
     menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - menu.offsetHeight - 6))}px`;
