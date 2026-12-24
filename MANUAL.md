@@ -764,6 +764,10 @@ In the app (not in the plugin) the 16 pads of a Novation Launchkey MK4 are those
 The switch is in **MIDI > MIDI SETTINGS**, and shows whether the keyboard is **IN USE**. Turn it OFF to leave the pads to another program, such as a DAW open at the same time; **USED BY ANOTHER PROGRAM** means that it got there first.
 
 ### SAVE / LOAD…
+The list has the **category**, the **tempo**, the **key** and scale and a **description** of each performance, with *Find* and a menu for the category. You write them when you save (the tempo is the current one), and they are all optional.
+
+**SAVE SOUNDS IN THE BANK** adds to the active bank, as presets, the sounds of the parts on the pads as they are now and the presets of the played part. A name that the bank has already is left as it is; the drum kit and the sequences are not included.
+
 Saves the performance with a name, and loads it back: the 16 parts with their sounds and mix, the pads with their sequences, Drum Machine, keyboard split, buses and tempo. **LOAD** replaces everything there is, and asks for a second click. The files are in `performances/` in the data folder, shared with the plugin. The samples stay where they are.
 
 **Berlin Night Train** is the demo, on when the app starts for the first time and in the list for everybody else (in the plugin too, to be loaded): press **PLAY**, then select a part (pads **1–4**: strings, bass, arpeggio, drums) and touch a pad **9–16** to bring it in. Six sequences each and eight drum patterns, all in C minor over the same bass note: any of them goes with any other. The fifth pad is a lead to play on the keyboard (MIDI channel 1). It is made of oscillators and of the Z16 Synth Kit only. If you delete it, it doesn't come back.

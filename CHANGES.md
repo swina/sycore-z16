@@ -2,6 +2,12 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-24 · launchkey — What a performance is, in the list
+
+- *SAVE / LOAD…*: category, tempo, key and scale, and a description for each performance, written when saving; find and
+  category menu. **SAVE SOUNDS IN THE BANK** adds the sounds of the performance to the active bank.
+- PERFORM: the text at the bottom is gone, so the name and *SAVE / LOAD…* are always in view.
+
 ## 2026-12-24 · launchkey — Five demo performances, one per style
 
 - **Cloud Harbour** (ambient), **Concrete Rain** (drum & bass), **Rust Cathedral** (industrial), **Skyline Lift**
