@@ -6,7 +6,7 @@ use crate::audio_engine::EngineCore;
 use crate::bank_manager::BankManager;
 use crate::drum_kit;
 use crate::drum_machine::{DM_DEFAULT_PART, DM_TRACK_NOTES};
-use crate::performance_store::{self, PerformanceFile};
+use crate::performance_store;
 use crate::session;
 use crate::shared_file::write_atomic;
 use std::path::Path;
@@ -14,9 +14,14 @@ use std::path::Path;
 const PACK: &[u8] = include_bytes!("../../packs/Z-16_Factory_2026.z16");
 
 /// The demo performances, written by `examples/*_demo.rs --pack`; the first is on at the first start
-const DEMOS: [(&str, &str); 2] = [
+const DEMOS: [(&str, &str); 7] = [
     (DEMO_NAME, include_str!("../../packs/Berlin_Night_Train.json")),
     ("Still Water Hours", include_str!("../../packs/Still_Water_Hours.json")),
+    ("Cloud Harbour", include_str!("../../packs/Cloud_Harbour.json")),
+    ("Concrete Rain", include_str!("../../packs/Concrete_Rain.json")),
+    ("Rust Cathedral", include_str!("../../packs/Rust_Cathedral.json")),
+    ("Skyline Lift", include_str!("../../packs/Skyline_Lift.json")),
+    ("Soft Circuits", include_str!("../../packs/Soft_Circuits.json")),
 ];
 pub const DEMO_NAME: &str = "Berlin Night Train";
 
@@ -68,13 +73,12 @@ pub fn install_demo(app_dir: &Path) -> bool {
 
 fn write_demos(app_dir: &Path) -> Result<(), String> {
     drum_kit::build_synth_kit(&drum_kit::synth_kit_dir(app_dir), &DM_TRACK_NOTES)?;
+    // in the packs the kit's paths start from the app's folder. As text: read as performances they
+    // would take most of a first start
+    let here = serde_json::to_string(&app_dir.to_string_lossy()).map_err(|e| e.to_string())?;
+    let here = format!("\"sample_path\":\"{}/kits/", here.trim_matches('"'));
     for (name, json) in DEMOS {
-        let PerformanceFile { mut multi, split, drum, .. } = serde_json::from_str(json).map_err(|e| e.to_string())?;
-        for z in multi.channels.iter_mut().flat_map(|c| &mut c.program.zones) {
-            // in the pack the kit's paths start from the app's folder
-            z.sample_path = z.sample_path.split('/').fold(app_dir.to_path_buf(), |p, x| p.join(x)).to_string_lossy().into_owned();
-        }
-        performance_store::save(app_dir, name, multi, split, drum)?;
+        write_atomic(&performance_store::path(app_dir, name)?, json.replace("\"sample_path\":\"kits/", &here)).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -105,19 +109,24 @@ mod tests {
         assert!(install_demo(&dir));
         let bank = open_banks(&dir);
         let file = performance_store::load(&dir, DEMO_NAME, &bank).unwrap();
-        // the second has the presets of the played part and all the stages, each with something to play
-        let still = performance_store::load(&dir, DEMOS[1].0, &bank).unwrap();
-        let perf = still.multi.performance.unwrap();
-        let voices: Vec<u32> = perf.pads.iter().flatten().flat_map(|p| p.presets.iter().flatten()).map(|p| p.id).collect();
-        assert_eq!(voices, still.multi.perf_presets.iter().map(|p| p.id).collect::<Vec<_>>());
-        assert_eq!(voices.len(), 6);
-        for stage in &perf.stages {
-            let stage = stage.as_ref().expect("a stage is empty");
-            for (pad, s) in perf.pads.iter().zip(&stage.pads) {
-                let (Some(pad), Some(s)) = (pad, s) else { continue };
-                let there = s.slot.is_none_or(|k| pad.part == crate::performance::PERF_DRUMS || pad.seqs[k as usize].is_some() || pad.presets[k as usize].is_some());
-                assert!(pad.part == s.part && there && (!s.on || s.slot.is_some()));
+        // the others have the presets of the played part and all the stages, each with something to play
+        for (name, _) in &DEMOS[1..] {
+            let demo = performance_store::load(&dir, name, &bank).unwrap();
+            let perf = demo.multi.performance.unwrap();
+            assert_eq!(&perf.name, name);
+            let voices: Vec<u32> = perf.pads.iter().flatten().flat_map(|p| p.presets.iter().flatten()).map(|p| p.id).collect();
+            assert_eq!(voices, demo.multi.perf_presets.iter().map(|p| p.id).collect::<Vec<_>>());
+            assert_eq!(voices.len(), 6);
+            for stage in &perf.stages {
+                let stage = stage.as_ref().expect("a stage is empty");
+                assert!(stage.pads.iter().flatten().any(|s| s.on && s.part != 0));
+                for (pad, s) in perf.pads.iter().zip(&stage.pads) {
+                    let (Some(pad), Some(s)) = (pad, s) else { continue };
+                    let there = s.slot.is_none_or(|k| pad.part == crate::performance::PERF_DRUMS || pad.seqs[k as usize].is_some() || pad.presets[k as usize].is_some());
+                    assert!(pad.part == s.part && there && (!s.on || s.slot.is_some()));
+                }
             }
+            assert!(demo.multi.channels[DM_DEFAULT_PART as usize].program.zones.iter().all(|z| z.sample.is_some()));
         }
         let kit = &file.multi.channels[DM_DEFAULT_PART as usize].program;
         assert!(!kit.zones.is_empty() && kit.zones.iter().all(|z| z.sample.is_some()), "the kit is silent");
@@ -133,15 +142,15 @@ mod tests {
         assert!(dir.join(session::DRUM_FILE).is_file());
 
         let seqs = performance_store::sequences(&dir);
-        assert_eq!(seqs.len(), 18 + 24);
+        assert_eq!(seqs.len(), 18 + 6 * 24);
         assert_eq!((seqs[6].performance.as_str(), seqs[6].part, seqs[6].sound.as_str(), seqs[6].seq.name.as_str()), (DEMO_NAME, 1, "Engine Room Bass", "Night Engine"));
         std::fs::write(performance_store::dir(&dir).join("Broken.json"), "{").unwrap();
-        assert_eq!(performance_store::sequences(&dir).len(), 18 + 24);
+        assert_eq!(performance_store::sequences(&dir).len(), 18 + 6 * 24);
         performance_store::delete(&dir, "Broken").unwrap();
 
         performance_store::delete(&dir, DEMO_NAME).unwrap();
         assert!(!install_demo(&dir), "a deleted demo came back");
-        assert_eq!(performance_store::list(&dir), [DEMOS[1].0]);
+        assert_eq!(performance_store::list(&dir).len(), DEMOS.len() - 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

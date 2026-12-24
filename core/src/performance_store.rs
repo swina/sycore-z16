@@ -32,7 +32,7 @@ pub fn clean_name(name: &str) -> Result<String, String> {
     if clean.is_empty() { Err("Name the performance".to_string()) } else { Ok(clean.to_string()) }
 }
 
-fn path(app_dir: &Path, name: &str) -> Result<PathBuf, String> {
+pub(crate) fn path(app_dir: &Path, name: &str) -> Result<PathBuf, String> {
     Ok(dir(app_dir).join(format!("{}.json", clean_name(name)?)))
 }
 

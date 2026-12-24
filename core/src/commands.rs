@@ -375,7 +375,7 @@ mod tests {
         call(&a, "perf_set", json!({ "config": perf })).unwrap();
         assert_eq!(call(&a, "performance_save", json!({ "name": " Live: one? " })).unwrap(), "Live one");
         assert!(call(&a, "performance_save", json!({ "name": "?" })).is_err());
-        assert_eq!(call(&b, "performances_list", json!({})).unwrap(), json!([crate::factory::DEMO_NAME, "Live one", "Still Water Hours"]));
+        assert_eq!(call(&b, "performances_list", json!({})).unwrap(), json!([crate::factory::DEMO_NAME, "Cloud Harbour", "Concrete Rain", "Live one", "Rust Cathedral", "Skyline Lift", "Soft Circuits", "Still Water Hours"]));
         let s = call(&b, "performance_load", json!({ "name": "Live one" })).unwrap();
         assert_eq!(s["channels"][9]["program"]["zones"].as_array().unwrap().len(), zones - 1);
         assert_eq!(s["channels"][0]["program"]["name"], call(&a, "get_full_state", json!({})).unwrap()["channels"][0]["program"]["name"]);
