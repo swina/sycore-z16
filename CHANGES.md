@@ -6,7 +6,8 @@ Every change, newest first, with date and branch.
 
 - *SAVE / LOAD…*: category, tempo, key and scale, and a description for each performance, written when saving; find and
   category menu. **SAVE SOUNDS IN THE BANK** adds the sounds of the performance to the active bank.
-- PERFORM: the text at the bottom is gone, so the name and *SAVE / LOAD…* are always in view.
+- PERFORM: name, category and key of the performance are at the top, with *SAVE / LOAD…*; the text at the bottom is
+  gone, and the pads get lower in windows that are not tall.
 
 ## 2026-12-24 · launchkey — Five demo performances, one per style
 
