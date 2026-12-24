@@ -609,7 +609,7 @@ fn drum_learn_handle(
     raw_hex: &str,
     port: u32,
 ) -> bool {
-    use crate::drum_machine::{DmLearn, DL_ANY_CH, DL_CTL, DL_FILL, DL_PATTERN_A, DL_PERF, DL_PLAY, DL_REPEAT, DL_SEQ_ARM, DL_SHIFT};
+    use crate::drum_machine::{DmLearn, DL_ANY_CH, DL_CTL, DL_FILL, DL_PATTERN_A, DL_PERF, DL_PLAY, DL_REPEAT, DL_SEQ_ARM, DL_SHIFT, DL_STAGE};
     if msg.len() < 3 {
         return false;
     }
@@ -647,7 +647,11 @@ fn drum_learn_handle(
         Err(_) => None,
     };
     let Some(action) = action else { return false };
-    if action == DL_SHIFT {
+    if action >= DL_STAGE {
+        if press {
+            let _ = ctl_tx.try_send(Control::Perform(crate::performance::PA_STAGE + (action - DL_STAGE)));
+        }
+    } else if action == DL_SHIFT {
         if press || release {
             telemetry.perf_shift.store(press, Ordering::Relaxed);
         }
@@ -684,6 +688,7 @@ fn drum_action_name(a: u8) -> String {
     use crate::drum_machine::{DL_CTL, DL_FILL, DL_PATTERN_A, DL_PERF, DL_PLAY, DL_REPEAT, DL_SEQ_ARM};
     match a {
         crate::drum_machine::DL_SHIFT => "PERFORM SHIFT".into(),
+        a if a >= crate::drum_machine::DL_STAGE => crate::performance::action_name(crate::performance::PA_STAGE + (a - crate::drum_machine::DL_STAGE)),
         a if a >= DL_CTL => crate::perf_controls::control_name(a - DL_CTL),
         a if a >= DL_PERF => crate::performance::action_name(a - DL_PERF),
         DL_PLAY => "DRUM PLAY/STOP".to_string(),

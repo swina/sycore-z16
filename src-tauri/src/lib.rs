@@ -2621,8 +2621,7 @@ pub fn run() {
                 seq_session,
             });
             let state = app.state::<AppState>();
-            let handle = app.handle().clone();
-            state.midi.start_launchkey(Arc::clone(&state.audio), move || lock_unpoisoned(&handle.state::<AppState>().drum).active);
+            state.midi.start_launchkey(Arc::clone(&state.audio));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

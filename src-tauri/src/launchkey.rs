@@ -1,9 +1,10 @@
 //! Novation Launchkey MK4: while the PERFORMANCE is on, its 16 pads are the pads of the page, with
-//! their colours, and its transport is the general PLAY. Nothing to learn. From the "Launchkey MK4
+//! their colours, its transport is the general PLAY, the buttons under the faders are the stages (the
+//! ninth is STORE) and the faders the volumes. Nothing to learn. From the "Launchkey MK4
 //! Programmer's Reference Guide" v2: a second pair of ports, "DAW mode" there, gives the control.
-//! Knobs and faders stay as they are: they send their CCs from the usual port.
+//! The knobs stay as they are: they send their CCs from the usual port.
 
-use crate::audio_engine::{AudioEngine, SharedTelemetry};
+use crate::audio_engine::AudioEngine;
 use crossbeam_channel::Sender;
 use midir::{Ignore, MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
 use serde::Serialize;
@@ -12,8 +13,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use z16_core::lock_unpoisoned;
-use z16_core::perf_view::{self, PadLook, PadView, PerfView};
-use z16_core::performance::{PA_NEXT, PA_PAD, PA_PLAY, PA_PREV};
+use z16_core::perf_controls::{self, CTL_MASTER, ENCODERS, PAD_CTLS};
+use z16_core::perf_view::{self, PadLook, PadView, PerfView, StageLook};
+use z16_core::performance::{PA_NEXT, PA_PAD, PA_PLAY, PA_PREV, PA_STAGE, PERF_PADS};
 use z16_core::session::Control;
 
 const FRAME: Duration = Duration::from_millis(25);
@@ -24,9 +26,17 @@ const DAW_MODE_OFF: [u8; 3] = [0x9F, 0x0C, 0x00];
 /// Status and controller of the mode of the pads, and its value for the pads we light
 const PAD_MODE: [u8; 2] = [0xB6, 0x1D];
 const PADS_DAW: u8 = 2;
-/// Knobs and faders on "Custom 1", as when it is switched on: DAW mode would take them too
+/// Asked for all the same: another program may have left it in DAW mode, with other choices
+const PADS_OURS: [u8; 3] = [0xB6, 0x1D, PADS_DAW];
+const FADERS_VOLUME: [u8; 3] = [0xB6, 0x1F, 0x01];
+/// The knobs on "Custom 1", as when it is switched on: DAW mode would take them too
 const KNOBS_CUSTOM: [u8; 3] = [0xB6, 0x1E, 0x06];
-const FADERS_CUSTOM: [u8; 3] = [0xB6, 0x1F, 0x06];
+/// Status and controller of the mode of the faders: their buttons lose the lights when it changes
+const FADER_MODE: [u8; 2] = [0xB6, 0x1F];
+/// The nine faders, and the buttons under them
+const CC_FADERS: u8 = 5;
+const CC_FADER_BUTTONS: u8 = 37;
+const FADERS: usize = 9;
 const CC_TRACK_NEXT: u8 = 102;
 const CC_TRACK_PREV: u8 = 103;
 const CC_PLAY: u8 = 115;
@@ -99,9 +109,9 @@ impl Launchkey {
         Some(LaunchkeyInfo { on, state })
     }
 
-    pub fn start(&self, core: Arc<AudioEngine>, press: Sender<Control>, drum_active: impl Fn() -> u8 + Send + 'static) {
+    pub fn start(&self, core: Arc<AudioEngine>, press: Sender<Control>) {
         let shared = Arc::clone(&self.shared);
-        let worker = std::thread::Builder::new().name("z16-launchkey".into()).spawn(move || run(&shared, &core, &press, drum_active));
+        let worker = std::thread::Builder::new().name("z16-launchkey".into()).spawn(move || run(&shared, &core, &press));
         *lock_unpoisoned(&self.worker) = worker.ok();
     }
 
@@ -113,12 +123,12 @@ impl Launchkey {
     }
 }
 
-fn run(shared: &Shared, core: &AudioEngine, press: &Sender<Control>, drum_active: impl Fn() -> u8) {
+fn run(shared: &Shared, core: &Arc<AudioEngine>, press: &Sender<Control>) {
     let mut link: Option<Link> = None;
     let mut looked: Option<Instant> = None;
     let mut state = ABSENT;
     while !shared.quit.load(Ordering::Relaxed) {
-        let view = perf_view::view(core, drum_active());
+        let view = perf_view::view(core);
         let use_it = view.enabled && shared.wanted.load(Ordering::Relaxed);
         if !use_it {
             link = None; // gives the pads back
@@ -129,7 +139,7 @@ fn run(shared: &Shared, core: &AudioEngine, press: &Sender<Control>, drum_active
             if !there {
                 link = None;
             } else if use_it && link.is_none() {
-                match Link::open(press.clone(), Arc::clone(&core.telemetry)) {
+                match Link::open(press.clone(), Arc::clone(core)) {
                     Ok(l) => link = Some(l),
                     Err(e) if state != BUSY => core.telemetry.push_midi_log(0, "SYS", "--".to_string(), format!("Launchkey: {e}")),
                     Err(_) => {}
@@ -167,12 +177,18 @@ struct Link {
     _input: MidiInputConnection<()>,
     /// Mode of the pads, as the keyboard says: they are ours only on `PADS_DAW`
     mode: Arc<AtomicU8>,
-    /// Lights as they are: the pads, then PLAY
-    lights: Option<[u8; 17]>,
+    since: Instant,
+    /// The buttons under the faders must be lit again
+    repaint: Arc<AtomicBool>,
+    /// Lights as they are
+    lights: Option<[u8; LIGHTS]>,
 }
 
+/// The pads, PLAY, the buttons under the faders
+const LIGHTS: usize = 16 + 1 + FADERS;
+
 impl Link {
-    fn open(press: Sender<Control>, telemetry: Arc<SharedTelemetry>) -> Result<Self, String> {
+    fn open(press: Sender<Control>, core: Arc<AudioEngine>) -> Result<Self, String> {
         let mut input = MidiInput::new("SYCORE-Z16").map_err(|e| e.to_string())?;
         input.ignore(Ignore::All);
         let output = MidiOutput::new("SYCORE-Z16").map_err(|e| e.to_string())?;
@@ -181,13 +197,18 @@ impl Link {
         let out = output.connect(&to, "sycore-z16-launchkey").map_err(|e| e.to_string())?;
         let mode = Arc::new(AtomicU8::new(PADS_DAW));
         let said = Arc::clone(&mode);
+        let repaint = Arc::new(AtomicBool::new(false));
+        let faders_moved = Arc::clone(&repaint);
+        let mut hands = [None; FADERS];
         let input = input
             .connect(
                 &from,
                 "sycore-z16-launchkey",
                 move |_, msg, _| match read(msg) {
                     Some(Event::PadMode(m)) => said.store(m, Ordering::Relaxed),
-                    Some(Event::Stop) if !telemetry.perf_playing.load(Ordering::Relaxed) => {}
+                    Some(Event::FaderMode) => faders_moved.store(true, Ordering::Relaxed),
+                    Some(Event::Fader(i, v)) => move_fader(&core, i, v, &mut hands[i]),
+                    Some(Event::Stop) if !core.telemetry.perf_playing.load(Ordering::Relaxed) => {}
                     Some(Event::Stop) => drop(press.try_send(Control::Perform(PA_PLAY))),
                     Some(Event::Press(action)) => drop(press.try_send(Control::Perform(action))),
                     None => {}
@@ -195,8 +216,8 @@ impl Link {
                 (),
             )
             .map_err(|e| e.to_string())?;
-        let mut link = Self { out, _input: input, mode, lights: None };
-        for m in [DAW_MODE_ON, KNOBS_CUSTOM, FADERS_CUSTOM] {
+        let mut link = Self { out, _input: input, mode, since: Instant::now(), repaint, lights: None };
+        for m in [DAW_MODE_ON, PADS_OURS, FADERS_VOLUME, KNOBS_CUSTOM] {
             link.out.send(&m).map_err(|e| e.to_string())?;
         }
         Ok(link)
@@ -207,7 +228,10 @@ impl Link {
             self.lights = None; // all of them again when the pads come back
             return Ok(());
         }
-        let new = lights(view);
+        if self.repaint.swap(false, Ordering::Relaxed) {
+            self.lights = None;
+        }
+        let new = lights(view, self.since.elapsed().as_millis() / 250 % 2 == 1);
         for (i, &c) in new.iter().enumerate() {
             if self.lights.map_or(true, |old| old[i] != c) {
                 self.out.send(&light(i, c))?;
@@ -229,6 +253,27 @@ enum Event {
     Press(u8),
     Stop,
     PadMode(u8),
+    FaderMode,
+    /// Which one, and where it is
+    Fader(usize, u8),
+}
+
+/// A fader does nothing until it reaches the volume there is: the sound never jumps.
+fn move_fader(core: &AudioEngine, i: usize, v: u8, hand: &mut Option<u8>) {
+    let pad = (i < PERF_PADS).then_some(i);
+    let Some(now) = perf_controls::volume_of(core, pad) else { return };
+    let was = hand.replace(v);
+    if takes_hold(was, v, now * 127.0) {
+        let ctl = pad.map_or(CTL_MASTER, |p| (p * PAD_CTLS + ENCODERS) as u8);
+        perf_controls::set(core, ctl, v as f32 / 127.0);
+        core.telemetry.perf_ctl_rev.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+fn takes_hold(was: Option<u8>, v: u8, now: f32) -> bool {
+    let v = v as f32;
+    let was = was.map_or(v, |w| w as f32);
+    (was.min(v) - 2.0..=was.max(v) + 2.0).contains(&now)
 }
 
 fn read(msg: &[u8]) -> Option<Event> {
@@ -239,39 +284,52 @@ fn read(msg: &[u8]) -> Option<Event> {
             Some(Event::Press(PA_PAD + row as u8 * 8 + a - ROWS[row]))
         }
         _ if [status, a] == PAD_MODE => Some(Event::PadMode(b)),
+        _ if [status, a] == FADER_MODE => Some(Event::FaderMode),
+        0xBF if (CC_FADERS..CC_FADERS + FADERS as u8).contains(&a) => Some(Event::Fader((a - CC_FADERS) as usize, b)),
         0xB0 | 0xBF if b > 0 => match a {
             CC_PLAY => Some(Event::Press(PA_PLAY)),
             CC_STOP => Some(Event::Stop),
             CC_TRACK_PREV => Some(Event::Press(PA_PREV)),
             CC_TRACK_NEXT => Some(Event::Press(PA_NEXT)),
+            // the ninth is STORE, which comes after the stages
+            _ if (CC_FADER_BUTTONS..CC_FADER_BUTTONS + FADERS as u8).contains(&a) => Some(Event::Press(PA_STAGE + a - CC_FADER_BUTTONS)),
             _ => None,
         },
         _ => None,
     }
 }
 
-/// Colours (of the keyboard's palette) of the 16 pads, then the brightness of PLAY.
-fn lights(view: &PerfView) -> [u8; 17] {
+/// Colours (of the keyboard's palette), but for PLAY: its brightness. `flash`: for what blinks also
+/// with the transport stopped.
+fn lights(view: &PerfView, flash: bool) -> [u8; LIGHTS] {
     // the pads that wait blink with the beat; the keyboard's own blinking needs a clock
     let dark = view.pos / 2 % 2 == 1;
     std::array::from_fn(|i| match view.pads.get(i) {
         Some(p) if p.waits && dark => 0,
         Some(p) => colour(p),
-        None => if view.playing { 127 } else { 24 },
+        None if i == 16 => if view.playing { 127 } else { 24 },
+        None => match view.stages.get(i - 17) {
+            None if view.storing && !flash => 5,
+            None => 1,
+            Some(StageLook::Empty) if view.storing && !flash => 1,
+            Some(StageLook::Empty) => 0,
+            Some(StageLook::Stored) => 51,
+            Some(StageLook::Coming) if dark => 0,
+            Some(StageLook::Coming | StageLook::Current) => 53,
+        },
     })
 }
 
-/// As on the page; the selected part is brighter, there is no rim here.
+/// As on the page. The selected part is red, darker when it is off.
 fn colour(p: &PadView) -> u8 {
     match (p.look, p.selected) {
         (PadLook::Free, _) => 0,
         (PadLook::Filled, _) => 47,
-        (PadLook::Off, false) => 43,
-        (PadLook::Off, true) => 41,
-        (PadLook::Ready, false) => 15,
-        (PadLook::Ready, true) => 13,
-        (PadLook::On, false) => 23,
-        (PadLook::On, true) => 21,
+        (PadLook::Off, true) => 7,
+        (PadLook::Ready | PadLook::On, true) => 5,
+        (PadLook::Off, false) => 41,
+        (PadLook::Ready, false) => 13,
+        (PadLook::On, false) => 21,
         (PadLook::Loop, _) => 9,
         (PadLook::Once, _) => 3,
     }
@@ -280,7 +338,8 @@ fn colour(p: &PadView) -> u8 {
 fn light(i: usize, value: u8) -> [u8; 3] {
     match i {
         0..=15 => [0x90, ROWS[i / 8] + (i % 8) as u8, value],
-        _ => [0xB3, CC_PLAY, value],
+        16 => [0xB3, CC_PLAY, value],
+        _ => [0xB0, CC_FADER_BUTTONS + (i - 17) as u8, value],
     }
 }
 
@@ -303,9 +362,21 @@ mod tests {
         assert_eq!((light(0, 5), light(15, 5), light(16, 5)), ([0x90, 96, 5], [0x90, 119, 5], [0xB3, 115, 5]));
         let mut v = PerfView { playing: true, ..PerfView::default() };
         v.pads[2] = PadView { look: PadLook::On, waits: true, selected: true };
-        assert_eq!((lights(&v)[2], lights(&v)[3], lights(&v)[16]), (21, 0, 127));
+        let on = |v: &PerfView, i: usize| lights(v, false)[i];
+        assert_eq!((on(&v, 2), on(&v, 3), on(&v, 16)), (5, 0, 127));
         v.pos = 2;
-        assert_eq!(lights(&v)[2], 0);
+        assert_eq!(on(&v, 2), 0);
+        // under the faders: stages 1-8, then STORE
+        v.stages[7] = StageLook::Current;
+        assert_eq!((on(&v, 17), on(&v, 24), on(&v, 25)), (0, 53, 1));
+        v.storing = true;
+        assert_eq!((on(&v, 17), on(&v, 25)), (1, 5));
+        assert_eq!((light(17, 9), light(25, 9)), ([0xB0, 37, 9], [0xB0, 45, 9]));
+        assert_eq!(read(&[0xBF, 37, 127]), Some(Event::Press(PA_STAGE)));
+        assert_eq!(read(&[0xBF, 45, 127]), Some(Event::Press(z16_core::performance::PA_STORE)));
+        assert_eq!((read(&[0xBF, 37, 0]), read(&[0xBF, 13, 0]), read(&[0xB6, 0x1F, 1])), (None, Some(Event::Fader(8, 0)), Some(Event::FaderMode)));
+        // a fader waits for the volume to come under it, then moves it
+        assert!(!takes_hold(None, 10, 90.0) && !takes_hold(Some(10), 60, 90.0) && takes_hold(Some(60), 100, 90.0) && takes_hold(Some(100), 101, 100.0));
     }
 
     /// With the keyboard connected: `cargo test launchkey -- --ignored --nocapture`
@@ -330,9 +401,8 @@ mod tests {
         say("DAW on", &DAW_MODE_ON);
         for c in [0x1D, 0x1E, 0x1F] { say("mode?", &[0xB7, c, 0]); }
         say("knobs", &KNOBS_CUSTOM);
-        say("faders", &FADERS_CUSTOM);
         for c in [0x1D, 0x1E, 0x1F] { say("mode?", &[0xB7, c, 0]); }
-        for i in 0..16 { o.send(&light(i, [41, 13, 21, 9, 3, 47, 43, 23][i % 8])).unwrap(); }
+        for i in 0..LIGHTS { o.send(&light(i, [41, 13, 21, 9, 3, 47, 5, 53][i % 8])).unwrap(); }
         std::thread::sleep(Duration::from_millis(1500));
         let mut say = |what: &str, m: &[u8]| {
             println!("{what} {m:02X?}");

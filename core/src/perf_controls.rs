@@ -237,6 +237,18 @@ pub fn all(audio: &EngineCore) -> Controls {
     Controls { pads: (0..PERF_PADS).map(|i| pad_controls(audio, &cfg, i)).collect(), master: volume(master) }
 }
 
+/// Where a volume is now, 0..1: pad 0..=7, or the master.
+pub fn volume_of(audio: &EngineCore, pad: Option<usize>) -> Option<f32> {
+    let level = match pad {
+        None => lock_unpoisoned(&audio.shadow_bus_cfg).master_gain,
+        Some(i) => {
+            let part = target(audio, &audio.performance(), i)?.0;
+            lock_unpoisoned(&audio.shadow_channels)[part].mix.level
+        }
+    };
+    Some((level / LEVEL_MAX).clamp(0.0, 1.0))
+}
+
 /// Moves a control to `value` (0..1).
 pub fn set(audio: &EngineCore, ctl: u8, value: f32) {
     let v = if value.is_finite() { value.clamp(0.0, 1.0) } else { return };

@@ -759,6 +759,74 @@ mod tests {
     }
 
     #[test]
+    fn stages_bring_back_pads_and_sequences_together() {
+        use crate::performance::{PA_STAGE, PA_STORE};
+        use crate::perf_view::{view, StageLook};
+        let dir = temp("perf_stages");
+        let mut rig = slot_rig(&dir, true);
+        let core = Arc::clone(&rig.inst.core);
+        let mut cfg = core.performance();
+        let mut other = crate::sequencer::SeqPattern::default();
+        other.normalize();
+        other.steps[8].active = true;
+        cfg.pads[0].as_mut().unwrap().seqs.resize(8, None);
+        cfg.pads[0].as_mut().unwrap().seqs[1] = Some(PerfSeq { name: "C".into(), sequence: other });
+        core.set_performance(cfg, false);
+        let press = |rig: &mut Rig, action| {
+            session::perf_press(&core, action);
+            rig.frames(500);
+        };
+        let state = || {
+            let p = core.performance();
+            let t = &core.telemetry;
+            (p.pads[0].as_ref().unwrap().on, p.pads[0].as_ref().unwrap().slot, p.pads[1].as_ref().unwrap().on, t.dm_pattern.load(Ordering::Relaxed))
+        };
+        let first_step = || lock_unpoisoned(&core.shadow_channels)[0].program.sequence.steps.iter().position(|s| s.active);
+        // stopped: sequence 1 with pattern C, then sequence 2 without drums
+        press(&mut rig, PA_NEXT);
+        press(&mut rig, SLOT_1 + 2);
+        press(&mut rig, PA_NEXT);
+        press(&mut rig, SLOT_1);
+        assert_eq!(state(), (true, Some(0), true, 2));
+        press(&mut rig, PA_STAGE + 2); // empty: nothing
+        press(&mut rig, PA_STORE);
+        assert!(view(&core).storing);
+        press(&mut rig, PA_STAGE);
+        assert_eq!((view(&core).storing, view(&core).stages[0], view(&core).stages[1]), (false, StageLook::Current, StageLook::Empty));
+        press(&mut rig, SLOT_1 + 1);
+        core.send(AudioCommand::PerfToggle { pad: PERF_DRUMS as usize });
+        rig.frames(500);
+        press(&mut rig, PA_STORE);
+        press(&mut rig, PA_STAGE + 1);
+        assert_eq!((state(), view(&core).stages[0]), ((true, Some(1), false, 2), StageLook::Stored));
+
+        // playing: everything together, on the bar
+        core.send(PLAY);
+        rig.frames(30_000);
+        assert!(!core.telemetry.dm_playing.load(Ordering::Relaxed));
+        press(&mut rig, PA_STAGE);
+        assert_eq!(view(&core).stages[0], StageLook::Coming);
+        rig.frames(60_000); // 90500 of 96000
+        assert!(!core.telemetry.dm_playing.load(Ordering::Relaxed), "the drums didn't wait");
+        rig.frames(10_000);
+        assert_eq!((state(), first_step(), view(&core).stages[0]), ((true, Some(0), true, 2), Some(4), StageLook::Current));
+        assert!(core.telemetry.dm_playing.load(Ordering::Relaxed));
+        // the same stage again changes nothing
+        press(&mut rig, PA_STAGE);
+        assert_eq!((core.telemetry.perf_pending.load(Ordering::Relaxed), core.telemetry.perf_seq_pending.load(Ordering::Relaxed)), (0, 0));
+        press(&mut rig, PA_STAGE + 1);
+        rig.frames(96_000);
+        assert_eq!((state(), first_step()), ((true, Some(1), false, 2), Some(8)));
+        assert!(!core.telemetry.dm_playing.load(Ordering::Relaxed));
+        // they are saved with the performance
+        let saved = serde_json::to_string(&core.performance()).unwrap();
+        let read: PerfConfig = serde_json::from_str(&saved).unwrap();
+        assert_eq!(read.sanitize().stages, core.performance().stages);
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn shift_makes_the_pads_generate_and_select() {
         let dir = temp("perf_shift");
         let rig = slot_rig(&dir, true);

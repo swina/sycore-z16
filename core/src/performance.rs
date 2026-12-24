@@ -63,8 +63,16 @@ pub const PA_EDIT: u8 = 5;
 pub const PA_PAD: u8 = 6;
 pub const PA_COUNT: u8 = PA_PAD + (PERF_PADS + PERF_SLOTS) as u8;
 
+/// Stages 1-8: recalled, or written if STORE was pressed before. Not among the `PA_COUNT` ones: the
+/// learned controls after those would change number.
+pub const PERF_STAGES: usize = 8;
+pub const PA_STAGE: u8 = 100;
+pub const PA_STORE: u8 = PA_STAGE + PERF_STAGES as u8;
+
 pub fn action_name(a: u8) -> String {
     match a {
+        PA_STORE => "PERFORM STORE STAGE".into(),
+        a if a >= PA_STAGE => format!("PERFORM STAGE {}", a - PA_STAGE + 1),
         PA_PLAY => "PERFORM PLAY/STOP".into(),
         PA_ENABLE => "PERFORMANCE ON/OFF".into(),
         PA_PREV => "PERFORM PREV PAD".into(),
@@ -102,6 +110,23 @@ fn default_params() -> [PerfParam; ENCODERS] {
     PerfParam::DEFAULTS
 }
 
+/// What a pad does in a stage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StagePad {
+    /// The part it was: if the pad has another one now, it is left alone
+    pub part: u8,
+    pub on: bool,
+    /// Its sequence, or the drum pattern
+    #[serde(default)]
+    pub slot: Option<u8>,
+}
+
+/// A combination of pads 1-8 with their sequences, recalled with one press.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct PerfStage {
+    pub pads: Vec<Option<StagePad>>,
+}
+
 impl PerfPad {
     /// Pads 9-16 bring it in and out: with its sequences, or with the drum patterns.
     pub fn has_lower(&self) -> bool {
@@ -128,6 +153,8 @@ pub struct PerfConfig {
     /// Pads 1-8; `None` = free
     #[serde(default)]
     pub pads: Vec<Option<PerfPad>>,
+    #[serde(default)]
+    pub stages: Vec<Option<PerfStage>>,
 }
 
 fn full() -> f32 {
@@ -136,7 +163,7 @@ fn full() -> f32 {
 
 impl Default for PerfConfig {
     fn default() -> Self {
-        Self { name: String::new(), enabled: false, quant: PerfQuant::default(), selected: 0, drum_density: full(), pads: vec![None; PERF_PADS] }
+        Self { name: String::new(), enabled: false, quant: PerfQuant::default(), selected: 0, drum_density: full(), pads: vec![None; PERF_PADS], stages: vec![None; PERF_STAGES] }
     }
 }
 
@@ -144,6 +171,11 @@ impl PerfConfig {
     pub fn sanitize(mut self) -> Self {
         let mut seen = 0u32;
         self.pads.resize(PERF_PADS, None);
+        self.stages.resize(PERF_STAGES, None);
+        for s in self.stages.iter_mut().flatten() {
+            s.pads.resize(PERF_PADS, None);
+            s.pads.iter_mut().flatten().for_each(|p| p.slot = p.slot.filter(|k| (*k as usize) < PERF_SLOTS));
+        }
         self.selected = self.selected.min(PERF_PADS as u8 - 1);
         self.drum_density = if self.drum_density.is_finite() { self.drum_density.clamp(0.0, 1.0) } else { 1.0 };
         for slot in &mut self.pads {

@@ -86,10 +86,9 @@ impl MidiRouter {
         Self { inner: Mutex::default(), cmd_tx, pc_tx, telemetry, launchkey: Launchkey::default() }
     }
 
-    /// The lights and pads of a Launchkey MK4 follow the PERFORMANCE from now on. `drum_active`:
-    /// pattern selected in the Drum Machine.
-    pub fn start_launchkey(&self, core: Arc<crate::audio_engine::AudioEngine>, drum_active: impl Fn() -> u8 + Send + 'static) {
-        self.launchkey.start(core, self.pc_tx.clone(), drum_active);
+    /// The lights and pads of a Launchkey MK4 follow the PERFORMANCE from now on.
+    pub fn start_launchkey(&self, core: Arc<crate::audio_engine::AudioEngine>) {
+        self.launchkey.start(core, self.pc_tx.clone());
     }
 
     /// Gives the Launchkey back its own pads; before the app closes.

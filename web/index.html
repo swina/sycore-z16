@@ -481,6 +481,16 @@ html, body {
 .pf-pad.amber { --hi: #ffe3a0; --mid: #ffbd3f; --lo: #d98f12; --edge: #8a5a08; --glow: rgba(255,170,40,0.42); }
 .pf-pad.green { --hi: #ccffdc; --mid: #6fe79b; --lo: #3db56c; --edge: #1f6e3f; --glow: rgba(80,235,140,0.5); }
 .pf-pad.orange { --hi: #ffe9d2; --mid: #ffc288; --lo: #dd9550; --edge: #8c5723; --glow: rgba(255,175,100,0.42); }
+/* PLAY MODE: the part selected */
+.pf-pad.red { color: #fff; --hi: #ff8a7d; --mid: #e23b30; --lo: #9f1d17; --edge: #6a100c; --glow: rgba(255,70,55,0.5); }
+.pf-pad.red.dim { --hi: #a8463d; --mid: #7d241e; --lo: #4a1310; --edge: #6a100c; --glow: rgba(255,70,55,0.15); }
+.pf-stages { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; }
+.pf-stages .hw-btn, #pf-store { min-height: 32px; padding: 4px; font-family: var(--font-mono); font-size: 11px; }
+.pf-stages .empty { color: var(--text-2); }
+.pf-stages .stored { color: #d9c2ff; border-color: #7a5bb0; background: rgba(140,100,220,0.16); }
+.pf-stages .current { color: #1a0a24; border-color: #f0a6ff; background: #e08af5; font-weight: 700; }
+.pf-stages .coming { color: #1a0a24; border-color: #f0a6ff; background: #e08af5; animation: pf-blink 0.5s steps(2, jump-none) infinite; }
+#pf-store.on { color: #fff; border-color: #ff6f66; background: #c22f26; animation: pf-blink 0.5s steps(2, jump-none) infinite; }
 /* holds a sequence that is not in use: unlit, with a blue rim */
 .pf-pad.filled { color: var(--text-0); --hi: #3d4b59; --mid: #28323d; --lo: #171d24; --edge: #4d7f9d; }
 .pf-pad.waits { animation: pf-blink 0.5s steps(2, jump-none) infinite; }
@@ -3626,6 +3636,8 @@ select:focus, input:focus { border-color: var(--amber); }
             </div>
           </div>
           <div id="pf-pads" class="pf-pads"></div>
+          <button id="pf-store" class="hw-btn pf-stage-row" data-pf-stage="8" title="STORE, then a stage: keeps there which parts are on and with which sequences">STORE</button>
+          <div id="pf-stages" class="pf-stages pf-stage-row"></div>
         </div>
         <div id="pf-live" class="pf-live">
           <div class="pf-live-side">
@@ -6525,7 +6537,8 @@ select:focus, input:focus { border-color: var(--amber); }
       const step = seq ? seqPlayheads[p.part] : SEQ_STOPPED;
       // on but its sequence is still to start: armed
       const armed = isOn && (!playing || (seq && step === SEQ_STOPPED));
-      paint(el, `${waits ? 'amber waits' : armed ? 'amber' : isOn ? 'green' : 'sky'}${cur}`);
+      const tone = i === pfCfg.selected && !pfEdit ? `red${isOn ? '' : ' dim'}` : waits || armed ? 'amber' : isOn ? 'green' : 'sky';
+      paint(el, `${tone}${waits ? ' waits' : ''}${cur}`);
       el.setAttribute('aria-pressed', String(isOn));
       set(el.querySelector('[data-kind]'), p.part === PF_DRUMS ? '' : seq ? 'SEQ' : 'LIVE');
       set(el.querySelector('[data-state]'), waits ? `${isOn ? 'OUT' : 'IN'} ${left}` : armed ? 'READY' : isOn ? 'ON' : 'OFF');
@@ -6542,7 +6555,7 @@ select:focus, input:focus { border-color: var(--amber); }
       set(el.querySelector('.pf-midi'), dmLearnOf(DL_PERF + PA_PAD + 8 + k) ? 'MIDI' : '');
       const lrn = (pfEdit && drums && (pfPattern ?? dmCfg?.active) === k ? ' cur' : '') + learn(PA_PAD + 8 + k);
       if (!pad || !perfSlot(k)) { paint(el, `free${lrn}`); continue; }
-      const chosen = drums ? (dmTel?.playing ? dmTel.pattern : dmCfg?.active) === k : use[k];
+      const chosen = drums ? (dmTel ? dmTel.pattern : dmCfg?.active) === k : use[k];
       const waits = drums ? pfTel.drum_next === k : pfHas(pfTel.seq_pending, pad.part) && (once === 255 ? pad.slot === k : once === k);
       const single = once === k;
       const isOn = pfHas(on, pad.part) || !pfCfg.enabled;
@@ -6552,11 +6565,54 @@ select:focus, input:focus { border-color: var(--amber); }
       const kind = single ? '1×' : 'LOOP';
       set(el.querySelector('[data-state]'), waits || (lit && moves && !isOn) ? `${kind} IN ${left}` : lit && moves ? `OUT ${left}` : lit ? kind : chosen ? 'OFF' : '');
     }
+    updateStages();
     document.querySelectorAll('#view-perform [data-pf-act], #pf-quant').forEach((b) => {
       b.classList.toggle('pf-learning', dmLearnArmed === DL_PERF + Number(b.dataset.pfAct ?? b.dataset.pfLearn));
     });
     document.getElementById('pf-shift').classList.toggle('pf-learning', dmLearnArmed === DL_CTL + 33);
     document.querySelectorAll('#pf-live [data-pf-ctl]').forEach((el) => el.classList.toggle('pf-learning', dmLearnArmed === DL_CTL + Number(el.dataset.pfCtl)));
+  }
+
+  // ---------- STAGES: pads 1-8 with their sequences, stored and recalled together (`perf_view` has the same rules)
+  const PA_STAGE = 100, PF_STORE = 8;
+  /** A pad as it will be after the next change. */
+  function perfPadNow(p) {
+    const slot = p.part !== PF_DRUMS ? p.slot : pfTel.drum_next !== 255 ? pfTel.drum_next : dmTel ? dmTel.pattern : dmCfg?.active;
+    return { on: pfHas(pfTel.on ^ pfTel.pending, p.part), slot: slot ?? null };
+  }
+
+  function perfStageLook(n) {
+    const stage = pfCfg.stages?.[n];
+    if (!stage) return 'empty';
+    const known = pfCfg.pads.map((p, i) => [p, stage.pads[i]]).filter(([p, s]) => p && s && p.part === s.part);
+    const same = known.length > 0 && known.every(([p, s]) => { const now = perfPadNow(p); return now.on === s.on && (!s.on || now.slot === (s.slot ?? null)); });
+    if (!same) return 'stored';
+    return pfTel.drum_next !== 255 || pfCfg.pads.some((p) => p && pfHas(pfTel.pending | pfTel.seq_pending, p.part)) ? 'coming' : 'current';
+  }
+
+  function updateStages() {
+    const box = document.getElementById('pf-stages');
+    if (!box.children.length) box.innerHTML = Array.from({ length: 8 }, (_, n) => `<button type="button" class="hw-btn" data-pf-stage="${n}">STAGE ${n + 1}</button>`).join('');
+    document.querySelectorAll('.pf-stage-row').forEach((el) => { el.style.display = pfEdit ? 'none' : ''; });
+    [...box.children].forEach((b, n) => {
+      const look = perfStageLook(n);
+      const c = `hw-btn ${look}${dmLearnArmed === DL_STAGE + n ? ' pf-learning' : ''}`;
+      if (b.className !== c) {
+        b.className = c;
+        b.title = look === 'empty' ? `Stage ${n + 1} is free: STORE, then touch it` : `Stage ${n + 1}: touch to recall it. Right-click: MIDI Learn, empty it`;
+      }
+    });
+    const store = document.getElementById('pf-store');
+    store.classList.toggle('on', Boolean(pfTel.store));
+    store.setAttribute('aria-pressed', String(Boolean(pfTel.store)));
+    store.classList.toggle('pf-learning', dmLearnArmed === DL_STAGE + PF_STORE);
+  }
+
+  function perfTouchStage(n) {
+    if (n < PF_STORE && !pfTel.store && !pfCfg.stages?.[n]) { showToast(`Stage ${n + 1} is free: STORE, then touch it`); return; }
+    if (n < PF_STORE && pfTel.store) showToast(`Stage ${n + 1} stored`);
+    else if (n < PF_STORE && !pfCfg.enabled) { showToast('PERFORMANCE is off (●)', true); return; }
+    perfPress(PA_STAGE + n);
   }
 
   // ---------- EDIT: what goes on a pad
@@ -6868,7 +6924,7 @@ select:focus, input:focus { border-color: var(--amber); }
   }
 
   // ---------- encoders and faders under the pads (core/src/perf_controls.rs): values are 0..1
-  const DL_CTL = DL_PERF + 22, PF_MASTER = 32, PF_UNITY = 1 / 1.4;
+  const DL_CTL = DL_PERF + 22, DL_STAGE = DL_CTL + 34, PF_MASTER = 32, PF_UNITY = 1 / 1.4;
   const PF_PARAMS = [['Cutoff', 'CUTOFF'], ['Resonance', 'RESONANCE'], ['Morph', 'MORPH'], ['Drive', 'DRIVE'], ['Attack', 'ATTACK'], ['Decay', 'DECAY'], ['Release', 'RELEASE'],
     ['Sub', 'SUB'], ['Noise', 'NOISE'], ['Detune', 'DETUNE'], ['Fm', 'FM AMOUNT'], ['Reverb', 'REVERB'], ['Delay', 'DELAY'], ['Insert1Mix', 'FX 1 MIX'], ['Insert2Mix', 'FX 2 MIX'],
     ['Insert1Param', 'FX 1 PARAM'], ['Insert2Param', 'FX 2 PARAM'], ['Compressor', 'COMPRESSOR'], ['Pan', 'PAN'], ['Density', 'DENSITY']];
@@ -7076,7 +7132,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
   // ---------- MIDI Learn: right-click (or long touch) on pads and buttons
   function perfCloseMenu() { document.getElementById('pf-menu')?.remove(); }
-  function perfMenu(x, y, action, name, enc) {
+  function perfMenu(x, y, action, name, enc, stage = null) {
     perfCloseMenu();
     const l = dmLearnOf(DL_PERF + action);
     const armed = dmLearnArmed === DL_PERF + action;
@@ -7085,7 +7141,7 @@ select:focus, input:focus { border-color: var(--amber); }
     menu.id = 'pf-menu';
     menu.className = 'pf-menu';
     menu.setAttribute('role', 'menu');
-    menu.innerHTML = `<div>${escapeHtml(name)}<br>${escapeHtml(src)}</div><button type="button" role="menuitem" data-m="learn">${armed ? 'Stop learning' : 'MIDI Learn'}</button><button type="button" role="menuitem" data-m="clear" ${l ? '' : 'disabled'}>Remove MIDI</button>${enc
+    menu.innerHTML = `<div>${escapeHtml(name)}<br>${escapeHtml(src)}</div><button type="button" role="menuitem" data-m="learn">${armed ? 'Stop learning' : 'MIDI Learn'}</button><button type="button" role="menuitem" data-m="clear" ${l ? '' : 'disabled'}>Remove MIDI</button>${stage !== null ? '<button type="button" role="menuitem" data-m="empty">Empty the stage</button>' : ''}${enc
       ? `<div>Moves</div><select aria-label="What the encoder moves">${PF_PARAMS.filter(([k]) => k !== 'Density' || pfCfg.pads[enc.pad].part === PF_DRUMS || perfIsSeq(pfCfg.pads[enc.pad].part)).map(([k, t]) => `<option value="${k}"${k === enc.param ? ' selected' : ''}>${t}</option>`).join('')}</select>` : ''}`;
     document.body.appendChild(menu);
     menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - menu.offsetWidth - 6))}px`;
@@ -7094,6 +7150,7 @@ select:focus, input:focus { border-color: var(--amber); }
       const what = e.target.closest('[data-m]')?.dataset.m;
       if (!what) return;
       perfCloseMenu();
+      if (what === 'empty') { perfChange((c) => { c.stages[stage] = null; }); return; }
       if (!IS_TAURI) return;
       if (what === 'clear') {
         dmLearn = await invoke('drum_learn_clear', { action: DL_PERF + action });
@@ -7169,14 +7226,21 @@ select:focus, input:focus { border-color: var(--amber); }
     view.addEventListener('click', (e) => {
       const b = e.target.closest('[data-pf-act]');
       if (b) perfPress(Number(b.dataset.pfAct));
+      const stage = e.target.closest('[data-pf-stage]');
+      if (stage) perfTouchStage(Number(stage.dataset.pfStage));
       const bar = e.target.closest('[data-pf-bar]');
       if (bar?.dataset.pfBar === 'change') perfAssignPart();
       if (bar?.dataset.pfBar === 'free') perfChange((c) => { c.pads[c.selected] = null; });
     });
     view.addEventListener('contextmenu', (e) => {
-      const el = e.target.closest('[data-pf-i], [data-pf-act], [data-pf-learn], [data-pf-ctl], [data-pf-shift]');
+      const el = e.target.closest('[data-pf-i], [data-pf-act], [data-pf-learn], [data-pf-ctl], [data-pf-shift], [data-pf-stage]');
       if (!el) return;
       e.preventDefault();
+      if (el.dataset.pfStage !== undefined) {
+        const n = Number(el.dataset.pfStage);
+        perfMenu(e.clientX, e.clientY, DL_STAGE - DL_PERF + n, n === PF_STORE ? 'STORE' : `STAGE ${n + 1}`, null, pfCfg.stages?.[n] ? n : null);
+        return;
+      }
       if (el.dataset.pfShift !== undefined) { perfMenu(e.clientX, e.clientY, DL_CTL - DL_PERF + 33, 'SHIFT (while held)'); return; }
       if (el.dataset.pfCtl !== undefined) {
         const n = Number(el.dataset.pfCtl);

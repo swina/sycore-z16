@@ -8,7 +8,8 @@ use crate::keyboard_split::{KeyboardSplit, NO_CC, SPLIT_LATCH_MAX};
 use crate::lock_unpoisoned;
 use crate::shared_file::SharedLists;
 use crate::modulation_matrix::NUM_MACROS;
-use crate::voice_engine::{waveform, ChannelMix, ChannelProgram, Waveform, NUM_CHANNELS};
+use crate::performance::PerfConfig;
+use crate::voice_engine::{waveform, ChannelMix, ChannelProgram, ChannelRuntime, Waveform, NUM_CHANNELS};
 use crossbeam_channel::Receiver;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -416,6 +417,18 @@ pub fn perf_press(audio: &EngineCore, action: u8) {
         }
         PA_ENABLE => audio.set_performance(PerfConfig { enabled: !cfg.enabled, ..cfg }, false),
         PA_CHANGE => audio.set_performance(PerfConfig { quant: cfg.quant.next(), ..cfg }, false),
+        PA_STORE => {
+            t.perf_store.fetch_xor(true, Ordering::Relaxed);
+        }
+        a if (PA_STAGE..PA_STORE).contains(&a) => {
+            let n = (a - PA_STAGE) as usize;
+            if t.perf_store.swap(false, Ordering::Relaxed) {
+                let stage = stage_now(audio, &cfg);
+                audio.edit_performance(|c| c.stages[n] = Some(stage));
+            } else if let (true, Some(stage)) = (cfg.enabled, &cfg.stages[n]) {
+                perf_stage(audio, &cfg, stage);
+            }
+        }
         PA_PREV | PA_NEXT => audio.edit_performance(|c| c.step_selected(action == PA_PREV)),
         _ if pad >= PERF_PADS && pad < PERF_PADS + PERF_SLOTS && t.perf_shift.load(Ordering::Relaxed) => {
             // SHIFT: the page writes a new sequence on the pad (the generators are there)
@@ -441,6 +454,7 @@ pub fn perf_press(audio: &EngineCore, action: u8) {
 /// A drum configuration read from a file: stopped, on the pattern that was selected (the general PLAY
 /// starts from it).
 pub fn cue_drums(audio: &EngineCore, cfg: &DrumConfig) {
+    audio.telemetry.dm_pattern.store(cfg.active, Ordering::Relaxed); // the renderer may not be running yet
     audio.send(AudioCommand::DrumTransport { play: false, selected: cfg.active });
 }
 
@@ -527,11 +541,7 @@ fn perf_slot(audio: &EngineCore, cfg: &crate::performance::PerfConfig, slot: u8,
     }
 
     let Some(chosen) = pad.seqs[slot as usize].as_ref() else { return };
-    let choose = |s: Option<u8>| audio.edit_performance(|c| {
-        if let Some(p) = &mut c.pads[cfg.selected as usize] {
-            p.slot = s;
-        }
-    });
+    let choose = |s: Option<u8>| choose_slot(audio, cfg.selected as usize, s);
     let waiting = t.perf_seq_pending.load(Ordering::Relaxed) & bit != 0;
     let mut before = lock_unpoisoned(&audio.perf_before);
     let mut chs = lock_unpoisoned(&audio.shadow_channels);
@@ -567,7 +577,23 @@ fn perf_slot(audio: &EngineCore, cfg: &crate::performance::PerfConfig, slot: u8,
         }
         None => did(Pressed::Looped { was_on: will_be_on }),
     }
-    let once = second.is_some();
+    launch(audio, cfg.selected as usize, pad, slot, second.is_some(), &mut before[part], ch);
+}
+
+fn choose_slot(audio: &EngineCore, pad: usize, slot: Option<u8>) {
+    audio.edit_performance(|c| {
+        if let Some(p) = &mut c.pads[pad] {
+            p.slot = slot;
+        }
+    });
+}
+
+/// Sends the sequence `slot` of a pad to its part, in loop or a single time, from the next change.
+fn launch(audio: &EngineCore, i: usize, pad: &crate::performance::PerfPad, slot: u8, once: bool, before: &mut Option<(Option<u8>, crate::sequencer::SeqPattern)>, ch: &mut ChannelRuntime) {
+    let Some(chosen) = pad.seqs[slot as usize].as_ref() else { return };
+    let t = &audio.telemetry;
+    let part = pad.part as usize;
+    let waiting = t.perf_seq_pending.load(Ordering::Relaxed) & (1 << part) != 0;
     let mut seq = chosen.sequence.clone();
     seq.normalize();
     // the part's own trigger and key mode stay, as when a sequence is loaded from the session
@@ -575,18 +601,59 @@ fn perf_slot(audio: &EngineCore, cfg: &crate::performance::PerfConfig, slot: u8,
     seq.trigger_mode = ch.program.sequence.trigger_mode;
     seq.key_mode = ch.program.sequence.key_mode;
     if !once {
-        if !waiting || before[part].is_none() || t.perf_once[part].load(Ordering::Relaxed) != 255 {
-            before[part] = Some((pad.slot, ch.program.sequence.clone()));
+        if !waiting || before.is_none() || t.perf_once[part].load(Ordering::Relaxed) != 255 {
+            *before = Some((pad.slot, ch.program.sequence.clone()));
         }
         ch.program.sequence = seq.clone();
         ch.program.seq_inherited = false;
-        choose(Some(slot));
+        choose_slot(audio, i, Some(slot));
     }
     if !ch.mix.seq_enabled {
         ch.mix.seq_enabled = true;
         audio.send(AudioCommand::SetChannelMix { channel: part, mix: ch.mix });
     }
     audio.send(AudioCommand::PerfSeq { part, seq: Box::new(seq), once: once.then_some(slot) });
+}
+
+/// The pads as they are, or will be at the next change.
+fn stage_now(audio: &EngineCore, cfg: &PerfConfig) -> crate::performance::PerfStage {
+    let pads = cfg.pads.iter().map(|p| p.as_ref().map(|p| crate::perf_view::pad_now(&audio.telemetry, p))).collect();
+    crate::performance::PerfStage { pads }
+}
+
+/// Brings the pads to a stage, all at the next change. What is already so goes on undisturbed.
+fn perf_stage(audio: &EngineCore, cfg: &PerfConfig, stage: &crate::performance::PerfStage) {
+    use crate::performance::PERF_DRUMS;
+    let t = &audio.telemetry;
+    for (i, pad) in cfg.pads.iter().enumerate() {
+        let (Some(pad), Some(Some(want))) = (pad, stage.pads.get(i)) else { continue };
+        if pad.part != want.part {
+            continue;
+        }
+        let part = pad.part as usize;
+        let now = crate::perf_view::pad_now(t, pad);
+        let single = t.perf_once[part].load(Ordering::Relaxed) != 255;
+        if let (true, Some(slot)) = (want.on, want.slot) {
+            if pad.part == PERF_DRUMS {
+                if now.slot != want.slot || single {
+                    audio.send(AudioCommand::PerfDrumPattern { pattern: slot, once: false }); // brings them in too
+                    continue;
+                }
+            } else if let Some(q) = &pad.seqs[slot as usize] {
+                let mut before = lock_unpoisoned(&audio.perf_before);
+                let mut chs = lock_unpoisoned(&audio.shadow_channels);
+                let ch = &mut chs[part];
+                if single || now.slot != want.slot || !crate::perf_view::same_steps(&q.sequence, &ch.program.sequence) {
+                    launch(audio, i, pad, slot, false, &mut before[part], ch);
+                    t.perf_seq_rev.fetch_add(1, Ordering::Relaxed);
+                    continue;
+                }
+            }
+        }
+        if now.on != want.on {
+            audio.send(AudioCommand::PerfToggle { pad: part });
+        }
+    }
 }
 
 /// Loads the preset of a MIDI Program Change on a part (reads the disk).
