@@ -4,10 +4,15 @@ Every change, newest first, with date and branch.
 
 ## 2026-12-24 · performance — Performance page
 
-- **PERFORM**: a general PLAY / STOP and one touch pad per part, and for the Drum Machine, that bring it in
-  and out on the next bar (or beat, 2 / 4 bars, at once). `core/src/performance.rs`.
+- **PERFORM** (`docs/performance_panel.md`): general PLAY, 8 pads for the parts and 8 for the sequences of
+  the selected part (patterns for the drums), changes on the next bar, beat, 2 / 4 bars or at once.
+- A sequence pad: one touch = in loop, two = a single time, then the one before comes back.
+- MIDI Learn on pads and buttons with a right-click menu, also to remove it.
+- **SAVE / LOAD…**: performances with a name, with parts, sounds, pads, drums, split and tempo.
+- In EDIT the page shows the MAIN PANEL display of the pad's part.
 - The performance's parts follow the transport whatever the TRIGGER of their sequence; presets are not
-  changed. A live part whose pad is off ignores the keyboard. Saved in session, Multi-Setups and projects.
+  changed. A live part whose pad is off ignores the keyboard. `core/src/performance.rs`.
+- The general PLAY and MIDI Start begin from the drum pattern selected, also after a restart (it was A).
 - MANUAL ↗ is a **?** in windows up to 1340 px wide.
 
 ## 2026-12-24 · screenshots-fixes — Plugin: no clock pulse is lost

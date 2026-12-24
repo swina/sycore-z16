@@ -97,6 +97,9 @@ pub struct PerfPad {
 /// Saved in the session, in Multi-Setups and in the DAW project.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PerfConfig {
+    /// Name it was saved with or loaded from
+    #[serde(default)]
+    pub name: String,
     #[serde(default)]
     pub enabled: bool,
     #[serde(default)]
@@ -111,7 +114,7 @@ pub struct PerfConfig {
 
 impl Default for PerfConfig {
     fn default() -> Self {
-        Self { enabled: false, quant: PerfQuant::default(), selected: 0, pads: vec![None; PERF_PADS] }
+        Self { name: String::new(), enabled: false, quant: PerfQuant::default(), selected: 0, pads: vec![None; PERF_PADS] }
     }
 }
 

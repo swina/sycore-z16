@@ -6,7 +6,7 @@ use z16_core::performance::PerfConfig;
 use z16_core::shared_file::SharedLists;
 use z16_core::{
     analyzer, bank_manager, drum_kit, drum_machine, e4b_importer, factory, keyboard_split, lock_unpoisoned,
-    modulation_matrix, sequencer, session, sf2_importer, voice_engine, zplane_filter,
+    modulation_matrix, performance_store, sequencer, session, sf2_importer, voice_engine, zplane_filter,
 };
 
 use audio_engine::{
@@ -182,6 +182,47 @@ fn perf_set(state: State<'_, AppState>, config: PerfConfig) -> PerfConfig {
 #[tauri::command]
 fn perf_press(state: State<'_, AppState>, action: u8) {
     session::perf_press(&state.audio, action);
+}
+
+/// Saved performances (`performances/*.json`).
+#[tauri::command]
+fn performances_list(state: State<'_, AppState>) -> Vec<String> {
+    performance_store::list(&state.default_data_dir)
+}
+
+#[tauri::command]
+async fn performance_save(app: AppHandle, name: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let name = performance_store::clean_name(&name)?;
+        session::name_performance(&state.audio, &name);
+        let drum = lock_unpoisoned(&state.drum).clone();
+        performance_store::save(&state.default_data_dir, &name, session::current_setup(&state.audio, &name), current_split(&state), drum)?;
+        Ok(name)
+    })
+    .await
+    .map_err(|e| format!("Performance save task failed: {}", e))?
+}
+
+/// Puts a saved performance on: parts, sounds, pads, Drum Machine, split and tempo.
+#[tauri::command]
+async fn performance_load(app: AppHandle, name: String) -> Result<FullRackState, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let file = performance_store::load(&state.default_data_dir, &name, &lock_unpoisoned(&state.bank))?;
+        session::load_performance_multi(&state.audio, &name, file.multi);
+        store_split(&state, file.split)?;
+        session::cue_drums(&state.audio, &file.drum);
+        store_drum(&state, file.drum)?;
+        Ok(snapshot_rack_parts(&state.audio, &state.bank, &state.default_data_dir))
+    })
+    .await
+    .map_err(|e| format!("Performance load task failed: {}", e))?
+}
+
+#[tauri::command]
+fn performance_delete(state: State<'_, AppState>, name: String) -> Result<(), String> {
+    performance_store::delete(&state.default_data_dir, &name)
 }
 
 /// Selects a pad without switching it.
@@ -2475,6 +2516,7 @@ pub fn run() {
                 .map(DrumConfig::sanitize)
                 .unwrap_or_default();
             apply_drum(&audio, &drum_cfg);
+            session::cue_drums(&audio, &drum_cfg);
             if let Some(map) = std::fs::read_to_string(default_data_dir.join(DRUM_LEARN_FILE))
                 .ok()
                 .and_then(|t| serde_json::from_str::<Vec<drum_machine::DmLearn>>(&t).ok())
@@ -2532,6 +2574,10 @@ pub fn run() {
             perf_set,
             perf_press,
             perf_select,
+            performances_list,
+            performance_save,
+            performance_load,
+            performance_delete,
             drum_transport,
             drum_stop_at_end,
             drum_fill,

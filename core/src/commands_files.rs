@@ -1,5 +1,6 @@
 //! The part of [`crate::commands`] that writes the banks, opens file dialogs or imports files.
 
+use crate::performance_store;
 use crate::audio_engine::AudioCommand;
 use crate::bank_manager::BankManager;
 use crate::commands::{arg, channel, ok};
@@ -415,6 +416,28 @@ fn run(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> Result<Opt
         "sf2_import_files" => import_sf2(inst, ui, arg(a, "paths")?, arg(a, "singleBank")?)?,
 
         // ---- drum machine files
+        "performances_list" => ok(performance_store::list(&inst.app_dir))?,
+        "performance_save" => {
+            let name = performance_store::clean_name(&arg::<String>(a, "name")?)?;
+            core.edit_performance(|p| p.name = name.clone());
+            let split = session::live_split(core, *lock_unpoisoned(&inst.split));
+            let drum = lock_unpoisoned(&inst.drum).clone();
+            performance_store::save(&inst.app_dir, &name, session::current_setup(core, &name), split, drum)?;
+            ok(name)?
+        }
+        "performance_load" => {
+            let name: String = arg(a, "name")?;
+            let file = performance_store::load(&inst.app_dir, &name, &bank())?;
+            session::load_performance_multi(core, &name, file.multi);
+            inst.set_split(file.split);
+            session::cue_drums(core, &file.drum);
+            inst.set_drum(file.drum);
+            rack()?
+        }
+        "performance_delete" => {
+            performance_store::delete(&inst.app_dir, &arg::<String>(a, "name")?)?;
+            Value::Null
+        }
         "drum_presets_list" => {
             let mut names: Vec<String> = std::fs::read_dir(inst.app_dir.join("drum_presets"))
                 .map(|d| {

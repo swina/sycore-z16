@@ -420,6 +420,26 @@ pub fn perf_press(audio: &EngineCore, action: u8) {
     t.perf_rev.fetch_add(1, Ordering::Relaxed);
 }
 
+/// A drum configuration read from a file: stopped, on the pattern that was selected (the general PLAY
+/// starts from it).
+pub fn cue_drums(audio: &EngineCore, cfg: &DrumConfig) {
+    audio.send(AudioCommand::DrumTransport { play: false, selected: cfg.active });
+}
+
+pub fn name_performance(audio: &EngineCore, name: &str) {
+    audio.edit_performance(|p| p.name = name.to_string());
+}
+
+/// Before a saved performance is put on: everything stops.
+pub fn load_performance_multi(audio: &EngineCore, name: &str, mut multi: MultiSetup) {
+    audio.send(AudioCommand::SeqTransport { play: false });
+    if let Some(p) = &mut multi.performance {
+        p.name = name.to_string();
+    }
+    restore_multi_setup(audio, multi);
+    audio.telemetry.perf_rev.fetch_add(1, Ordering::Relaxed);
+}
+
 /// Selects a pad without switching it.
 pub fn perf_select(audio: &EngineCore, pad: u8) {
     audio.edit_performance(|c| c.selected = pad.min(crate::performance::PERF_PADS as u8 - 1));

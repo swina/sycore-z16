@@ -679,85 +679,40 @@ Full reference: [`docs/DRUM_MACHINE.md`](docs/DRUM_MACHINE.md).
 
 ## 13c. Performance
 
-The **PERFORM** page is made for playing live, also on a touch screen: one general **PLAY / STOP** and a large pad for each part you choose. Touch a pad and the part enters; touch it again and it leaves, in time.
+The **PERFORM** page is made for playing live, also on a touch screen: a general **PLAY** and 16 pads. The upper row (**1–8**) brings the parts in and out, the lower one (**9–16**) changes the sequence of the selected part, always in time.
 
-- **PLAY / STOP** starts and stops together, on the same first beat, the Drum Machine (if its pad is on) and every armed sequencer whose pad is on. The pads keep their state. While stopped you can switch them to prepare the start.
-- **EDIT → + ADD A PART**: choose the parts, and **DRUMS** for the Drum Machine. In EDIT the pads can be moved, coloured and removed; out of it a touch can only switch a pad.
-- **CHANGE**: when a pad touched while playing takes effect: next bar (default), next beat, every 2 or 4 bars, at once. Meanwhile the pad blinks and counts the beats; touch it again to call it off. Several fingers change several parts together.
-- **SEQ pads** (parts with SEQ armed): the sequence enters from step 1 and leaves letting its sound end. In the performance these parts follow the general PLAY **whatever their TRIGGER is** (as with TRANSPORT); the preset is not changed, and out of the performance its trigger works as before.
-- **LIVE pads** (the others): off = the part ignores the keyboard; notes already held go on until released.
-- **DRUMS** has the patterns A–H under its name.
-- **PERFORMANCE ON / OFF**: off, the whole app works as without this page. The PERFORM button is green while it is on.
-- Pads and settings are saved with the session, in the Multi-Setups and in the DAW project. In the plugin the DAW's PLAY starts the performance too, and bars are counted from where it starts: begin on a bar.
+### Controls (left)
+- **▶ / ■** starts and stops together, on the same first beat, the Drum Machine (if it has a pad and it is on) and the armed sequencers. **●** turns the performance on and off: off, the whole app works as without this page.
+- **< >** select a pad. **CHANGE** (*Next bar*, *Next beat*, *Every 2 / 4 bars*, *At once*): when what you touch while playing takes effect. **BAR** and the four dots show where you are. **EDIT** assigns the pads. **⇧** does nothing yet.
 
-## 14. MIDI Settings, MIDI Learn & Default CC Chart
+### Upper row: parts
+Touch = the part enters or leaves (and is selected).
 
-Open **MIDI** to connect hardware MIDI keyboards, sequencers, or virtual MIDI ports (such as loopMIDI or IAC Driver). The page has three tabs (the last one used is remembered):
-
-- **MIDI SETTINGS** — input port, clock, 16-channel activity and the Live MIDI Monitor.
-- **MIDI CC** — CC mapping and MIDI Learn of `MIDI A–P`, **SEQ ARM** and **DRUM PLAY**.
-- **KEYBOARD SPLIT** — see [Keyboard Split](#keyboard-split).
-
-Controls:
-
-- **MIDI Input Device**: Select an input and click **REFRESH PORTS** if you connect a device after startup. The port is saved (`device_config.json`) and reconnected by name at the next launch.
-- **16-Channel Multitimbral Receive**: By default MIDI channels 1–16 drive `CH 01` – `CH 16`. Use the **IN** column of the [Mixer](#5-16-channel-part-mixer) to move a part to another MIDI channel or to [layer](#layers-several-parts-on-one-midi-in) several parts on one.
-- **Live MIDI Monitor**: Off at every launch (**MONITOR: ON / OFF**, cyan **MON** LED in the top bar while on). Shows every incoming message; **NOTES** filter and **PAUSE**. Keep it off while playing: when off, the MIDI thread formats and queues nothing.
-- **INTERNAL / CLOCK BPM**: internal tempo, followed automatically from incoming MIDI clock. **MIDI PANIC** silences everything.
-- **MIDI Learn (`MIDI A` – `MIDI P`)**:
-  1. Click **LEARN** on any macro slot (`MIDI A` – `MIDI P`), or use **MIDI LEARN** in the top bar and click a knob.
-  2. Move any physical knob, fader, or encoder on your MIDI controller.
-  3. SY.CORE Z-16 binds that CC number to the macro and saves it with your Multi-Setup.
-- **Per-channel macro values**: the CC ↔ macro binding is global, but the value moves only the parts listening to the MIDI channel the CC arrives on. A CC on MIDI channel 1 mapped to `MIDI K` changes `MIDI K` on the parts receiving channel 1 only; the other parts keep their own `MIDI K`. The on-screen `MIDI A–P` knobs and loading a Multi-Setup set the value on every part.
-- **SEQ ARM** and **DRUM PLAY** (below the macros): type a CC number or press **LEARN** and move a controller; **×** removes it. Each press (value ≥ 64) switches the state.
-  - **SEQ ARM** arms / disarms the SEQ button of the parts listening to the MIDI channel the CC arrives on (if any of them is armed, all go off). With TRIGGER **MANUAL** arming also starts the sequence, as the SEQ button does.
-  - **DRUM PLAY** starts / stops the Drum Machine; it is the same assignment as the right-click MIDI Learn on the DRUMS page (which also accepts a note).
-  - Both are global and saved (`drum_learn.json`). A CC assigned here no longer drives a macro or its standard function.
-- **EXPORT CC .JSON**: Saves all MIDI CC assignments and their routings as a JSON file.
-
-### Keyboard Split
-
-The **KEYBOARD SPLIT** tab (MIDI page) divides one keyboard into up to **3 note ranges**, each playing its own parts:
-
-- **SPLIT: ON / OFF** switches it. **KEYBOARD MIDI CH** is the keyboard's MIDI channel: its notes play by range instead of going to the parts' MIDI IN; its bend, wheel, aftertouch, sustain and CCs reach every split's parts. Other MIDI channels work as usual.
-- Each **SPLIT 1–3** has an on / off box, the **lowest** and **highest** note of its range, and the **parts** it plays (click 1–16, more than one = a layer). Ranges may overlap: a note in two ranges plays both. The bar above shows the ranges over the 128 notes.
-- **LATCH** per split: notes stay on after the key is released. **FIFO** = a new note releases the oldest, **BLOCK** = new notes are ignored while **HOLD** (1–5) notes are latched. LATCH OFF releases the latched notes. **LEARN** + move a controller (button, pedal) assigns a CC that switches the split's LATCH on each press (value ≥ 64); **✕** forgets it. The part's own LATCH (Mixer) still applies on top.
-- The split is saved automatically (`keyboard_split.json` in the data folder) and restored at the next launch. **EXPORT** / **IMPORT** save and load it as a `.json` file.
-
-### Standard MIDI Implementation Chart
-
-| MIDI Message | Function |
+| Colour | Meaning |
 |---|---|
-| **Note On / Note Off** | Voice trigger & release on every part listening to that MIDI channel (velocity sensitive). Can drive the sequencer (TRIGGER KEY, KEY FOLLOW) or a learned sequencer trigger |
-| **Pitch Bend** | Part pitch bend (`±2` semitones default) |
-| **CC #1 (Mod Wheel)** | `ModWheel` source in Modulation Matrix & Preset FX sends |
-| **Channel Pressure** | `Aftertouch` source in Modulation Matrix |
-| **CC #0 / CC #32** | Bank Select MSB / LSB for the next Program Change |
-| **CC #5 (Portamento Time)** | SLIDE time of the parts on that MIDI channel (`0` = off … `127` = 5 s), overriding the preset's SLIDE |
-| **CC #7 (Volume)** | Set the volume on that MIDI channel (`0` = off … `127` = max) |
-| **CC #65 (Portamento On/Off)** | `0–63` turns SLIDE off, `64–127` back on |
-| **CC #64 (Sustain Pedal)** | Hold / damper pedal per part |
-| **CC #120 / CC #123** | All Sound Off / All Notes Off per part |
-| **Any CC mapped to `MIDI A–P`** | Macro value (default CC #20–#35) on the parts listening to that MIDI channel |
-| **CC assigned to SEQ DENSITY** | Live sequencer density (`0–127` → `0–100%`) |
-| **CC assigned to SEQ ARM** | Arms / disarms the SEQ of the parts listening to that MIDI channel (on each press, `≥ 64`) |
-| **CC assigned to DRUM PLAY** | Drum Machine PLAY / STOP (on each press, `≥ 64`) |
-| **Program Change (0–127)** | Loads a preset (with Bank Select) on every part listening to that MIDI channel whose **PC** box is ticked in the Mixer |
-| **MIDI Clock (`0xF8`)** | External BPM for tempo-synced LFOs; locks the sequencers when SEQ CLOCK = AUTO |
-| **Start / Continue / Stop** | Start (from step 1) / resume / stop the enabled sequencers in TRIGGER TRANSPORT |
+| Transparent | Free pad |
+| Sky | Assigned, off |
+| Amber | Ready: on, starts with PLAY. Blinking: enters or leaves at the next change, with the beats left; touch again to call it off |
+| Green | Playing |
 
-### Default `MIDI A` – `MIDI P` Macro CC Assignments
+- **SEQ** parts (SEQ armed) enter from step 1 and follow the general PLAY **whatever their TRIGGER is**; the preset is not changed. **LIVE** parts (the others): off = they ignore the keyboard; notes already held go on until released.
 
-| Macro | Default CC | Macro | Default CC |
-|---|---|---|---|
-| **MIDI A** | CC #20 | **MIDI I** | CC #28 |
-| **MIDI B** | CC #21 | **MIDI J** | CC #29 |
-| **MIDI C** | CC #22 | **MIDI K** | CC #30 |
-| **MIDI D** | CC #23 | **MIDI L** | CC #31 |
-| **MIDI E** | CC #24 | **MIDI M** | CC #32 |
-| **MIDI F** | CC #25 | **MIDI N** | CC #33 |
-| **MIDI G** | CC #26 | **MIDI O** | CC #34 |
-| **MIDI H** | CC #27 | **MIDI P** | CC #35 |
+### Lower row: sequences of the selected part
+- **One touch**: the sequence plays **in loop** from the next change. **Two quick touches**: it plays **a single time (1×)**, then the one before comes back. If the part is off, it enters for that time only. Touch again while it blinks to call it off.
+- Light orange = in use. On the **DRUMS** pad the lower row has the patterns **A–H** (1× = one bar).
+- A single time shorter than a bar, or not a whole number of bars, is followed by silence up to the next bar, so everything stays together.
+
+### EDIT
+- Touch an upper pad to assign it a part, or to select it; below appears the display of the MAIN PANEL for that part. **CHANGE PART**, **FREE THE PAD**.
+- Touch a lower pad to give the part a sequence: its own as it is now, or one of the **Sequence Session**. The part's own sequence is put on pad 9 when the part is assigned.
+
+### MIDI Learn
+Right-click (or a long touch) on a pad or a button opens a menu: **MIDI Learn**, then play a note or move a controller; **Remove MIDI**. *MIDI* on a pad says that it has a control. Two quick notes are two touches.
+
+### SAVE / LOAD…
+Saves the performance with a name, and loads it back: the 16 parts with their sounds and mix, the pads with their sequences, Drum Machine, keyboard split, buses and tempo. **LOAD** replaces everything there is, and asks for a second click. The files are in `performances/` in the data folder, shared with the plugin. The samples stay where they are.
+
+The performance in use is also kept with the session, in the Multi-Setups and in the DAW project. In the plugin the DAW's PLAY starts it too, and bars are counted from where it starts: begin on a bar.
 
 ---
 

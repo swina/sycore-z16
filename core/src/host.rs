@@ -330,6 +330,7 @@ impl HostInstance {
         };
         session::restore_multi_setup(&self.core, setup);
         self.set_split(s.split);
+        session::cue_drums(&self.core, &s.drum);
         self.set_drum(s.drum);
         session::apply_drum_learn(&self.core, s.drum_learn);
         let t = &self.core.telemetry;
