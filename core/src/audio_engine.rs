@@ -3142,7 +3142,7 @@ pub struct EngineCore {
     /// Last KEYBOARD SPLIT / DRUM MACHINE sent, for a new renderer
     shadow_split: Mutex<KeyboardSplit>,
     shadow_drum: Mutex<DrumPlay>,
-    shadow_perf: Mutex<PerfConfig>,
+    pub(crate) shadow_perf: Mutex<PerfConfig>,
     dm_gc_tx: Sender<Box<DrumPlay>>,
     seq_gc_tx: Sender<Box<SeqPattern>>,
     /// What a part played before the sequence now waiting, with its slot (to call it off)

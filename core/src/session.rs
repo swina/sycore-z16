@@ -533,12 +533,7 @@ fn perf_slot(audio: &EngineCore, cfg: &crate::performance::PerfConfig, slot: u8,
     let mut before = lock_unpoisoned(&audio.perf_before);
     let mut chs = lock_unpoisoned(&audio.shadow_channels);
     let ch = &mut chs[part];
-    let in_loop = pad.slot == Some(slot) && {
-        // not changed since on the SEQ page or by another preset
-        let (a, b) = (&chosen.sequence, &ch.program.sequence);
-        let n = a.length as usize;
-        a.length == b.length && a.rate == b.rate && a.steps.get(..n) == b.steps.get(..n)
-    };
+    let in_loop = pad.slot == Some(slot) && crate::perf_view::same_steps(&chosen.sequence, &ch.program.sequence);
     t.perf_seq_rev.fetch_add(1, Ordering::Relaxed);
     match second {
         Some(Pressed::SwitchedOff) => return switch(), // it was in loop: stays

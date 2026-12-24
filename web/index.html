@@ -3737,6 +3737,7 @@ select:focus, input:focus { border-color: var(--amber); }
               <button id="btn-midi-refresh" class="hw-btn" style="padding:3px 8px;">REFRESH PORTS</button>
             </div>
             <div id="midi-inputs" class="midi-inputs"></div>
+            <div id="midi-launchkey" class="midi-inputs" style="display:none;"></div>
             <div class="param-grid-2">
               <div class="param-row">
                 <div class="param-label"><span>CLOCK AND START / STOP FROM</span></div>
@@ -10427,6 +10428,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
   // MIDI inputs: { inputs: [{ name, id, role, connected, busy }], clock }; id 0 = the DAW
   const MIDI_ROLES = [['Play', 'PLAY + CONTROL', 'Notes, wheels, pedals and learned controls'], ['Control', 'CONTROL ONLY', 'Only learned controls and the MIDI A-P macros: nothing plays by mistake'], ['Off', 'OFF', 'Not used']];
+  const LAUNCHKEY_STATES = { Active: 'IN USE', Ready: 'WHEN PERFORMANCE IS ON', Busy: 'USED BY ANOTHER PROGRAM' };
   let midiPorts = { inputs: [], clock: null };
   let midiPortsRev = null;
 
@@ -10444,6 +10446,11 @@ select:focus, input:focus { border-color: var(--amber); }
       : !midiPorts.inputs.length ? '<div class="off">No MIDI device connected</div>'
         : midiPorts.inputs.map((p, i) => `<div class="${p.role === 'Off' ? 'off' : ''}"><span>${escapeHtml(p.name)}${!p.connected ? '<small>NOT CONNECTED</small>' : p.busy ? '<small>USED BY ANOTHER PROGRAM</small>' : ''}</span>
             ${p.id === 0 ? '<span class="off">The DAW gives the MIDI</span>' : `<span class="midi-roles" role="group" aria-label="${escapeHtml(p.name)}">${MIDI_ROLES.map(([r, t, info]) => `<button type="button" class="hw-btn${p.role === r ? ' active' : ''}" data-midi-role="${r}" data-i="${i}" aria-pressed="${p.role === r}" title="${info}">${t}</button>`).join('')}</span>`}</div>`).join('');
+    const lk = midiPorts.launchkey; // the app only, and only while it is connected
+    const lkBox = document.getElementById('midi-launchkey');
+    lkBox.style.display = lk ? '' : 'none';
+    lkBox.innerHTML = !lk ? '' : `<div><span>Launchkey MK4 · pads and PLAY for PERFORM<small>${LAUNCHKEY_STATES[lk.state] || ''}</small></span>
+      <button type="button" class="hw-btn${lk.on ? ' active' : ''}" data-launchkey aria-pressed="${lk.on}" title="While PERFORMANCE is on (●), its 16 pads are those of the page, with their colours">${lk.on ? 'ON' : 'OFF'}</button></div>`;
     const clock = document.getElementById('sel-midi-clock');
     clock.innerHTML = `<option value="">No MIDI clock</option>${midiPorts.inputs.filter((p) => p.role !== 'Off').map((p) => `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}</option>`).join('')}`;
     clock.value = midiPorts.clock || '';
@@ -11316,6 +11323,10 @@ select:focus, input:focus { border-color: var(--amber); }
         if (now?.busy) showToast(`${input.name} is used by another program`, true);
         else showToast(`${input.name}: ${(MIDI_ROLES.find(([r]) => r === b.dataset.midiRole) || [])[1]}`);
       } catch (err) { showToast(String(err), true); }
+    });
+    document.getElementById('midi-launchkey').addEventListener('click', async (e) => {
+      if (!e.target.closest('[data-launchkey]') || !IS_TAURI) return;
+      try { midiPorts = await invoke('midi_set_launchkey', { on: !midiPorts.launchkey.on }); renderMidiPorts(); } catch (err) { showToast(String(err), true); }
     });
     document.getElementById('sel-midi-clock').addEventListener('change', async (e) => {
       if (!IS_TAURI) return;

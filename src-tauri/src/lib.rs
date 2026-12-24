@@ -1,5 +1,6 @@
 mod audio_engine;
 mod daw_bridge;
+mod launchkey;
 mod midi_router;
 
 use z16_core::performance::PerfConfig;
@@ -676,6 +677,14 @@ fn midi_set_input(state: State<'_, AppState>, name: String, role: InputRole) -> 
 #[tauri::command]
 fn midi_set_clock(state: State<'_, AppState>, name: Option<String>) -> MidiDeviceList {
     let s = state.midi.set_clock(name);
+    save_midi_settings(&state, s);
+    state.midi.list()
+}
+
+/// The pads of a Launchkey MK4 become those of the PERFORMANCE while it is on.
+#[tauri::command]
+fn midi_set_launchkey(state: State<'_, AppState>, on: bool) -> MidiDeviceList {
+    let s = state.midi.set_launchkey(on);
     save_midi_settings(&state, s);
     state.midi.list()
 }
@@ -2518,7 +2527,7 @@ pub fn run() {
             }
             let midi_cfg = match (dev_cfg.midi, dev_cfg.midi_in) {
                 (m, Some(name)) if m.inputs.is_empty() && m.clock.is_none() => {
-                    MidiSettings { clock: Some(name.clone()), inputs: vec![InputSetting { name, role: InputRole::Play }] }
+                    MidiSettings { clock: Some(name.clone()), inputs: vec![InputSetting { name, role: InputRole::Play }], ..m }
                 }
                 (m, _) => m,
             };
@@ -2606,6 +2615,9 @@ pub fn run() {
                 templates,
                 seq_session,
             });
+            let state = app.state::<AppState>();
+            let handle = app.handle().clone();
+            state.midi.start_launchkey(Arc::clone(&state.audio), move || lock_unpoisoned(&handle.state::<AppState>().drum).active);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -2620,6 +2632,7 @@ pub fn run() {
             midi_refresh,
             midi_set_input,
             midi_set_clock,
+            midi_set_launchkey,
             midi_panic,
             open_manual,
             midi_set_monitor,
@@ -2732,6 +2745,7 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 let state = app.state::<AppState>();
+                state.midi.stop_launchkey();
                 let mut last = String::new();
                 save_session_if_changed(&state.audio, &state.default_data_dir, &mut last);
             }

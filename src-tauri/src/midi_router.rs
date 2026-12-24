@@ -2,6 +2,7 @@
 //! (plays, or only moves learned controls). Parsing itself is `z16_core::midi_parser`.
 
 use crate::audio_engine::{AudioCommand, SharedTelemetry};
+use crate::launchkey::{self, Launchkey, LaunchkeyInfo};
 use crossbeam_channel::Sender;
 use midir::{Ignore, MidiInput, MidiInputConnection, MidiInputPort};
 use serde::{Deserialize, Serialize};
@@ -33,6 +34,9 @@ pub struct MidiSettings {
     pub inputs: Vec<InputSetting>,
     #[serde(default)]
     pub clock: Option<String>,
+    /// The Launchkey is left alone while the PERFORMANCE is on (its pads are used otherwise)
+    #[serde(default)]
+    pub launchkey_off: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -50,6 +54,8 @@ pub struct MidiInputInfo {
 pub struct MidiDeviceList {
     pub inputs: Vec<MidiInputInfo>,
     pub clock: Option<String>,
+    /// `None`: not connected
+    pub launchkey: Option<LaunchkeyInfo>,
 }
 
 struct Open {
@@ -72,11 +78,29 @@ pub struct MidiRouter {
     cmd_tx: Sender<AudioCommand>,
     pc_tx: Sender<z16_core::session::Control>,
     telemetry: Arc<SharedTelemetry>,
+    launchkey: Launchkey,
 }
 
 impl MidiRouter {
     pub fn new(cmd_tx: Sender<AudioCommand>, pc_tx: Sender<z16_core::session::Control>, telemetry: Arc<SharedTelemetry>) -> Self {
-        Self { inner: Mutex::default(), cmd_tx, pc_tx, telemetry }
+        Self { inner: Mutex::default(), cmd_tx, pc_tx, telemetry, launchkey: Launchkey::default() }
+    }
+
+    /// The lights and pads of a Launchkey MK4 follow the PERFORMANCE from now on. `drum_active`:
+    /// pattern selected in the Drum Machine.
+    pub fn start_launchkey(&self, core: Arc<crate::audio_engine::AudioEngine>, drum_active: impl Fn() -> u8 + Send + 'static) {
+        self.launchkey.start(core, self.pc_tx.clone(), drum_active);
+    }
+
+    /// Gives the Launchkey back its own pads; before the app closes.
+    pub fn stop_launchkey(&self) {
+        self.launchkey.stop();
+    }
+
+    pub fn set_launchkey(&self, on: bool) -> MidiSettings {
+        let s = MidiSettings { launchkey_off: !on, ..self.settings() };
+        self.set_settings(s.clone());
+        s
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
@@ -104,7 +128,7 @@ impl MidiRouter {
         // the clock by the name shown
         let clock = inner.settings.clock.as_ref().filter(|c| !c.is_empty()).map(|c| key_of(c));
         let clock = clock.and_then(|c| inputs.iter().find(|i| port_id(&c) == i.id).map(|i| i.name.clone()));
-        MidiDeviceList { inputs, clock }
+        MidiDeviceList { inputs, clock, launchkey: self.launchkey.info() }
     }
 
     pub fn settings(&self) -> MidiSettings {
@@ -112,6 +136,7 @@ impl MidiRouter {
     }
 
     pub fn set_settings(&self, settings: MidiSettings) {
+        self.launchkey.set_wanted(!settings.launchkey_off);
         self.lock().settings = settings;
         self.sync();
     }
@@ -143,6 +168,7 @@ impl MidiRouter {
     /// Looks at the inputs again, those that couldn't be opened too.
     pub fn refresh(&self) {
         self.lock().failed.clear();
+        self.launchkey.retry();
         self.sync();
     }
 
@@ -230,7 +256,11 @@ fn scan() -> Result<(MidiInput, Vec<Present>), String> {
     midi_in.ignore(Ignore::None);
     let ports: Vec<(MidiInputPort, String)> = midi_in.ports().into_iter().filter_map(|p| midi_in.port_name(&p).ok().map(|n| (p, n))).collect();
     let names = shown_names(ports.iter().map(|(_, n)| n.as_str()));
-    let present = ports.into_iter().zip(names).map(|((port, _), name)| Present { port, key: key_of(&name), name }).collect();
+    let present = ports.into_iter().zip(names)
+        // the port the Launchkey is controlled from is not for playing
+        .filter(|(_, name)| !launchkey::is_control_port(name))
+        .map(|((port, _), name)| Present { port, key: key_of(&name), name })
+        .collect();
     Ok((midi_in, present))
 }
 

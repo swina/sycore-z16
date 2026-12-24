@@ -20,6 +20,7 @@ pub mod manual;
 pub mod midi_parser;
 pub mod modulation_matrix;
 pub mod perf_controls;
+pub mod perf_view;
 pub mod performance;
 pub mod performance_store;
 pub mod sequencer;
