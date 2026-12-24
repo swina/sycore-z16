@@ -456,7 +456,9 @@ html, body {
 .pf-beats i.on { background: var(--amber-bright); border-color: var(--amber-bright); }
 .pf-pads { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 9px 8px; }
 .pf-pad {
-  position: relative; display: flex; flex-direction: column; justify-content: space-between; aspect-ratio: 1; min-width: 0;
+  position: relative; display: flex; flex-direction: column; justify-content: space-between; min-width: 0;
+  /* square, but lower when the window is wide and not tall: all the page stays in view */
+  aspect-ratio: 1; width: 100%; max-height: max(84px, calc((100vh - 560px) / 2));
   padding: 7px 8px; overflow: hidden; text-align: left; cursor: pointer; font-family: var(--font-mono); font-size: 11px;
   --hi: #353c46; --mid: #23282f; --lo: #14171c; --edge: #0a0c0f; --glow: transparent; --ring: 0 0 0 0 transparent;
   color: #9aa8b8; border: 1px solid var(--edge); border-radius: 9px;
@@ -524,6 +526,11 @@ html, body {
 .pf-meter span { position: relative; width: 14px; background: #1b1206; overflow: hidden; }
 .pf-meter i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(0deg, #ff9f1c 0 78%, #ff4d4d 92%); background-size: 100% 200px; background-position: bottom; }
 .pf-menu select { width: 100%; padding: 7px; font: inherit; }
+.pf-title { display: flex; align-items: center; gap: 14px; font-family: var(--font-mono); font-size: 13px; color: var(--text-0); }
+.pf-title b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; color: var(--amber-bright); }
+.pf-title span { white-space: nowrap; }
+.pf-title span:empty { display: none; }
+.pf-title .hw-btn { margin-left: auto; flex-shrink: 0; min-height: 30px; padding: 5px 12px; }
 .pf-edit-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-family: var(--font-mono); font-size: 12px; color: var(--text-1); }
 .pf-edit-bar b { color: var(--amber-bright); margin-right: auto; }
 .pf-gen-bar { color: #ff9dbd; }
@@ -3640,6 +3647,10 @@ select:focus, input:focus { border-color: var(--amber); }
       <!-- ==================== VIEW 7: MIDI SETTINGS ==================== -->
       <!-- ==================== VIEW: PERFORMANCE ==================== -->
       <section id="view-perform" class="page-view">
+        <div id="pf-file-bar" class="pf-title">
+          <b id="pf-name">—</b><span id="pf-style"></span><span id="pf-key"></span>
+          <button type="button" id="pf-files" class="hw-btn" title="Save this performance, or load another: parts and sounds, pads, drums, split and tempo">SAVE / LOAD…</button>
+        </div>
         <div id="pf-panel" class="pf-panel">
           <div class="pf-side">
             <div class="pf-two">
@@ -3677,10 +3688,6 @@ select:focus, input:focus { border-color: var(--amber); }
         <div id="pf-oled"></div>
         <div id="pf-pattern" class="pf-pattern" style="display:none;"></div>
         <div id="pf-gen-bar" class="pf-edit-bar pf-gen-bar" style="display:none;"></div>
-        <div id="pf-file-bar" class="pf-edit-bar">
-          <span>PERFORMANCE:</span><b id="pf-name">—</b>
-          <button type="button" id="pf-files" class="hw-btn" title="Save this performance, or load another: parts and sounds, pads, drums, split and tempo">SAVE / LOAD…</button>
-        </div>
         <div id="pf-legend" class="pf-legend"></div>
       </section>
 
@@ -6524,7 +6531,11 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('pf-enabled').setAttribute('aria-pressed', String(pfCfg.enabled));
     document.getElementById('pf-edit').classList.toggle('active', pfEdit);
     document.getElementById('pf-quant').value = pfCfg.quant;
+    const info = pfCfg.info || {};
     document.getElementById('pf-name').textContent = pfCfg.name || 'not saved yet';
+    document.getElementById('pf-name').title = info.description || '';
+    document.getElementById('pf-style').textContent = info.category || '';
+    document.getElementById('pf-key').textContent = [info.key, info.scale].filter(Boolean).join(' ');
     const bar = document.getElementById('pf-edit-bar');
     const pad = pfPad();
     bar.style.display = pfEdit ? '' : 'none';
@@ -6913,7 +6924,6 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('pf-shift').setAttribute('aria-pressed', String(pfShift));
     document.getElementById('pf-panel').classList.toggle('shift', pfShift && Boolean(pad));
     bar.style.display = pfShift ? '' : 'none';
-    document.getElementById('pf-file-bar').style.display = pfShift ? 'none' : '';
     if (!pfShift) return;
     if (!pad) { bar.innerHTML = '<b>GENERATE</b><span>Select a pad with a part first</span>'; return; }
     const pickList = (key, label, list, cur) => `<label>${label}<select data-pf-gen="${key}">${list.map(([v, t]) => `<option value="${escapeHtml(v)}"${String(v) === String(cur) ? ' selected' : ''}>${escapeHtml(t)}</option>`).join('')}</select></label>`;
