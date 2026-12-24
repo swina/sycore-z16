@@ -440,7 +440,7 @@ html, body {
 #btn-nav-perform.live { border-color: var(--phosphor); color: var(--phosphor); }
 
 /* PERFORMANCE: controls on the left, 8 + 8 touch pads, below the display of the part being edited */
-#view-perform { gap: 12px; }
+#view-perform { gap: 10px; padding-top: 8px; }
 .pf-panel { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; }
 .pf-side { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; font-family: var(--font-mono); }
 .pf-two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -458,7 +458,7 @@ html, body {
 .pf-pad {
   position: relative; display: flex; flex-direction: column; justify-content: space-between; min-width: 0;
   /* square, but lower when the window is wide and not tall: all the page stays in view */
-  aspect-ratio: 1; width: 100%; max-height: max(84px, calc((100vh - 560px) / 2));
+  aspect-ratio: 1; width: 100%; max-height: max(84px, calc((100vh - 540px) / 2));
   padding: 7px 8px; overflow: hidden; text-align: left; cursor: pointer; font-family: var(--font-mono); font-size: 11px;
   --hi: #353c46; --mid: #23282f; --lo: #14171c; --edge: #0a0c0f; --glow: transparent; --ring: 0 0 0 0 transparent;
   color: #9aa8b8; border: 1px solid var(--edge); border-radius: 9px;
@@ -526,11 +526,11 @@ html, body {
 .pf-meter span { position: relative; width: 14px; background: #1b1206; overflow: hidden; }
 .pf-meter i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(0deg, #ff9f1c 0 78%, #ff4d4d 92%); background-size: 100% 200px; background-position: bottom; }
 .pf-menu select { width: 100%; padding: 7px; font: inherit; }
-.pf-title { display: flex; align-items: center; gap: 14px; font-family: var(--font-mono); font-size: 13px; color: var(--text-0); }
-.pf-title b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; color: var(--amber-bright); }
+.pf-title { display: flex; align-items: center; gap: 12px; margin-bottom: -4px; font-family: var(--font-mono); font-size: 11px; line-height: 1.2; color: var(--text-0); }
+.pf-title b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--amber-bright); }
 .pf-title span { white-space: nowrap; }
 .pf-title span:empty { display: none; }
-.pf-title .hw-btn { margin-left: auto; flex-shrink: 0; min-height: 30px; padding: 5px 12px; }
+.pf-title .hw-btn { margin-left: auto; flex-shrink: 0; min-height: 0; padding: 3px 10px; font-size: 10px; }
 .pf-edit-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-family: var(--font-mono); font-size: 12px; color: var(--text-1); }
 .pf-edit-bar b { color: var(--amber-bright); margin-right: auto; }
 .pf-gen-bar { color: #ff9dbd; }
