@@ -236,6 +236,11 @@ pub fn dispatch(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> R
             return ok(core.performance());
         }
         "perf_press" => session::perf_press(core, arg(a, "action")?),
+        "perf_controls" => return ok(crate::perf_controls::all(core)),
+        "perf_control" => {
+            crate::perf_controls::set(core, arg(a, "ctl")?, arg(a, "value")?);
+            return ok(crate::perf_controls::all(core));
+        }
         "perf_select" => {
             session::perf_select(core, arg(a, "pad")?);
             return ok(core.performance());

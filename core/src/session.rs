@@ -364,12 +364,15 @@ pub enum Control {
     ProgramChange { channel: usize, bank_sel: u16, pc: u8 },
     /// A control of the PERFORMANCE page (`performance::PA_*`)
     Perform(u8),
+    /// One of its encoders or sliders moved (`perf_controls`); the value is in `SharedTelemetry::perf_ctl`
+    PerformValue(u8),
 }
 
 pub fn handle_control(audio: &EngineCore, bank: &Mutex<BankManager>, c: Control) {
     match c {
         Control::ProgramChange { channel, bank_sel, pc } => load_program_change(audio, bank, channel, bank_sel, pc),
         Control::Perform(action) => perf_press(audio, action),
+        Control::PerformValue(ctl) => crate::perf_controls::set_from_midi(audio, ctl),
     }
 }
 
@@ -380,7 +383,16 @@ pub fn run_controls(audio: &EngineCore, bank: &Mutex<BankManager>, rx: Receiver<
     }
 }
 
-/// Two presses of a pad within this time: the sequence plays in loop.
+/// What the first of two quick presses did, for the second to undo it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Pressed {
+    Other,
+    SwitchedOff,
+    /// Put a sequence in loop; the part was on already?
+    Looped { was_on: bool },
+}
+
+/// Two presses of a pad within this time: the sequence plays a single time.
 const DOUBLE_PRESS: std::time::Duration = std::time::Duration::from_millis(350);
 
 /// A control of the PERFORMANCE page pressed, on the screen or from MIDI.
@@ -388,7 +400,7 @@ pub fn perf_press(audio: &EngineCore, action: u8) {
     use crate::performance::*;
     let t = &audio.telemetry;
     let now = std::time::Instant::now();
-    let last = lock_unpoisoned(&audio.perf_last).replace((action, now, false));
+    let last = lock_unpoisoned(&audio.perf_last).replace((action, now, Pressed::Other));
     // the press before was the first of two
     let first = last.filter(|(a, at, _)| *a == action && now - *at < DOUBLE_PRESS);
     if first.is_some() {
@@ -412,7 +424,7 @@ pub fn perf_press(audio: &EngineCore, action: u8) {
                 audio.send(AudioCommand::PerfToggle { pad: p.part as usize });
             }
         }
-        _ if pad < PERF_PADS + PERF_SLOTS => perf_slot(audio, &cfg, (pad - PERF_PADS) as u8, first.map(|(_, _, off)| off)),
+        _ if pad < PERF_PADS + PERF_SLOTS => perf_slot(audio, &cfg, (pad - PERF_PADS) as u8, first.map(|(_, _, did)| did)),
         _ => return,
     }
     t.perf_rev.fetch_add(1, Ordering::Relaxed);
@@ -443,9 +455,9 @@ pub fn perf_select(audio: &EngineCore, pad: u8) {
     audio.edit_performance(|c| c.selected = pad.min(crate::performance::PERF_PADS as u8 - 1));
 }
 
-/// A sequence of the selected pad (a pattern, for the Drum Machine) pressed: on, for a single time, or
-/// off. `second`: the second of two quick presses, in loop; it tells whether the first switched it off.
-fn perf_slot(audio: &EngineCore, cfg: &crate::performance::PerfConfig, slot: u8, second: Option<bool>) {
+/// A sequence of the selected pad (a pattern, for the Drum Machine) pressed: in loop, or off. `second`:
+/// the second of two quick presses, with what the first did: a single time, then all as it was.
+fn perf_slot(audio: &EngineCore, cfg: &crate::performance::PerfConfig, slot: u8, second: Option<Pressed>) {
     use crate::performance::PERF_DRUMS;
     let Some(pad) = &cfg.pads[cfg.selected as usize] else { return };
     let t = &audio.telemetry;
@@ -459,22 +471,36 @@ fn perf_slot(audio: &EngineCore, cfg: &crate::performance::PerfConfig, slot: u8,
             audio.send(AudioCommand::PerfToggle { pad: part });
         }
     };
-    let switched_off = || {
+    let did = |what: Pressed| {
         if let Some(l) = &mut *lock_unpoisoned(&audio.perf_last) {
-            l.2 = true;
+            l.2 = what;
         }
-        switch();
     };
 
     if pad.part == PERF_DRUMS {
         let next = t.perf_drum_next.load(Ordering::Relaxed);
         let current = t.dm_pattern.load(Ordering::Relaxed) == slot && next == 255 && !single;
+        let launch = |once| audio.send(AudioCommand::PerfDrumPattern { pattern: slot, once });
         match second {
-            Some(true) => switch(), // it was already in loop: stays
-            Some(false) => audio.send(AudioCommand::PerfDrumPattern { pattern: slot, once: false }),
+            Some(Pressed::SwitchedOff) => switch(), // it was in loop: stays
+            Some(did) => {
+                if let Pressed::Looped { was_on } = did {
+                    audio.send(AudioCommand::PerfCancel { pad: part });
+                    if !was_on {
+                        switch();
+                    }
+                }
+                launch(true);
+            }
             None if next == slot || single => audio.send(AudioCommand::PerfCancel { pad: part }),
-            None if current && will_be_on => switched_off(),
-            None => audio.send(AudioCommand::PerfDrumPattern { pattern: slot, once: true }),
+            None if current && will_be_on => {
+                did(Pressed::SwitchedOff);
+                switch();
+            }
+            None => {
+                did(Pressed::Looped { was_on: will_be_on });
+                launch(false);
+            }
         }
         return;
     }
@@ -497,8 +523,18 @@ fn perf_slot(audio: &EngineCore, cfg: &crate::performance::PerfConfig, slot: u8,
     };
     t.perf_seq_rev.fetch_add(1, Ordering::Relaxed);
     match second {
-        Some(true) => return switch(), // it was already in loop: stays
-        Some(false) => {}
+        Some(Pressed::SwitchedOff) => return switch(), // it was in loop: stays
+        Some(Pressed::Looped { was_on }) => {
+            if let Some((old_slot, old)) = before[part].take() {
+                ch.program.sequence = old.clone();
+                choose(old_slot);
+                audio.send(if waiting { AudioCommand::PerfCancel { pad: part } } else { AudioCommand::PerfSeq { part, seq: Box::new(old), once: None } });
+            }
+            if !was_on {
+                switch();
+            }
+        }
+        Some(Pressed::Other) => {}
         None if single => return audio.send(AudioCommand::PerfCancel { pad: part }),
         None if waiting && pad.slot == Some(slot) => {
             // in loop from the next change, pressed again: called off
@@ -509,10 +545,13 @@ fn perf_slot(audio: &EngineCore, cfg: &crate::performance::PerfConfig, slot: u8,
             }
             return;
         }
-        None if in_loop && will_be_on => return switched_off(),
-        None => {}
+        None if in_loop && will_be_on => {
+            did(Pressed::SwitchedOff);
+            return switch();
+        }
+        None => did(Pressed::Looped { was_on: will_be_on }),
     }
-    let once = second.is_none();
+    let once = second.is_some();
     let mut seq = chosen.sequence.clone();
     seq.normalize();
     // the part's own trigger and key mode stay, as when a sequence is loaded from the session
@@ -520,7 +559,7 @@ fn perf_slot(audio: &EngineCore, cfg: &crate::performance::PerfConfig, slot: u8,
     seq.trigger_mode = ch.program.sequence.trigger_mode;
     seq.key_mode = ch.program.sequence.key_mode;
     if !once {
-        if !waiting || before[part].is_none() || single {
+        if !waiting || before[part].is_none() || t.perf_once[part].load(Ordering::Relaxed) != 255 {
             before[part] = Some((pad.slot, ch.program.sequence.clone()));
         }
         ch.program.sequence = seq.clone();

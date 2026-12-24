@@ -19,6 +19,7 @@ pub mod keyboard_split;
 pub mod manual;
 pub mod midi_parser;
 pub mod modulation_matrix;
+pub mod perf_controls;
 pub mod performance;
 pub mod performance_store;
 pub mod sequencer;

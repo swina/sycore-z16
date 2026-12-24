@@ -147,6 +147,9 @@ pub struct SharedTelemetry {
     pub perf_rev: AtomicU32,
     pub perf_seq_rev: AtomicU32,
     pub perf_edit: AtomicU32,
+    /// Learned controllers of the PERFORMANCE encoders and sliders: value + 1 still to apply (0 = none)
+    pub perf_ctl: [AtomicU8; crate::perf_controls::CTL_COUNT as usize],
+    pub perf_ctl_rev: AtomicU32,
     pub dm_step: AtomicU8,
     pub dm_pattern: AtomicU8,
     pub dm_pending: AtomicU8,
@@ -206,6 +209,8 @@ impl SharedTelemetry {
             perf_rev: AtomicU32::new(0),
             perf_seq_rev: AtomicU32::new(0),
             perf_edit: AtomicU32::new(0),
+            perf_ctl: std::array::from_fn(|_| AtomicU8::new(0)),
+            perf_ctl_rev: AtomicU32::new(0),
             dm_step: AtomicU8::new(0),
             dm_pattern: AtomicU8::new(0),
             dm_pending: AtomicU8::new(255),
@@ -317,6 +322,7 @@ impl SharedTelemetry {
                 rev: self.perf_rev.load(Ordering::Relaxed),
                 seq_rev: self.perf_seq_rev.load(Ordering::Relaxed),
                 edit: self.perf_edit.load(Ordering::Relaxed),
+                ctl_rev: self.perf_ctl_rev.load(Ordering::Relaxed),
             },
             comp_gr_db: std::array::from_fn(|i| std::array::from_fn(|k| self.ch_comp_gr[i][k].load(Ordering::Relaxed) as f32 / 100.0)),
             channel_activity,
@@ -396,6 +402,7 @@ pub struct PerfTelemetry {
     pub rev: u32,
     pub seq_rev: u32,
     pub edit: u32,
+    pub ctl_rev: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -2377,7 +2384,10 @@ impl RtDspState {
         let mut off_in = -1.0;
         let mut tie_left = 0u8;
         if let Some(step) = pat.steps.get(idx) {
-            let density = self.telemetry.seq_density.load(Ordering::Relaxed) as f32 / 1000.0;
+            let mut density = self.telemetry.seq_density.load(Ordering::Relaxed) as f32 / 1000.0;
+            if self.perf.has(ch) {
+                density *= self.ch_ctrl[ch].mix.seq_density.clamp(0.0, 1.0);
+            }
             let plays = step.active
                 && pat.density_keeps(idx, density)
                 && (step.probability >= 100
@@ -3072,8 +3082,8 @@ pub struct EngineCore {
     seq_gc_tx: Sender<Box<SeqPattern>>,
     /// What a part played before the sequence now waiting, with its slot (to call it off)
     pub(crate) perf_before: Mutex<[Option<(Option<u8>, SeqPattern)>; NUM_CHANNELS]>,
-    /// Last pad pressed, when, and whether it was switched off (two quick presses = in loop)
-    pub(crate) perf_last: Mutex<Option<(u8, Instant, bool)>>,
+    /// Last pad pressed, when, and what it did (two quick presses = a single time)
+    pub(crate) perf_last: Mutex<Option<(u8, Instant, crate::session::Pressed)>>,
     /// Dropping it ends the garbage collector thread
     gc_stop: Option<Sender<()>>,
     gc_thread: Option<thread::JoinHandle<()>>,
@@ -3153,6 +3163,11 @@ impl EngineCore {
             _ => {}
         }
         let _ = self.cmd_tx.try_send(cmd);
+    }
+
+    /// Part the Drum Machine plays (its first track).
+    pub fn drum_part(&self) -> usize {
+        (crate::lock_unpoisoned(&self.shadow_drum).tracks[0].part as usize).min(NUM_CHANNELS - 1)
     }
 
     /// PERFORMANCE as it is now, live state of the pads included.

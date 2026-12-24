@@ -3,6 +3,7 @@
 //! sequence (the presets are not changed) and a part whose pad is off ignores the notes received.
 
 use crate::drum_machine::DmClock;
+use crate::perf_controls::{PerfParam, ENCODERS};
 use crate::sequencer::SeqPattern;
 use serde::{Deserialize, Serialize};
 
@@ -92,6 +93,13 @@ pub struct PerfPad {
     pub slot: Option<u8>,
     #[serde(default)]
     pub seqs: Vec<Option<PerfSeq>>,
+    /// What the three encoders under the pad move
+    #[serde(default = "default_params")]
+    pub params: [PerfParam; ENCODERS],
+}
+
+fn default_params() -> [PerfParam; ENCODERS] {
+    PerfParam::DEFAULTS
 }
 
 /// Saved in the session, in Multi-Setups and in the DAW project.

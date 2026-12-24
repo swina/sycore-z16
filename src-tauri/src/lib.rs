@@ -225,6 +225,19 @@ fn performance_delete(state: State<'_, AppState>, name: String) -> Result<(), St
     performance_store::delete(&state.default_data_dir, &name)
 }
 
+/// The encoders and sliders of the page as they are now.
+#[tauri::command]
+fn perf_controls(state: State<'_, AppState>) -> z16_core::perf_controls::Controls {
+    z16_core::perf_controls::all(&state.audio)
+}
+
+/// Moves one of them (0..1).
+#[tauri::command]
+fn perf_control(state: State<'_, AppState>, ctl: u8, value: f32) -> z16_core::perf_controls::Controls {
+    z16_core::perf_controls::set(&state.audio, ctl, value);
+    z16_core::perf_controls::all(&state.audio)
+}
+
 /// Selects a pad without switching it.
 #[tauri::command]
 fn perf_select(state: State<'_, AppState>, pad: u8) -> PerfConfig {
@@ -2574,6 +2587,8 @@ pub fn run() {
             perf_set,
             perf_press,
             perf_select,
+            perf_controls,
+            perf_control,
             performances_list,
             performance_save,
             performance_load,

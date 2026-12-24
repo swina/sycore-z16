@@ -698,18 +698,25 @@ Touch = the part enters or leaves (and is selected).
 - **SEQ** parts (SEQ armed) enter from step 1 and follow the general PLAY **whatever their TRIGGER is**; the preset is not changed. **LIVE** parts (the others): off = they ignore the keyboard; notes already held go on until released.
 
 ### Lower row: sequences of the selected part
-- **One touch** on a pad that is off: **ON**, the sequence plays **a single time (1×)** from the next change, then the one before comes back. If the part was off, it enters for that time only.
-- **Two quick touches**: **LOOP**, it goes on until you switch it off or launch another. It brings the part in too.
-- **One touch** on a pad that is on: **OFF**. In loop, the part leaves at the next change; a pad that blinks is called off.
+- **One touch**: **LOOP** on, from the next change; it brings the part in if it was off. **One more touch**: **OFF**, the part leaves at the next change. A pad that blinks is called off.
+- **Two quick touches**: **1×**, the sequence plays a single time, then all is as it was: the sequence before, or the part off.
 - Light orange = in use. On the **DRUMS** pad the lower row has the patterns **A–H** (1× = one bar).
 - A single time shorter than a bar, or not a whole number of bars, is followed by silence up to the next bar, so everything stays together.
+
+### Encoders and faders (under the pads, not in EDIT)
+- Under each upper pad: three encoders and the **volume** of its part, with its level beside the fader. Encoders: **CUTOFF**, **RESONANCE** and, for a part with a sequence, **DENSITY** (thins that part's sequence only, on top of the general SEQ DENSITY); the others have **REVERB** there.
+- **Right-click** an encoder to choose what it moves: filter, amp envelope, oscillators, sends, inserts, compressor, pan, density. The choice is kept with the pad.
+- Drag up or down (**Shift** = fine), wheel or arrow keys. Double-click a fader: 100 %. Several fingers move several controls.
+- On the **DRUMS** pad they act on the part the drums play (10). Moving cutoff or resonance switches the filter on if it was off, as in the drum kit.
+- On the left: the filter of the selected part, the **MASTER** volume and its meter.
+- These controls change the part's sound as on its own pages: the preset is marked as modified, and nothing is saved in the bank until you do it.
 
 ### EDIT
 - Touch an upper pad to assign it a part, or to select it; below appears the display of the MAIN PANEL for that part. **CHANGE PART**, **FREE THE PAD**.
 - Touch a lower pad to give the part a sequence: its own as it is now, or one of the **Sequence Session**, from a list with names, steps, rate, date and preview (a click shows it, a double click chooses it). The part's own sequence is put on pad 9 when the part is assigned.
 
 ### MIDI Learn
-Right-click (or a long touch) on a pad or a button opens a menu: **MIDI Learn**, then play a note or move a controller; **Remove MIDI**. *MIDI* on a pad says that it has a control. Two quick notes are two touches.
+Right-click (or a long touch) on a pad, a button, an encoder or a fader opens a menu: **MIDI Learn**, then play a note or move a controller (encoders and faders: a controller only, and they follow its value); **Remove MIDI**. *MIDI* on a pad says that it has a control. Two quick notes are two touches.
 
 ### SAVE / LOAD…
 Saves the performance with a name, and loads it back: the 16 parts with their sounds and mix, the pads with their sequences, Drum Machine, keyboard split, buses and tempo. **LOAD** replaces everything there is, and asks for a second click. The files are in `performances/` in the data folder, shared with the plugin. The samples stay where they are.

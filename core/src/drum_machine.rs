@@ -321,7 +321,9 @@ pub const DL_PATTERN_A: u8 = 3;
 pub const DL_SEQ_ARM: u8 = DL_PATTERN_A + DM_PATTERNS as u8;
 /// Controls of the PERFORMANCE page: this + `performance::PA_*`
 pub const DL_PERF: u8 = DL_SEQ_ARM + 1;
-pub const DL_ACTIONS: u8 = DL_PERF + crate::performance::PA_COUNT;
+/// Its encoders and sliders (CC only, they take the value): this + the control number
+pub const DL_CTL: u8 = DL_PERF + crate::performance::PA_COUNT;
+pub const DL_ACTIONS: u8 = DL_CTL + crate::perf_controls::CTL_COUNT;
 /// `DmLearn::channel`: any MIDI channel
 pub const DL_ANY_CH: u8 = 16;
 

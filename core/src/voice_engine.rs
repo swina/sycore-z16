@@ -452,6 +452,13 @@ pub struct ChannelMix {
     /// Several parts on the same MIDI IN play together (layer).
     #[serde(default = "default_midi_in")]
     pub midi_in: u8,
+    /// DENSITY of the part's sequence (0..=1) while the part is in the PERFORMANCE
+    #[serde(default = "default_seq_density")]
+    pub seq_density: f32,
+}
+
+fn default_seq_density() -> f32 {
+    1.0
 }
 
 pub const MIDI_IN_OWN: u8 = 255;
@@ -485,6 +492,7 @@ impl Default for ChannelMix {
             pc_enabled: true,
             seq_enabled: false,
             midi_in: MIDI_IN_OWN,
+            seq_density: default_seq_density(),
         }
     }
 }

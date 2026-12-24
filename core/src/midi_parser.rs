@@ -559,7 +559,7 @@ fn drum_learn_handle(
     mon: bool,
     raw_hex: &str,
 ) -> bool {
-    use crate::drum_machine::{DmLearn, DL_ANY_CH, DL_FILL, DL_PATTERN_A, DL_PERF, DL_PLAY, DL_REPEAT, DL_SEQ_ARM};
+    use crate::drum_machine::{DmLearn, DL_ANY_CH, DL_CTL, DL_FILL, DL_PATTERN_A, DL_PERF, DL_PLAY, DL_REPEAT, DL_SEQ_ARM};
     if msg.len() < 3 {
         return false;
     }
@@ -577,7 +577,7 @@ fn drum_learn_handle(
     };
     let armed = telemetry.dm_learn_armed.load(Ordering::Relaxed);
     let moved = press || kind == 1; // any CC value is learned
-    let learnable = armed != DL_SEQ_ARM as i32 || kind == 1;
+    let learnable = kind == 1 || (armed != DL_SEQ_ARM as i32 && armed < DL_CTL as i32);
     if armed >= 0 && moved && learnable && !(kind == 1 && (number == 0 || number == 32 || number >= 120)) {
         telemetry.dm_learn_armed.store(-1, Ordering::Relaxed);
         if let Ok(mut map) = telemetry.dm_learn.lock() {
@@ -597,7 +597,13 @@ fn drum_learn_handle(
         Err(_) => None,
     };
     let Some(action) = action else { return false };
-    if press && action >= DL_PERF {
+    if action >= DL_CTL {
+        let ctl = action - DL_CTL;
+        // only the first value rings: the control thread takes the latest there is
+        if kind == 1 && telemetry.perf_ctl[ctl as usize].swap((msg[2] & 0x7F) + 1, Ordering::AcqRel) == 0 && ctl_tx.try_send(Control::PerformValue(ctl)).is_err() {
+            telemetry.perf_ctl[ctl as usize].store(0, Ordering::Release);
+        }
+    } else if press && action >= DL_PERF {
         let _ = ctl_tx.try_send(Control::Perform(action - DL_PERF));
     } else if press {
         let cmd = match action {
@@ -621,8 +627,9 @@ fn drum_learn_handle(
 }
 
 fn drum_action_name(a: u8) -> String {
-    use crate::drum_machine::{DL_FILL, DL_PATTERN_A, DL_PERF, DL_PLAY, DL_REPEAT, DL_SEQ_ARM};
+    use crate::drum_machine::{DL_CTL, DL_FILL, DL_PATTERN_A, DL_PERF, DL_PLAY, DL_REPEAT, DL_SEQ_ARM};
     match a {
+        a if a >= DL_CTL => crate::perf_controls::control_name(a - DL_CTL),
         a if a >= DL_PERF => crate::performance::action_name(a - DL_PERF),
         DL_PLAY => "DRUM PLAY/STOP".to_string(),
         DL_FILL => "DRUM FILL".to_string(),
@@ -651,6 +658,23 @@ mod tests {
         p.handle(&[0x99, 36, 100]);
         p.handle(&[0x89, 36, 0]);
         assert_eq!(ctl.try_iter().collect::<Vec<_>>(), [Control::Perform(crate::performance::PA_PAD)]);
+    }
+
+    #[test]
+    fn a_learned_encoder_takes_the_latest_value_of_its_cc() {
+        let (tx, _rx) = unbounded();
+        let (ctl_tx, ctl) = unbounded();
+        let tel = Arc::new(SharedTelemetry::new(true));
+        let mut p = MidiParser::new(tx, ctl_tx, Arc::clone(&tel));
+        tel.dm_learn_armed.store((crate::drum_machine::DL_CTL + 5) as i32, Ordering::Relaxed);
+        p.handle(&[0x90, 60, 100]); // a note can't move an encoder: still learning
+        p.handle(&[0xB0, 21, 3]);
+        assert_eq!(tel.dm_learn_armed.load(Ordering::Relaxed), -1);
+        for v in [0, 50, 90] {
+            p.handle(&[0xB0, 21, v]);
+        }
+        assert_eq!(ctl.try_iter().collect::<Vec<_>>(), [Control::PerformValue(5)]);
+        assert_eq!(tel.perf_ctl[5].load(Ordering::Relaxed), 91);
     }
 
     fn parser() -> (MidiParser, Receiver<AudioCommand>, Arc<SharedTelemetry>) {

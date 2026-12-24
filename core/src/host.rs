@@ -354,6 +354,7 @@ impl Drop for HostInstance {
 mod tests {
     use super::*;
     use crate::audio_engine::ALL_PARTS;
+    use crate::perf_controls::{self, PerfParam, CTL_MASTER, PAD_CTLS};
     use crate::performance::{PerfConfig, PerfPad, PerfSeq, PA_NEXT, PA_PAD, PERF_DRUMS, PERF_PADS};
     use crate::sequencer::SeqTriggerMode;
 
@@ -445,7 +446,7 @@ mod tests {
             };
             rig.inst.core.send(AudioCommand::SetChannelMix { channel: ch, mix });
         }
-        let pads = pads.iter().map(|&(part, on)| Some(PerfPad { part, on, slot: None, seqs: Vec::new() })).collect();
+        let pads = pads.iter().map(|&(part, on)| Some(PerfPad { part, on, slot: None, seqs: Vec::new(), params: PerfParam::DEFAULTS })).collect();
         rig.inst.core.set_performance(PerfConfig { enabled: true, pads, ..PerfConfig::default() }, true);
         rig.frames(64);
         rig
@@ -629,10 +630,12 @@ mod tests {
         core.send(PLAY);
         let mut at = 30_000;
         rig.frames(at);
-        // one press: a single time, then the part's own again
-        session::perf_press(&core, SLOT_1);
-        rig.frames(500);
-        at += 500;
+        // two quick presses: a single time, then the part's own again
+        for _ in 0..2 {
+            session::perf_press(&core, SLOT_1);
+            rig.frames(500);
+            at += 500;
+        }
         assert_eq!(core.telemetry.perf_once[0].load(Ordering::Relaxed), 0);
         assert!(fifth.contains(&next_bar(&mut rig, &mut at).unwrap()));
         assert_eq!(core.telemetry.seq_step[0].load(Ordering::Relaxed), 9);
@@ -640,16 +643,16 @@ mod tests {
             assert!(first.contains(&next_bar(&mut rig, &mut at).unwrap()), "its own sequence didn't come back");
         }
         assert_eq!((core.telemetry.perf_once[0].load(Ordering::Relaxed), &lock_unpoisoned(&core.shadow_channels)[0].program.sequence), (255, &own));
-        // two quick presses: in loop
-        let twice = |rig: &mut Rig, at: &mut usize| {
+        // one press: in loop
+        let press = |rig: &mut Rig, at: &mut usize, times: usize| {
             std::thread::sleep(Duration::from_millis(400));
-            for _ in 0..2 {
+            for _ in 0..times {
                 session::perf_press(&core, SLOT_1);
                 rig.frames(500);
                 *at += 500;
             }
         };
-        twice(&mut rig, &mut at);
+        press(&mut rig, &mut at, 1);
         assert_eq!(core.telemetry.perf_once[0].load(Ordering::Relaxed), 255);
         for _ in 0..2 {
             assert!(fifth.contains(&next_bar(&mut rig, &mut at).unwrap()));
@@ -657,13 +660,13 @@ mod tests {
         assert!(lock_unpoisoned(&core.shadow_channels)[0].program.sequence.steps[4].active);
         assert_eq!(core.performance().pads[0].as_ref().unwrap().slot, Some(0));
         // two presses on the one in loop leave it there, one switches it off, one more on again
-        twice(&mut rig, &mut at);
+        press(&mut rig, &mut at, 2);
         assert!(fifth.contains(&next_bar(&mut rig, &mut at).unwrap()));
         std::thread::sleep(Duration::from_millis(400));
         session::perf_press(&core, SLOT_1);
         assert_eq!(next_bar(&mut rig, &mut at), None);
         assert!(!core.performance().pads[0].as_ref().unwrap().on);
-        twice(&mut rig, &mut at);
+        press(&mut rig, &mut at, 1);
         for _ in 0..2 {
             assert!(fifth.contains(&next_bar(&mut rig, &mut at).unwrap()), "it didn't come in again");
         }
@@ -690,13 +693,15 @@ mod tests {
         at += 1000;
         assert_eq!((core.telemetry.perf_seq_pending.load(Ordering::Relaxed), core.performance().pads[0].as_ref().unwrap().slot), (0, None));
         assert!(lock_unpoisoned(&core.shadow_channels)[0].program.sequence.steps[0].active);
-        // off, then a single time: in for one pass and out by itself
+        // off, then a single time: in for one pass, then off as it was
         session::perf_press(&core, PA_PAD);
         rig.frames(200_000 - at);
         assert_eq!(core.telemetry.seq_step[0].load(Ordering::Relaxed), crate::sequencer::SEQ_STEP_STOPPED);
         std::thread::sleep(Duration::from_millis(400));
-        session::perf_press(&core, SLOT_1);
-        rig.frames(1000);
+        for _ in 0..2 {
+            session::perf_press(&core, SLOT_1);
+            rig.frames(500);
+        }
         rig.frames(288_000 + 50_000 - 201_000);
         assert_eq!(core.telemetry.seq_step[0].load(Ordering::Relaxed), 8);
         rig.frames(384_000 + 50_000 - 338_000);
@@ -709,14 +714,14 @@ mod tests {
             rig.frames(frames);
             core.telemetry.dm_pattern.load(Ordering::Relaxed)
         };
-        session::perf_press(&core, SLOT_1 + 3);
-        rig.frames(1000);
-        assert_eq!(core.telemetry.perf_once[16].load(Ordering::Relaxed), 3);
-        assert_eq!([pattern(&mut rig, 480_000 + 1_000 - 435_000), pattern(&mut rig, 96_000), pattern(&mut rig, 96_000)], [3, 0, 0]);
         for _ in 0..2 {
-            session::perf_press(&core, SLOT_1 + 4);
+            session::perf_press(&core, SLOT_1 + 3);
             rig.frames(500);
         }
+        assert_eq!(core.telemetry.perf_once[16].load(Ordering::Relaxed), 3);
+        assert_eq!([pattern(&mut rig, 480_000 + 1_000 - 435_000), pattern(&mut rig, 96_000), pattern(&mut rig, 96_000)], [3, 0, 0]);
+        session::perf_press(&core, SLOT_1 + 4);
+        rig.frames(1000);
         assert_eq!([pattern(&mut rig, 95_000), pattern(&mut rig, 96_000)], [4, 4]);
         // off; then a pattern for one bar brings the drums in and out by itself
         let playing = |rig: &mut Rig| {
@@ -726,9 +731,55 @@ mod tests {
         std::thread::sleep(Duration::from_millis(400));
         session::perf_press(&core, SLOT_1 + 4);
         assert!(!playing(&mut rig).0);
-        session::perf_press(&core, SLOT_1 + 1);
+        for _ in 0..2 {
+            session::perf_press(&core, SLOT_1 + 1);
+            rig.frames(500);
+        }
         assert_eq!(playing(&mut rig), (true, 1));
         assert!(!playing(&mut rig).0 && !playing(&mut rig).0);
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn encoders_and_sliders_move_their_part() {
+        let dir = temp("perf_ctl");
+        let mut rig = perf_rig(&dir, [SeqTriggerMode::Transport; 2], &[(0, true), (1, true)]);
+        let core = Arc::clone(&rig.inst.core);
+        // what is set is what is shown, for every parameter
+        let mut cfg = core.performance();
+        for p in ["Cutoff", "Resonance", "Morph", "Drive", "Attack", "Decay", "Release", "Sub", "Noise", "Detune", "Fm", "Reverb", "Delay",
+            "Insert1Mix", "Insert2Mix", "Insert1Param", "Insert2Param", "Compressor", "Pan", "Density"] {
+            let param: PerfParam = serde_json::from_value(serde_json::json!(p)).unwrap();
+            cfg.pads[0].as_mut().unwrap().params[0] = param;
+            core.set_performance(cfg.clone(), false);
+            for v in [0.0, 0.31, 1.0] {
+                perf_controls::set(&core, 0, v);
+                let c = perf_controls::all(&core).pads[0].as_ref().unwrap().ctls[0].clone();
+                assert!((c.value - v).abs() < 0.06 && !c.text.is_empty(), "{p} {v} -> {}", c.value);
+            }
+        }
+        // DENSITY: the part alone plays less; volume and master
+        cfg.pads[0].as_mut().unwrap().params = PerfParam::DEFAULTS;
+        core.set_performance(cfg, false);
+        perf_controls::set(&core, 0, 1.0);
+        perf_controls::set(&core, PAD_CTLS as u8 + 3, 0.0); // part 2 silent
+        perf_controls::set(&core, 2, 0.0);
+        core.send(PLAY);
+        assert_eq!(rig.frames(5_000), None);
+        perf_controls::set(&core, 2, 1.0);
+        assert!(rig.frames(100_000).is_some());
+        perf_controls::set(&core, CTL_MASTER, 0.0);
+        rig.frames(5_000);
+        assert_eq!(rig.frames(100_000), None);
+        // a part played live has the reverb in place of DENSITY; a free pad does nothing
+        core.send(AudioCommand::SeqArmToggle { channels: 0b11 });
+        lock_unpoisoned(&core.shadow_channels)[0].mix.seq_enabled = false;
+        assert_eq!(perf_controls::all(&core).pads[0].as_ref().unwrap().ctls[2].param, Some(PerfParam::Reverb));
+        perf_controls::set(&core, 7 * PAD_CTLS as u8, 0.5);
+        core.telemetry.perf_ctl[0].store(128, Ordering::Relaxed);
+        perf_controls::set_from_midi(&core, 0);
+        assert_eq!(lock_unpoisoned(&core.shadow_channels)[0].program.filter.cutoff_hz.round(), 20_000.0);
         drop(rig);
         let _ = std::fs::remove_dir_all(&dir);
     }
