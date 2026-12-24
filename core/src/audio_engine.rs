@@ -151,6 +151,8 @@ pub struct SharedTelemetry {
     pub perf_shift: AtomicBool,
     /// STORE pressed: the next stage pressed is written
     pub perf_store: AtomicBool,
+    /// Stage that comes at the next change (255 = none)
+    pub perf_stage_next: AtomicU8,
     pub perf_gen: AtomicU32,
     /// Learned controllers of the PERFORMANCE encoders and sliders: value + 1 still to apply (0 = none)
     pub perf_ctl: [AtomicU8; crate::perf_controls::CTL_COUNT as usize],
@@ -220,6 +222,7 @@ impl SharedTelemetry {
             perf_edit: AtomicU32::new(0),
             perf_shift: AtomicBool::new(false),
             perf_store: AtomicBool::new(false),
+            perf_stage_next: AtomicU8::new(255),
             perf_gen: AtomicU32::new(0),
             perf_ctl: std::array::from_fn(|_| AtomicU8::new(0)),
             perf_ctl_rev: AtomicU32::new(0),
@@ -340,6 +343,7 @@ impl SharedTelemetry {
                 ctl_rev: self.perf_ctl_rev.load(Ordering::Relaxed),
                 shift: self.perf_shift.load(Ordering::Relaxed),
                 store: self.perf_store.load(Ordering::Relaxed),
+                stage_next: self.perf_stage_next.load(Ordering::Relaxed),
                 gen: self.perf_gen.load(Ordering::Relaxed),
             },
             comp_gr_db: std::array::from_fn(|i| std::array::from_fn(|k| self.ch_comp_gr[i][k].load(Ordering::Relaxed) as f32 / 100.0)),
@@ -423,6 +427,7 @@ pub struct PerfTelemetry {
     pub ctl_rev: u32,
     pub shift: bool,
     pub store: bool,
+    pub stage_next: u8,
     pub gen: u32,
 }
 
@@ -3153,6 +3158,10 @@ pub struct EngineCore {
     dm_gc_tx: Sender<Box<DrumPlay>>,
     seq_gc_tx: Sender<Box<SeqPattern>>,
     /// What a part played before the sequence now waiting, with its slot (to call it off)
+    /// Sounds of the presets on the pads (`PerfPad::presets`)
+    pub(crate) perf_presets: Mutex<Vec<crate::bank_manager::PerfPresetSound>>,
+    /// A stage recalled: its sounds and encoders wait for the change
+    pub(crate) perf_wait: Mutex<Option<crate::session::StageWait>>,
     pub(crate) perf_before: Mutex<[Option<(Option<u8>, SeqPattern)>; NUM_CHANNELS]>,
     /// Last pad pressed, when, and what it did (two quick presses = a single time)
     pub(crate) perf_last: Mutex<Option<(u8, Instant, crate::session::Pressed)>>,
@@ -3213,6 +3222,8 @@ impl EngineCore {
             shadow_perf: Mutex::new(PerfConfig::default()),
             dm_gc_tx,
             seq_gc_tx,
+            perf_presets: Mutex::default(),
+            perf_wait: Mutex::default(),
             perf_before: Mutex::new(std::array::from_fn(|_| None)),
             perf_last: Mutex::new(None),
             gc_stop: Some(gc_stop),

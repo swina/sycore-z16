@@ -320,7 +320,7 @@ fn compose(app_dir: &Path, base: MultiSetup) -> (MultiSetup, DrumConfig) {
     set(&mut m, DRUM_PART, kit, None);
 
     use PerfParam::*;
-    let pad = |part: usize, seqs: Vec<PerfSeq>, params| Some(PerfPad { part: part as u8, on: true, slot: (!seqs.is_empty()).then_some(0), seqs: seqs.into_iter().map(Some).collect(), params });
+    let pad = |part: usize, seqs: Vec<PerfSeq>, params| Some(PerfPad { part: part as u8, on: true, slot: (!seqs.is_empty()).then_some(0), seqs: seqs.into_iter().map(Some).collect(), presets: Vec::new(), params });
     m.performance = Some(PerfConfig {
         name: NAME.into(),
         enabled: true,

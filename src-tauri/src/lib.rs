@@ -182,6 +182,18 @@ fn perf_set(state: State<'_, AppState>, config: PerfConfig) -> PerfConfig {
     state.audio.performance()
 }
 
+/// Puts a preset of the active bank on a lower pad (`None`: the sound the part has now).
+#[tauri::command]
+async fn perf_assign_preset(app: AppHandle, pad: usize, slot: usize, preset_index: Option<usize>) -> Result<PerfConfig, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        session::perf_assign_preset(&state.audio, &state.bank, pad, slot, preset_index)?;
+        Ok(state.audio.performance())
+    })
+    .await
+    .map_err(|e| format!("Preset task failed: {}", e))?
+}
+
 /// A control of the page pressed (`performance::PA_*`).
 #[tauri::command]
 fn perf_press(state: State<'_, AppState>, action: u8) {
@@ -2401,6 +2413,7 @@ async fn multi_save_dialog(
     }
 
     let performance = state.audio.performance();
+    let perf_presets = session::used_presets(&state.audio, &performance);
     let bank = Arc::clone(&state.bank);
     let saved = tauri::async_runtime::spawn_blocking(move || {
         lock_unpoisoned(&bank).save_multi_setup(
@@ -2412,6 +2425,7 @@ async fn multi_save_dialog(
             &macro_ccs,
             &macro_vals,
             Some(performance),
+            perf_presets,
             collect_samples,
         )
     })
@@ -2660,6 +2674,7 @@ pub fn run() {
             perf_get,
             perf_set,
             perf_press,
+            perf_assign_preset,
             perf_select,
             seq_audition,
             perf_shift,

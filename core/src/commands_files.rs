@@ -255,7 +255,7 @@ fn run(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> Result<Opt
             let m = session::current_setup(core, name);
             let chs = lock_unpoisoned(&core.shadow_channels).clone();
             let (ccs, values) = (std::array::from_fn(|i| m.macros[i].cc), std::array::from_fn(|i| m.macros[i].value));
-            ok(bank().save_multi_setup(&path, m.name, m.bpm, &chs, &m.bus_config, &ccs, &values, m.performance, arg(a, "collectSamples")?)?)?
+            ok(bank().save_multi_setup(&path, m.name, m.bpm, &chs, &m.bus_config, &ccs, &values, m.performance, m.perf_presets, arg(a, "collectSamples")?)?)?
         }
         "multi_load_dialog" => {
             let dir = Some(bank().multis_dir.clone());

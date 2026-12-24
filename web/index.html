@@ -556,6 +556,11 @@ html, body {
 .pf-seq-row.sel .nm { color: var(--amber-bright); }
 .pf-seq-row.top .nm { color: var(--phosphor); }
 .pf-seq-row.head { padding-right: 24px; background: #0f151d; cursor: default; }
+#modal-pf-seq.presets .pf-seq-split { grid-template-columns: minmax(0, 1fr) 220px; }
+#modal-pf-seq.presets .pf-seq-row { grid-template-columns: minmax(0, 1fr); }
+#modal-pf-seq.presets .pf-seq-row > :not(.nm), #modal-pf-seq.presets #pf-seq-from, #modal-pf-seq.presets #pf-seq-svg, #modal-pf-seq.presets #pf-seq-play { display: none; }
+#modal-pf-seq.presets #pf-seq-use { margin-top: auto; }
+#modal-pf-seq.presets .modal-card { max-width: 720px !important; }
 .pf-seq-row.head, .pf-seq-row.head .nm { font-size: 11px; color: var(--text-1); }
 .pf-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .pf-pick button { min-height: 54px; padding: 8px 10px; text-align: left; font-family: var(--font-mono); font-size: 12px; color: var(--text-0); background: #0c1016; border: 1px solid #2b3441; border-radius: 5px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -6447,11 +6452,20 @@ select:focus, input:focus { border-color: var(--amber); }
     renderPerf();
   }
 
+  /** Played from the keyboard: its pads 9-16 are presets. By convention, the part on MIDI channel 1. */
+  function perfPlayed(pad) {
+    if (!pad || pad.part === PF_DRUMS) return false;
+    if (pad.presets?.some(Boolean)) return true;
+    const ch = rackState?.channels[pad.part]?.mix.midi_in ?? 255;
+    return !pad.seqs?.some(Boolean) && (ch === 255 ? pad.part : ch) === 0;
+  }
+
   /** What a pad of the lower row holds: { name } or null; and whether it is the one in use. */
   function perfSlot(k) {
     const pad = pfPad();
     if (!pad) return null;
     if (pad.part === PF_DRUMS) return { name: dmCfg?.patterns?.[k]?.name || `Pattern ${DM_LETTERS[k]}`, code: DM_LETTERS[k] };
+    if (perfPlayed(pad)) { const r = pad.presets?.[k]; return r ? { name: r.name, code: r.category || 'User' } : null; }
     const q = pad.seqs?.[k];
     return q ? { name: q.name, code: `${q.sequence.length}` } : null;
   }
@@ -6468,7 +6482,7 @@ select:focus, input:focus { border-color: var(--amber); }
       const q = perfSlot(k);
       return `<button type="button" class="pf-pad" data-pf-i="${8 + k}">${q
         ? `<span class="pf-line"><span>${k + 9}</span><span>${escapeHtml(q.code)}</span></span><b>${escapeHtml(q.name)}</b><span class="pf-line"><span data-state></span><span class="pf-midi"></span></span>`
-        : `<span class="pf-line"><span>${k + 9}</span></span><b>${pfEdit && pfPad() ? '+ SEQ' : ''}</b><span class="pf-line"><span></span><span class="pf-midi"></span></span>`}</button>`;
+        : `<span class="pf-line"><span>${k + 9}</span></span><b>${pfEdit && pfPad() ? (perfPlayed(pfPad()) ? '+ PRESET' : '+ SEQ') : ''}</b><span class="pf-line"><span></span><span class="pf-midi"></span></span>`}</button>`;
     });
     grid.innerHTML = upper.concat(lower).join('');
     document.getElementById('pf-panel').classList.toggle('off', !pfCfg.enabled && !pfEdit);
@@ -6491,7 +6505,7 @@ select:focus, input:focus { border-color: var(--amber); }
       ? 'Touch a pad of the upper row to edit it, one of the lower row to choose its sequence. Right-click: MIDI Learn.'
       : !pfCfg.pads.some(Boolean) ? 'EDIT assigns the parts to the pads.'
         : !pfCfg.enabled ? 'PERFORMANCE is off (●): the pads only select.'
-          : 'Upper row: selects the part (one without sequences: touch it again for on / off). Lower row: touch = in loop / off, two quick touches = a single time. Right-click: MIDI Learn.';
+          : 'Upper row: selects the part. Lower row: touch = in loop / off, two quick touches = a single time; for the part played from the keyboard (MIDI CH 1), its presets. Right-click: MIDI Learn.';
     updatePerf();
   }
 
@@ -6548,7 +6562,8 @@ select:focus, input:focus { border-color: var(--amber); }
     const pad = pfPad();
     const drums = pad?.part === PF_DRUMS;
     const once = pad ? pfTel.once[pad.part] : 255;
-    const use = pad && !drums ? perfUse(pad) : [];
+    const played = perfPlayed(pad);
+    const use = !pad || drums ? [] : played ? Array.from({ length: 8 }, (_, k) => pad.slot === k && pad.presets?.[k]?.name === perfName(pad.part)) : perfUse(pad);
     for (let k = 0; k < 8; k++) {
       const el = pads[8 + k];
       if (!el) continue;
@@ -6562,7 +6577,7 @@ select:focus, input:focus { border-color: var(--amber); }
       const moves = pfHas(pending, pad.part); // the part enters or leaves, and its sequence with it
       const lit = single || (chosen && (isOn || moves));
       paint(el, `${waits || (lit && moves) ? 'orange waits' : lit ? 'orange' : 'filled'}${lrn}`);
-      const kind = single ? '1×' : 'LOOP';
+      const kind = single ? '1×' : played ? 'ON' : 'LOOP';
       set(el.querySelector('[data-state]'), waits || (lit && moves && !isOn) ? `${kind} IN ${left}` : lit && moves ? `OUT ${left}` : lit ? kind : chosen ? 'OFF' : '');
     }
     updateStages();
@@ -6586,6 +6601,7 @@ select:focus, input:focus { border-color: var(--amber); }
     if (!stage) return 'empty';
     const known = pfCfg.pads.map((p, i) => [p, stage.pads[i]]).filter(([p, s]) => p && s && p.part === s.part);
     const same = known.length > 0 && known.every(([p, s]) => { const now = perfPadNow(p); return now.on === s.on && (!s.on || now.slot === (s.slot ?? null)); });
+    if (pfTel.stage_next === n) return 'coming';
     if (!same) return 'stored';
     return pfTel.drum_next !== 255 || pfCfg.pads.some((p) => p && pfHas(pfTel.pending | pfTel.seq_pending, p.part)) ? 'coming' : 'current';
   }
@@ -6630,15 +6646,19 @@ select:focus, input:focus { border-color: var(--amber); }
     const i = pfCfg.selected;
     const used = new Set(pfCfg.pads.filter((p, k) => p && k !== i).map((p) => p.part));
     const free = [PF_DRUMS, ...Array.from({ length: 16 }, (_, c) => c)].filter((p) => !used.has(p));
-    perfPick(`PART FOR PAD ${i + 1}`, free.map((p) => ({ value: p, small: `${perfCode(p)}${perfIsSeq(p) ? ' · SEQ' : ''}`, name: perfName(p) })), (part) => perfChange((c) => {
-      if (!c.pads.some(Boolean)) c.enabled = true;
-      // joining while everything plays: in only if it is already sounding, so nothing barges in
-      const sounding = part === PF_DRUMS ? Boolean(dmTel?.playing) : !perfIsSeq(part) || seqPlayheads[part] !== SEQ_STOPPED;
-      const own = part < PF_DRUMS && (rackState.channels[part].program.sequence?.steps || []).some((st) => st.active);
-      // with a sequence it starts disarmed (pads 9-16 bring it in); played from the keyboard, it is ready
-      const lower = part === PF_DRUMS || own;
-      c.pads[i] = { part, on: pfTel.playing ? sounding : !lower, slot: own ? 0 : null, seqs: [own ? perfOwnSequence(part) : null], params: ['Cutoff', 'Resonance', 'Density'] };
-    }));
+    const assign = async (part) => {
+      await perfChange((c) => {
+        if (!c.pads.some(Boolean)) c.enabled = true;
+        // joining while everything plays: in only if it is already sounding, so nothing barges in
+        const sounding = part === PF_DRUMS ? Boolean(dmTel?.playing) : perfPlayed({ part }) || !perfIsSeq(part) || seqPlayheads[part] !== SEQ_STOPPED;
+        const own = part < PF_DRUMS && !perfPlayed({ part }) && (rackState.channels[part].program.sequence?.steps || []).some((st) => st.active);
+        // with a sequence it starts disarmed (pads 9-16 bring it in); played from the keyboard, it is ready
+        const lower = part === PF_DRUMS || own;
+        c.pads[i] = { part, on: pfTel.playing ? sounding : !lower, slot: own ? 0 : null, seqs: [own ? perfOwnSequence(part) : null], params: ['Cutoff', 'Resonance', 'Density'] };
+      });
+      if (perfPlayed({ part })) await perfPutPreset(i, 0, null); // the sound it has, to come back to it
+    };
+    perfPick(`PART FOR PAD ${i + 1}`, free.map((p) => ({ value: p, small: `${perfCode(p)}${perfIsSeq(p) ? ' · SEQ' : ''}`, name: perfName(p) })), assign);
   }
 
   /** The Sequence Session and the pads of the saved performances: a sequence that is in several places is one row. */
@@ -6661,9 +6681,28 @@ select:focus, input:focus { border-color: var(--amber); }
     return rows;
   }
 
+  /** EDIT on the played part: a preset of the active bank, or the sound it has now. */
+  function perfAssignPreset(k) {
+    const pad = pfPad();
+    const i = pfCfg.selected;
+    const rows = [{ value: 'own', name: 'The sound of the part as it is now', where: perfName(pad.part), top: true }];
+    if (pad.presets?.[k]) rows.push({ value: 'free', name: `Free pad ${k + 9}`, top: true });
+    (rackState.presets || []).forEach((p) => rows.push({ value: p.index, name: p.name, where: p.category || 'User' }));
+    perfPickSequence(`PRESET FOR PAD ${k + 9} · ${perfCode(pad.part)} · ${rackState.active_bank_id || ''}`, rows, async (v) => {
+      if (v === 'free') { perfChange((c) => { const p = c.pads[i]; p.presets[k] = null; if (p.slot === k) p.slot = null; }); return; }
+      await perfPutPreset(i, k, v === 'own' ? null : v);
+    }, true);
+  }
+
+  async function perfPutPreset(pad, slot, presetIndex) {
+    if (!IS_TAURI) return;
+    try { pfCfg = await invoke('perf_assign_preset', { pad, slot, presetIndex }); renderPerf(); } catch (e) { showToast(String(e), true); }
+  }
+
   async function perfAssignSequence(k) {
     const pad = pfPad();
     if (!pad) { perfAssignPart(); return; }
+    if (perfPlayed(pad)) { perfAssignPreset(k); return; }
     if (pad.part === PF_DRUMS) { pfPattern = k; renderPerf(); return; }
     const rows = [{ value: 'own', name: 'The part\'s sequence as it is now', sequence: rackState.channels[pad.part].program.sequence, top: true }];
     if (pad.seqs?.[k]) rows.push({ value: 'free', name: `Free pad ${k + 9}`, sequence: null, top: true });
@@ -6689,7 +6728,8 @@ select:focus, input:focus { border-color: var(--amber); }
   let pfSeqRows = [];
   let pfSeqSel = 0;
   let pfSeqDone = null;
-  function perfPickSequence(title, rows, done) {
+  function perfPickSequence(title, rows, done, presets = false) {
+    document.getElementById('modal-pf-seq').classList.toggle('presets', presets);
     pfHeard = null;
     pfSeqRows = rows;
     pfSeqSel = 0;
@@ -6733,11 +6773,12 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('pf-seq-name').textContent = r?.name || '';
     document.getElementById('pf-seq-svg').innerHTML = r?.sequence ? seqSessPreviewSvg(r.sequence) : '';
     const g = r?.sequence?.gen || {};
-    document.getElementById('pf-seq-meta').textContent = r?.sequence ? [g.style, g.key && `${g.key} ${g.scale || ''}`, `${r.sequence.length || 16} steps`, perfRate(r.sequence), perfSeqWhere(r)].filter(Boolean).join(' · ') : '';
+    document.getElementById('pf-seq-meta').textContent = r?.sequence ? [g.style, g.key && `${g.key} ${g.scale || ''}`, `${r.sequence.length || 16} steps`, perfRate(r.sequence), perfSeqWhere(r)].filter(Boolean).join(' · ') : perfSeqWhere(r || {});
   }
 
   /** The performances a row is in, and the sound it was made for. */
   const perfSeqWhere = (r) => {
+    if (r.where) return r.where;
     const names = (r.from || []).filter((f) => f !== PF_SESSION);
     return names.length ? [names.join(', '), r.sound].filter(Boolean).join(' · ') : '';
   };
@@ -6872,6 +6913,7 @@ select:focus, input:focus { border-color: var(--amber); }
     const i = pfCfg.selected;
     const pad = pfPad();
     if (!pad || !rackState) return;
+    if (perfPlayed(pad)) { showToast(`${perfCode(pad.part)} is played from the keyboard: its pads 9–16 are presets`, true); return; }
     if (pad.part === PF_DRUMS) {
       pfUndo = { drum: k, pattern: JSON.parse(JSON.stringify(dmCfg.patterns[k])) };
       dmPutPattern(k, dmStylePattern(dmCfg.style, dmCfg.complex, dmCfg.humanize));

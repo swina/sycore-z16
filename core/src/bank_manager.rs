@@ -108,6 +108,13 @@ pub struct MultiChannelEntry {
     pub mix: ChannelMix,
 }
 
+/// A preset on a pad of the PERFORMANCE.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PerfPresetSound {
+    pub id: u32,
+    pub program: ChannelProgram,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MultiSetup {
     pub name: String,
@@ -118,6 +125,9 @@ pub struct MultiSetup {
     /// PERFORMANCE pads; `None` in files saved before it
     #[serde(default)]
     pub performance: Option<crate::performance::PerfConfig>,
+    /// The sounds of its `PerfPad::presets`
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub perf_presets: Vec<PerfPresetSound>,
     /// Master FX layout (`FX_LAYOUT`); missing = 0 = old files.
     #[serde(default)]
     pub fx_layout: u32,
@@ -1442,8 +1452,14 @@ impl BankManager {
         macro_ccs: &[u8; 16],
         macro_vals: &[f32; 16],
         performance: Option<crate::performance::PerfConfig>,
+        mut perf_presets: Vec<PerfPresetSound>,
         collect_samples: bool,
     ) -> Result<String, String> {
+        if collect_samples {
+            for p in &mut perf_presets {
+                collect_zone_samples(&mut p.program, path)?;
+            }
+        }
         let mut entries = Vec::with_capacity(NUM_CHANNELS);
         for ch in channels.iter() {
             let mut prog = ch.program.clone();
@@ -1467,6 +1483,7 @@ impl BankManager {
             bus_config: bus_config.clone(),
             macros,
             performance,
+            perf_presets,
             fx_layout: FX_LAYOUT,
         };
         let json = serde_json::to_string_pretty(&setup)
@@ -1500,6 +1517,7 @@ impl BankManager {
             bus_config: bus_config.clone(),
             macros,
             performance: None,
+            perf_presets: Vec::new(),
             fx_layout: FX_LAYOUT,
         }
     }
@@ -1524,6 +1542,9 @@ impl BankManager {
         }
         for entry in &mut setup.channels {
             rehydrate_program_samples_from(&mut entry.program, &[base_dir, &self.banks_dir, &self.base_dir]);
+        }
+        for p in &mut setup.perf_presets {
+            rehydrate_program_samples_from(&mut p.program, &[base_dir, &self.banks_dir, &self.base_dir]);
         }
         setup
     }

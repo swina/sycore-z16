@@ -235,6 +235,10 @@ pub fn dispatch(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> R
             core.set_performance(arg(a, "config")?, false);
             return ok(core.performance());
         }
+        "perf_assign_preset" => {
+            session::perf_assign_preset(core, &inst.bank, arg(a, "pad")?, arg(a, "slot")?, arg(a, "presetIndex")?)?;
+            return ok(core.performance());
+        }
         "perf_press" => session::perf_press(core, arg(a, "action")?),
         "seq_audition" => session::audition_sequence(core, channel(a)?, arg(a, "sequence")?),
         "perf_shift" => tel.perf_shift.store(arg(a, "on")?, Ordering::Relaxed),

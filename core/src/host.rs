@@ -240,6 +240,7 @@ impl HostInstance {
                             Err(RecvTimeoutError::Disconnected) => break,
                         }
                         session::sync_seq_arm(&core, &seq_arm);
+                        session::perf_tick(&core);
                     }
                 })
                 .ok()
@@ -447,7 +448,7 @@ mod tests {
             };
             rig.inst.core.send(AudioCommand::SetChannelMix { channel: ch, mix });
         }
-        let pads = pads.iter().map(|&(part, on)| Some(PerfPad { part, on, slot: None, seqs: Vec::new(), params: PerfParam::DEFAULTS })).collect();
+        let pads = pads.iter().map(|&(part, on)| Some(PerfPad { part, on, slot: None, seqs: Vec::new(), presets: Vec::new(), params: PerfParam::DEFAULTS })).collect();
         rig.inst.core.set_performance(PerfConfig { enabled: true, pads, ..PerfConfig::default() }, true);
         rig.frames(64);
         rig
@@ -809,6 +810,7 @@ mod tests {
         rig.frames(60_000); // 90500 of 96000
         assert!(!core.telemetry.dm_playing.load(Ordering::Relaxed), "the drums didn't wait");
         rig.frames(10_000);
+        std::thread::sleep(Duration::from_millis(60)); // the instance's thread completes it
         assert_eq!((state(), first_step(), view(&core).stages[0]), ((true, Some(0), true, 2), Some(4), StageLook::Current));
         assert!(core.telemetry.dm_playing.load(Ordering::Relaxed));
         // the same stage again changes nothing
@@ -822,6 +824,86 @@ mod tests {
         let saved = serde_json::to_string(&core.performance()).unwrap();
         let read: PerfConfig = serde_json::from_str(&saved).unwrap();
         assert_eq!(read.sanitize().stages, core.performance().stages);
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn presets_on_the_played_part_and_controllers_in_a_stage() {
+        use crate::performance::{PA_STAGE, PA_STORE};
+        let dir = temp("perf_presets");
+        let mut rig = slot_rig(&dir, true);
+        let core = Arc::clone(&rig.inst.core);
+        let bank = Arc::clone(&rig.inst.bank);
+        // pad 3: part 4, played
+        let mut cfg = core.performance();
+        cfg.pads[2] = Some(PerfPad { part: 3, on: true, slot: None, seqs: Vec::new(), presets: Vec::new(), params: PerfParam::DEFAULTS });
+        cfg.selected = 2;
+        core.set_performance(cfg, false);
+        lock_unpoisoned(&core.shadow_channels)[3].program.name = "First".into();
+        session::perf_assign_preset(&core, &bank, 2, 0, None).unwrap();
+        session::perf_assign_preset(&core, &bank, 2, 3, Some(5)).unwrap();
+        assert!(session::perf_assign_preset(&core, &bank, 1, 0, None).is_err() && session::perf_assign_preset(&core, &bank, 6, 0, None).is_err());
+        let other = lock_unpoisoned(&bank).load_preset_by_index(5).unwrap();
+        let press = |rig: &mut Rig, action| {
+            std::thread::sleep(Duration::from_millis(360));
+            session::perf_press(&core, action);
+            rig.frames(500);
+        };
+        let now = || {
+            let ch = &lock_unpoisoned(&core.shadow_channels)[3];
+            (ch.program.name.clone(), ch.program.sequence.clone(), ch.mix.seq_enabled)
+        };
+        let (_, sequence, armed) = now();
+        press(&mut rig, SLOT_1 + 3);
+        assert_eq!(now(), (other.name.clone(), sequence.clone(), armed), "only the sound changes");
+        assert_eq!(core.performance().pads[2].as_ref().unwrap().slot, Some(3));
+        // the active one again: off, and on; the pad of the part only selects
+        let is_on = || core.telemetry.perf_on.load(Ordering::Relaxed) & (1 << 3) != 0;
+        press(&mut rig, SLOT_1 + 3);
+        assert!(!is_on());
+        press(&mut rig, SLOT_1 + 3);
+        press(&mut rig, PA_PAD + 2);
+        assert!(is_on());
+
+        // stage 1: this preset with its cutoff and volume; then all is moved
+        let ctl = |pad: usize, k: usize| (pad * PAD_CTLS + k) as u8;
+        perf_controls::set(&core, ctl(2, 0), 0.25);
+        perf_controls::set(&core, ctl(2, 3), 0.5);
+        perf_controls::set(&core, ctl(0, 1), 0.8);
+        press(&mut rig, PA_STORE);
+        press(&mut rig, PA_STAGE);
+        press(&mut rig, SLOT_1);
+        assert_eq!(now().0, "First");
+        perf_controls::set(&core, ctl(2, 3), 0.1);
+        perf_controls::set(&core, ctl(0, 1), 0.2);
+        let read = |pad: usize, k: usize| perf_controls::all(&core).pads[pad].as_ref().unwrap().ctls[k].value;
+        // playing: on the bar, not before
+        core.send(PLAY);
+        rig.frames(30_000);
+        press(&mut rig, PA_STAGE);
+        rig.frames(50_000);
+        std::thread::sleep(Duration::from_millis(60));
+        assert_eq!((now().0.as_str(), core.telemetry.perf_stage_next.load(Ordering::Relaxed)), ("First", 0));
+        assert!((read(0, 1) - 0.2).abs() < 0.01);
+        rig.frames(20_000);
+        session::perf_tick(&core);
+        std::thread::sleep(Duration::from_millis(60)); // or the instance's own thread had it
+        assert_eq!((now().0, core.telemetry.perf_stage_next.load(Ordering::Relaxed)), (other.name.clone(), 255));
+        let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+        assert!(near(read(2, 0), 0.25) && near(read(2, 3), 0.5) && near(read(0, 1), 0.8), "{} {} {}", read(2, 0), read(2, 3), read(0, 1));
+
+        // a saved performance has the sounds too; those no longer on a pad are left out
+        session::perf_assign_preset(&core, &bank, 2, 3, Some(6)).unwrap();
+        let setup = session::current_setup(&core, "x");
+        assert_eq!(setup.perf_presets.len(), 2);
+        let text = serde_json::to_string(&setup).unwrap();
+        session::load_performance_multi(&core, "x", serde_json::from_str(&text).unwrap());
+        assert!(core.performance().pads[2].as_ref().unwrap().on, "the played part is ready at the beginning");
+        core.send(AudioCommand::SeqTransport { play: false });
+        rig.frames(500);
+        press(&mut rig, SLOT_1 + 3);
+        assert_eq!(now().0, lock_unpoisoned(&bank).load_preset_by_index(6).unwrap().name);
         drop(rig);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -905,7 +987,7 @@ mod tests {
         assert_eq!(rig.frames(100_000), None);
         // the drums have a density of their own, kept with the performance
         let mut cfg = core.performance();
-        cfg.pads[2] = Some(PerfPad { part: PERF_DRUMS, on: true, slot: None, seqs: Vec::new(), params: PerfParam::DEFAULTS });
+        cfg.pads[2] = Some(PerfPad { part: PERF_DRUMS, on: true, slot: None, seqs: Vec::new(), presets: Vec::new(), params: PerfParam::DEFAULTS });
         core.set_performance(cfg.clone(), false);
         perf_controls::set(&core, 2 * PAD_CTLS as u8 + 2, 0.25);
         let c = perf_controls::all(&core).pads[2].as_ref().unwrap().ctls[2].clone();

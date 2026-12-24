@@ -36,7 +36,7 @@ impl PerfQuant {
     }
 
     /// In 16ths; 0 = at once.
-    fn sixteenths(self) -> u64 {
+    pub(crate) fn sixteenths(self) -> u64 {
         match self {
             Self::Now => 0,
             Self::Beat => 4,
@@ -90,17 +90,31 @@ pub struct PerfSeq {
     pub sequence: SeqPattern,
 }
 
+/// A preset a part played from the keyboard can switch to. The sound itself is in
+/// `EngineCore::perf_presets` and in the files (`MultiSetup::perf_presets`), under this id: here it
+/// would travel to the page and back at every change.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PerfPreset {
+    pub id: u32,
+    pub name: String,
+    #[serde(default)]
+    pub category: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PerfPad {
     /// 0..=15 or [`PERF_DRUMS`]
     pub part: u8,
     #[serde(default)]
     pub on: bool,
-    /// The sequence last chosen in `seqs`
+    /// The one last chosen in `seqs`, or in `presets`
     #[serde(default)]
     pub slot: Option<u8>,
     #[serde(default)]
     pub seqs: Vec<Option<PerfSeq>>,
+    /// Pads 9-16 of the part played from the keyboard: it has these or `seqs`
+    #[serde(default)]
+    pub presets: Vec<Option<PerfPreset>>,
     /// What the three encoders under the pad move
     #[serde(default = "default_params")]
     pub params: [PerfParam; ENCODERS],
@@ -122,15 +136,30 @@ pub struct StagePad {
 }
 
 /// A combination of pads 1-8 with their sequences, recalled with one press.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct PerfStage {
     pub pads: Vec<Option<StagePad>>,
+    /// Encoders and volume of each pad
+    #[serde(default)]
+    pub values: Vec<Vec<StageValue>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct StageValue {
+    /// `None`: the volume
+    pub param: Option<PerfParam>,
+    /// 0..=1, as the encoders have it
+    pub value: f32,
 }
 
 impl PerfPad {
-    /// Pads 9-16 bring it in and out: with its sequences, or with the drum patterns.
-    pub fn has_lower(&self) -> bool {
+    /// Pads 9-16 are its sequences, or the drum patterns.
+    pub fn has_sequences(&self) -> bool {
         self.part == PERF_DRUMS || self.seqs.iter().any(Option::is_some)
+    }
+
+    pub fn has_presets(&self) -> bool {
+        self.presets.iter().any(Option::is_some)
     }
 }
 
@@ -174,6 +203,7 @@ impl PerfConfig {
         self.stages.resize(PERF_STAGES, None);
         for s in self.stages.iter_mut().flatten() {
             s.pads.resize(PERF_PADS, None);
+            s.values.resize(PERF_PADS, Vec::new());
             s.pads.iter_mut().flatten().for_each(|p| p.slot = p.slot.filter(|k| (*k as usize) < PERF_SLOTS));
         }
         self.selected = self.selected.min(PERF_PADS as u8 - 1);
@@ -185,6 +215,7 @@ impl PerfConfig {
                     seen |= 1 << p.part;
                     p.slot = p.slot.filter(|s| (*s as usize) < PERF_SLOTS);
                     p.seqs.resize(PERF_SLOTS, None);
+                    p.presets.resize(PERF_SLOTS, None);
                     for q in p.seqs.iter_mut().flatten() {
                         // the steps past the end are not kept: there can be 64 sequences here
                         q.sequence.normalize();
@@ -213,7 +244,7 @@ impl PerfConfig {
     /// How a performance begins: no sequence armed, they come in one at a time from pads 9-16. The
     /// parts without sequences stay as they were, ready for the keyboard.
     pub fn disarm(&mut self) {
-        for p in self.pads.iter_mut().flatten().filter(|p| p.has_lower()) {
+        for p in self.pads.iter_mut().flatten().filter(|p| p.has_sequences()) {
             p.on = false;
         }
     }

@@ -4,7 +4,7 @@
 use crate::audio_engine::{AudioCommand, EngineCore};
 use crate::lock_unpoisoned;
 use crate::modulation_matrix::EnvParams;
-use crate::performance::{PerfConfig, PERF_DRUMS, PERF_PADS};
+use crate::performance::{PerfConfig, StageValue, PERF_DRUMS, PERF_PADS};
 use crate::voice_engine::{ChannelMix, ChannelRuntime, PresetFxConfig, SynthConfig};
 use crate::zplane_filter::ZPlaneParams;
 use serde::{Deserialize, Serialize};
@@ -235,6 +235,29 @@ pub fn all(audio: &EngineCore) -> Controls {
     let cfg = audio.performance();
     let master = lock_unpoisoned(&audio.shadow_bus_cfg).master_gain;
     Controls { pads: (0..PERF_PADS).map(|i| pad_controls(audio, &cfg, i)).collect(), master: volume(master) }
+}
+
+/// Encoders and volumes of the pads, for a stage.
+pub fn snapshot(audio: &EngineCore) -> Vec<Vec<StageValue>> {
+    all(audio).pads.into_iter().map(|p| p.map_or_else(Vec::new, |p| p.ctls.iter().map(|c| StageValue { param: c.param, value: c.value }).collect())).collect()
+}
+
+/// Puts back those of a pad, whatever its encoders move now.
+pub fn recall(audio: &EngineCore, cfg: &PerfConfig, pad: usize, values: &[StageValue]) {
+    let Some((part, _)) = target(audio, cfg, pad) else { return };
+    let ch = &mut lock_unpoisoned(&audio.shadow_channels)[part];
+    for s in values.iter().filter(|s| s.value.is_finite()) {
+        let v = s.value.clamp(0.0, 1.0);
+        match s.param {
+            Some(PerfParam::Density) if is_drums(cfg, pad) => audio.telemetry.perf_drum_density.store((v * 1000.0).round() as u32, Ordering::Relaxed),
+            Some(p) if (read(ch, p) - v).abs() > 1e-4 => write(audio, part, ch, p, v),
+            Some(_) => {}
+            None => {
+                ch.mix.level = v * LEVEL_MAX;
+                audio.send(AudioCommand::SetChannelMix { channel: part, mix: ch.mix });
+            }
+        }
+    }
 }
 
 /// Where a volume is now, 0..1: pad 0..=7, or the master.

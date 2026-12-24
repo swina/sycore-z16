@@ -67,6 +67,11 @@ pub(crate) fn pad_now(t: &SharedTelemetry, pad: &PerfPad) -> StagePad {
     StagePad { part: pad.part, on, slot }
 }
 
+/// The part has the preset of its pad `k`: no other has been loaded since.
+pub(crate) fn has_preset(pad: &PerfPad, k: u8, preset: &str, on_part: &str) -> bool {
+    pad.slot == Some(k) && preset == on_part
+}
+
 /// The part still has this sequence: not changed since on the SEQ page or by another preset.
 pub(crate) fn same_steps(a: &SeqPattern, b: &SeqPattern) -> bool {
     let n = a.length as usize;
@@ -97,8 +102,9 @@ pub fn view(core: &EngineCore) -> PerfView {
     }
 
     v.storing = t.perf_store.load(Ordering::Relaxed);
+    let next_stage = t.perf_stage_next.load(Ordering::Relaxed) as usize;
     let moving = cfg.pads.iter().flatten().any(|p| has(pending | seq_pending, p.part)) || t.perf_drum_next.load(Ordering::Relaxed) != 255;
-    for (look, stage) in v.stages.iter_mut().zip(&cfg.stages) {
+    for (n, (look, stage)) in v.stages.iter_mut().zip(&cfg.stages).enumerate() {
         let Some(stage) = stage else { continue };
         let mut known = cfg.pads.iter().zip(&stage.pads).filter_map(|(p, s)| Some((p.as_ref()?, s.as_ref()?))).filter(|(p, s)| p.part == s.part).peekable();
         let same = known.peek().is_some() && known.all(|(p, s)| {
@@ -106,6 +112,7 @@ pub fn view(core: &EngineCore) -> PerfView {
             now.on == s.on && (!s.on || now.slot == s.slot)
         });
         *look = match (same, moving) {
+            _ if n == next_stage => StageLook::Coming,
             (false, _) => StageLook::Stored,
             (true, true) => StageLook::Coming,
             (true, false) => StageLook::Current,
@@ -119,6 +126,9 @@ pub fn view(core: &EngineCore) -> PerfView {
     for k in 0..PERF_SLOTS as u8 {
         let (chosen, next) = if pad.part == PERF_DRUMS {
             (t.dm_pattern.load(Ordering::Relaxed) == k, t.perf_drum_next.load(Ordering::Relaxed) == k)
+        } else if pad.has_presets() {
+            let Some(q) = pad.presets.get(k as usize).and_then(|q| q.as_ref()) else { continue };
+            (has_preset(pad, k, &q.name, channels.get(pad.part as usize).map_or("", |c| &c.program.name)), false)
         } else {
             let Some(q) = pad.seqs.get(k as usize).and_then(|q| q.as_ref()) else { continue };
             let chosen = pad.slot == Some(k) && channels.get(pad.part as usize).is_some_and(|c| same_steps(&q.sequence, &c.program.sequence));
