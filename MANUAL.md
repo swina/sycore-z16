@@ -725,6 +725,83 @@ The performance in use is also kept with the session, in the Multi-Setups and in
 
 ---
 
+## 14. MIDI Settings, MIDI Learn & Default CC Chart
+
+Open **MIDI** to connect hardware MIDI keyboards, sequencers, or virtual MIDI ports (such as loopMIDI or IAC Driver). The page has three tabs (the last one used is remembered):
+
+- **MIDI SETTINGS** — input devices, clock, 16-channel activity and the Live MIDI Monitor.
+- **MIDI CC** — CC mapping and MIDI Learn of `MIDI A–P`, **SEQ ARM** and **DRUM PLAY**.
+- **KEYBOARD SPLIT** — see [Keyboard Split](#keyboard-split).
+
+Controls:
+
+- **MIDI Inputs**: the list of the connected devices; any number can be used together. For each:
+  - **PLAY + CONTROL** — notes, wheels, pedals, Program Change, and all the learned controls.
+  - **CONTROL ONLY** — only learned controls and the `MIDI A–P` macros: a pad or key that isn't learned plays nothing.
+  - **OFF**.
+  - The choice is saved. A device unplugged and plugged back in works again by itself within a couple of seconds; **REFRESH PORTS** tries again those **USED BY ANOTHER PROGRAM**. Two devices of the same model are told apart as `#2` by their order.
+- **CLOCK AND START / STOP FROM**: the one input whose MIDI Clock and transport are followed, or none.
+- **MIDI Learn and devices**: controls learned in PERFORM, on the DRUMS page and SEQ ARM remember their device, so the same CC of two controllers can do two things. Controls learned in earlier versions answer to any input until learned again. The `MIDI A–P` macros, SEQ DENSITY, the split LATCH and the sequencers' triggers go by CC or note on any input. In the plugin the DAW joins all the devices: tell them apart by MIDI channel.
+- **16-Channel Multitimbral Receive**: By default MIDI channels 1–16 drive `CH 01` – `CH 16`. Use the **IN** column of the [Mixer](#5-16-channel-part-mixer) to move a part to another MIDI channel or to [layer](#layers-several-parts-on-one-midi-in) several parts on one.
+- **Live MIDI Monitor**: Off at every launch (**MONITOR: ON / OFF**, cyan **MON** LED in the top bar while on). Shows every incoming message; **NOTES** filter and **PAUSE**. Keep it off while playing: when off, the MIDI thread formats and queues nothing.
+- **INTERNAL / CLOCK BPM**: internal tempo, followed automatically from incoming MIDI clock. **MIDI PANIC** silences everything.
+- **MIDI Learn (`MIDI A` – `MIDI P`)**:
+  1. Click **LEARN** on any macro slot (`MIDI A` – `MIDI P`), or use **MIDI LEARN** in the top bar and click a knob.
+  2. Move any physical knob, fader, or encoder on your MIDI controller.
+  3. SY.CORE Z-16 binds that CC number to the macro and saves it with your Multi-Setup.
+- **Per-channel macro values**: the CC ↔ macro binding is global, but the value moves only the parts listening to the MIDI channel the CC arrives on. A CC on MIDI channel 1 mapped to `MIDI K` changes `MIDI K` on the parts receiving channel 1 only; the other parts keep their own `MIDI K`. The on-screen `MIDI A–P` knobs and loading a Multi-Setup set the value on every part.
+- **SEQ ARM** and **DRUM PLAY** (below the macros): type a CC number or press **LEARN** and move a controller; **×** removes it. Each press (value ≥ 64) switches the state.
+  - **SEQ ARM** arms / disarms the SEQ button of the parts listening to the MIDI channel the CC arrives on (if any of them is armed, all go off). With TRIGGER **MANUAL** arming also starts the sequence, as the SEQ button does.
+  - **DRUM PLAY** starts / stops the Drum Machine; it is the same assignment as the right-click MIDI Learn on the DRUMS page (which also accepts a note).
+  - Both are global and saved (`drum_learn.json`). A CC assigned here no longer drives a macro or its standard function.
+- **EXPORT CC .JSON**: Saves all MIDI CC assignments and their routings as a JSON file.
+
+### Keyboard Split
+
+The **KEYBOARD SPLIT** tab (MIDI page) divides one keyboard into up to **3 note ranges**, each playing its own parts:
+
+- **SPLIT: ON / OFF** switches it. **KEYBOARD MIDI CH** is the keyboard's MIDI channel: its notes play by range instead of going to the parts' MIDI IN; its bend, wheel, aftertouch, sustain and CCs reach every split's parts. Other MIDI channels work as usual.
+- Each **SPLIT 1–3** has an on / off box, the **lowest** and **highest** note of its range, and the **parts** it plays (click 1–16, more than one = a layer). Ranges may overlap: a note in two ranges plays both. The bar above shows the ranges over the 128 notes.
+- **LATCH** per split: notes stay on after the key is released. **FIFO** = a new note releases the oldest, **BLOCK** = new notes are ignored while **HOLD** (1–5) notes are latched. LATCH OFF releases the latched notes. **LEARN** + move a controller (button, pedal) assigns a CC that switches the split's LATCH on each press (value ≥ 64); **✕** forgets it. The part's own LATCH (Mixer) still applies on top.
+- The split is saved automatically (`keyboard_split.json` in the data folder) and restored at the next launch. **EXPORT** / **IMPORT** save and load it as a `.json` file.
+
+### Standard MIDI Implementation Chart
+
+| MIDI Message | Function |
+|---|---|
+| **Note On / Note Off** | Voice trigger & release on every part listening to that MIDI channel (velocity sensitive). Can drive the sequencer (TRIGGER KEY, KEY FOLLOW) or a learned sequencer trigger |
+| **Pitch Bend** | Part pitch bend (`±2` semitones default) |
+| **CC #1 (Mod Wheel)** | `ModWheel` source in Modulation Matrix & Preset FX sends |
+| **Channel Pressure** | `Aftertouch` source in Modulation Matrix |
+| **CC #0 / CC #32** | Bank Select MSB / LSB for the next Program Change |
+| **CC #5 (Portamento Time)** | SLIDE time of the parts on that MIDI channel (`0` = off … `127` = 5 s), overriding the preset's SLIDE |
+| **CC #7 (Volume)** | Set the volume on that MIDI channel (`0` = off … `127` = max) |
+| **CC #65 (Portamento On/Off)** | `0–63` turns SLIDE off, `64–127` back on |
+| **CC #64 (Sustain Pedal)** | Hold / damper pedal per part |
+| **CC #120 / CC #123** | All Sound Off / All Notes Off per part |
+| **Any CC mapped to `MIDI A–P`** | Macro value (default CC #20–#35) on the parts listening to that MIDI channel |
+| **CC assigned to SEQ DENSITY** | Live sequencer density (`0–127` → `0–100%`) |
+| **CC assigned to SEQ ARM** | Arms / disarms the SEQ of the parts listening to that MIDI channel (on each press, `≥ 64`) |
+| **CC assigned to DRUM PLAY** | Drum Machine PLAY / STOP (on each press, `≥ 64`) |
+| **Program Change (0–127)** | Loads a preset (with Bank Select) on every part listening to that MIDI channel whose **PC** box is ticked in the Mixer |
+| **MIDI Clock (`0xF8`)** | External BPM for tempo-synced LFOs; locks the sequencers when SEQ CLOCK = AUTO |
+| **Start / Continue / Stop** | Start (from step 1) / resume / stop the enabled sequencers in TRIGGER TRANSPORT |
+
+### Default `MIDI A` – `MIDI P` Macro CC Assignments
+
+| Macro | Default CC | Macro | Default CC |
+|---|---|---|---|
+| **MIDI A** | CC #20 | **MIDI I** | CC #28 |
+| **MIDI B** | CC #21 | **MIDI J** | CC #29 |
+| **MIDI C** | CC #22 | **MIDI K** | CC #30 |
+| **MIDI D** | CC #23 | **MIDI L** | CC #31 |
+| **MIDI E** | CC #24 | **MIDI M** | CC #32 |
+| **MIDI F** | CC #25 | **MIDI N** | CC #33 |
+| **MIDI G** | CC #26 | **MIDI O** | CC #34 |
+| **MIDI H** | CC #27 | **MIDI P** | CC #35 |
+
+---
+
 ## 15. Audio Settings & Multi-Channel Hardware I/O
 
 Open **AUDIO** to configure your studio audio interface:
@@ -772,7 +849,7 @@ SY.CORE Z-16 stores user banks, individual presets, Multi-Setups, and custom cat
 ├── last_bank.json                      # Last active bank, restored at startup
 ├── last_session.x3multi.json           # The 16 parts, saved every 5 s when changed and on exit
 ├── seq_session.json                    # Sequence session (generated / stored sequences)
-├── device_config.json                  # MIDI input, audio device, SEQ CLOCK / DENSITY settings
+├── device_config.json                  # MIDI inputs, audio device, SEQ CLOCK / DENSITY settings
 └── audio_config.json                   # Audio CPU / threading settings
 ```
 

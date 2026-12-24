@@ -2,6 +2,14 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-24 · performance — Several MIDI inputs
+
+- *MIDI SETTINGS* lists the devices: each one can play and control, only control, or be off. Any number
+  together; a device unplugged and plugged back in works again by itself, and no note is left hanging.
+- MIDI Learn (performance, Drum Machine, SEQ ARM) remembers the device: the same CC of two controllers can
+  move two things. Controls learned before answer to any input until they are learned again.
+- MIDI Clock and Start / Stop come from one input, chosen there.
+
 ## 2026-12-24 · performance — Performance page
 
 - **PERFORM** (`docs/performance_panel.md`): general PLAY, 8 pads for the parts and 8 for the sequences of

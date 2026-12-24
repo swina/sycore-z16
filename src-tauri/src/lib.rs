@@ -24,7 +24,7 @@ use session::{
 };
 use sf2_importer::sf2_collect_sources;
 use e4b_importer::{parse_e4b_bank, E4bBankSummary, ParsedE4bBank};
-use midi_router::{MidiDeviceList, MidiRouter};
+use midi_router::{InputRole, InputSetting, MidiDeviceList, MidiRouter, MidiSettings};
 use modulation_matrix::{EnvParams, LfoParams, ModMatrixSlot, NUM_MACROS};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -54,6 +54,9 @@ struct DeviceConfig {
     buffer_size: Option<u32>,
     #[serde(default)]
     midi_in: Option<String>,
+    /// Every MIDI input used (`midi_in`: the one of the versions with a single input)
+    #[serde(default)]
+    midi: MidiSettings,
     /// SEQ DENSITY 0.0..=1.0 and its MIDI CC
     #[serde(default)]
     seq_density: Option<f32>,
@@ -423,7 +426,7 @@ fn drum_learn_set_cc(state: State<'_, AppState>, action: u8, cc: u8) -> Result<V
         return Err(format!("CC#{} can't be assigned (use 1-119, not 32)", cc));
     }
     if let Ok(mut m) = state.audio.telemetry.dm_learn.lock() {
-        drum_machine::DmLearn { kind: 1, number: cc, channel: drum_machine::DL_ANY_CH, action }.assign(&mut m);
+        drum_machine::DmLearn { kind: 1, number: cc, channel: drum_machine::DL_ANY_CH, action, port: 0 }.assign(&mut m);
         state.audio.telemetry.dm_learn_any.store(true, Ordering::Relaxed);
     }
     Ok(drum_learn_get(state))
@@ -624,19 +627,37 @@ fn audio_set_cpu_config(
 
 #[tauri::command]
 fn midi_list_devices(state: State<'_, AppState>) -> MidiDeviceList {
-    state.midi.list_inputs()
+    state.midi.list()
 }
 
+/// The inputs, after trying again those that another program had.
 #[tauri::command]
-fn midi_connect_in(state: State<'_, AppState>, port_name: String) -> Result<String, String> {
-    let res = state.midi.connect_input(&port_name)?;
-    let saved = if port_name.is_empty() || port_name.eq_ignore_ascii_case("None") {
-        None
-    } else {
-        Some(res.clone())
-    };
-    update_device_config(&state.default_data_dir, |c| c.midi_in = saved);
-    Ok(res)
+fn midi_refresh(state: State<'_, AppState>) -> MidiDeviceList {
+    state.midi.refresh();
+    state.midi.list()
+}
+
+fn save_midi_settings(state: &AppState, midi: MidiSettings) {
+    update_device_config(&state.default_data_dir, |c| {
+        c.midi_in = midi.inputs.iter().find(|i| i.role == InputRole::Play).map(|i| i.name.clone());
+        c.midi = midi;
+    });
+}
+
+/// What a MIDI input is used for: Off, Play or Control.
+#[tauri::command]
+fn midi_set_input(state: State<'_, AppState>, name: String, role: InputRole) -> MidiDeviceList {
+    let s = state.midi.set_input(&name, role);
+    save_midi_settings(&state, s);
+    state.midi.list()
+}
+
+/// The input that gives MIDI Clock and Start / Stop; `None` = none.
+#[tauri::command]
+fn midi_set_clock(state: State<'_, AppState>, name: Option<String>) -> MidiDeviceList {
+    let s = state.midi.set_clock(name);
+    save_midi_settings(&state, s);
+    state.midi.list()
 }
 
 /// Replaces a channel's step sequence (edits and Generate from the UI).
@@ -2475,11 +2496,19 @@ pub fn run() {
             if let Some(cc) = dev_cfg.seq_density_cc.filter(|c| *c < 128) {
                 audio.telemetry.seq_density_cc.store(cc, Ordering::Relaxed);
             }
-            if let Some(ref name) = dev_cfg.midi_in {
-                if let Err(e) = midi.connect_input(name) {
-                    audio.telemetry.push_midi_log(0, "SYS", "--".to_string(), format!("Saved MIDI IN not available: {}", e));
+            let midi_cfg = match (dev_cfg.midi, dev_cfg.midi_in) {
+                (m, Some(name)) if m.inputs.is_empty() && m.clock.is_none() => {
+                    MidiSettings { clock: Some(name.clone()), inputs: vec![InputSetting { name, role: InputRole::Play }] }
                 }
-            }
+                (m, _) => m,
+            };
+            midi.set_settings(midi_cfg);
+            // devices plugged in later, or again, open by themselves
+            let midi_watch = Arc::clone(&midi);
+            thread::spawn(move || loop {
+                thread::sleep(Duration::from_secs(2));
+                midi_watch.sync();
+            });
 
             // Restore the 16 channels as they were at the last close, then keep the
             // session file up to date (every 5 s when something changed, and on exit).
@@ -2562,7 +2591,9 @@ pub fn run() {
             audio_configure,
             audio_set_cpu_config,
             midi_list_devices,
-            midi_connect_in,
+            midi_refresh,
+            midi_set_input,
+            midi_set_clock,
             midi_panic,
             open_manual,
             midi_set_monitor,

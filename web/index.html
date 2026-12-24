@@ -2081,6 +2081,13 @@ select:focus, input:focus { border-color: var(--amber); }
 .midi-tabs { display: flex; gap: 6px; }
 .midi-tabs .hw-btn { padding: 5px 16px; }
 #view-midi .midi-mon-list { max-height: none; }
+.midi-inputs { display: flex; flex-direction: column; border: 1px solid #222c38; border-radius: 3px; background: #05070a; max-height: 176px; overflow-y: auto; flex-shrink: 0; }
+.midi-inputs > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 6px 10px; border-bottom: 1px solid #18202a; font-family: var(--font-mono); font-size: 13px; color: var(--text-0); }
+.midi-inputs > div:last-child { border-bottom: none; }
+.midi-inputs small { margin-left: 8px; font-size: 11px; color: var(--amber); }
+.midi-inputs .off { color: var(--text-1); }
+.midi-roles { display: flex; gap: 4px; }
+.midi-roles .hw-btn { padding: 5px 10px; }
 .midi-led-grid { display: grid; grid-template-columns: repeat(16, 1fr); gap: 4px; }
 .midi-ch-lamp { background: #07090d; border: 1px solid #202935; padding: 6px 2px; text-align: center; font-family: var(--font-mono); font-size: 9px; color: var(--text-2); }
 .midi-ch-lamp.on { border-color: var(--phosphor); color: var(--phosphor); background: rgba(20,241,178,0.15); }
@@ -3698,13 +3705,14 @@ select:focus, input:focus { border-color: var(--amber); }
         </div>
           <div class="panel-box" data-midi-panel="settings" style="flex:1;min-height:0;">
             <div class="panel-head">
-              <span class="panel-title">MIDI INPUT PORT, CLOCK &amp; 16-CHANNEL MONITOR</span>
+              <span class="panel-title">MIDI INPUTS, CLOCK &amp; 16-CHANNEL MONITOR</span>
               <button id="btn-midi-refresh" class="hw-btn" style="padding:3px 8px;">REFRESH PORTS</button>
             </div>
+            <div id="midi-inputs" class="midi-inputs"></div>
             <div class="param-grid-2">
               <div class="param-row">
-                <div class="param-label"><span>MIDI INPUT DEVICE (16-CH MULTITIMBRAL)</span></div>
-                <select id="sel-midi-in"></select>
+                <div class="param-label"><span>CLOCK AND START / STOP FROM</span></div>
+                <select id="sel-midi-clock"></select>
               </div>
               <div class="param-row">
                 <div class="param-label"><span>INTERNAL / CLOCK BPM (FOR LFO SYNC)</span></div>
@@ -5864,7 +5872,7 @@ select:focus, input:focus { border-color: var(--amber); }
   const dmLen = (t) => (dmEditFill ? 16 : dmCfg.patterns[dmCfg.active].lengths[t]);
   const dmPlaying = () => Boolean(dmTel && dmTel.playing);
   const dmLearnOf = (action) => dmLearn.find((l) => l.action === action);
-  const dmLearnSrc = (l) => `${l.kind === 0 ? `${midiNoteName(l.number)} (#${l.number})` : `CC#${l.number}`} ${l.channel >= DL_ANY_CH ? 'ANY CH' : `CH ${l.channel + 1}`}`;
+  const dmLearnSrc = (l) => `${l.kind === 0 ? `${midiNoteName(l.number)} (#${l.number})` : `CC#${l.number}`} ${l.channel >= DL_ANY_CH ? 'ANY CH' : `CH ${l.channel + 1}`}${l.port ? ` · ${midiPortName(l.port)}` : ''}`;
   const dmLearnTitle = (action) => {
     const l = dmLearnOf(action);
     if (!l) return ' · right-click: MIDI Learn';
@@ -6820,7 +6828,7 @@ select:focus, input:focus { border-color: var(--amber); }
     perfCloseMenu();
     const l = dmLearnOf(DL_PERF + action);
     const armed = dmLearnArmed === DL_PERF + action;
-    const src = l ? `${l.kind === 0 ? `Note ${midiNoteName(l.number)}` : `CC ${l.number}`} · ${l.channel >= DL_ANY_CH ? 'any channel' : `channel ${l.channel + 1}`}` : 'No MIDI control';
+    const src = l ? `${l.kind === 0 ? `Note ${midiNoteName(l.number)}` : `CC ${l.number}`} · ${l.channel >= DL_ANY_CH ? 'any channel' : `channel ${l.channel + 1}`} · ${midiPortName(l.port) || 'any input'}` : 'No MIDI control';
     const menu = document.createElement('div');
     menu.id = 'pf-menu';
     menu.className = 'pf-menu';
@@ -10129,15 +10137,29 @@ select:focus, input:focus { border-color: var(--amber); }
     }
   }
 
-  async function refreshMidiList() {
-    const sel = document.getElementById('sel-midi-in');
-    if (IS_TAURI) {
-      const m = await invoke('midi_list_devices');
-      sel.innerHTML = `<option value="None">-- None --</option>` + m.inputs.map((p) => `<option value="${p}">${p}</option>`).join('');
-      sel.value = m.active_input || 'None';
-    } else {
-      sel.innerHTML = `<option value="None">Web Preview (Use Audition / Keymap)</option>`;
-    }
+  // MIDI inputs: { inputs: [{ name, id, role, connected, busy }], clock }; id 0 = the DAW
+  const MIDI_ROLES = [['Play', 'PLAY + CONTROL', 'Notes, wheels, pedals and learned controls'], ['Control', 'CONTROL ONLY', 'Only learned controls and the MIDI A-P macros: nothing plays by mistake'], ['Off', 'OFF', 'Not used']];
+  let midiPorts = { inputs: [], clock: null };
+  let midiPortsRev = null;
+
+  async function refreshMidiList(retry) {
+    if (IS_TAURI) midiPorts = await invoke(retry === true ? 'midi_refresh' : 'midi_list_devices');
+    renderMidiPorts();
+  }
+
+  /** Where a learned control comes from: '' when any input will do. */
+  const midiPortName = (id) => (!id ? '' : midiPorts.inputs.find((p) => p.id === id)?.name || 'an input not connected');
+
+  function renderMidiPorts() {
+    const box = document.getElementById('midi-inputs');
+    box.innerHTML = !IS_TAURI ? '<div class="off">Web preview: use AUDITION or the keymap</div>'
+      : !midiPorts.inputs.length ? '<div class="off">No MIDI device connected</div>'
+        : midiPorts.inputs.map((p, i) => `<div class="${p.role === 'Off' ? 'off' : ''}"><span>${escapeHtml(p.name)}${!p.connected ? '<small>NOT CONNECTED</small>' : p.busy ? '<small>USED BY ANOTHER PROGRAM</small>' : ''}</span>
+            ${p.id === 0 ? '<span class="off">The DAW gives the MIDI</span>' : `<span class="midi-roles" role="group" aria-label="${escapeHtml(p.name)}">${MIDI_ROLES.map(([r, t, info]) => `<button type="button" class="hw-btn${p.role === r ? ' active' : ''}" data-midi-role="${r}" data-i="${i}" aria-pressed="${p.role === r}" title="${info}">${t}</button>`).join('')}</span>`}</div>`).join('');
+    const clock = document.getElementById('sel-midi-clock');
+    clock.innerHTML = `<option value="">No MIDI clock</option>${midiPorts.inputs.filter((p) => p.role !== 'Off').map((p) => `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}</option>`).join('')}`;
+    clock.value = midiPorts.clock || '';
+    clock.disabled = midiPorts.inputs.some((p) => p.id === 0);
   }
 
   function formatMidiMonTime(d) {
@@ -10328,6 +10350,7 @@ select:focus, input:focus { border-color: var(--amber); }
     dmTelemetry(f.dm);
     perfTelemetry(f.perf);
     perfMeters(f);
+    if (f.midi_rev !== midiPortsRev) { midiPortsRev = f.midi_rev; refreshMidiList().catch(() => {}); }
     if (f.learn_armed_macro !== learnArmed) {
       learnArmed = f.learn_armed_macro;
       refreshAllKnobs();
@@ -10992,12 +11015,23 @@ select:focus, input:focus { border-color: var(--amber); }
     );
 
     // MIDI & Audio Settings
-    document.getElementById('btn-midi-refresh').addEventListener('click', refreshMidiList);
+    document.getElementById('btn-midi-refresh').addEventListener('click', () => refreshMidiList(true));
     document.getElementById('btn-midi-cc-export').addEventListener('click', exportMidiCcJson);
-    document.getElementById('sel-midi-in').addEventListener('change', async (e) => {
+    document.getElementById('midi-inputs').addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-midi-role]');
+      if (!b || !IS_TAURI) return;
+      const input = midiPorts.inputs[Number(b.dataset.i)];
+      try {
+        midiPorts = await invoke('midi_set_input', { name: input.name, role: b.dataset.midiRole });
+        renderMidiPorts();
+        const now = midiPorts.inputs.find((x) => x.id === input.id);
+        if (now?.busy) showToast(`${input.name} is used by another program`, true);
+        else showToast(`${input.name}: ${(MIDI_ROLES.find(([r]) => r === b.dataset.midiRole) || [])[1]}`);
+      } catch (err) { showToast(String(err), true); }
+    });
+    document.getElementById('sel-midi-clock').addEventListener('change', async (e) => {
       if (!IS_TAURI) return;
-      try { const res = await invoke('midi_connect_in', { portName: e.target.value }); showToast(`MIDI IN: ${res}`); }
-      catch (err) { showToast(String(err), true); }
+      try { midiPorts = await invoke('midi_set_clock', { name: e.target.value || null }); renderMidiPorts(); } catch (err) { showToast(String(err), true); }
     });
     document.getElementById('inp-bpm').addEventListener('change', (e) => {
       const bpm = Math.max(30, Math.min(300, parseFloat(e.target.value) || 120));

@@ -150,6 +150,8 @@ pub struct SharedTelemetry {
     /// Learned controllers of the PERFORMANCE encoders and sliders: value + 1 still to apply (0 = none)
     pub perf_ctl: [AtomicU8; crate::perf_controls::CTL_COUNT as usize],
     pub perf_ctl_rev: AtomicU32,
+    /// A MIDI input was opened, closed, plugged or unplugged
+    pub midi_rev: AtomicU32,
     pub dm_step: AtomicU8,
     pub dm_pattern: AtomicU8,
     pub dm_pending: AtomicU8,
@@ -211,6 +213,7 @@ impl SharedTelemetry {
             perf_edit: AtomicU32::new(0),
             perf_ctl: std::array::from_fn(|_| AtomicU8::new(0)),
             perf_ctl_rev: AtomicU32::new(0),
+            midi_rev: AtomicU32::new(0),
             dm_step: AtomicU8::new(0),
             dm_pattern: AtomicU8::new(0),
             dm_pending: AtomicU8::new(255),
@@ -311,6 +314,7 @@ impl SharedTelemetry {
             active_channels: self.active_hw_channels.load(Ordering::Relaxed),
             channel_peaks,
             channel_gr_db: std::array::from_fn(|i| self.ch_gr[i].load(Ordering::Relaxed) as f32 / 100.0),
+            midi_rev: self.midi_rev.load(Ordering::Relaxed),
             perf: PerfTelemetry {
                 on: self.perf_on.load(Ordering::Relaxed),
                 pending: self.perf_pending.load(Ordering::Relaxed),
@@ -419,6 +423,7 @@ pub struct TelemetryFrame {
     /// Compressor gain reduction of insert FX 1, insert FX 2 and the preset, dB (>= 0)
     pub comp_gr_db: [[f32; 3]; NUM_CHANNELS],
     pub perf: PerfTelemetry,
+    pub midi_rev: u32,
     pub channel_activity: [f32; NUM_CHANNELS],
     pub channel_preset_indices: [u32; NUM_CHANNELS],
     pub pc_revision: u64,

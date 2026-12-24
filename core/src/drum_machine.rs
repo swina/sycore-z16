@@ -336,11 +336,18 @@ pub struct DmLearn {
     /// MIDI channel 0..15, or `DL_ANY_CH`
     pub channel: u8,
     pub action: u8,
+    /// MIDI input it was learned on, 0 = any
+    #[serde(default)]
+    pub port: u32,
 }
 
 impl DmLearn {
-    pub fn matches(&self, kind: u8, number: u8, channel: u8) -> bool {
-        self.kind == kind && self.number == number && (self.channel >= DL_ANY_CH || self.channel == channel)
+    /// `port` 0: from a DAW, which doesn't say which input it was.
+    pub fn matches(&self, kind: u8, number: u8, channel: u8, port: u32) -> bool {
+        self.kind == kind
+            && self.number == number
+            && (self.channel >= DL_ANY_CH || self.channel == channel)
+            && (self.port == 0 || port == 0 || self.port == port)
     }
 
     /// Puts this control in `map`, in place of its action's old one and of any control on the
@@ -348,7 +355,7 @@ impl DmLearn {
     pub fn assign(self, map: &mut Vec<DmLearn>) {
         map.retain(|l| {
             l.action != self.action
-                && !(l.matches(self.kind, self.number, self.channel) || self.matches(l.kind, l.number, l.channel))
+                && !(l.matches(self.kind, self.number, self.channel, self.port) || self.matches(l.kind, l.number, l.channel, l.port))
         });
         map.push(self);
     }

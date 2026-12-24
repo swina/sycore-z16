@@ -68,7 +68,7 @@ pub fn dispatch(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> R
             }));
         }
         "audio_list_driver_devices" => return ok(json!([])),
-        "midi_list_devices" => return ok(json!({ "inputs": ["DAW"], "active_input": "DAW" })),
+        "midi_list_devices" | "midi_refresh" => return ok(json!({ "inputs": [{ "name": "DAW", "id": 0, "role": "Play", "connected": true, "busy": false }], "clock": "DAW" })),
         "midi_set_monitor" => tel.midi_monitor_on.store(arg(a, "enabled")?, Ordering::Relaxed),
         "midi_panic" => core.send(AudioCommand::Panic),
         "open_manual" => crate::manual::open()?,
@@ -269,7 +269,7 @@ pub fn dispatch(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> R
                 return Err(format!("CC#{cc} can't be assigned (use 1-119, not 32)"));
             }
             let mut map = lock_unpoisoned(&tel.dm_learn).clone();
-            DmLearn { kind: 1, number: cc, channel: drum_machine::DL_ANY_CH, action }.assign(&mut map);
+            DmLearn { kind: 1, number: cc, channel: drum_machine::DL_ANY_CH, action, port: 0 }.assign(&mut map);
             session::apply_drum_learn(core, map.clone());
             return ok(map);
         }
