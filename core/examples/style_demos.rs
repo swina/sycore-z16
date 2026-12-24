@@ -1,6 +1,6 @@
 //! Composes five demo performances, one per style, saves them and measures their stages.
 //!   cargo run --release --example style_demos -- <app folder> [folder for the WAV files]
-//! With `--pack <performance.json>` it makes the file in `packs/`, as the other demos.
+//! `more_demos.rs --pack` puts them in the installation.
 //! Original notes, oscillators and the synthesized kit only. In each, bass and lines use few notes that
 //! fit every chord, so any pad can be played with any other.
 
@@ -659,17 +659,7 @@ fn electronic() -> Demo {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.first().is_some_and(|a| a == "--pack") {
-        return args[1..].iter().for_each(|f| pack(Path::new(f)));
-    }
     let app_dir = Path::new(args.first().expect("app folder"));
-    let wav = args.get(1).map(Path::new);
-    // the kit's files first: the demos are made together
-    z16_core::drum_kit::build_synth_kit(&z16_core::drum_kit::synth_kit_dir(app_dir), &z16_core::drum_machine::DM_TRACK_NOTES).expect("kit");
     let demos: [fn() -> Demo; 5] = [ambient, drum_and_bass, industrial, edm, electronic];
-    let reports: Vec<String> = std::thread::scope(|s| {
-        let jobs = demos.map(|d| s.spawn(move || make(app_dir, wav, d())));
-        jobs.map(|j| j.join().unwrap()).into()
-    });
-    println!("{}", reports.concat());
+    make_all(app_dir, args.get(1).map(Path::new), &demos);
 }

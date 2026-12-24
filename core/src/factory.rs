@@ -9,20 +9,14 @@ use crate::drum_machine::{DM_DEFAULT_PART, DM_TRACK_NOTES};
 use crate::performance_store;
 use crate::session;
 use crate::shared_file::write_atomic;
+use crate::zip_reader::ZipArchive;
 use std::path::Path;
 
 const PACK: &[u8] = include_bytes!("../../packs/Z-16_Factory_2026.z16");
 
-/// The demo performances, written by `examples/*_demo.rs --pack`; the first is on at the first start
-const DEMOS: [(&str, &str); 7] = [
-    (DEMO_NAME, include_str!("../../packs/Berlin_Night_Train.json")),
-    ("Still Water Hours", include_str!("../../packs/Still_Water_Hours.json")),
-    ("Cloud Harbour", include_str!("../../packs/Cloud_Harbour.json")),
-    ("Concrete Rain", include_str!("../../packs/Concrete_Rain.json")),
-    ("Rust Cathedral", include_str!("../../packs/Rust_Cathedral.json")),
-    ("Skyline Lift", include_str!("../../packs/Skyline_Lift.json")),
-    ("Soft Circuits", include_str!("../../packs/Soft_Circuits.json")),
-];
+/// The demo performances (`examples/more_demos.rs --pack`): one JSON file each, as the app saves them
+const DEMOS: &[u8] = include_bytes!("../../packs/Demo_Performances.zip");
+/// The one that is on at the first start
 pub const DEMO_NAME: &str = "Berlin Night Train";
 
 /// The banks of the app whose folder is `app_dir`. The first time (no `banks` folder yet) the
@@ -77,7 +71,10 @@ fn write_demos(app_dir: &Path) -> Result<(), String> {
     // would take most of a first start
     let here = serde_json::to_string(&app_dir.to_string_lossy()).map_err(|e| e.to_string())?;
     let here = format!("\"sample_path\":\"{}/kits/", here.trim_matches('"'));
-    for (name, json) in DEMOS {
+    let pack = ZipArchive::from_bytes(DEMOS.to_vec())?;
+    for entry in &pack.entries {
+        let name = entry.name.trim_end_matches(".json");
+        let json = String::from_utf8(pack.read(entry)?).map_err(|e| e.to_string())?;
         write_atomic(&performance_store::path(app_dir, name)?, json.replace("\"sample_path\":\"kits/", &here)).map_err(|e| e.to_string())?;
     }
     Ok(())
@@ -105,15 +102,18 @@ mod tests {
     fn the_demo_is_installed_once_and_plays_on_any_computer() {
         let dir = std::env::temp_dir().join("sycore_demo_test");
         let _ = std::fs::remove_dir_all(&dir);
-        assert!(DEMOS.iter().all(|(_, d)| !d.contains(":\\\\") && !d.contains("Users")), "a path of the author's computer");
+        let pack = ZipArchive::from_bytes(DEMOS.to_vec()).unwrap();
+        let demos: Vec<(String, String)> = pack.entries.iter().map(|e| (e.name.trim_end_matches(".json").to_string(), String::from_utf8(pack.read(e).unwrap()).unwrap())).collect();
+        assert!(demos.iter().all(|(_, d)| !d.contains(":\\\\") && !d.contains("Users")), "a path of the author's computer");
         assert!(install_demo(&dir));
         let bank = open_banks(&dir);
         let file = performance_store::load(&dir, DEMO_NAME, &bank).unwrap();
         // the others have the presets of the played part and all the stages, each with something to play
-        for (name, _) in &DEMOS[1..] {
+        for (name, _) in demos.iter().filter(|(n, _)| n != DEMO_NAME) {
             let demo = performance_store::load(&dir, name, &bank).unwrap();
             let perf = demo.multi.performance.unwrap();
             assert_eq!(&perf.name, name);
+            assert!(!perf.info.category.is_empty() && !perf.info.description.is_empty() && !perf.info.key.is_empty());
             let voices: Vec<u32> = perf.pads.iter().flatten().flat_map(|p| p.presets.iter().flatten()).map(|p| p.id).collect();
             assert_eq!(voices, demo.multi.perf_presets.iter().map(|p| p.id).collect::<Vec<_>>());
             assert_eq!(voices.len(), 6);
@@ -142,15 +142,16 @@ mod tests {
         assert!(dir.join(session::DRUM_FILE).is_file());
 
         let seqs = performance_store::sequences(&dir);
-        assert_eq!(seqs.len(), 18 + 6 * 24);
-        assert_eq!((seqs[6].performance.as_str(), seqs[6].part, seqs[6].sound.as_str(), seqs[6].seq.name.as_str()), (DEMO_NAME, 1, "Engine Room Bass", "Night Engine"));
+        assert_eq!(seqs.len(), 18 + (demos.len() - 1) * 24);
+        let berlin: Vec<_> = seqs.iter().filter(|s| s.performance == DEMO_NAME).collect();
+        assert_eq!((berlin.len(), berlin[6].part, berlin[6].sound.as_str(), berlin[6].seq.name.as_str()), (18, 1, "Engine Room Bass", "Night Engine"));
         std::fs::write(performance_store::dir(&dir).join("Broken.json"), "{").unwrap();
-        assert_eq!(performance_store::sequences(&dir).len(), 18 + 6 * 24);
+        assert_eq!(performance_store::sequences(&dir).len(), 18 + (demos.len() - 1) * 24);
         performance_store::delete(&dir, "Broken").unwrap();
 
         performance_store::delete(&dir, DEMO_NAME).unwrap();
         assert!(!install_demo(&dir), "a deleted demo came back");
-        assert_eq!(performance_store::list(&dir).len(), DEMOS.len() - 1);
+        assert_eq!(performance_store::list(&dir).len(), demos.len() - 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

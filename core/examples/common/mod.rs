@@ -122,9 +122,6 @@ pub const SHAKER: usize = 10;
 /// `groups` (name, pads on, sequences each has) over `bars` bars.
 pub fn run(name: &str, bars: usize, groups: &[(&str, &[u8], usize)], compose: impl FnOnce(&Path, &HostInstance) -> (MultiSetup, DrumConfig)) {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.first().is_some_and(|a| a == "--pack") {
-        return pack(Path::new(args.get(1).expect("performance file")));
-    }
     let app_dir = Path::new(args.first().expect("app folder"));
     let tmp = std::env::temp_dir().join(format!("z16_demo_{}", std::process::id()));
     let inst = HostInstance::new(&tmp.join("compose"));
@@ -182,7 +179,7 @@ pub fn info(category: &str, key: &str, scale: &str, description: &str) -> PerfIn
 
 /// The performance without anything of this computer: the kit's samples have a path from the app's
 /// folder, and any other sample is refused.
-pub fn pack(saved: &Path) {
+pub fn pack(saved: &Path, out: &Path) {
     let mut file: performance_store::PerformanceFile = serde_json::from_str(&std::fs::read_to_string(saved).expect("read")).expect("a performance");
     for z in file.multi.channels.iter_mut().flat_map(|c| &mut c.program.zones) {
         let path = z.sample_path.replace('\\', "/");
@@ -190,9 +187,7 @@ pub fn pack(saved: &Path) {
         z.sample_path = path[at..].to_string();
         z.preview_peaks.clear();
     }
-    let out = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../packs/{}.json", file.multi.name.replace(' ', "_")));
-    std::fs::write(&out, serde_json::to_string(&file).unwrap()).expect("write");
-    println!("packed: {}", out.display());
+    std::fs::write(out, serde_json::to_string(&file).unwrap()).expect("write");
 }
 
 /// Some bars of some pads on their sequence `slot`: a line of measures, and the WAV of the whole.
@@ -404,6 +399,43 @@ fn power(x: &[f32]) -> f32 {
     x.iter().map(|s| s * s).sum::<f32>() / x.len().max(1) as f32
 }
 
+/// Every demo of a new installation, in `packs/Demo_Performances.zip`.
+const PACKED: [&str; 19] = [
+    "Berlin Night Train", "Radio Telescope", "Autumn Motorway", "Crystal Observatory", "Phase Garden",
+    "Concrete Rain", "Glass Elevator", "Iron Swarm", "Jungle Paper", "Midnight Ferry",
+    "Skyline Lift", "Neon Parade", "Afterglow Avenue",
+    "Still Water Hours", "Cloud Harbour", "Snow on Antennas", "Deep Greenhouse",
+    "Rust Cathedral", "Soft Circuits",
+];
+
+/// Makes the pack from the performances saved in an app folder.
+pub fn pack_all(app_dir: &Path) {
+    let tmp = std::env::temp_dir().join(format!("z16_demo_pack_{}", std::process::id()));
+    std::fs::create_dir_all(&tmp).unwrap();
+    let items: Vec<_> = PACKED
+        .iter()
+        .map(|name| {
+            let file = tmp.join(format!("{name}.json"));
+            pack(&app_dir.join("performances").join(format!("{name}.json")), &file);
+            (format!("{name}.json"), file)
+        })
+        .collect();
+    let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packs/Demo_Performances.zip");
+    z16_core::zip_writer::write_zip(&out, &items).expect("zip");
+    println!("packed: {} ({} bytes)", out.display(), std::fs::metadata(&out).unwrap().len());
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+/// Makes several demos together and prints their reports.
+pub fn make_all(app_dir: &Path, wav: Option<&Path>, demos: &[fn() -> Demo]) {
+    // the kit's files first
+    drum_kit::build_synth_kit(&drum_kit::synth_kit_dir(app_dir), &DM_TRACK_NOTES).expect("kit");
+    std::thread::scope(|s| {
+        let jobs: Vec<_> = demos.iter().map(|d| s.spawn(move || make(app_dir, wav, d()))).collect();
+        jobs.into_iter().for_each(|j| println!("{}", j.join().unwrap()));
+    });
+}
+
 /// Composes, balances, saves and measures a demo. The text is its report.
 pub fn make(app_dir: &Path, wav: Option<&Path>, demo: Demo) -> String {
     let tmp = std::env::temp_dir().join(format!("z16_demo_{}_{}", std::process::id(), demo.name.replace(' ', "_")));
@@ -471,8 +503,11 @@ pub fn make(app_dir: &Path, wav: Option<&Path>, demo: Demo) -> String {
         }
         for v in &mut voices {
             b.multi.channels[CH_VOICE].program = v.clone();
-            let p = power(&b.render([None; 5], None, &[60, 67, 63, 72], 4));
-            v.fx.amp_gain_db = (v.fx.amp_gain_db + demo.voices_loud - 10.0 * p.max(1e-9).log10()).clamp(-24.0, 12.0);
+            let x = b.render([None; 5], None, &[60, 67, 63, 72], 4);
+            // a pluck is quiet on the average: there the peak decides, or it would jump out
+            let peak = db(x.iter().fold(0.0f32, |m, s| m.max(s.abs())));
+            let need = (demo.voices_loud - 10.0 * power(&x).max(1e-9).log10()).min(demo.voices_loud + 11.0 - peak);
+            v.fx.amp_gain_db = (v.fx.amp_gain_db + need).clamp(-24.0, 12.0);
         }
     }
     let first = voices[0].clone();

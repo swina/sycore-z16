@@ -32,12 +32,16 @@ fn u32_at(b: &[u8], o: usize) -> u32 {
 impl ZipArchive {
     pub fn open(path: &Path) -> Result<Self, String> {
         let data = fs::read(path).map_err(|e| format!("Failed to read '{}': {}", path.display(), e))?;
+        Self::from_bytes(data).map_err(|e| format!("'{}': {e}", path.display()))
+    }
+
+    pub fn from_bytes(data: Vec<u8>) -> Result<Self, String> {
         // End Of Central Directory: last 22 bytes + up to 64 KB of comment
         let min = data.len().saturating_sub(22 + 65_535);
         let eocd = (min..data.len().saturating_sub(21))
             .rev()
             .find(|&i| data[i..i + 4] == [0x50, 0x4B, 0x05, 0x06])
-            .ok_or_else(|| format!("'{}' is not a zip archive", path.display()))?;
+            .ok_or("not a zip archive")?;
         let count = u16_at(&data, eocd + 10) as usize;
         let cd_offset = u32_at(&data, eocd + 16) as usize;
         if count == 0xFFFF || cd_offset == 0xFFFF_FFFF {

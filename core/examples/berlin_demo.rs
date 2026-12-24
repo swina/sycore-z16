@@ -1,7 +1,6 @@
 //! Composes the demo performance (Berlin School), saves it and measures it.
 //!   cargo run --release --example berlin_demo -- <app folder> [folder for the WAV files]
-//! With `--pack <performance.json>` it makes `packs/Berlin_Night_Train.json`, the demo of a new
-//! installation (`factory.rs`), out of a saved performance: the one saved here, or refined in the app.
+//! `more_demos.rs --pack` puts it in the installation.
 //! Everything is written here: original notes, sounds made of oscillators and the synthesized drum kit.
 
 mod common;
