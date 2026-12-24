@@ -2524,6 +2524,7 @@ pub fn run() {
 
             // Restore the 16 channels as they were at the last close, then keep the
             // session file up to date (every 5 s when something changed, and on exit).
+            let new_demo = factory::install_demo(&default_data_dir);
             let session_path = default_data_dir.join(LAST_SESSION_FILE);
             if session_path.is_file() {
                 match lock_unpoisoned(&bank).load_multi_setup(&session_path) {
@@ -2532,6 +2533,11 @@ pub fn run() {
                 }
             } else {
                 factory::load_default_kit(&audio, &default_data_dir);
+                if new_demo {
+                    if let Err(e) = factory::load_demo(&audio, &default_data_dir, &lock_unpoisoned(&bank)) {
+                        eprintln!("Demo performance not loaded: {e}");
+                    }
+                }
             }
             let audio_save = Arc::clone(&audio);
             let session_dir = default_data_dir.clone();

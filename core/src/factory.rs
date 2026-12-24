@@ -1,15 +1,21 @@
 //! What a new installation starts with: the factory pack as a bank, and the Z16 Synth Kit on the
-//! drum part, so the Drum Machine sounds at once. Nothing here is a recording: the presets are pure
+//! drum part, so the Drum Machine sounds at once, and a demo performance. Nothing here is a recording: the presets are pure
 //! synthesis and the kit is rendered by `drum_kit`.
 
 use crate::audio_engine::EngineCore;
 use crate::bank_manager::BankManager;
 use crate::drum_kit;
 use crate::drum_machine::{DM_DEFAULT_PART, DM_TRACK_NOTES};
+use crate::performance_store::{self, PerformanceFile};
 use crate::session;
+use crate::shared_file::write_atomic;
 use std::path::Path;
 
 const PACK: &[u8] = include_bytes!("../../packs/Z-16_Factory_2026.z16");
+
+/// The demo performance, written by `examples/berlin_demo.rs --pack`
+const DEMO: &str = include_str!("../../packs/Berlin_Night_Train.json");
+pub const DEMO_NAME: &str = "Berlin Night Train";
 
 /// The banks of the app whose folder is `app_dir`. The first time (no `banks` folder yet) the
 /// factory pack is installed and selected; a user who deletes it later doesn't get it back.
@@ -47,9 +53,70 @@ pub fn load_default_kit(core: &EngineCore, app_dir: &Path) {
     }
 }
 
+/// Puts the demo among the saved performances, the first time (no `performances` folder yet): true
+/// if it did. Like the factory pack, once deleted it doesn't come back.
+pub fn install_demo(app_dir: &Path) -> bool {
+    let _ = std::fs::create_dir_all(app_dir);
+    if std::fs::create_dir(performance_store::dir(app_dir)).is_err() {
+        return false;
+    }
+    write_demo(app_dir).inspect_err(|e| eprintln!("Demo performance not installed: {e}")).is_ok()
+}
+
+fn write_demo(app_dir: &Path) -> Result<(), String> {
+    drum_kit::build_synth_kit(&drum_kit::synth_kit_dir(app_dir), &DM_TRACK_NOTES)?;
+    let PerformanceFile { mut multi, split, drum, .. } = serde_json::from_str(DEMO).map_err(|e| e.to_string())?;
+    for z in multi.channels.iter_mut().flat_map(|c| &mut c.program.zones) {
+        // in the pack the kit's paths start from the app's folder
+        z.sample_path = z.sample_path.split('/').fold(app_dir.to_path_buf(), |p, x| p.join(x)).to_string_lossy().into_owned();
+    }
+    performance_store::save(app_dir, DEMO_NAME, multi, split, drum)
+}
+
+/// Starts the app with the demo on, stopped: only for an installation without a session.
+/// The plugin doesn't: its sequences would play along with the DAW's project.
+pub fn load_demo(core: &EngineCore, app_dir: &Path, bank: &BankManager) -> Result<(), String> {
+    let file = performance_store::load(app_dir, DEMO_NAME, bank)?;
+    // the app reads the Drum Machine from its file, now and at the next start
+    let drum = app_dir.join(session::DRUM_FILE);
+    if !drum.exists() {
+        let json = serde_json::to_string(&file.drum).map_err(|e| e.to_string())?;
+        write_atomic(&drum, json).map_err(|e| e.to_string())?;
+    }
+    session::load_performance_multi(core, DEMO_NAME, file.multi);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_demo_is_installed_once_and_plays_on_any_computer() {
+        let dir = std::env::temp_dir().join("sycore_demo_test");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!DEMO.contains(":\\\\") && !DEMO.contains("Users"), "a path of the author's computer");
+        assert!(install_demo(&dir));
+        let bank = open_banks(&dir);
+        let file = performance_store::load(&dir, DEMO_NAME, &bank).unwrap();
+        let kit = &file.multi.channels[DM_DEFAULT_PART as usize].program;
+        assert!(!kit.zones.is_empty() && kit.zones.iter().all(|z| z.sample.is_some()), "the kit is silent");
+        for c in &file.multi.channels {
+            assert!(c.program.zones.iter().all(|z| Path::new(&z.sample_path).starts_with(&dir)));
+        }
+
+        let core = EngineCore::new(bank.build_initial_channels(), true);
+        load_demo(&core, &dir, &bank).unwrap();
+        let now = session::current_setup(&core, "now");
+        let perf = now.performance.expect("no performance");
+        assert_eq!((perf.name.as_str(), perf.enabled, now.bpm), (DEMO_NAME, true, file.multi.bpm));
+        assert!(dir.join(session::DRUM_FILE).is_file());
+
+        performance_store::delete(&dir, DEMO_NAME).unwrap();
+        assert!(!install_demo(&dir), "a deleted demo came back");
+        assert!(performance_store::list(&dir).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn the_pack_is_installed_once_and_has_no_samples() {

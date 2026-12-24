@@ -259,6 +259,7 @@ impl HostInstance {
             worker,
         };
         factory::load_default_kit(&inst.core, app_dir);
+        factory::install_demo(app_dir);
         // the starter pattern must not play by itself as soon as the DAW does
         inst.set_drum(DrumConfig { follow_transport: false, ..DrumConfig::default() });
         inst

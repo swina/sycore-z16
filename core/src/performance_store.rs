@@ -20,7 +20,7 @@ pub struct PerformanceFile {
     pub drum: DrumConfig,
 }
 
-fn dir(app_dir: &Path) -> PathBuf {
+pub(crate) fn dir(app_dir: &Path) -> PathBuf {
     app_dir.join("performances")
 }
 
