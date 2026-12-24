@@ -2,6 +2,19 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-25 · launchkey — Twelve more demo performances
+
+- Berlin School: **Radio Telescope**, **Autumn Motorway**, **Crystal Observatory**, **Phase Garden**. Drum & bass:
+  **Glass Elevator**, **Iron Swarm**, **Jungle Paper**, **Midnight Ferry**. EDM: **Neon Parade**, **Afterglow Avenue**.
+  Ambient: **Snow on Antennas**, **Deep Greenhouse**. Nineteen in all at the first start.
+- They are in one file, `packs/Demo_Performances.zip` (176 KB in place of 1.8 MB for seven). `core/examples/more_demos.rs`.
+- In the demos plucks and bells of the played part no longer jump out: their level follows the peak.
+
+## 2026-12-25 · launchkey — Launchkey MK4: encoders and display
+
+- The eight encoders move the selected part (*Plugin*), or the pan (*Mixer*) or reverb (*Sends*) of the eight pads,
+  from where the sound is; *Custom* modes are left alone. The display has names and values.
+
 ## 2026-12-24 · launchkey — What a performance is, in the list
 
 - *SAVE / LOAD…*: category, tempo, key and scale, and a description for each performance, written when saving; find and
@@ -64,7 +77,7 @@ Every change, newest first, with date and branch.
 - **Berlin Night Train**, in the style of the Berlin School: chords, bass, arpeggio (six sequences each), eight
   drum patterns and a lead for the keyboard. Original notes, no samples but the synthesized kit.
 - The app starts with it the first time; who has a session already, and the plugin, find it in
-  *SAVE / LOAD…*. Deleted, it doesn't come back. `core/src/factory.rs`, `packs/Berlin_Night_Train.json`.
+  *SAVE / LOAD…*. Deleted, it doesn't come back. `core/src/factory.rs`.
 - `core/examples/berlin_demo.rs` composes and measures it, and with `--pack` makes the file in `packs/` from a
   performance saved in the app.
 

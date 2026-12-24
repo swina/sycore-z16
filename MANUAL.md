@@ -758,7 +758,9 @@ In the app (not in the plugin) the 16 pads of a Novation Launchkey MK4 are those
 - **Play** starts and stops the general transport, **Stop** stops it, **Track ◂ ▸** select the pad before or after.
 - **Buttons under the faders**: stages 1–8, and the ninth is STORE (it blinks red until you choose the stage). Dark violet = stored, bright = the pads are like that.
 - **Faders** (49 and 61): volumes of pads 1–8, the ninth is the master. A fader moves the volume only after reaching it, so the sound never jumps.
-- Knobs, keys and wheels work as always, with the controls already learned. With *Shift* + a pad the keyboard goes to its other pad modes, and back with *DAW*.
+- **Encoders**, no MIDI Learn: in *Plugin* mode they are the selected part, first its three encoders of the page, then the most useful of cutoff, resonance, reverb, delay, release, attack, drive, morph and pan. In *Mixer* they are the pan of pads 1–8, in *Sends* their reverb. Change part and they are already where the sound is. In the *Custom* modes they send their CCs as always.
+- **Display**: the performance, the selected part and its sequence or pattern; while an encoder or a fader moves, its name and value.
+- Keys and wheels work as always, with the controls already learned. With *Shift* + a pad the keyboard goes to its other pad modes, and back with *DAW*.
 - With PERFORMANCE off, or when the app closes, the keyboard has its own pads again.
 
 The switch is in **MIDI > MIDI SETTINGS**, and shows whether the keyboard is **IN USE**. Turn it OFF to leave the pads to another program, such as a DAW open at the same time; **USED BY ANOTHER PROGRAM** means that it got there first.
@@ -774,7 +776,7 @@ Saves the performance with a name, and loads it back: the 16 parts with their so
 
 **Still Water Hours** is a second demo, slow and suspended (56 BPM, D): clouds of chords, a drone, a distant piano, glass bells and hardly any drums. The loops have different lengths, so they never line up the same way twice. The quickest way in is a **stage**: press **PLAY** and then STAGE 1, and go on to 8 taking your time. The part to play is on pad 6, with six sounds on pads 9–16.
 
-Five more, one per style, made the same way: chords, bass, a line, an extra, drums and the part to play on pads 1–6, eight **stages** that go from the first bars to the full arrangement and out again.
+The others are made the same way: chords, bass, a line, an extra, drums and the part to play on pads 1–6, eight **stages** that go from the first bars to the full arrangement and out again.
 
 | Performance | Style | |
 |---|---|---|
@@ -783,6 +785,18 @@ Five more, one per style, made the same way: chords, bass, a line, an extra, dru
 | **Rust Cathedral** | Industrial | 118 BPM, E phrygian |
 | **Skyline Lift** | EDM | 128 BPM, A minor |
 | **Soft Circuits** | Electronic | 112 BPM, C♯ minor |
+| **Radio Telescope** | Berlin School | 100 BPM, D minor |
+| **Autumn Motorway** | Berlin School | 124 BPM, A minor |
+| **Crystal Observatory** | Berlin School | 92 BPM, F♯ dorian, all in triplets |
+| **Phase Garden** | Berlin School | 116 BPM, E minor, loops of 5, 7, 9 and 11 steps |
+| **Glass Elevator** | Drum & Bass | 172 BPM, A minor, liquid |
+| **Iron Swarm** | Drum & Bass | 176 BPM, E minor, hard |
+| **Jungle Paper** | Drum & Bass | 166 BPM, G minor, chopped breaks |
+| **Midnight Ferry** | Drum & Bass | 170 BPM, C minor, half-time |
+| **Neon Parade** | EDM | 126 BPM, F minor |
+| **Afterglow Avenue** | EDM | 122 BPM, D minor |
+| **Snow on Antennas** | Ambient | 60 BPM, E major |
+| **Deep Greenhouse** | Ambient | 66 BPM, G dorian |
 
 The performance in use is also kept with the session, in the Multi-Setups and in the DAW project. In the plugin the DAW's PLAY starts it too, and bars are counted from where it starts: begin on a bar.
 
