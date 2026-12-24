@@ -702,6 +702,24 @@ impl BankManager {
         })
     }
 
+    /// Adds presets to the active bank. Those whose name is there already are left out: (added, left out).
+    pub fn add_new_presets(&mut self, programs: Vec<ChannelProgram>) -> Result<(Vec<String>, Vec<String>), String> {
+        let mut bank = self.read_bank_by_id(&self.active_bank_id)?;
+        let (mut added, mut there) = (Vec::new(), Vec::new());
+        for p in programs {
+            if bank.presets.iter().any(|x| x.name.eq_ignore_ascii_case(&p.name)) {
+                there.push(p.name);
+            } else {
+                added.push(p.name.clone());
+                bank.presets.push(p);
+            }
+        }
+        if !added.is_empty() {
+            self.write_bank(&bank)?;
+        }
+        Ok((added, there))
+    }
+
     pub fn remove_preset_from_bank(
         &mut self,
         bank_id: &str,

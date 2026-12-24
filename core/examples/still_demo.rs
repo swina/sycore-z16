@@ -283,6 +283,7 @@ fn compose(app_dir: &Path, inst: &HostInstance) -> (MultiSetup, DrumConfig) {
     let voice = Some(PerfPad { part: VOICE as u8, on: true, slot: Some(0), seqs: Vec::new(), presets, params: [Cutoff, Reverb, Delay] });
     m.performance = Some(PerfConfig {
         name: NAME.into(),
+        info: info("Ambient", "D", "Major", "Slow and suspended: loops of different lengths that never meet the same way twice."),
         enabled: true,
         quant: PerfQuant::Bar,
         pads: vec![

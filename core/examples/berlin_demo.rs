@@ -221,6 +221,7 @@ fn compose(app_dir: &Path, base: MultiSetup) -> (MultiSetup, DrumConfig) {
     let pad = |part: usize, seqs: Vec<PerfSeq>, params| Some(PerfPad { part: part as u8, on: true, slot: (!seqs.is_empty()).then_some(0), seqs: seqs.into_iter().map(Some).collect(), presets: Vec::new(), params });
     m.performance = Some(PerfConfig {
         name: NAME.into(),
+        info: info("Berlin School", "C", "Minor", "A night journey: rolling bass, glittering arpeggios, wide strings. For improvising over it."),
         enabled: true,
         quant: PerfQuant::Bar,
         pads: vec![

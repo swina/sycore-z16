@@ -5,7 +5,7 @@
 use crate::bank_manager::{BankManager, MultiSetup};
 use crate::drum_machine::DrumConfig;
 use crate::keyboard_split::KeyboardSplit;
-use crate::performance::{PerfConfig, PerfSeq};
+use crate::performance::{PerfConfig, PerfInfo, PerfSeq};
 use crate::shared_file::write_atomic;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -55,6 +55,41 @@ pub fn save(app_dir: &Path, name: &str, multi: MultiSetup, split: KeyboardSplit,
     let file = PerformanceFile { version: VERSION, multi, split, drum };
     let json = serde_json::to_string(&file).map_err(|e| e.to_string())?;
     write_atomic(&path, json).map_err(|e| format!("Failed to save the performance: {e}"))
+}
+
+/// A row of the list.
+#[derive(Debug, Clone, Serialize)]
+pub struct Summary {
+    pub name: String,
+    /// `None`: the file can't be read
+    pub bpm: Option<f32>,
+    #[serde(flatten)]
+    pub info: PerfInfo,
+}
+
+pub fn summaries(app_dir: &Path) -> Vec<Summary> {
+    #[derive(Deserialize)]
+    struct File {
+        multi: Multi,
+    }
+    #[derive(Deserialize)]
+    struct Multi {
+        bpm: f32,
+        performance: Option<Perf>,
+    }
+    #[derive(Deserialize)]
+    struct Perf {
+        #[serde(default)]
+        info: PerfInfo,
+    }
+    list(app_dir)
+        .into_iter()
+        .map(|name| {
+            let text = path(app_dir, &name).ok().and_then(|p| std::fs::read_to_string(p).ok());
+            let multi = text.and_then(|t| serde_json::from_str::<File>(&t).ok()).map(|f| f.multi);
+            Summary { name, bpm: multi.as_ref().map(|m| m.bpm), info: multi.and_then(|m| m.performance).map(|p| p.info).unwrap_or_default() }
+        })
+        .collect()
 }
 
 /// A sequence on a pad of a saved performance.

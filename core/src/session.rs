@@ -305,6 +305,44 @@ pub fn used_presets(audio: &EngineCore, cfg: &PerfConfig) -> Vec<crate::bank_man
     lock_unpoisoned(&audio.perf_presets).iter().filter(|p| used.contains(&p.id)).cloned().collect()
 }
 
+/// Result of [`performance_sounds_to_bank`].
+#[derive(Debug, Clone, Serialize)]
+pub struct SoundsSaved {
+    pub added: Vec<String>,
+    /// The bank has a preset with this name
+    pub there: Vec<String>,
+}
+
+/// Saves the sounds of the performance as presets of the active bank: those of the parts on the pads,
+/// as they are now, and the presets of the played part. Not the drum kit. Only the sounds: with a
+/// sequence in it, a preset would put it on the part where it is loaded.
+pub fn performance_sounds_to_bank(audio: &EngineCore, bank: &Mutex<BankManager>) -> Result<SoundsSaved, String> {
+    let cfg = audio.performance();
+    let presets = used_presets(audio, &cfg);
+    let mut sounds: Vec<ChannelProgram> = Vec::new();
+    {
+        let chs = lock_unpoisoned(&audio.shadow_channels);
+        for pad in cfg.pads.iter().flatten().filter(|p| p.part != crate::performance::PERF_DRUMS) {
+            let ids: Vec<u32> = pad.presets.iter().flatten().map(|p| p.id).collect();
+            sounds.push(chs[pad.part as usize].program.clone());
+            sounds.extend(presets.iter().filter(|p| ids.contains(&p.id)).map(|p| p.program.clone()));
+        }
+    }
+    let mut names: Vec<String> = Vec::new();
+    sounds.retain_mut(|p| {
+        let name = p.name.to_lowercase();
+        let new = !names.contains(&name);
+        names.push(name);
+        (p.sequence, p.seq_armed, p.seq_inherited) = (Default::default(), false, false);
+        new
+    });
+    if sounds.is_empty() {
+        return Err("No part on the pads".into());
+    }
+    let (added, there) = lock_unpoisoned(bank).add_new_presets(sounds)?;
+    Ok(SoundsSaved { added, there })
+}
+
 /// Puts a preset of the active bank on pad 9-16 of a part (`None`: the sound it has now).
 pub fn perf_assign_preset(audio: &EngineCore, bank: &Mutex<BankManager>, pad: usize, slot: usize, preset: Option<usize>) -> Result<(), String> {
     use crate::performance::{PerfPreset, PERF_DRUMS, PERF_SLOTS};
@@ -575,8 +613,15 @@ pub fn cue_drums(audio: &EngineCore, cfg: &DrumConfig) {
     audio.send(AudioCommand::DrumTransport { play: false, selected: cfg.active });
 }
 
-pub fn name_performance(audio: &EngineCore, name: &str) {
-    audio.edit_performance(|p| p.name = name.to_string());
+/// The name a performance is saved with, and what the list will say of it (`None`: as it was).
+pub fn name_performance(audio: &EngineCore, name: &str, info: Option<crate::performance::PerfInfo>) {
+    audio.edit_performance(|p| {
+        p.name = name.to_string();
+        if let Some(info) = info {
+            p.info = info;
+        }
+        *p = std::mem::take(p).sanitize();
+    });
 }
 
 /// Before a saved performance is put on: everything stops.

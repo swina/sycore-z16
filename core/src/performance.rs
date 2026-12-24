@@ -163,12 +163,32 @@ impl PerfPad {
     }
 }
 
+/// What the list of the performances says of one, written by the user.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PerfInfo {
+    pub category: String,
+    pub key: String,
+    pub scale: String,
+    pub description: String,
+}
+
+impl PerfInfo {
+    fn sanitize(&mut self) {
+        for (text, max) in [(&mut self.category, 30), (&mut self.key, 4), (&mut self.scale, 30), (&mut self.description, 200)] {
+            *text = text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(max).collect();
+        }
+    }
+}
+
 /// Saved in the session, in Multi-Setups and in the DAW project.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PerfConfig {
     /// Name it was saved with or loaded from
     #[serde(default)]
     pub name: String,
+    #[serde(default)]
+    pub info: PerfInfo,
     #[serde(default)]
     pub enabled: bool,
     #[serde(default)]
@@ -192,13 +212,14 @@ fn full() -> f32 {
 
 impl Default for PerfConfig {
     fn default() -> Self {
-        Self { name: String::new(), enabled: false, quant: PerfQuant::default(), selected: 0, drum_density: full(), pads: vec![None; PERF_PADS], stages: vec![None; PERF_STAGES] }
+        Self { name: String::new(), info: PerfInfo::default(), enabled: false, quant: PerfQuant::default(), selected: 0, drum_density: full(), pads: vec![None; PERF_PADS], stages: vec![None; PERF_STAGES] }
     }
 }
 
 impl PerfConfig {
     pub fn sanitize(mut self) -> Self {
         let mut seen = 0u32;
+        self.info.sanitize();
         self.pads.resize(PERF_PADS, None);
         self.stages.resize(PERF_STAGES, None);
         for s in self.stages.iter_mut().flatten() {

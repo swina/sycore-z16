@@ -416,16 +416,17 @@ fn run(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> Result<Opt
         "sf2_import_files" => import_sf2(inst, ui, arg(a, "paths")?, arg(a, "singleBank")?)?,
 
         // ---- drum machine files
-        "performances_list" => ok(performance_store::list(&inst.app_dir))?,
+        "performances_list" => ok(performance_store::summaries(&inst.app_dir))?,
         "performance_sequences" => ok(performance_store::sequences(&inst.app_dir))?,
         "performance_save" => {
             let name = performance_store::clean_name(&arg::<String>(a, "name")?)?;
-            core.edit_performance(|p| p.name = name.clone());
+            session::name_performance(core, &name, arg(a, "info")?);
             let split = session::live_split(core, *lock_unpoisoned(&inst.split));
             let drum = lock_unpoisoned(&inst.drum).clone();
             performance_store::save(&inst.app_dir, &name, session::current_setup(core, &name), split, drum)?;
             ok(name)?
         }
+        "performance_sounds_to_bank" => ok(session::performance_sounds_to_bank(core, &inst.bank)?)?,
         "performance_load" => {
             let name: String = arg(a, "name")?;
             let file = performance_store::load(&inst.app_dir, &name, &bank())?;

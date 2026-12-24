@@ -176,6 +176,10 @@ pub fn measure(x: &[f32]) -> (f32, f32, f32, f32) {
     (db(peak), db(rms), 100.0 * el / e, 100.0 * eh / e)
 }
 
+pub fn info(category: &str, key: &str, scale: &str, description: &str) -> PerfInfo {
+    PerfInfo { category: category.into(), key: key.into(), scale: scale.into(), description: description.into() }
+}
+
 /// The performance without anything of this computer: the kit's samples have a path from the app's
 /// folder, and any other sample is refused.
 pub fn pack(saved: &Path) {
@@ -236,7 +240,7 @@ use z16_core::bank_manager::PerfPresetSound;
 use z16_core::drum_machine::DM_TRACK_NOTES;
 use z16_core::modulation_matrix::SeqPRoute;
 use z16_core::perf_controls::{self, PerfParam};
-use z16_core::performance::{PerfConfig, PerfPad, PerfPreset, PerfQuant, PerfStage, StagePad, PERF_DRUMS};
+use z16_core::performance::{PerfConfig, PerfInfo, PerfPad, PerfPreset, PerfQuant, PerfStage, StagePad, PERF_DRUMS};
 use z16_core::sequencer::SeqTriggerMode;
 use z16_core::voice_engine::SynthWaveform;
 use z16_core::zplane_filter::FilterModel;
@@ -256,6 +260,7 @@ pub type Hour = ([Option<u8>; 5], u8, f32);
 
 pub struct Demo {
     pub name: &'static str,
+    pub description: &'static str,
     pub style: &'static str,
     pub key: &'static str,
     pub scale: &'static str,
@@ -441,7 +446,7 @@ pub fn make(app_dir: &Path, wav: Option<&Path>, demo: Demo) -> String {
     pads.push(Some(PerfPad { part: PERF_DRUMS, on: true, slot: None, seqs: Vec::new(), presets: Vec::new(), params: [Cutoff, Reverb, Density] }));
     let presets = demo.voices.iter().enumerate().map(|(i, p)| Some(PerfPreset { id: i as u32 + 1, name: p.name.clone(), category: p.category.clone() })).collect();
     pads.push(Some(PerfPad { part: CH_VOICE as u8, on: true, slot: Some(0), seqs: Vec::new(), presets, params: [Cutoff, Reverb, Delay] }));
-    m.performance = Some(PerfConfig { name: demo.name.into(), enabled: true, quant: demo.quant, pads, ..PerfConfig::default() }.sanitize());
+    m.performance = Some(PerfConfig { name: demo.name.into(), info: info(demo.style, demo.key, demo.scale, demo.description), enabled: true, quant: demo.quant, pads, ..PerfConfig::default() }.sanitize());
     let mut drums = demo.drums;
     (drums.style, drums.preset_name) = (demo.style.into(), demo.name.into());
     let mut b = Bench { inst: &inst, multi: m, drum: drums };

@@ -904,6 +904,16 @@ mod tests {
         rig.frames(500);
         press(&mut rig, SLOT_1 + 3);
         assert_eq!(now().0, lock_unpoisoned(&bank).load_preset_by_index(6).unwrap().name);
+
+        // its sounds in the bank: only the new names, and without sequences
+        lock_unpoisoned(&core.shadow_channels)[0].program.name = "Made Here".into();
+        let before = lock_unpoisoned(&bank).list_presets().len();
+        let saved = session::performance_sounds_to_bank(&core, &bank).unwrap();
+        assert_eq!((saved.added, saved.there), (vec!["Made Here".to_string(), "First".into()], vec![now().0]));
+        assert_eq!(lock_unpoisoned(&bank).list_presets().len(), before + 2);
+        let made = lock_unpoisoned(&bank).load_preset_by_index(before).unwrap();
+        assert!(made.name == "Made Here" && made.sequence.steps.iter().all(|s| !s.active) && !made.seq_armed);
+        assert!(session::performance_sounds_to_bank(&core, &bank).unwrap().added.is_empty());
         drop(rig);
         let _ = std::fs::remove_dir_all(&dir);
     }

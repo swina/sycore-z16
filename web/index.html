@@ -501,7 +501,7 @@ html, body {
 .pf-learning { outline: 2px dashed #ff6f9f; outline-offset: 2px; }
 .pf-midi { font-size: 9px; font-weight: 700; opacity: 0.75; }
 /* under the pads, one column each: three encoders and the volume; on the left the filter and the master */
-.pf-live { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; flex: 1 0 auto; min-height: 300px; }
+.pf-live { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; flex: 1 0 auto; min-height: 280px; }
 .pf-live-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .pf-live-side canvas { width: 100%; height: 78px; background: #030507; border: 1px solid #222c38; border-radius: 3px; display: block; }
 .pf-strips { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; }
@@ -535,6 +535,23 @@ html, body {
 .pf-pattern .pf-prow { display: grid; grid-template-columns: 92px repeat(16, minmax(0, 1fr)); gap: 3px; align-items: center; margin-top: 3px; font-family: var(--font-mono); font-size: 11px; color: var(--text-1); }
 .pf-pattern .dm-step { height: 19px; }
 .pf-pattern .now { box-shadow: inset 0 0 0 1px #fff; }
+.pf-save { display: grid; grid-template-columns: minmax(0, 1fr) 170px 74px 150px 74px; gap: 10px; }
+.pf-save label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-family: var(--font-mono); font-size: 11px; color: var(--text-1); }
+.pf-save .line { grid-column: 1 / -1; }
+.pf-save input, .pf-save select { width: 100%; min-width: 0; font-size: 13px; padding: 7px 8px; }
+.pf-save output { padding: 7px 0; font-size: 14px; color: var(--amber-bright); }
+.pf-save-go { display: flex; align-items: center; gap: 8px; }
+.pf-save-go span { flex: 1; font-size: 12px; line-height: 1.4; color: var(--text-1); }
+.pf-save-go .hw-btn { min-height: 34px; padding: 6px 14px; }
+.pf-file-table { border: 1px solid #222c38; border-radius: 3px; background: #05070a; }
+.pf-file-list { height: 330px; max-height: 42vh; overflow-y: scroll; }
+.pf-file-row { display: grid; grid-template-columns: minmax(0, 1fr) 130px 48px 120px 150px; gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #18202a; font-family: var(--font-mono); font-size: 12px; color: var(--text-1); }
+.pf-file-row b { display: block; font-size: 14px; font-weight: 400; color: var(--text-0); overflow-wrap: anywhere; }
+.pf-file-row.now b { color: var(--amber-bright); }
+.pf-file-row small { display: block; margin-top: 3px; font-family: var(--font-ui, inherit); font-size: 12px; line-height: 1.4; }
+.pf-file-row.head { padding-right: 24px; background: #0f151d; font-size: 11px; }
+.pf-file-row > span:last-child { display: flex; gap: 6px; justify-content: flex-end; }
+.pf-legend:empty { display: none; }
 .pf-legend { font-family: var(--font-mono); font-size: 11px; line-height: 1.6; color: var(--text-1); }
 .pf-menu { position: fixed; z-index: 950; min-width: 190px; padding: 5px; background: #12171e; border: 1px solid #3d4858; border-radius: 5px; box-shadow: 0 10px 30px rgba(0,0,0,0.8); font-family: var(--font-mono); font-size: 12px; }
 .pf-menu div { padding: 5px 9px; color: var(--text-1); }
@@ -4276,15 +4293,30 @@ select:focus, input:focus { border-color: var(--amber); }
 
 <!-- MODAL: PERFORMANCES saved -->
 <div id="modal-pf-files" class="modal-backdrop">
-  <div class="modal-card" style="width:560px;" role="dialog" aria-modal="true" aria-label="Performances">
+  <div class="modal-card" style="width:1000px;max-width:96vw;" role="dialog" aria-modal="true" aria-label="Performances">
     <div class="modal-head"><span class="modal-title">PERFORMANCES</span><button id="pf-files-close" class="hw-btn" style="padding:6px 14px;">CLOSE</button></div>
     <div class="modal-body">
-      <div style="display:flex;gap:6px;">
-        <input id="pf-file-name" type="text" placeholder="Name of the performance" maxlength="60" autocomplete="off" aria-label="Name" style="flex:1;font-size:13px;" />
-        <button id="pf-file-save" class="hw-btn phosphor">SAVE</button>
+      <div class="pf-save">
+        <label class="wide">NAME<input id="pf-file-name" type="text" maxlength="60" autocomplete="off" /></label>
+        <label>CATEGORY<input id="pf-file-category" type="text" maxlength="30" list="pf-file-categories" autocomplete="off" /><datalist id="pf-file-categories"></datalist></label>
+        <label>KEY<select id="pf-file-key"></select></label>
+        <label>SCALE<select id="pf-file-scale"></select></label>
+        <label>TEMPO<output id="pf-file-bpm"></output></label>
+        <label class="line">DESCRIPTION<input id="pf-file-description" type="text" maxlength="200" autocomplete="off" placeholder="Its character, how to play it…" /></label>
+        <div class="line pf-save-go">
+          <span>Saves parts and sounds, pads, stages, drums, split and tempo.</span>
+          <button id="pf-file-sounds" class="hw-btn">SAVE SOUNDS IN THE BANK</button>
+          <button id="pf-file-save" class="hw-btn phosphor">SAVE</button>
+        </div>
       </div>
-      <div style="font-size:12px;line-height:1.45;color:var(--text-1);">Saves the 16 parts with their sounds and mix, the pads with their sequences, drums, split and tempo. LOAD puts it all in place of what is here now.</div>
-      <div id="pf-file-list" class="modal-list" style="max-height:340px;"></div>
+      <div style="display:flex;gap:10px;">
+        <input id="pf-file-find" type="text" placeholder="Find…" autocomplete="off" aria-label="Find a performance" style="flex:1;min-width:0;font-size:13px;padding:7px 9px;" />
+        <select id="pf-file-only" aria-label="Category" style="max-width:45%;font-size:13px;padding:7px 9px;"></select>
+      </div>
+      <div class="pf-file-table">
+        <div class="pf-file-row head"><span>NAME</span><span>CATEGORY</span><span>BPM</span><span>KEY</span><span></span></div>
+        <div id="pf-file-list" class="pf-file-list"></div>
+      </div>
     </div>
   </div>
 </div>
@@ -6503,11 +6535,8 @@ select:focus, input:focus { border-color: var(--amber); }
     bar.innerHTML = pad
       ? `<b>PAD ${pfCfg.selected + 1} · ${perfCode(pad.part)} · ${escapeHtml(perfName(pad.part))}</b><button type="button" class="hw-btn" data-pf-bar="change">CHANGE PART</button><button type="button" class="hw-btn danger" data-pf-bar="free">FREE THE PAD</button>`
       : `<b>PAD ${pfCfg.selected + 1} · FREE</b><button type="button" class="hw-btn phosphor" data-pf-bar="change">ASSIGN A PART</button>`;
-    document.getElementById('pf-legend').textContent = pfEdit
-      ? 'Touch a pad of the upper row to edit it, one of the lower row to choose its sequence. Right-click: MIDI Learn.'
-      : !pfCfg.pads.some(Boolean) ? 'EDIT assigns the parts to the pads.'
-        : !pfCfg.enabled ? 'PERFORMANCE is off (●): the pads only select.'
-          : 'Upper row: selects the part. Lower row: touch = in loop / off, two quick touches = a single time; for the part played from the keyboard (MIDI CH 1), its presets. Right-click: MIDI Learn.';
+    // only for who begins: the rest is in the tooltips and in the manual
+    document.getElementById('pf-legend').textContent = pfCfg.pads.some(Boolean) || pfEdit ? '' : 'EDIT assigns the parts to the pads.';
     updatePerf();
   }
 
@@ -7134,17 +7163,51 @@ select:focus, input:focus { border-color: var(--amber); }
     return false;
   }
 
+  let pfFiles = []; // the saved ones: { name, category, bpm, key, scale, description }
   async function perfOpenFiles() {
     pfAsk = null;
-    let names = [];
-    if (IS_TAURI) { try { names = await invoke('performances_list'); } catch (e) { showToast(String(e), true); } }
-    document.getElementById('pf-file-name').value = pfCfg.name || '';
-    document.getElementById('pf-file-save').textContent = 'SAVE';
-    document.getElementById('pf-file-list').innerHTML = names.map((n) => `<div class="modal-row"><span class="modal-row-left" style="font-size:13px;color:${n === pfCfg.name ? 'var(--amber-bright)' : 'var(--text-0)'};">${escapeHtml(n)}</span>
-        <span class="modal-row-actions"><button class="hw-btn phosphor" data-pf-load="${escapeHtml(n)}">LOAD</button><button class="hw-btn danger" data-pf-rm="${escapeHtml(n)}">DELETE</button></span></div>`).join('')
-      || '<div class="modal-row" style="justify-content:center;color:var(--text-1);">No performances saved yet</div>';
-    document.getElementById('modal-pf-files').classList.add('open');
-    document.getElementById('modal-pf-files').dataset.names = JSON.stringify(names);
+    pfFiles = [];
+    if (IS_TAURI) { try { pfFiles = await invoke('performances_list'); } catch (e) { showToast(String(e), true); } }
+    const el = (id) => document.getElementById(id);
+    const info = pfCfg.info || {};
+    const options = (list, cur, none) => `<option value="">${none}</option>${[...new Set([...list, ...(cur ? [cur] : [])])].map((x) => `<option${x === cur ? ' selected' : ''}>${escapeHtml(x)}</option>`).join('')}`;
+    el('pf-file-name').value = pfCfg.name || '';
+    el('pf-file-category').value = info.category || '';
+    el('pf-file-key').innerHTML = options(SEQ_NOTE_NAMES, info.key, '—');
+    el('pf-file-scale').innerHTML = options(Object.keys(SEQ_SCALES), info.scale, '—');
+    el('pf-file-description').value = info.description || '';
+    el('pf-file-bpm').textContent = `${Math.round(rackState?.bpm || 120)}`;
+    el('pf-file-save').textContent = 'SAVE';
+    const bank = (rackState?.banks || []).find((b) => b.id === rackState.active_bank_id)?.name || 'current bank';
+    el('pf-file-sounds').title = `Adds the sounds of the parts on the pads, and the presets of the played part, to the bank "${bank}". A name that is there already is left as it is`;
+    const cats = [...new Set(pfFiles.map((f) => f.category).filter(Boolean))].sort(byName);
+    el('pf-file-categories').innerHTML = cats.map((c) => `<option value="${escapeHtml(c)}"></option>`).join('');
+    const only = el('pf-file-only').value;
+    el('pf-file-only').innerHTML = `<option value="">All the categories</option>${cats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)} (${pfFiles.filter((f) => f.category === c).length})</option>`).join('')}`;
+    el('pf-file-only').value = cats.includes(only) ? only : '';
+    perfRenderFiles();
+    el('modal-pf-files').classList.add('open');
+  }
+
+  function perfRenderFiles() {
+    const find = document.getElementById('pf-file-find').value.trim().toLowerCase();
+    const only = document.getElementById('pf-file-only').value;
+    const rows = pfFiles.filter((f) => (!only || f.category === only) && (!find || [f.name, f.category, f.description, f.key, f.scale].join(' ').toLowerCase().includes(find)));
+    document.getElementById('pf-file-list').innerHTML = rows.map((f) => {
+      const n = escapeHtml(f.name);
+      return `<div class="pf-file-row${f.name === pfCfg.name ? ' now' : ''}"><div><b>${n}</b>${f.description ? `<small>${escapeHtml(f.description)}</small>` : ''}</div><span>${escapeHtml(f.category || '')}</span><span>${f.bpm ? Math.round(f.bpm) : ''}</span><span>${escapeHtml([f.key, f.scale].filter(Boolean).join(' '))}</span>
+        <span><button class="hw-btn phosphor" data-pf-load="${n}">LOAD</button><button class="hw-btn danger" data-pf-rm="${n}">DELETE</button></span></div>`;
+    }).join('') || `<div class="pf-file-row"><div>${pfFiles.length ? 'Nothing found' : 'No performances saved yet'}</div></div>`;
+  }
+
+  async function perfSoundsToBank() {
+    if (!IS_TAURI) { showToast('Presets are saved in the desktop build'); return; }
+    try {
+      const r = await invoke('performance_sounds_to_bank');
+      const there = r.there.length ? ` · already there: ${r.there.join(', ')}` : '';
+      showToast(r.added.length ? `In the bank: ${r.added.join(', ')}${there}` : `Nothing to add${there}`);
+      if (r.added.length) await perfReadParts();
+    } catch (e) { showToast(String(e), true); }
   }
 
   async function perfSaveFile() {
@@ -7152,10 +7215,12 @@ select:focus, input:focus { border-color: var(--amber); }
     const btn = document.getElementById('pf-file-save');
     const name = document.getElementById('pf-file-name').value.trim();
     if (!name) { showToast('Name the performance first', true); return; }
-    const taken = JSON.parse(document.getElementById('modal-pf-files').dataset.names || '[]').some((n) => n.toLowerCase() === name.toLowerCase());
+    const taken = pfFiles.some((f) => f.name.toLowerCase() === name.toLowerCase());
+    const of = (k) => document.getElementById(`pf-file-${k}`).value.trim();
+    const info = { category: of('category'), key: of('key'), scale: of('scale'), description: of('description') };
     if (taken && !perfAskTwice(btn, 'OVERWRITE?')) return;
     try {
-      const saved = await invoke('performance_save', { name });
+      const saved = await invoke('performance_save', { name, info });
       showToast(`Performance saved: ${saved}`);
       await perfLoad();
       perfOpenFiles();
@@ -7336,6 +7401,9 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('pf-files').addEventListener('click', perfOpenFiles);
     document.getElementById('pf-files-close').addEventListener('click', () => document.getElementById('modal-pf-files').classList.remove('open'));
     document.getElementById('pf-file-save').addEventListener('click', perfSaveFile);
+    document.getElementById('pf-file-sounds').addEventListener('click', perfSoundsToBank);
+    document.getElementById('pf-file-find').addEventListener('input', perfRenderFiles);
+    document.getElementById('pf-file-only').addEventListener('change', perfRenderFiles);
     document.getElementById('pf-file-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') perfSaveFile(); });
     document.getElementById('pf-file-name').addEventListener('input', () => { pfAsk = null; document.getElementById('pf-file-save').textContent = 'SAVE'; });
     document.getElementById('pf-file-list').addEventListener('click', async (e) => {

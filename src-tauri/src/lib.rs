@@ -3,7 +3,7 @@ mod daw_bridge;
 mod launchkey;
 mod midi_router;
 
-use z16_core::performance::PerfConfig;
+use z16_core::performance::{PerfConfig, PerfInfo};
 use z16_core::shared_file::SharedLists;
 use z16_core::{
     analyzer, bank_manager, drum_kit, drum_machine, e4b_importer, factory, keyboard_split, lock_unpoisoned,
@@ -202,8 +202,8 @@ fn perf_press(state: State<'_, AppState>, action: u8) {
 
 /// Saved performances (`performances/*.json`).
 #[tauri::command]
-fn performances_list(state: State<'_, AppState>) -> Vec<String> {
-    performance_store::list(&state.default_data_dir)
+async fn performances_list(state: State<'_, AppState>) -> Result<Vec<performance_store::Summary>, String> {
+    Ok(performance_store::summaries(&state.default_data_dir))
 }
 
 /// The sequences on the pads of every saved performance.
@@ -215,17 +215,28 @@ async fn performance_sequences(app: AppHandle) -> Result<Vec<performance_store::
 }
 
 #[tauri::command]
-async fn performance_save(app: AppHandle, name: String) -> Result<String, String> {
+async fn performance_save(app: AppHandle, name: String, info: Option<PerfInfo>) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let name = performance_store::clean_name(&name)?;
-        session::name_performance(&state.audio, &name);
+        session::name_performance(&state.audio, &name, info);
         let drum = lock_unpoisoned(&state.drum).clone();
         performance_store::save(&state.default_data_dir, &name, session::current_setup(&state.audio, &name), current_split(&state), drum)?;
         Ok(name)
     })
     .await
     .map_err(|e| format!("Performance save task failed: {}", e))?
+}
+
+/// The sounds of the performance as presets of the active bank.
+#[tauri::command]
+async fn performance_sounds_to_bank(app: AppHandle) -> Result<session::SoundsSaved, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        session::performance_sounds_to_bank(&state.audio, &state.bank)
+    })
+    .await
+    .map_err(|e| format!("Sounds save task failed: {}", e))?
 }
 
 /// Puts a saved performance on: parts, sounds, pads, Drum Machine, split and tempo.
@@ -2683,6 +2694,7 @@ pub fn run() {
             performances_list,
             performance_sequences,
             performance_save,
+            performance_sounds_to_bank,
             performance_load,
             performance_delete,
             drum_transport,

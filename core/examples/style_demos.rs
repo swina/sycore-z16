@@ -84,7 +84,7 @@ fn ambient() -> Demo {
         f(p);
     });
     Demo {
-        name: "Cloud Harbour", style: "Ambient", key: "Eb", scale: "Major", bpm: BPM, quant: PerfQuant::Bar,
+        name: "Cloud Harbour", description: "Warm mist with a slow heart: soft pulses, paper bells, an anchor below.", style: "Ambient", key: "D#", scale: "Major", bpm: BPM, quant: PerfQuant::Bar,
         parts: [
             Part { sound: pad, params: [Cutoff, Morph, Reverb], motion: 0.0, loud: -21.0, seqs: vec![
                 held("Harbour", Div1_2, &[("Eb3+Bb3+D4+G4", 4), ("C3+G3+Bb3+Eb4", 4), ("Ab2+Eb3+G3+C4", 4), ("Bb2+F3+C4+Eb4", 4)]),
@@ -205,7 +205,7 @@ fn drum_and_bass() -> Demo {
         f(p);
     });
     Demo {
-        name: "Concrete Rain", style: "Drum & Bass", key: "F", scale: "Minor", bpm: BPM, quant: PerfQuant::Bars2,
+        name: "Concrete Rain", description: "Rough bass and broken beats under wide, wet chords. Changes every 2 bars.", style: "Drum & Bass", key: "F", scale: "Minor", bpm: BPM, quant: PerfQuant::Bars2,
         parts: [
             Part { sound: pad, params: [Cutoff, Morph, Reverb], motion: 0.0, loud: -20.5, seqs: vec![
                 held("Overpass", Div1_1, &[("F3+Ab3+C4+G4", 2), ("Db3+Ab3+C4+F4", 2), ("Ab3+C4+Eb4+G4", 2), ("Eb3+Bb3+C4+G4", 2)]),
@@ -334,7 +334,7 @@ fn industrial() -> Demo {
         f(p);
     });
     Demo {
-        name: "Rust Cathedral", style: "Industrial", key: "E", scale: "Phrygian", bpm: BPM, quant: PerfQuant::Bar,
+        name: "Rust Cathedral", description: "Iron, steam and a machine that doesn't stop: distorted bass, metal, pressure.", style: "Industrial", key: "E", scale: "Phrygian", bpm: BPM, quant: PerfQuant::Bar,
         parts: [
             Part { sound: pad, params: [Cutoff, Morph, Drive], motion: 0.0, loud: -21.5, seqs: vec![
                 held("Nave", Div1_1, &[("E3+B3+E4", 2), ("F3+C4+E4", 2)]),
@@ -459,7 +459,7 @@ fn edm() -> Demo {
         f(p);
     });
     Demo {
-        name: "Skyline Lift", style: "EDM", key: "A", scale: "Minor", bpm: BPM, quant: PerfQuant::Bar,
+        name: "Skyline Lift", description: "Chords that breathe with the kick, a hook, the way up and the drop.", style: "EDM", key: "A", scale: "Minor", bpm: BPM, quant: PerfQuant::Bar,
         parts: [
             Part { sound: pad, params: [Cutoff, Resonance, Reverb], motion: 0.0, loud: -18.5, seqs: vec![
                 held("Lift", Div1_4, &[("F3+A3+C4+E4", 4), ("G3+B3+D4+E4", 4), ("A3+C4+E4+G4", 4), ("C4+E4+G4", 4)]),
@@ -580,7 +580,7 @@ fn electronic() -> Demo {
         f(p);
     });
     Demo {
-        name: "Soft Circuits", style: "Electronic", key: "Db", scale: "Minor", bpm: BPM, quant: PerfQuant::Bar,
+        name: "Soft Circuits", description: "Small circuits that talk to each other: rubber bass, clicks and warm chords.", style: "Electronic", key: "C#", scale: "Minor", bpm: BPM, quant: PerfQuant::Bar,
         parts: [
             Part { sound: pad, params: [Cutoff, Morph, Reverb], motion: 0.0, loud: -21.0, seqs: vec![
                 held("Boards", Div1_4, &[("E3+Ab3+B3+Eb4", 4), ("Db3+Ab3+B3+E4", 4), ("A2+E3+Ab3+Db4", 4), ("B2+Gb3+A3+E4", 4)]),

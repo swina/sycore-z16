@@ -373,9 +373,17 @@ mod tests {
         perf["enabled"] = json!(true);
         perf["pads"][2] = json!({ "part": 9, "on": true });
         call(&a, "perf_set", json!({ "config": perf })).unwrap();
-        assert_eq!(call(&a, "performance_save", json!({ "name": " Live: one? " })).unwrap(), "Live one");
+        assert_eq!(call(&a, "performance_save", json!({ "name": " Live: one? ", "info": { "category": " Test  jam ", "key": "D", "scale": "Dorian", "description": "x".repeat(300) } })).unwrap(), "Live one");
         assert!(call(&a, "performance_save", json!({ "name": "?" })).is_err());
-        assert_eq!(call(&b, "performances_list", json!({})).unwrap(), json!([crate::factory::DEMO_NAME, "Cloud Harbour", "Concrete Rain", "Live one", "Rust Cathedral", "Skyline Lift", "Soft Circuits", "Still Water Hours"]));
+        let rows = call(&b, "performances_list", json!({})).unwrap();
+        let one = rows.as_array().unwrap().iter().find(|r| r["name"] == "Live one").unwrap();
+        assert_eq!((&one["category"], &one["key"], &one["scale"], one["description"].as_str().unwrap().len()), (&json!("Test jam"), &json!("D"), &json!("Dorian"), 200));
+        assert!(rows.as_array().unwrap().iter().all(|r| r["bpm"].as_f64().unwrap() > 30.0 && r["category"] != "" && r["description"] != ""));
+        // saved again without saying anything: as it was
+        call(&a, "performance_save", json!({ "name": "Live one" })).unwrap();
+        assert_eq!(call(&b, "performances_list", json!({})).unwrap(), rows);
+        let names: Vec<_> = rows.as_array().unwrap().iter().map(|r| r["name"].clone()).collect();
+        assert_eq!(json!(names), json!([crate::factory::DEMO_NAME, "Cloud Harbour", "Concrete Rain", "Live one", "Rust Cathedral", "Skyline Lift", "Soft Circuits", "Still Water Hours"]));
         let s = call(&b, "performance_load", json!({ "name": "Live one" })).unwrap();
         assert_eq!(s["channels"][9]["program"]["zones"].as_array().unwrap().len(), zones - 1);
         assert_eq!(s["channels"][0]["program"]["name"], call(&a, "get_full_state", json!({})).unwrap()["channels"][0]["program"]["name"]);
