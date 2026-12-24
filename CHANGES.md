@@ -2,6 +2,13 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-24 · launchkey — Five demo performances, one per style
+
+- **Cloud Harbour** (ambient), **Concrete Rain** (drum & bass), **Rust Cathedral** (industrial), **Skyline Lift**
+  (EDM), **Soft Circuits** (electronic): each with 24 sequences, eight drum patterns, six sounds for the played part
+  and eight stages. Original notes, oscillators and the synthesized kit only.
+- `core/examples/style_demos.rs`; the gains are set by measuring every part (`examples/common`).
+
 ## 2026-12-24 · launchkey — A second demo performance
 
 - **Still Water Hours**, slow ambient: 24 sequences of different lengths, eight drum patterns hardly there, six

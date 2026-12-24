@@ -770,6 +770,16 @@ Saves the performance with a name, and loads it back: the 16 parts with their so
 
 **Still Water Hours** is a second demo, slow and suspended (56 BPM, D): clouds of chords, a drone, a distant piano, glass bells and hardly any drums. The loops have different lengths, so they never line up the same way twice. The quickest way in is a **stage**: press **PLAY** and then STAGE 1, and go on to 8 taking your time. The part to play is on pad 6, with six sounds on pads 9–16.
 
+Five more, one per style, made the same way: chords, bass, a line, an extra, drums and the part to play on pads 1–6, eight **stages** that go from the first bars to the full arrangement and out again.
+
+| Performance | Style | |
+|---|---|---|
+| **Cloud Harbour** | Ambient | 72 BPM, E♭ major |
+| **Concrete Rain** | Drum & Bass | 174 BPM, F minor, changes every 2 bars |
+| **Rust Cathedral** | Industrial | 118 BPM, E phrygian |
+| **Skyline Lift** | EDM | 128 BPM, A minor |
+| **Soft Circuits** | Electronic | 112 BPM, C♯ minor |
+
 The performance in use is also kept with the session, in the Multi-Setups and in the DAW project. In the plugin the DAW's PLAY starts it too, and bars are counted from where it starts: begin on a bar.
 
 ---
