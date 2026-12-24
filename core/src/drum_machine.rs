@@ -319,7 +319,9 @@ pub const DL_REPEAT: u8 = 2;
 pub const DL_PATTERN_A: u8 = 3;
 /// Not a drum action: arms / disarms the SEQ of the parts listening to the CC's MIDI channel (CC only)
 pub const DL_SEQ_ARM: u8 = DL_PATTERN_A + DM_PATTERNS as u8;
-pub const DL_ACTIONS: u8 = DL_SEQ_ARM + 1;
+/// Controls of the PERFORMANCE page: this + `performance::PA_*`
+pub const DL_PERF: u8 = DL_SEQ_ARM + 1;
+pub const DL_ACTIONS: u8 = DL_PERF + crate::performance::PA_COUNT;
 /// `DmLearn::channel`: any MIDI channel
 pub const DL_ANY_CH: u8 = 16;
 

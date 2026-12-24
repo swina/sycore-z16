@@ -178,16 +178,17 @@ fn perf_set(state: State<'_, AppState>, config: PerfConfig) -> PerfConfig {
     state.audio.performance()
 }
 
-/// A pad pressed: 0..=15 the parts, 16 the Drum Machine.
+/// A control of the page pressed (`performance::PA_*`).
 #[tauri::command]
-fn perf_toggle(state: State<'_, AppState>, pad: usize) {
-    state.audio.send(AudioCommand::PerfToggle { pad });
+fn perf_press(state: State<'_, AppState>, action: u8) {
+    session::perf_press(&state.audio, action);
 }
 
-/// General PLAY / STOP: Drum Machine and sequencers together.
+/// Selects a pad without switching it.
 #[tauri::command]
-fn perf_transport(state: State<'_, AppState>, play: bool) {
-    state.audio.send(AudioCommand::SeqTransport { play });
+fn perf_select(state: State<'_, AppState>, pad: u8) -> PerfConfig {
+    session::perf_select(&state.audio, pad);
+    state.audio.performance()
 }
 
 /// PLAY (from `selected`; while an ending is armed: calls it off) / STOP now.
@@ -2380,7 +2381,7 @@ pub fn run() {
             let initial_channels = lock_unpoisoned(&bank).build_initial_channels();
             let audio = Arc::new(AudioEngine::new(initial_channels, initial_cpu_cfg));
 
-            let (pc_tx, pc_rx) = bounded::<(usize, u16, u8)>(64);
+            let (pc_tx, pc_rx) = bounded::<session::Control>(64);
             let bridge_parser = midi_router::MidiParser::new(
                 audio.cmd_tx.clone(),
                 pc_tx.clone(),
@@ -2395,7 +2396,7 @@ pub fn run() {
             // Program Change (0xC0 + Bank Select) without locking the MIDI / audio threads
             let audio_pc = Arc::clone(&audio);
             let bank_pc = Arc::clone(&bank);
-            thread::spawn(move || session::run_program_changes(&audio_pc, &bank_pc, pc_rx));
+            thread::spawn(move || session::run_controls(&audio_pc, &bank_pc, pc_rx));
 
             // Restore the last audio device and MIDI input (by name). Failures fall
             // back to defaults and never overwrite the saved selection.
@@ -2529,8 +2530,8 @@ pub fn run() {
             drum_set,
             perf_get,
             perf_set,
-            perf_toggle,
-            perf_transport,
+            perf_press,
+            perf_select,
             drum_transport,
             drum_stop_at_end,
             drum_fill,

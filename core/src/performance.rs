@@ -3,6 +3,7 @@
 //! sequence (the presets are not changed) and a part whose pad is off ignores the notes received.
 
 use crate::drum_machine::DmClock;
+use crate::sequencer::SeqPattern;
 use serde::{Deserialize, Serialize};
 
 /// Pad of the Drum Machine; 0..=15 are the parts.
@@ -23,6 +24,16 @@ pub enum PerfQuant {
 }
 
 impl PerfQuant {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Bar => Self::Beat,
+            Self::Beat => Self::Bars2,
+            Self::Bars2 => Self::Bars4,
+            Self::Bars4 => Self::Now,
+            Self::Now => Self::Bar,
+        }
+    }
+
     /// In 16ths; 0 = at once.
     fn sixteenths(self) -> u64 {
         match self {
@@ -35,53 +46,119 @@ impl PerfQuant {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Pads of the upper row (parts) and of the lower one (the selected part's sequences, or the patterns
+/// A-H of the Drum Machine).
+pub const PERF_PADS: usize = 8;
+pub const PERF_SLOTS: usize = 8;
+
+/// Controls of the page, for `session::perf_press` and MIDI Learn (`drum_machine::DL_PERF` + these).
+pub const PA_PLAY: u8 = 0;
+pub const PA_ENABLE: u8 = 1;
+pub const PA_PREV: u8 = 2;
+pub const PA_NEXT: u8 = 3;
+pub const PA_CHANGE: u8 = 4;
+pub const PA_EDIT: u8 = 5;
+/// Pads 1-8, then 9-16
+pub const PA_PAD: u8 = 6;
+pub const PA_COUNT: u8 = PA_PAD + (PERF_PADS + PERF_SLOTS) as u8;
+
+pub fn action_name(a: u8) -> String {
+    match a {
+        PA_PLAY => "PERFORM PLAY/STOP".into(),
+        PA_ENABLE => "PERFORMANCE ON/OFF".into(),
+        PA_PREV => "PERFORM PREV PAD".into(),
+        PA_NEXT => "PERFORM NEXT PAD".into(),
+        PA_CHANGE => "PERFORM CHANGE".into(),
+        PA_EDIT => "PERFORM EDIT".into(),
+        a => format!("PERFORM PAD {}", a - PA_PAD + 1),
+    }
+}
+
+/// A sequence a part can switch to.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PerfSeq {
+    pub name: String,
+    pub sequence: SeqPattern,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PerfPad {
     /// 0..=15 or [`PERF_DRUMS`]
     pub part: u8,
     #[serde(default)]
     pub on: bool,
-    /// Colour in the UI's palette
+    /// The sequence last chosen in `seqs`
     #[serde(default)]
-    pub color: u8,
+    pub slot: Option<u8>,
+    #[serde(default)]
+    pub seqs: Vec<Option<PerfSeq>>,
 }
 
 /// Saved in the session, in Multi-Setups and in the DAW project.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PerfConfig {
     #[serde(default)]
     pub enabled: bool,
     #[serde(default)]
     pub quant: PerfQuant,
-    /// In the order shown
+    /// Pad whose sequences the lower row shows
     #[serde(default)]
-    pub pads: Vec<PerfPad>,
+    pub selected: u8,
+    /// Pads 1-8; `None` = free
+    #[serde(default)]
+    pub pads: Vec<Option<PerfPad>>,
+}
+
+impl Default for PerfConfig {
+    fn default() -> Self {
+        Self { enabled: false, quant: PerfQuant::default(), selected: 0, pads: vec![None; PERF_PADS] }
+    }
 }
 
 impl PerfConfig {
     pub fn sanitize(mut self) -> Self {
         let mut seen = 0u32;
-        self.pads.retain(|p| {
-            let new = p.part <= PERF_DRUMS && seen & (1 << p.part) == 0;
-            if new {
-                seen |= 1 << p.part;
+        self.pads.resize(PERF_PADS, None);
+        self.selected = self.selected.min(PERF_PADS as u8 - 1);
+        for slot in &mut self.pads {
+            let ok = slot.as_ref().is_some_and(|p| p.part <= PERF_DRUMS && seen & (1 << p.part) == 0);
+            match slot {
+                Some(p) if ok => {
+                    seen |= 1 << p.part;
+                    p.slot = p.slot.filter(|s| (*s as usize) < PERF_SLOTS);
+                    p.seqs.resize(PERF_SLOTS, None);
+                    for q in p.seqs.iter_mut().flatten() {
+                        // the steps past the end are not kept: there can be 64 sequences here
+                        q.sequence.normalize();
+                        q.sequence.steps.truncate(q.sequence.length as usize);
+                    }
+                }
+                _ => *slot = None,
             }
-            new
-        });
+        }
         self
     }
 
     pub fn play(&self) -> PerfPlay {
-        let mask = |on_only: bool| self.pads.iter().filter(|p| p.on || !on_only).fold(0, |m, p| m | 1u32 << p.part);
+        let mask = |on_only: bool| self.pads.iter().flatten().filter(|p| p.on || !on_only).fold(0, |m, p| m | 1u32 << p.part);
         PerfPlay { enabled: self.enabled, quant: self.quant, members: mask(false), on: mask(true) }
     }
 
     /// Takes the pads' state from the engine's mask.
     pub fn with_on(mut self, on: u32) -> Self {
-        for p in &mut self.pads {
+        for p in self.pads.iter_mut().flatten() {
             p.on = on & (1 << p.part) != 0;
         }
         self
+    }
+
+    /// Selects the next (previous) pad that has a part.
+    pub fn step_selected(&mut self, back: bool) {
+        let n = PERF_PADS;
+        let from = self.selected as usize;
+        if let Some(i) = (1..n).map(|d| (from + if back { n - d } else { d }) % n).find(|&i| self.pads[i].is_some()) {
+            self.selected = i as u8;
+        }
     }
 }
 
@@ -102,6 +179,8 @@ pub struct PerfRuntime {
     /// Pads that change at the next boundary
     pub pending: u32,
     pub playing: bool,
+    /// The last `process_due` began a bar
+    pub on_bar: bool,
     /// 16ths begun since the start
     count: u64,
     to_next: f64,
@@ -110,7 +189,12 @@ pub struct PerfRuntime {
 
 impl PerfRuntime {
     pub fn new(cfg: PerfPlay) -> Self {
-        Self { cfg, pending: 0, playing: false, count: 0, to_next: 0.0, start_tick: f64::NAN }
+        Self { cfg, pending: 0, playing: false, on_bar: false, count: 0, to_next: 0.0, start_tick: f64::NAN }
+    }
+
+    /// Changes wait for the next boundary (else they are made at once).
+    pub fn waits(&self) -> bool {
+        self.playing && self.cfg.quant != PerfQuant::Now
     }
 
     /// `pad` belongs to the performance, and the performance is on.
@@ -158,7 +242,7 @@ impl PerfRuntime {
         if self.cfg.members & bit == 0 {
             return false;
         }
-        if self.playing && self.cfg.quant != PerfQuant::Now {
+        if self.waits() {
             self.pending ^= bit;
             return false;
         }
@@ -179,10 +263,12 @@ impl PerfRuntime {
     /// Steps the clock when a 16th is due. True on a boundary: the pending pads have just changed.
     /// Called before the sequencers and the drums, so that who enters or leaves does it on this frame.
     pub fn process_due(&mut self, clk: &DmClock) -> bool {
+        self.on_bar = false;
         // a little early on purpose: on the frame a step falls on, never one after it
         if !self.playing || self.to_next >= 0.501 {
             return false;
         }
+        self.on_bar = self.count % BAR == 0;
         let q = self.cfg.quant.sixteenths();
         let boundary = q == 0 || self.count % q == 0;
         if boundary {

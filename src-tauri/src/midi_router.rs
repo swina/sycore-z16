@@ -21,14 +21,14 @@ struct MidiConnHolder {
 pub struct MidiRouter {
     conn: Mutex<MidiConnHolder>,
     cmd_tx: Sender<AudioCommand>,
-    pc_tx: Sender<(usize, u16, u8)>,
+    pc_tx: Sender<z16_core::session::Control>,
     telemetry: Arc<SharedTelemetry>,
 }
 
 impl MidiRouter {
     pub fn new(
         cmd_tx: Sender<AudioCommand>,
-        pc_tx: Sender<(usize, u16, u8)>,
+        pc_tx: Sender<z16_core::session::Control>,
         telemetry: Arc<SharedTelemetry>,
     ) -> Self {
         Self {

@@ -235,8 +235,11 @@ pub fn dispatch(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> R
             core.set_performance(arg(a, "config")?, false);
             return ok(core.performance());
         }
-        "perf_toggle" => core.send(AudioCommand::PerfToggle { pad: arg(a, "pad")? }),
-        "perf_transport" => core.send(AudioCommand::SeqTransport { play: arg(a, "play")? }),
+        "perf_press" => session::perf_press(core, arg(a, "action")?),
+        "perf_select" => {
+            session::perf_select(core, arg(a, "pad")?);
+            return ok(core.performance());
+        }
 
         // ---- drum machine
         "drum_get" => return ok(&*lock_unpoisoned(&inst.drum)),

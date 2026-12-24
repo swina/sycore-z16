@@ -1,3 +1,4 @@
+use crate::session::Control;
 use crate::audio_engine::{AudioCommand, SharedTelemetry};
 use crate::keyboard_split::MAX_SPLITS;
 use crate::modulation_matrix::NUM_MACROS;
@@ -37,7 +38,7 @@ fn midi_note_label(note: u8) -> String {
 /// triggers, clock, program change). Shared by the hardware MIDI input and the DAW bridge.
 pub struct MidiParser {
     cmd_tx: Sender<AudioCommand>,
-    pc_tx: Sender<(usize, u16, u8)>,
+    pc_tx: Sender<Control>,
     telemetry: Arc<SharedTelemetry>,
     /// MIDI Clock 24-PPQN BPM estimator
     last_clock: Option<Instant>,
@@ -56,7 +57,7 @@ pub struct MidiParser {
 impl MidiParser {
     pub fn new(
         cmd_tx: Sender<AudioCommand>,
-        pc_tx: Sender<(usize, u16, u8)>,
+        pc_tx: Sender<Control>,
         telemetry: Arc<SharedTelemetry>,
     ) -> Self {
         Self {
@@ -158,7 +159,7 @@ impl MidiParser {
         each_part(parts, |p| telemetry.ch_activity[p].store(10000, Ordering::Relaxed));
 
         // DRUM MACHINE / SEQ ARM MIDI Learn and learned controls (consume the message)
-        if drum_learn_handle(&telemetry, &cmd_tx, msg_type, channel, parts, &mut learn_cc_hi[channel], msg, mon, &raw_hex) {
+        if drum_learn_handle(&telemetry, &cmd_tx, &pc_tx, msg_type, channel, parts, &mut learn_cc_hi[channel], msg, mon, &raw_hex) {
             return;
         }
 
@@ -296,7 +297,7 @@ impl MidiParser {
                 );
                 // each listening part (layer parts can untick PC in the MIXER)
                 each_part(parts, |p| {
-                    let _ = pc_tx.try_send((p, bank_sel, pc));
+                    let _ = pc_tx.try_send(Control::ProgramChange { channel: p, bank_sel, pc });
                 });
             }
             0xB0 if msg.len() >= 3 => {
@@ -549,6 +550,7 @@ fn seq_toggle_mask(cmd_tx: &Sender<AudioCommand>, mask: u16) {
 fn drum_learn_handle(
     telemetry: &SharedTelemetry,
     cmd_tx: &Sender<AudioCommand>,
+    ctl_tx: &Sender<Control>,
     msg_type: u8,
     channel: usize,
     parts: u16,
@@ -557,7 +559,7 @@ fn drum_learn_handle(
     mon: bool,
     raw_hex: &str,
 ) -> bool {
-    use crate::drum_machine::{DmLearn, DL_ANY_CH, DL_FILL, DL_PATTERN_A, DL_PLAY, DL_REPEAT, DL_SEQ_ARM};
+    use crate::drum_machine::{DmLearn, DL_ANY_CH, DL_FILL, DL_PATTERN_A, DL_PERF, DL_PLAY, DL_REPEAT, DL_SEQ_ARM};
     if msg.len() < 3 {
         return false;
     }
@@ -595,7 +597,9 @@ fn drum_learn_handle(
         Err(_) => None,
     };
     let Some(action) = action else { return false };
-    if press {
+    if press && action >= DL_PERF {
+        let _ = ctl_tx.try_send(Control::Perform(action - DL_PERF));
+    } else if press {
         let cmd = match action {
             DL_PLAY => AudioCommand::DrumToggle,
             DL_SEQ_ARM => AudioCommand::SeqArmToggle { channels: parts },
@@ -617,8 +621,9 @@ fn drum_learn_handle(
 }
 
 fn drum_action_name(a: u8) -> String {
-    use crate::drum_machine::{DL_FILL, DL_PATTERN_A, DL_PLAY, DL_REPEAT, DL_SEQ_ARM};
+    use crate::drum_machine::{DL_FILL, DL_PATTERN_A, DL_PERF, DL_PLAY, DL_REPEAT, DL_SEQ_ARM};
     match a {
+        a if a >= DL_PERF => crate::performance::action_name(a - DL_PERF),
         DL_PLAY => "DRUM PLAY/STOP".to_string(),
         DL_FILL => "DRUM FILL".to_string(),
         DL_REPEAT => "DRUM REPEAT (hold)".to_string(),
@@ -632,6 +637,21 @@ mod tests {
     use super::*;
     use crate::drum_machine::{DmLearn, DL_ANY_CH, DL_PLAY, DL_SEQ_ARM};
     use crossbeam_channel::{unbounded, Receiver};
+
+    #[test]
+    fn a_learned_pad_presses_the_performance_page() {
+        let (tx, _rx) = unbounded();
+        let (ctl_tx, ctl) = unbounded();
+        let tel = Arc::new(SharedTelemetry::new(true));
+        let mut p = MidiParser::new(tx, ctl_tx, Arc::clone(&tel));
+        tel.dm_learn_armed.store((crate::drum_machine::DL_PERF + crate::performance::PA_PAD) as i32, Ordering::Relaxed);
+        p.handle(&[0x99, 36, 100]);
+        p.handle(&[0x89, 36, 0]);
+        assert!(ctl.try_recv().is_err(), "learning is not a press");
+        p.handle(&[0x99, 36, 100]);
+        p.handle(&[0x89, 36, 0]);
+        assert_eq!(ctl.try_iter().collect::<Vec<_>>(), [Control::Perform(crate::performance::PA_PAD)]);
+    }
 
     fn parser() -> (MidiParser, Receiver<AudioCommand>, Arc<SharedTelemetry>) {
         let (tx, rx) = unbounded();

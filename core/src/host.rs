@@ -211,7 +211,7 @@ pub struct HostInstance {
     pub(crate) seq_session: SharedLists,
     /// The .e4b / .sf2 open in the import browser
     pub(crate) loaded_e4b: Mutex<Option<ParsedE4bBank>>,
-    pc_tx: Sender<(usize, u16, u8)>,
+    pc_tx: Sender<session::Control>,
     /// Last `SharedTelemetry::seq_arm` copied to the control-plane parts
     seq_arm: Arc<AtomicU32>,
     stop: Arc<AtomicBool>,
@@ -225,7 +225,7 @@ impl HostInstance {
         bank.remember_bank = false;
         let core = Arc::new(EngineCore::new(bank.build_initial_channels(), true));
         let bank = Arc::new(Mutex::new(bank));
-        let (pc_tx, pc_rx) = bounded::<(usize, u16, u8)>(64);
+        let (pc_tx, pc_rx) = bounded::<session::Control>(64);
         let stop = Arc::new(AtomicBool::new(false));
         let seq_arm = Arc::new(AtomicU32::new(0));
         let worker = {
@@ -235,7 +235,7 @@ impl HostInstance {
                 .spawn(move || {
                     while !stop.load(Ordering::Acquire) {
                         match pc_rx.recv_timeout(Duration::from_millis(20)) {
-                            Ok((ch, bank_sel, pc)) => session::load_program_change(&core, &bank, ch, bank_sel, pc),
+                            Ok(c) => session::handle_control(&core, &bank, c),
                             Err(RecvTimeoutError::Timeout) => {}
                             Err(RecvTimeoutError::Disconnected) => break,
                         }
@@ -353,7 +353,7 @@ impl Drop for HostInstance {
 mod tests {
     use super::*;
     use crate::audio_engine::ALL_PARTS;
-    use crate::performance::{PerfConfig, PerfPad, PERF_DRUMS};
+    use crate::performance::{PerfConfig, PerfPad, PerfSeq, PA_NEXT, PA_PAD, PERF_DRUMS, PERF_PADS};
     use crate::sequencer::SeqTriggerMode;
 
     #[test]
@@ -444,7 +444,7 @@ mod tests {
             };
             rig.inst.core.send(AudioCommand::SetChannelMix { channel: ch, mix });
         }
-        let pads = pads.iter().map(|&(part, on)| PerfPad { part, on, color: 0 }).collect();
+        let pads = pads.iter().map(|&(part, on)| Some(PerfPad { part, on, slot: None, seqs: Vec::new() })).collect();
         rig.inst.core.set_performance(PerfConfig { enabled: true, pads, ..PerfConfig::default() }, true);
         rig.frames(64);
         rig
@@ -519,7 +519,7 @@ mod tests {
         tap(&rig, 0);
         rig.frames(192_000 - 110_010);
         assert_eq!((rig.frames(100_000), rig.voices()), (None, 0));
-        assert_eq!(rig.inst.core.performance().pads.iter().map(|p| p.on).collect::<Vec<_>>(), [false, false]);
+        assert_eq!(rig.inst.core.performance().pads.iter().flatten().map(|p| p.on).collect::<Vec<_>>(), [false, false]);
         // armed while its pad is already on: enters on the next bar by itself (now at 292000)
         tap(&rig, 0);
         rig.frames(388_000 - 292_000);
@@ -584,8 +584,125 @@ mod tests {
         let b = HostInstance::new(&dir);
         b.set_state(serde_json::from_str(&json).unwrap());
         assert_eq!(b.core.performance(), rig.inst.core.performance());
-        assert!(b.core.performance().pads.iter().all(|p| p.on));
+        assert!(b.core.performance().pads.iter().flatten().all(|p| p.on));
         drop((rig, b));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Part 1 plays on step 1 of its own sequence; its slot 1 has one that plays on step 5.
+    fn slot_rig(dir: &Path, on: bool) -> Rig {
+        let rig = perf_rig(dir, [SeqTriggerMode::Transport; 2], &[(0, on), (PERF_DRUMS, true)]);
+        rig.inst.core.send(AudioCommand::SeqArmToggle { channels: 0b10 }); // part 2 stays silent
+        let mut cfg = rig.inst.core.performance();
+        let mut seq = crate::sequencer::SeqPattern::default();
+        seq.normalize();
+        seq.steps[4].active = true;
+        cfg.pads[0].as_mut().unwrap().seqs = vec![Some(PerfSeq { name: "B".into(), sequence: seq })];
+        rig.inst.core.set_performance(cfg, false);
+        rig
+    }
+
+    const SLOT_1: u8 = PA_PAD + PERF_PADS as u8;
+
+    /// First sound of the part in the next bar, counted from its beginning. The drums are silent.
+    fn next_bar(rig: &mut Rig, at: &mut usize) -> Option<usize> {
+        let bar = (*at / 96_000 + 1) * 96_000;
+        rig.frames(bar - 2_000 - *at);
+        let heard = rig.frames(2_000 + 60_000);
+        *at = bar + 60_000;
+        heard.map(|f| f - 2_000)
+    }
+
+    #[test]
+    fn a_sequence_slot_plays_in_loop_or_a_single_time() {
+        let dir = temp("perf_slots");
+        let mut rig = slot_rig(&dir, true);
+        let core = Arc::clone(&rig.inst.core);
+        let mut drum = DrumConfig::default();
+        drum.master = 0.0;
+        drum.tracks.iter_mut().for_each(|t| t.mute = true);
+        rig.inst.set_drum(drum);
+        let own = lock_unpoisoned(&core.shadow_channels)[0].program.sequence.clone();
+        let first = 64..70;
+        let fifth = 24_064..24_070;
+        core.send(PLAY);
+        let mut at = 30_000;
+        rig.frames(at);
+        // twice, quickly: a single time, then the part's own again
+        session::perf_press(&core, SLOT_1);
+        rig.frames(500);
+        session::perf_press(&core, SLOT_1);
+        at += 500;
+        rig.frames(500);
+        at += 500;
+        assert_eq!(core.telemetry.perf_once[0].load(Ordering::Relaxed), 0);
+        assert!(fifth.contains(&next_bar(&mut rig, &mut at).unwrap()));
+        assert_eq!(core.telemetry.seq_step[0].load(Ordering::Relaxed), 9);
+        for _ in 0..2 {
+            assert!(first.contains(&next_bar(&mut rig, &mut at).unwrap()), "its own sequence didn't come back");
+        }
+        assert_eq!((core.telemetry.perf_once[0].load(Ordering::Relaxed), &lock_unpoisoned(&core.shadow_channels)[0].program.sequence), (255, &own));
+        // once: in loop
+        std::thread::sleep(Duration::from_millis(400));
+        session::perf_press(&core, SLOT_1);
+        for _ in 0..2 {
+            assert!(fifth.contains(&next_bar(&mut rig, &mut at).unwrap()));
+        }
+        assert!(lock_unpoisoned(&core.shadow_channels)[0].program.sequence.steps[4].active);
+        assert_eq!(core.performance().pads[0].as_ref().unwrap().slot, Some(0));
+        core.send(AudioCommand::SeqTransport { play: false });
+        rig.frames(4000);
+        assert_eq!(rig.voices(), 0);
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_slot_can_be_called_off_and_a_silent_part_plays_it_once() {
+        let dir = temp("perf_slots2");
+        let mut rig = slot_rig(&dir, true);
+        let core = Arc::clone(&rig.inst.core);
+        core.send(PLAY);
+        let mut at = 30_000;
+        rig.frames(at);
+        session::perf_press(&core, SLOT_1);
+        rig.frames(500);
+        std::thread::sleep(Duration::from_millis(400));
+        session::perf_press(&core, SLOT_1);
+        rig.frames(500);
+        at += 1000;
+        assert_eq!((core.telemetry.perf_seq_pending.load(Ordering::Relaxed), core.performance().pads[0].as_ref().unwrap().slot), (0, None));
+        assert!(lock_unpoisoned(&core.shadow_channels)[0].program.sequence.steps[0].active);
+        // off, then a single time: in for one pass and out by itself
+        session::perf_press(&core, PA_PAD);
+        rig.frames(200_000 - at);
+        assert_eq!(core.telemetry.seq_step[0].load(Ordering::Relaxed), crate::sequencer::SEQ_STEP_STOPPED);
+        std::thread::sleep(Duration::from_millis(400));
+        for _ in 0..2 {
+            session::perf_press(&core, SLOT_1);
+            rig.frames(500);
+        }
+        rig.frames(288_000 + 50_000 - 201_000);
+        assert_eq!(core.telemetry.seq_step[0].load(Ordering::Relaxed), 8);
+        rig.frames(384_000 + 50_000 - 338_000);
+        assert_eq!(core.telemetry.seq_step[0].load(Ordering::Relaxed), crate::sequencer::SEQ_STEP_STOPPED);
+        assert!(!core.performance().pads[0].as_ref().unwrap().on);
+        // drums: pattern D for one bar, then A again; and in loop
+        session::perf_press(&core, PA_NEXT);
+        assert_eq!(core.performance().selected, 1);
+        let pattern = |rig: &mut Rig, frames| {
+            rig.frames(frames);
+            core.telemetry.dm_pattern.load(Ordering::Relaxed)
+        };
+        for _ in 0..2 {
+            session::perf_press(&core, SLOT_1 + 3);
+            rig.frames(500);
+        }
+        assert_eq!(core.telemetry.perf_once[16].load(Ordering::Relaxed), 3);
+        assert_eq!([pattern(&mut rig, 480_000 + 1_000 - 435_000), pattern(&mut rig, 96_000), pattern(&mut rig, 96_000)], [3, 0, 0]);
+        session::perf_press(&core, SLOT_1 + 4);
+        assert_eq!([pattern(&mut rig, 96_000), pattern(&mut rig, 96_000)], [4, 4]);
+        drop(rig);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

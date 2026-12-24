@@ -358,12 +358,130 @@ pub fn apply_drum(audio: &EngineCore, cfg: &DrumConfig) {
     audio.send(AudioCommand::SetDrumPlay(Box::new(cfg.to_play())));
 }
 
-/// Serves the MIDI Program Changes `(channel, bank select, program)` queued by the parser, until
-/// every sender is dropped. Run it on its own thread.
-pub fn run_program_changes(audio: &EngineCore, bank: &Mutex<BankManager>, pc_rx: Receiver<(usize, u16, u8)>) {
-    while let Ok((channel, bank_sel, pc)) = pc_rx.recv() {
-        load_program_change(audio, bank, channel, bank_sel, pc);
+/// What a MIDI message asks that can't be done on the MIDI or audio thread.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Control {
+    ProgramChange { channel: usize, bank_sel: u16, pc: u8 },
+    /// A control of the PERFORMANCE page (`performance::PA_*`)
+    Perform(u8),
+}
+
+pub fn handle_control(audio: &EngineCore, bank: &Mutex<BankManager>, c: Control) {
+    match c {
+        Control::ProgramChange { channel, bank_sel, pc } => load_program_change(audio, bank, channel, bank_sel, pc),
+        Control::Perform(action) => perf_press(audio, action),
     }
+}
+
+/// Serves what the parser queued, until every sender is dropped. Run it on its own thread.
+pub fn run_controls(audio: &EngineCore, bank: &Mutex<BankManager>, rx: Receiver<Control>) {
+    while let Ok(c) = rx.recv() {
+        handle_control(audio, bank, c);
+    }
+}
+
+/// Two presses of a pad within this time: the sequence plays a single time.
+const DOUBLE_PRESS: std::time::Duration = std::time::Duration::from_millis(350);
+
+/// A control of the PERFORMANCE page pressed, on the screen or from MIDI.
+pub fn perf_press(audio: &EngineCore, action: u8) {
+    use crate::performance::*;
+    let t = &audio.telemetry;
+    let double = {
+        let now = std::time::Instant::now();
+        let last = lock_unpoisoned(&audio.perf_last).replace((action, now));
+        let double = last.is_some_and(|(a, at)| a == action && now - at < DOUBLE_PRESS);
+        if double {
+            *lock_unpoisoned(&audio.perf_last) = None; // a third press starts again
+        }
+        double
+    };
+    let cfg = audio.performance();
+    let pad = action.wrapping_sub(PA_PAD) as usize;
+    match action {
+        PA_PLAY => return audio.send(AudioCommand::SeqTransport { play: !t.perf_playing.load(Ordering::Relaxed) }),
+        PA_EDIT => {
+            t.perf_edit.fetch_add(1, Ordering::Relaxed);
+            return;
+        }
+        PA_ENABLE => audio.set_performance(PerfConfig { enabled: !cfg.enabled, ..cfg }, false),
+        PA_CHANGE => audio.set_performance(PerfConfig { quant: cfg.quant.next(), ..cfg }, false),
+        PA_PREV | PA_NEXT => audio.edit_performance(|c| c.step_selected(action == PA_PREV)),
+        _ if pad < PERF_PADS => {
+            let Some(p) = &cfg.pads[pad] else { return };
+            audio.edit_performance(|c| c.selected = pad as u8);
+            if cfg.enabled {
+                audio.send(AudioCommand::PerfToggle { pad: p.part as usize });
+            }
+        }
+        _ if pad < PERF_PADS + PERF_SLOTS => perf_slot(audio, &cfg, (pad - PERF_PADS) as u8, double),
+        _ => return,
+    }
+    t.perf_rev.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Selects a pad without switching it.
+pub fn perf_select(audio: &EngineCore, pad: u8) {
+    audio.edit_performance(|c| c.selected = pad.min(crate::performance::PERF_PADS as u8 - 1));
+}
+
+/// A sequence of the selected pad (a pattern, for the Drum Machine) launched: in loop, or `once`.
+fn perf_slot(audio: &EngineCore, cfg: &crate::performance::PerfConfig, slot: u8, once: bool) {
+    use crate::performance::PERF_DRUMS;
+    let Some(pad) = &cfg.pads[cfg.selected as usize] else { return };
+    if pad.part == PERF_DRUMS {
+        return audio.send(AudioCommand::PerfDrumPattern { pattern: slot, once });
+    }
+    let part = pad.part as usize;
+    let choose = |s: Option<u8>| audio.edit_performance(|c| {
+        if let Some(p) = &mut c.pads[cfg.selected as usize] {
+            p.slot = s;
+        }
+    });
+    let t = &audio.telemetry;
+    let Some(chosen) = pad.seqs[slot as usize].as_ref() else { return };
+    let waiting = t.perf_seq_pending.load(Ordering::Relaxed) & (1 << part) != 0;
+    let mut before = lock_unpoisoned(&audio.perf_before);
+    let mut chs = lock_unpoisoned(&audio.shadow_channels);
+    let ch = &mut chs[part];
+    let once_now = t.perf_once[part].load(Ordering::Relaxed) == slot;
+    if once {
+        // the first of the two presses had put it in loop: back to what there was
+        if let Some((old_slot, old)) = before[part].take() {
+            ch.program.sequence = old.clone();
+            choose(old_slot);
+            audio.send(if waiting { AudioCommand::PerfSeqCancel { part } } else { AudioCommand::PerfSeq { part, seq: Box::new(old), once: None } });
+        }
+    } else if waiting && (pad.slot == Some(slot) || once_now) {
+        // pressed again before the change: called off
+        audio.send(AudioCommand::PerfSeqCancel { part });
+        if let Some((old_slot, old)) = before[part].take() {
+            ch.program.sequence = old;
+            choose(old_slot);
+        }
+        t.perf_seq_rev.fetch_add(1, Ordering::Relaxed);
+        return;
+    }
+    let mut seq = chosen.sequence.clone();
+    seq.normalize();
+    // the part's own trigger and key mode stay, as when a sequence is loaded from the session
+    seq.trigger = ch.program.sequence.trigger;
+    seq.trigger_mode = ch.program.sequence.trigger_mode;
+    seq.key_mode = ch.program.sequence.key_mode;
+    if !once {
+        if !waiting || before[part].is_none() {
+            before[part] = Some((pad.slot, ch.program.sequence.clone()));
+        }
+        ch.program.sequence = seq.clone();
+        ch.program.seq_inherited = false;
+        choose(Some(slot));
+    }
+    audio.send(AudioCommand::PerfSeq { part, seq: Box::new(seq), once: once.then_some(slot) });
+    if !ch.mix.seq_enabled {
+        ch.mix.seq_enabled = true;
+        audio.send(AudioCommand::SetChannelMix { channel: part, mix: ch.mix });
+    }
+    t.perf_seq_rev.fetch_add(1, Ordering::Relaxed);
 }
 
 /// Loads the preset of a MIDI Program Change on a part (reads the disk).
