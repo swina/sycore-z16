@@ -725,6 +725,18 @@ Touch = the part enters or leaves (and is selected). Each pad shows the part, th
 ### MIDI Learn
 Right-click (or a long touch) on a pad, a button, an encoder or a fader opens a menu: **MIDI Learn**, then play a note or move a controller (encoders and faders: a controller only, and they follow its value); **Remove MIDI**. *MIDI* on a pad says that it has a control. Two quick notes are two touches.
 
+### Launchkey MK4
+In the app (not in the plugin) the 16 pads of a Novation Launchkey MK4 are those of this page while **PERFORMANCE** is on (●), without any MIDI Learn: the upper row for the parts, the lower one for the sequences of the selected part, or the drum patterns. Same gestures: two quick touches of a lower pad play it a single time.
+
+- **Upper row**: blue = off, yellow = ready, green = on. The selected part is brighter.
+- **Lower row**: dark blue = a sequence not in use, orange = in loop, white = a single time.
+- A pad that waits for the change blinks. A free pad is unlit.
+- **Play** starts and stops the general transport, **Stop** stops it, **Track ◂ ▸** select the pad before or after.
+- Knobs, faders, keys and wheels work as always, with the controls already learned. With *Shift* + a pad the keyboard goes to its other pad modes, and back with *DAW*.
+- With PERFORMANCE off, or when the app closes, the keyboard has its own pads again.
+
+The switch is in **MIDI > MIDI SETTINGS**, and shows whether the keyboard is **IN USE**. Turn it OFF to leave the pads to another program, such as a DAW open at the same time; **USED BY ANOTHER PROGRAM** means that it got there first.
+
 ### SAVE / LOAD…
 Saves the performance with a name, and loads it back: the 16 parts with their sounds and mix, the pads with their sequences, Drum Machine, keyboard split, buses and tempo. **LOAD** replaces everything there is, and asks for a second click. The files are in `performances/` in the data folder, shared with the plugin. The samples stay where they are.
 

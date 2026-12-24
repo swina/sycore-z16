@@ -2,6 +2,13 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-24 · launchkey — Launchkey MK4: the pads of the performance
+
+- App only: while PERFORMANCE is on, the 16 pads of a Launchkey MK4 are those of the page, with their colours,
+  and its Play, Stop and Track buttons work the transport and the selection. Nothing to learn; ON / OFF in
+  *MIDI SETTINGS*. Knobs and faders are not changed. `src-tauri/src/launchkey.rs`, `core/src/perf_view.rs`.
+- Its control port is no longer among the MIDI inputs.
+
 ## 2026-12-24 · performance — Sequences of the saved performances
 
 - The list to choose a pad's sequence also has those on the pads of every saved performance, with the
