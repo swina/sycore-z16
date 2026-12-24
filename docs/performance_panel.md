@@ -33,6 +33,21 @@ riga 2
 
 
 ## Parte inferiore
+
 Per adesso replicherei l'oled display quando il pad è in EDIT MODE, durante il play ci devo pensare
+
+### PLAY MODE
+
+<img src="perform-panel-mode-ON-playing.png"/>
+
+- Filter Envelope Parte selezionata
+- Volume Master + vumeter
+
+- 3 ENCODER per parte:
+    - Cutoff (configurabile x parte)
+    - Resonance (configurabile x parte)
+    - quando sequenza DENSITY
+    
+- 1 SLIDER volume parte   
 
 PADS e PULSANTI devono avere MIDI LEARN possibilmente con tasto dx contestuale e possibilità di rimuovere
