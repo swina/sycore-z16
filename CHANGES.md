@@ -2,6 +2,15 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-24 · performance — Demo performance
+
+- **Berlin Night Train**, in the style of the Berlin School: chords, bass, arpeggio (six sequences each), eight
+  drum patterns and a lead for the keyboard. Original notes, no samples but the synthesized kit.
+- The app starts with it the first time; who has a session already, and the plugin, find it in
+  *SAVE / LOAD…*. Deleted, it doesn't come back. `core/src/factory.rs`, `packs/Berlin_Night_Train.json`.
+- `core/examples/berlin_demo.rs` composes and measures it, and with `--pack` makes the file in `packs/` from a
+  performance saved in the app.
+
 ## 2026-12-24 · performance — Several MIDI inputs
 
 - *MIDI SETTINGS* lists the devices: each one can play and control, only control, or be off. Any number
