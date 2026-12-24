@@ -557,8 +557,10 @@ html, body {
 .pf-seq-row.top .nm { color: var(--phosphor); }
 .pf-seq-row.head { padding-right: 24px; background: #0f151d; cursor: default; }
 #modal-pf-seq.presets .pf-seq-split { grid-template-columns: minmax(0, 1fr) 220px; }
-#modal-pf-seq.presets .pf-seq-row { grid-template-columns: minmax(0, 1fr); }
-#modal-pf-seq.presets .pf-seq-row > :not(.nm), #modal-pf-seq.presets #pf-seq-from, #modal-pf-seq.presets #pf-seq-svg, #modal-pf-seq.presets #pf-seq-play { display: none; }
+#modal-pf-seq .cat { display: none; }
+#modal-pf-seq.presets .cat { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#modal-pf-seq.presets .pf-seq-row { grid-template-columns: minmax(0, 1fr) 140px; }
+#modal-pf-seq.presets .pf-seq-row > :not(.nm, .cat), #modal-pf-seq.presets #pf-seq-svg, #modal-pf-seq.presets #pf-seq-play { display: none; }
 #modal-pf-seq.presets #pf-seq-use { margin-top: auto; }
 #modal-pf-seq.presets .modal-card { max-width: 720px !important; }
 .pf-seq-row.head, .pf-seq-row.head .nm { font-size: 11px; color: var(--text-1); }
@@ -4298,7 +4300,7 @@ select:focus, input:focus { border-color: var(--amber); }
       </div>
       <div class="pf-seq-split">
         <div class="pf-seq-table">
-          <div class="pf-seq-row head"><span></span><span class="nm">NAME</span><span>PREVIEW</span><span>STEPS</span><span>ON</span><span>RATE</span><span>SAVED</span></div>
+          <div class="pf-seq-row head"><span></span><span class="nm">NAME</span><span class="cat">CATEGORY</span><span>PREVIEW</span><span>STEPS</span><span>ON</span><span>RATE</span><span>SAVED</span></div>
           <div id="pf-seq-list" class="pf-seq-list" role="listbox" aria-label="Sequences"></div>
         </div>
         <div class="seq-sess-preview">
@@ -6685,9 +6687,9 @@ select:focus, input:focus { border-color: var(--amber); }
   function perfAssignPreset(k) {
     const pad = pfPad();
     const i = pfCfg.selected;
-    const rows = [{ value: 'own', name: 'The sound of the part as it is now', where: perfName(pad.part), top: true }];
+    const rows = [{ value: 'own', name: `The sound of the part as it is now: ${perfName(pad.part)}`, category: perfCat(pad.part), top: true }];
     if (pad.presets?.[k]) rows.push({ value: 'free', name: `Free pad ${k + 9}`, top: true });
-    (rackState.presets || []).forEach((p) => rows.push({ value: p.index, name: p.name, where: p.category || 'User' }));
+    (rackState.presets || []).forEach((p) => rows.push({ value: p.index, name: p.name, category: (p.category || 'User').trim() || 'User' }));
     perfPickSequence(`PRESET FOR PAD ${k + 9} · ${perfCode(pad.part)} · ${rackState.active_bank_id || ''}`, rows, async (v) => {
       if (v === 'free') { perfChange((c) => { const p = c.pads[i]; p.presets[k] = null; if (p.slot === k) p.slot = null; }); return; }
       await perfPutPreset(i, k, v === 'own' ? null : v);
@@ -6739,6 +6741,11 @@ select:focus, input:focus { border-color: var(--amber); }
     const from = [...new Set(rows.flatMap((r) => r.from || []))].filter((f) => f !== PF_SESSION);
     const sel = document.getElementById('pf-seq-from');
     sel.innerHTML = `<option value="all">All the sequences</option><option value="session">Sequence Session</option>${from.map((f) => `<option value="p:${escapeHtml(f)}">Performance · ${escapeHtml(f)}</option>`).join('')}`;
+    if (presets) {
+      const count = {};
+      rows.forEach((r) => { if (!r.top) count[r.category] = (count[r.category] || 0) + 1; });
+      sel.innerHTML = `<option value="all">All the categories</option>${Object.keys(count).sort(byName).map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)} (${count[c]})</option>`).join('')}`;
+    }
     sel.value = 'all';
     perfRenderSeqList();
     document.getElementById('modal-pf-seq').classList.add('open');
@@ -6778,7 +6785,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
   /** The performances a row is in, and the sound it was made for. */
   const perfSeqWhere = (r) => {
-    if (r.where) return r.where;
+    if (r.category) return r.category;
     const names = (r.from || []).filter((f) => f !== PF_SESSION);
     return names.length ? [names.join(', '), r.sound].filter(Boolean).join(' · ') : '';
   };
@@ -6788,13 +6795,13 @@ select:focus, input:focus { border-color: var(--amber); }
     const only = document.getElementById('pf-seq-from').value;
     const source = only === 'session' ? PF_SESSION : only.slice(2);
     document.getElementById('pf-seq-list').innerHTML = pfSeqRows.map((r, i) => {
-      if (!r.top && only !== 'all' && !r.from.includes(source)) return '';
+      if (!r.top && only !== 'all' && (r.category ? r.category !== only : !r.from.includes(source))) return '';
       const where = perfSeqWhere(r);
       if (find && !r.top && !`${r.name} ${where}`.toLowerCase().includes(find)) return '';
       const when = r.created ? new Date(r.created) : null;
       const q = r.sequence;
       return `<div class="pf-seq-row${r.top ? ' top' : ''}" data-pf-seq="${i}" role="option">
-        ${q ? `<button type="button" class="hw-btn" data-pf-hear="${i}" aria-label="Listen to ${escapeHtml(r.name)}">&#9654;</button>` : '<span></span>'}<span class="nm">${escapeHtml(r.name)}${where ? `<small>${escapeHtml(where)}</small>` : ''}</span>${q ? seqThumb(q) : '<span></span>'}
+        ${q ? `<button type="button" class="hw-btn" data-pf-hear="${i}" aria-label="Listen to ${escapeHtml(r.name)}">&#9654;</button>` : '<span></span>'}<span class="nm">${escapeHtml(r.name)}${where && !r.category ? `<small>${escapeHtml(where)}</small>` : ''}</span><span class="cat">${escapeHtml(r.category || '')}</span>${q ? seqThumb(q) : '<span></span>'}
         <span>${q ? q.length || 16 : ''}</span><span>${q ? perfActiveSteps(q) : ''}</span><span>${q ? perfRate(q) : ''}</span>
         <span>${when && !Number.isNaN(when.getTime()) ? escapeHtml(when.toLocaleString([], { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) : ''}</span></div>`;
     }).join('');
