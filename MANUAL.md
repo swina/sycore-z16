@@ -720,7 +720,7 @@ A **stage** keeps a combination: which of the pads 1–8 are on, and with which 
 - Stages are saved with the performance: use SAVE to keep them.
 
 ### Presets of the played part
-On the part played from the keyboard (MIDI channel 1) the pads **9–16** change its sound. In EDIT, touch one and choose a preset of the active bank, or the sound the part has now, with your changes.
+On the part played from the keyboard (MIDI channel 1) the pads **9–16** change its sound. In EDIT, touch one and choose a preset of the active bank (list with names and categories, *Find by name* and a menu to see one category), or the sound the part has now, with your changes.
 
 - A touch puts the preset on **at once**, without waiting for the bar; the active one, touched again, switches the part off or on.
 - Only the sound changes: the part keeps its own sequence and SEQ.

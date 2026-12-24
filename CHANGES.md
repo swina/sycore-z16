@@ -5,7 +5,8 @@ Every change, newest first, with date and branch.
 ## 2026-12-24 · launchkey — Controllers in the stages, presets for the played part
 
 - A stage keeps the encoders and the volume of every pad too, and brings them back at the change.
-- The part on MIDI channel 1 is the one played from the keyboard: its pads 9-16 are presets, changed at once. They
+- The part on MIDI channel 1 is the one played from the keyboard: its pads 9-16 are presets, changed at once,
+  chosen from a list with the category and a filter for it. They
   are saved in the performance (`MultiSetup::perf_presets`) and kept in the stages.
 
 ## 2026-12-24 · launchkey — Stages
