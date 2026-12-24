@@ -2646,7 +2646,10 @@ pub fn run() {
                 seq_session,
             });
             let state = app.state::<AppState>();
-            state.midi.start_launchkey(Arc::clone(&state.audio));
+            let handle = app.handle().clone();
+            state.midi.start_launchkey(Arc::clone(&state.audio), move |i| {
+                lock_unpoisoned(&handle.state::<AppState>().drum).patterns.get(i).map(|p| if p.name.is_empty() { format!("Pattern {}", (b'A' + i as u8) as char) } else { p.name.clone() }).unwrap_or_default()
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

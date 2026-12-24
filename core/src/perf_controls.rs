@@ -54,6 +54,31 @@ pub enum PerfParam {
 }
 
 impl PerfParam {
+    pub fn name(self) -> &'static str {
+        match self {
+            PerfParam::Cutoff => "Cutoff",
+            PerfParam::Resonance => "Resonance",
+            PerfParam::Morph => "Filter Morph",
+            PerfParam::Drive => "Filter Drive",
+            PerfParam::Attack => "Attack",
+            PerfParam::Decay => "Decay",
+            PerfParam::Release => "Release",
+            PerfParam::Sub => "Sub",
+            PerfParam::Noise => "Noise",
+            PerfParam::Detune => "Detune",
+            PerfParam::Fm => "FM Amount",
+            PerfParam::Reverb => "Reverb",
+            PerfParam::Delay => "Delay",
+            PerfParam::Insert1Mix => "FX 1 Mix",
+            PerfParam::Insert2Mix => "FX 2 Mix",
+            PerfParam::Insert1Param => "FX 1 Param",
+            PerfParam::Insert2Param => "FX 2 Param",
+            PerfParam::Compressor => "Compressor",
+            PerfParam::Pan => "Pan",
+            PerfParam::Density => "Density",
+        }
+    }
+
     pub const DEFAULTS: [PerfParam; ENCODERS] = [PerfParam::Cutoff, PerfParam::Resonance, PerfParam::Density];
 }
 
@@ -235,6 +260,76 @@ pub fn all(audio: &EngineCore) -> Controls {
     let cfg = audio.performance();
     let master = lock_unpoisoned(&audio.shadow_bus_cfg).master_gain;
     Controls { pads: (0..PERF_PADS).map(|i| pad_controls(audio, &cfg, i)).collect(), master: volume(master) }
+}
+
+/// What eight encoders of a controller move.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KnobPage {
+    /// The selected pad: its three encoders, then five more parameters
+    Part,
+    /// One for each pad
+    Pan,
+    Reverb,
+}
+
+pub const KNOBS: usize = 8;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Knob {
+    pub pad: usize,
+    pub param: PerfParam,
+    pub value: f32,
+    pub text: String,
+    /// Sound of the part, or the Drum Machine
+    pub part: String,
+}
+
+/// After the pad's own three, the first of these that aren't there already.
+const MORE: [PerfParam; 9] = [
+    PerfParam::Cutoff, PerfParam::Resonance, PerfParam::Reverb, PerfParam::Delay, PerfParam::Release, PerfParam::Attack,
+    PerfParam::Drive, PerfParam::Morph, PerfParam::Pan,
+];
+
+fn knob_target(audio: &EngineCore, page: KnobPage, i: usize) -> Option<(usize, usize, bool, PerfParam)> {
+    let drum_part = audio.drum_part();
+    let channels = lock_unpoisoned(&audio.shadow_channels);
+    let cfg = lock_unpoisoned(&audio.shadow_perf);
+    let pad = if page == KnobPage::Part { cfg.selected as usize } else { i };
+    let p = cfg.pads.get(pad)?.as_ref()?;
+    let drums = p.part == PERF_DRUMS;
+    let part = if drums { drum_part } else { p.part as usize };
+    let param = match page {
+        KnobPage::Pan => PerfParam::Pan,
+        KnobPage::Reverb => PerfParam::Reverb,
+        KnobPage::Part => {
+            let seq = drums || channels[part].mix.seq_enabled;
+            let own = p.params.map(|x| if x == PerfParam::Density && !seq { PerfParam::Reverb } else { x });
+            own.into_iter().chain(MORE.into_iter().filter(|m| !own.contains(m))).nth(i)?
+        }
+    };
+    Some((pad, part, drums, param))
+}
+
+/// The eight encoders as they are now.
+pub fn knobs(audio: &EngineCore, page: KnobPage) -> [Option<Knob>; KNOBS] {
+    std::array::from_fn(|i| {
+        let (pad, part, drums, param) = knob_target(audio, page, i)?;
+        let ch = &lock_unpoisoned(&audio.shadow_channels)[part];
+        let value = if drums && param == PerfParam::Density { audio.telemetry.perf_drum_density.load(Ordering::Relaxed) as f32 / 1000.0 } else { read(ch, param) };
+        let part = if drums { "Drum Machine".to_string() } else { ch.program.name.clone() };
+        Some(Knob { pad, param, value, text: text(param, value), part })
+    })
+}
+
+pub fn set_knob(audio: &EngineCore, page: KnobPage, i: usize, value: f32) {
+    let Some((_, part, drums, param)) = knob_target(audio, page, i).filter(|_| value.is_finite()) else { return };
+    let v = value.clamp(0.0, 1.0);
+    if drums && param == PerfParam::Density {
+        audio.telemetry.perf_drum_density.store((v * 1000.0).round() as u32, Ordering::Relaxed);
+    } else {
+        write(audio, part, &mut lock_unpoisoned(&audio.shadow_channels)[part], param, v);
+    }
+    audio.telemetry.perf_ctl_rev.fetch_add(1, Ordering::Relaxed);
 }
 
 /// Encoders and volumes of the pads, for a stage.

@@ -893,6 +893,22 @@ mod tests {
         let near = |a: f32, b: f32| (a - b).abs() < 0.01;
         assert!(near(read(2, 0), 0.25) && near(read(2, 3), 0.5) && near(read(0, 1), 0.8), "{} {} {}", read(2, 0), read(2, 3), read(0, 1));
 
+        // eight encoders of a controller: those of the pad, then others; or one for each pad
+        use crate::perf_controls::{knobs, set_knob, KnobPage};
+        assert_eq!(core.performance().selected, 2);
+        let k = knobs(&core, KnobPage::Part);
+        let params: Vec<_> = k.iter().flatten().map(|k| k.param).collect();
+        assert_eq!((params.len(), &params[..3]), (8, &[PerfParam::Cutoff, PerfParam::Resonance, PerfParam::Reverb][..]), "played: reverb for density");
+        assert!((0..8).all(|i| !params[..i].contains(&params[i])));
+        assert_eq!((k[0].as_ref().unwrap().part.as_str(), near(k[0].as_ref().unwrap().value, read(2, 0))), (other.name.as_str(), true));
+        set_knob(&core, KnobPage::Part, 0, 0.9);
+        assert!(near(read(2, 0), 0.9));
+        let pans = knobs(&core, KnobPage::Pan);
+        assert!(pans[0].is_some() && pans[2].is_some() && pans[5].is_none());
+        set_knob(&core, KnobPage::Pan, 0, 1.0);
+        set_knob(&core, KnobPage::Pan, 5, 1.0); // nobody there
+        assert_eq!(lock_unpoisoned(&core.shadow_channels)[0].mix.pan, 1.0);
+
         // a saved performance has the sounds too; those no longer on a pad are left out
         session::perf_assign_preset(&core, &bank, 2, 3, Some(6)).unwrap();
         let setup = session::current_setup(&core, "x");

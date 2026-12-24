@@ -1,19 +1,21 @@
 //! Novation Launchkey MK4: while the PERFORMANCE is on, its 16 pads are the pads of the page, with
 //! their colours, its transport is the general PLAY, the buttons under the faders are the stages (the
-//! ninth is STORE) and the faders the volumes. Nothing to learn. From the "Launchkey MK4
+//! ninth is STORE), the faders the volumes and the encoders the parameters of the selected part, with
+//! their names and values on its display. Nothing to learn. From the "Launchkey MK4
 //! Programmer's Reference Guide" v2: a second pair of ports, "DAW mode" there, gives the control.
-//! The knobs stay as they are: they send their CCs from the usual port.
+//! In the Custom modes the encoders send their CCs from the usual port, as without this.
 
 use crate::audio_engine::AudioEngine;
 use crossbeam_channel::Sender;
 use midir::{Ignore, MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
 use serde::Serialize;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use z16_core::lock_unpoisoned;
-use z16_core::perf_controls::{self, CTL_MASTER, ENCODERS, PAD_CTLS};
+use z16_core::perf_controls::{self, KnobPage, CTL_MASTER, ENCODERS, KNOBS, PAD_CTLS};
 use z16_core::perf_view::{self, PadLook, PadView, PerfView, StageLook};
 use z16_core::performance::{PA_NEXT, PA_PAD, PA_PLAY, PA_PREV, PA_STAGE, PERF_PADS};
 use z16_core::session::Control;
@@ -29,8 +31,14 @@ const PADS_DAW: u8 = 2;
 /// Asked for all the same: another program may have left it in DAW mode, with other choices
 const PADS_OURS: [u8; 3] = [0xB6, 0x1D, PADS_DAW];
 const FADERS_VOLUME: [u8; 3] = [0xB6, 0x1F, 0x01];
-/// The knobs on "Custom 1", as when it is switched on: DAW mode would take them too
-const KNOBS_CUSTOM: [u8; 3] = [0xB6, 0x1E, 0x06];
+/// Status and controller of the mode of the encoders; "Plugin" is the selected part
+const KNOB_MODE: [u8; 2] = [0xB6, 0x1E];
+const KNOBS_PLUGIN: [u8; 3] = [0xB6, 0x1E, 0x02];
+const CC_KNOBS: u8 = 21;
+/// Displays: the one always there; those of encoders and faders have the number of their CC
+const SCREEN: u8 = 0x20;
+/// Title, name and value, shown by itself when the control moves or is touched
+const THREE_LINES: u8 = 0x62;
 /// Status and controller of the mode of the faders: their buttons lose the lights when it changes
 const FADER_MODE: [u8; 2] = [0xB6, 0x1F];
 /// The nine faders, and the buttons under them
@@ -109,9 +117,9 @@ impl Launchkey {
         Some(LaunchkeyInfo { on, state })
     }
 
-    pub fn start(&self, core: Arc<AudioEngine>, press: Sender<Control>) {
+    pub fn start(&self, core: Arc<AudioEngine>, press: Sender<Control>, patterns: impl Fn(usize) -> String + Send + 'static) {
         let shared = Arc::clone(&self.shared);
-        let worker = std::thread::Builder::new().name("z16-launchkey".into()).spawn(move || run(&shared, &core, &press));
+        let worker = std::thread::Builder::new().name("z16-launchkey".into()).spawn(move || run(&shared, &core, &press, patterns));
         *lock_unpoisoned(&self.worker) = worker.ok();
     }
 
@@ -123,7 +131,7 @@ impl Launchkey {
     }
 }
 
-fn run(shared: &Shared, core: &Arc<AudioEngine>, press: &Sender<Control>) {
+fn run(shared: &Shared, core: &Arc<AudioEngine>, press: &Sender<Control>, patterns: impl Fn(usize) -> String) {
     let mut link: Option<Link> = None;
     let mut looked: Option<Instant> = None;
     let mut state = ABSENT;
@@ -158,7 +166,7 @@ fn run(shared: &Shared, core: &Arc<AudioEngine>, press: &Sender<Control>) {
             core.telemetry.midi_rev.fetch_add(1, Ordering::Relaxed);
         }
         if let Some(l) = &mut link {
-            if l.show(&view).is_err() {
+            if l.show(&view).and_then(|_| l.show_controls(core, &patterns)).is_err() {
                 link = None; // unplugged
                 state = READY;
                 looked = Some(Instant::now());
@@ -180,6 +188,13 @@ struct Link {
     since: Instant,
     /// The buttons under the faders must be lit again
     repaint: Arc<AtomicBool>,
+    /// Mode of the encoders, and where each of them is for the keyboard (255: to be told)
+    knob_mode: Arc<AtomicU8>,
+    knobs: Arc<[AtomicU8; KNOBS]>,
+    /// Header of its messages: the Mini has another one
+    header: [u8; 6],
+    /// Texts as they are on the displays: (display, line)
+    texts: HashMap<(u8, u8), String>,
     /// Lights as they are
     lights: Option<[u8; LIGHTS]>,
 }
@@ -194,12 +209,16 @@ impl Link {
         let output = MidiOutput::new("SYCORE-Z16").map_err(|e| e.to_string())?;
         let from = input.ports().into_iter().find(|p| input.port_name(p).is_ok_and(|n| is_control_port(&n))).ok_or("control port not found")?;
         let to = output.ports().into_iter().find(|p| output.port_name(p).is_ok_and(|n| is_control_port(&n))).ok_or("control port not found")?;
+        let mini = output.port_name(&to).is_ok_and(|n| n.to_lowercase().contains("mini"));
         let out = output.connect(&to, "sycore-z16-launchkey").map_err(|e| e.to_string())?;
         let mode = Arc::new(AtomicU8::new(PADS_DAW));
         let said = Arc::clone(&mode);
         let repaint = Arc::new(AtomicBool::new(false));
         let faders_moved = Arc::clone(&repaint);
         let mut hands = [None; FADERS];
+        let knob_mode = Arc::new(AtomicU8::new(KNOBS_PLUGIN[2]));
+        let knobs: Arc<[AtomicU8; KNOBS]> = Arc::new(std::array::from_fn(|_| AtomicU8::new(255)));
+        let (their_mode, turned) = (Arc::clone(&knob_mode), Arc::clone(&knobs));
         let input = input
             .connect(
                 &from,
@@ -207,6 +226,16 @@ impl Link {
                 move |_, msg, _| match read(msg) {
                     Some(Event::PadMode(m)) => said.store(m, Ordering::Relaxed),
                     Some(Event::FaderMode) => faders_moved.store(true, Ordering::Relaxed),
+                    Some(Event::KnobMode(m)) => {
+                        their_mode.store(m, Ordering::Relaxed);
+                        turned.iter().for_each(|k| k.store(255, Ordering::Relaxed));
+                    }
+                    Some(Event::Knob(i, v)) => {
+                        if let Some(page) = knob_page(their_mode.load(Ordering::Relaxed)) {
+                            turned[i].store(v, Ordering::Relaxed);
+                            perf_controls::set_knob(&core, page, i, v as f32 / 127.0);
+                        }
+                    }
                     Some(Event::Fader(i, v)) => move_fader(&core, i, v, &mut hands[i]),
                     Some(Event::Stop) if !core.telemetry.perf_playing.load(Ordering::Relaxed) => {}
                     Some(Event::Stop) => drop(press.try_send(Control::Perform(PA_PLAY))),
@@ -216,8 +245,8 @@ impl Link {
                 (),
             )
             .map_err(|e| e.to_string())?;
-        let mut link = Self { out, _input: input, mode, since: Instant::now(), repaint, lights: None };
-        for m in [DAW_MODE_ON, PADS_OURS, FADERS_VOLUME, KNOBS_CUSTOM] {
+        let mut link = Self { out, _input: input, mode, since: Instant::now(), repaint, knob_mode, knobs, header: [0xF0, 0x00, 0x20, 0x29, 0x02, if mini { 0x13 } else { 0x14 }], texts: HashMap::new(), lights: None };
+        for m in [DAW_MODE_ON, PADS_OURS, FADERS_VOLUME, KNOBS_PLUGIN] {
             link.out.send(&m).map_err(|e| e.to_string())?;
         }
         Ok(link)
@@ -242,6 +271,84 @@ impl Link {
     }
 }
 
+impl Link {
+    /// Tells the encoders where they are, so that they go on from there, and writes the displays.
+    fn show_controls(&mut self, core: &AudioEngine, patterns: &impl Fn(usize) -> String) -> Result<(), midir::SendError> {
+        if let Some(page) = knob_page(self.knob_mode.load(Ordering::Relaxed)) {
+            for (i, knob) in perf_controls::knobs(core, page).iter().enumerate() {
+                let Some(k) = knob else {
+                    self.write(CC_KNOBS + i as u8, ["-", "-", ""])?;
+                    continue;
+                };
+                let v = (k.value * 127.0).round() as u8;
+                // one step apart is rounding: corrected, the encoder would stick there under the fingers
+                if self.knobs[i].load(Ordering::Relaxed).abs_diff(v) > 1 {
+                    self.knobs[i].store(v, Ordering::Relaxed);
+                    self.out.send(&[0xBF, CC_KNOBS + i as u8, v])?;
+                }
+                self.write(CC_KNOBS + i as u8, [&k.part, k.param.name(), &k.text])?;
+            }
+        }
+        for i in 0..FADERS {
+            let volume = perf_controls::volume_of(core, (i < PERF_PADS).then_some(i));
+            let title = if i < PERF_PADS { format!("Pad {}", i + 1) } else { "Master".into() };
+            let value = volume.map_or(String::new(), |v| format!("{:.0}%", v * 140.0));
+            self.write(CC_FADERS + i as u8, [&title, "Volume", &value])?;
+        }
+        let [name, part, playing] = perf_view::titles(core, patterns);
+        self.write(SCREEN, [&name, &part, &playing])
+    }
+
+    /// Three lines of a display: only what changes is sent.
+    fn write(&mut self, display: u8, lines: [&str; 3]) -> Result<(), midir::SendError> {
+        if !self.texts.contains_key(&(display, 0)) {
+            self.sysex(&[0x04, display, THREE_LINES])?;
+        }
+        let mut changed = false;
+        for (i, line) in lines.into_iter().enumerate() {
+            let line = ascii(line);
+            let key = (display, i as u8);
+            if self.texts.get(&key) != Some(&line) {
+                self.sysex(&[&[0x06, display, i as u8], line.as_bytes()].concat())?;
+                self.texts.insert(key, line);
+                changed = true;
+            }
+        }
+        if changed && display == SCREEN {
+            self.sysex(&[0x04, SCREEN, 0x7F])?;
+        }
+        Ok(())
+    }
+
+    fn sysex(&mut self, body: &[u8]) -> Result<(), midir::SendError> {
+        self.out.send(&[&self.header[..], body, &[0xF7]].concat())
+    }
+}
+
+/// The display has no other characters.
+fn ascii(text: &str) -> String {
+    text.chars().filter_map(|c| match c {
+        ' '..='~' => Some(c),
+        'à' | 'á' | 'ä' | 'â' => Some('a'),
+        'è' | 'é' | 'ë' | 'ê' => Some('e'),
+        'ì' | 'í' | 'ï' => Some('i'),
+        'ò' | 'ó' | 'ö' => Some('o'),
+        'ù' | 'ú' | 'ü' => Some('u'),
+        '·' | '–' | '—' => Some('-'),
+        _ => None,
+    }).take(32).collect()
+}
+
+/// What the encoders move in each of their modes; not ours in the others (Transport, Custom).
+fn knob_page(mode: u8) -> Option<KnobPage> {
+    match mode {
+        1 => Some(KnobPage::Pan),
+        2 => Some(KnobPage::Part),
+        4 => Some(KnobPage::Reverb),
+        _ => None,
+    }
+}
+
 impl Drop for Link {
     fn drop(&mut self) {
         let _ = self.out.send(&DAW_MODE_OFF);
@@ -254,6 +361,8 @@ enum Event {
     Stop,
     PadMode(u8),
     FaderMode,
+    KnobMode(u8),
+    Knob(usize, u8),
     /// Which one, and where it is
     Fader(usize, u8),
 }
@@ -285,6 +394,8 @@ fn read(msg: &[u8]) -> Option<Event> {
         }
         _ if [status, a] == PAD_MODE => Some(Event::PadMode(b)),
         _ if [status, a] == FADER_MODE => Some(Event::FaderMode),
+        _ if [status, a] == KNOB_MODE => Some(Event::KnobMode(b)),
+        0xBF if (CC_KNOBS..CC_KNOBS + KNOBS as u8).contains(&a) => Some(Event::Knob((a - CC_KNOBS) as usize, b)),
         0xBF if (CC_FADERS..CC_FADERS + FADERS as u8).contains(&a) => Some(Event::Fader((a - CC_FADERS) as usize, b)),
         0xB0 | 0xBF if b > 0 => match a {
             CC_PLAY => Some(Event::Press(PA_PLAY)),
@@ -375,6 +486,9 @@ mod tests {
         assert_eq!(read(&[0xBF, 37, 127]), Some(Event::Press(PA_STAGE)));
         assert_eq!(read(&[0xBF, 45, 127]), Some(Event::Press(z16_core::performance::PA_STORE)));
         assert_eq!((read(&[0xBF, 37, 0]), read(&[0xBF, 13, 0]), read(&[0xB6, 0x1F, 1])), (None, Some(Event::Fader(8, 0)), Some(Event::FaderMode)));
+        assert_eq!((read(&[0xBF, 28, 7]), read(&[0xB6, 0x1E, 6])), (Some(Event::Knob(7, 7)), Some(Event::KnobMode(6))));
+        assert_eq!((knob_page(2), knob_page(6)), (Some(KnobPage::Part), None));
+        assert_eq!(ascii("Città · 1×"), "Citta - 1");
         // a fader waits for the volume to come under it, then moves it
         assert!(!takes_hold(None, 10, 90.0) && !takes_hold(Some(10), 60, 90.0) && takes_hold(Some(60), 100, 90.0) && takes_hold(Some(100), 101, 100.0));
     }
@@ -400,7 +514,13 @@ mod tests {
         for c in [0x1D, 0x1E, 0x1F] { say("mode?", &[0xB7, c, 0]); }
         say("DAW on", &DAW_MODE_ON);
         for c in [0x1D, 0x1E, 0x1F] { say("mode?", &[0xB7, c, 0]); }
-        say("knobs", &KNOBS_CUSTOM);
+        say("knobs", &KNOBS_PLUGIN);
+        say("knob at", &[0xBF, CC_KNOBS, 64]);
+        say("display", &[0xF0, 0x00, 0x20, 0x29, 0x02, 0x14, 0x04, SCREEN, THREE_LINES, 0xF7]);
+        for (i, t) in ["SY.CORE Z-16", "Display", "OK"].iter().enumerate() {
+            say("text", &[&[0xF0, 0x00, 0x20, 0x29, 0x02, 0x14, 0x06, SCREEN, i as u8], t.as_bytes(), &[0xF7]].concat());
+        }
+        say("show", &[0xF0, 0x00, 0x20, 0x29, 0x02, 0x14, 0x04, SCREEN, 0x7F, 0xF7]);
         for c in [0x1D, 0x1E, 0x1F] { say("mode?", &[0xB7, c, 0]); }
         for i in 0..LIGHTS { o.send(&light(i, [41, 13, 21, 9, 3, 47, 5, 53][i % 8])).unwrap(); }
         std::thread::sleep(Duration::from_millis(1500));

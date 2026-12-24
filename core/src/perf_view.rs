@@ -55,6 +55,21 @@ pub enum StageLook {
     Current,
 }
 
+/// For a small display: the performance, the selected part, and its sequence or preset (or pattern).
+pub fn titles(core: &EngineCore, patterns: impl Fn(usize) -> String) -> [String; 3] {
+    let channels = lock_unpoisoned(&core.shadow_channels);
+    let cfg = lock_unpoisoned(&core.shadow_perf);
+    let name = if cfg.name.is_empty() { "Performance".to_string() } else { cfg.name.clone() };
+    let Some(pad) = cfg.pads.get(cfg.selected as usize).and_then(|p| p.as_ref()) else { return [name, format!("Pad {}", cfg.selected + 1), String::new()] };
+    if pad.part == PERF_DRUMS {
+        return [name, "Drum Machine".into(), patterns(core.telemetry.dm_pattern.load(Ordering::Relaxed) as usize)];
+    }
+    let slot = pad.slot.map(|s| s as usize);
+    let seq = slot.and_then(|s| pad.seqs.get(s)?.as_ref()).map(|q| q.name.clone());
+    let part = channels.get(pad.part as usize).map(|c| c.program.name.clone()).unwrap_or_default();
+    [name, part, seq.unwrap_or_default()]
+}
+
 /// A pad as it will be after the next change (as it is, if nothing waits).
 pub(crate) fn pad_now(t: &SharedTelemetry, pad: &PerfPad) -> StagePad {
     let on = (t.perf_on.load(Ordering::Relaxed) ^ t.perf_pending.load(Ordering::Relaxed)) & (1 << pad.part) != 0;
