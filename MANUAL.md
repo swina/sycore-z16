@@ -679,7 +679,7 @@ Full reference: [`docs/DRUM_MACHINE.md`](docs/DRUM_MACHINE.md).
 
 ## 13c. Performance
 
-The **PERFORM** page is made for playing live, also on a touch screen: a general **PLAY** and 16 pads. The upper row (**1–8**) brings the parts in and out, the lower one (**9–16**) changes the sequence of the selected part, always in time.
+The **PERFORM** page is made for playing live, also on a touch screen: a general **PLAY** and 16 pads. The upper row (**1–8**) selects a part, the lower one (**9–16**) brings it in and out with one of its sequences, always in time.
 
 ### Controls (left)
 - **▶ / ■** starts and stops together, on the same first beat, the Drum Machine (if it has a pad and it is on) and the armed sequencers. **●** turns the performance on and off: off, the whole app works as without this page.
@@ -692,9 +692,12 @@ Touch = the part enters or leaves (and is selected). Each pad shows the part, th
 |---|---|
 | Dark | Free pad |
 | Sky | Assigned, off |
-| Amber | Ready: on, starts with PLAY. Blinking: enters or leaves at the next change, with the beats left; touch again to call it off |
+| Amber | Ready: on, starts with PLAY. Blinking: enters or leaves at the next change, with the beats left; touch the blinking pad of the lower row to call it off |
 | Green | Playing |
 
+- **At the beginning nothing is armed**: when a performance is loaded, or the app starts, the parts with sequences and the drums are off. Touch pads **9–16** to arm them, before PLAY or while it runs. In a DAW project the pads are as they were saved.
+- A touch **only selects** the part: whatever plays goes on. To bring it in or out use its sequences, in the lower row.
+- A part **without sequences** on the lower row (one played from the keyboard) is switched by its own pad: a touch selects it, another one is on / off.
 - **SEQ** parts (SEQ armed) enter from step 1 and follow the general PLAY **whatever their TRIGGER is**; the preset is not changed. **LIVE** parts (the others): off = they ignore the keyboard; notes already held go on until released.
 
 ### Lower row: sequences of the selected part
@@ -707,7 +710,7 @@ Touch = the part enters or leaves (and is selected). Each pad shows the part, th
 - Tap **⇧** (it stays on until tapped again), or hold it with a finger, and touch a pad **9–16**: a new sequence is written on it, with the sequencer's GENERATE; on **DRUMS**, a new pattern, with the Drum Machine's GENERATE. **Shift + click** on a pad does the same.
 - Meanwhile the bar at the bottom has the settings: **STYLE**, **KEY** and scale, **NOTES** (how many) and **STEPS** for a part; **STYLE** and SIMPLE / COMPLEX for the drums. **UNDO** brings back what the last GENERATE replaced.
 - On a pad that is playing in loop, the new sequence takes over at the next change; a drum pattern at once. On the others it is only written: touch the pad, without SHIFT, to play it. Generated sequences are kept in the Sequence Session too.
-- **SHIFT + pad 1–8** selects the part without switching it. With MIDI Learn, SHIFT is on while its note or button is held.
+- **SHIFT + pad 1–8** only selects, also a part without sequences. With MIDI Learn, SHIFT is on while its note or button is held.
 
 ### Encoders and faders (under the pads, not in EDIT)
 - Under each upper pad: three encoders and the **volume** of its part, with its level beside the fader. Encoders: **CUTOFF**, **RESONANCE** and, for a part with a sequence and for the drums, **DENSITY**; the parts played live have **REVERB** there. DENSITY thins that part's sequence only (on top of the general SEQ DENSITY); on the drums each track loses its weakest hits first, the pattern is not changed.
@@ -740,7 +743,7 @@ The switch is in **MIDI > MIDI SETTINGS**, and shows whether the keyboard is **I
 ### SAVE / LOAD…
 Saves the performance with a name, and loads it back: the 16 parts with their sounds and mix, the pads with their sequences, Drum Machine, keyboard split, buses and tempo. **LOAD** replaces everything there is, and asks for a second click. The files are in `performances/` in the data folder, shared with the plugin. The samples stay where they are.
 
-**Berlin Night Train** is the demo, on when the app starts for the first time and in the list for everybody else (in the plugin too, to be loaded): press **PLAY**. Strings, bass, arpeggio and drums on the first four pads, with six sequences each and eight drum patterns, all in C minor over the same bass note: any of them goes with any other. The fifth pad is a lead to play on the keyboard (MIDI channel 1). It is made of oscillators and of the Z16 Synth Kit only. If you delete it, it doesn't come back.
+**Berlin Night Train** is the demo, on when the app starts for the first time and in the list for everybody else (in the plugin too, to be loaded): press **PLAY**, then select a part (pads **1–4**: strings, bass, arpeggio, drums) and touch a pad **9–16** to bring it in. Six sequences each and eight drum patterns, all in C minor over the same bass note: any of them goes with any other. The fifth pad is a lead to play on the keyboard (MIDI channel 1). It is made of oscillators and of the Z16 Synth Kit only. If you delete it, it doesn't come back.
 
 The performance in use is also kept with the session, in the Multi-Setups and in the DAW project. In the plugin the DAW's PLAY starts it too, and bars are counted from where it starts: begin on a bar.
 

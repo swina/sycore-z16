@@ -2,6 +2,14 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-24 · launchkey — Pads 1-8 only select
+
+- In PERFORM a pad of the upper row selects the part and no longer switches it off: that is done with its
+  sequence, on pads 9-16. A part without sequences is still switched by its pad, touched when already selected.
+  The same on the screen, from MIDI and on the Launchkey.
+- A performance begins with no sequence armed, when it is loaded and when the app starts: they come in from
+  pads 9-16. A part put on a pad with a sequence starts off too. DAW projects keep the pads as saved.
+
 ## 2026-12-24 · launchkey — Launchkey MK4: the pads of the performance
 
 - App only: while PERFORMANCE is on, the 16 pads of a Launchkey MK4 are those of the page, with their colours,
