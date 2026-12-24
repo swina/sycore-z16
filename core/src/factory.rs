@@ -13,8 +13,11 @@ use std::path::Path;
 
 const PACK: &[u8] = include_bytes!("../../packs/Z-16_Factory_2026.z16");
 
-/// The demo performance, written by `examples/berlin_demo.rs --pack`
-const DEMO: &str = include_str!("../../packs/Berlin_Night_Train.json");
+/// The demo performances, written by `examples/*_demo.rs --pack`; the first is on at the first start
+const DEMOS: [(&str, &str); 2] = [
+    (DEMO_NAME, include_str!("../../packs/Berlin_Night_Train.json")),
+    ("Still Water Hours", include_str!("../../packs/Still_Water_Hours.json")),
+];
 pub const DEMO_NAME: &str = "Berlin Night Train";
 
 /// The banks of the app whose folder is `app_dir`. The first time (no `banks` folder yet) the
@@ -53,24 +56,27 @@ pub fn load_default_kit(core: &EngineCore, app_dir: &Path) {
     }
 }
 
-/// Puts the demo among the saved performances, the first time (no `performances` folder yet): true
-/// if it did. Like the factory pack, once deleted it doesn't come back.
+/// Puts the demos among the saved performances, the first time (no `performances` folder yet): true
+/// if it did. Like the factory pack, once deleted they don't come back.
 pub fn install_demo(app_dir: &Path) -> bool {
     let _ = std::fs::create_dir_all(app_dir);
     if std::fs::create_dir(performance_store::dir(app_dir)).is_err() {
         return false;
     }
-    write_demo(app_dir).inspect_err(|e| eprintln!("Demo performance not installed: {e}")).is_ok()
+    write_demos(app_dir).inspect_err(|e| eprintln!("Demo performance not installed: {e}")).is_ok()
 }
 
-fn write_demo(app_dir: &Path) -> Result<(), String> {
+fn write_demos(app_dir: &Path) -> Result<(), String> {
     drum_kit::build_synth_kit(&drum_kit::synth_kit_dir(app_dir), &DM_TRACK_NOTES)?;
-    let PerformanceFile { mut multi, split, drum, .. } = serde_json::from_str(DEMO).map_err(|e| e.to_string())?;
-    for z in multi.channels.iter_mut().flat_map(|c| &mut c.program.zones) {
-        // in the pack the kit's paths start from the app's folder
-        z.sample_path = z.sample_path.split('/').fold(app_dir.to_path_buf(), |p, x| p.join(x)).to_string_lossy().into_owned();
+    for (name, json) in DEMOS {
+        let PerformanceFile { mut multi, split, drum, .. } = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        for z in multi.channels.iter_mut().flat_map(|c| &mut c.program.zones) {
+            // in the pack the kit's paths start from the app's folder
+            z.sample_path = z.sample_path.split('/').fold(app_dir.to_path_buf(), |p, x| p.join(x)).to_string_lossy().into_owned();
+        }
+        performance_store::save(app_dir, name, multi, split, drum)?;
     }
-    performance_store::save(app_dir, DEMO_NAME, multi, split, drum)
+    Ok(())
 }
 
 /// Starts the app with the demo on, stopped: only for an installation without a session.
@@ -95,10 +101,24 @@ mod tests {
     fn the_demo_is_installed_once_and_plays_on_any_computer() {
         let dir = std::env::temp_dir().join("sycore_demo_test");
         let _ = std::fs::remove_dir_all(&dir);
-        assert!(!DEMO.contains(":\\\\") && !DEMO.contains("Users"), "a path of the author's computer");
+        assert!(DEMOS.iter().all(|(_, d)| !d.contains(":\\\\") && !d.contains("Users")), "a path of the author's computer");
         assert!(install_demo(&dir));
         let bank = open_banks(&dir);
         let file = performance_store::load(&dir, DEMO_NAME, &bank).unwrap();
+        // the second has the presets of the played part and all the stages, each with something to play
+        let still = performance_store::load(&dir, DEMOS[1].0, &bank).unwrap();
+        let perf = still.multi.performance.unwrap();
+        let voices: Vec<u32> = perf.pads.iter().flatten().flat_map(|p| p.presets.iter().flatten()).map(|p| p.id).collect();
+        assert_eq!(voices, still.multi.perf_presets.iter().map(|p| p.id).collect::<Vec<_>>());
+        assert_eq!(voices.len(), 6);
+        for stage in &perf.stages {
+            let stage = stage.as_ref().expect("a stage is empty");
+            for (pad, s) in perf.pads.iter().zip(&stage.pads) {
+                let (Some(pad), Some(s)) = (pad, s) else { continue };
+                let there = s.slot.is_none_or(|k| pad.part == crate::performance::PERF_DRUMS || pad.seqs[k as usize].is_some() || pad.presets[k as usize].is_some());
+                assert!(pad.part == s.part && there && (!s.on || s.slot.is_some()));
+            }
+        }
         let kit = &file.multi.channels[DM_DEFAULT_PART as usize].program;
         assert!(!kit.zones.is_empty() && kit.zones.iter().all(|z| z.sample.is_some()), "the kit is silent");
         for c in &file.multi.channels {
@@ -113,15 +133,15 @@ mod tests {
         assert!(dir.join(session::DRUM_FILE).is_file());
 
         let seqs = performance_store::sequences(&dir);
-        assert_eq!(seqs.len(), 18);
+        assert_eq!(seqs.len(), 18 + 24);
         assert_eq!((seqs[6].performance.as_str(), seqs[6].part, seqs[6].sound.as_str(), seqs[6].seq.name.as_str()), (DEMO_NAME, 1, "Engine Room Bass", "Night Engine"));
         std::fs::write(performance_store::dir(&dir).join("Broken.json"), "{").unwrap();
-        assert_eq!(performance_store::sequences(&dir).len(), 18);
+        assert_eq!(performance_store::sequences(&dir).len(), 18 + 24);
         performance_store::delete(&dir, "Broken").unwrap();
 
         performance_store::delete(&dir, DEMO_NAME).unwrap();
         assert!(!install_demo(&dir), "a deleted demo came back");
-        assert!(performance_store::list(&dir).is_empty());
+        assert_eq!(performance_store::list(&dir), [DEMOS[1].0]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
