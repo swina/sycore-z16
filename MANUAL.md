@@ -698,13 +698,15 @@ Touch = the part enters or leaves (and is selected).
 - **SEQ** parts (SEQ armed) enter from step 1 and follow the general PLAY **whatever their TRIGGER is**; the preset is not changed. **LIVE** parts (the others): off = they ignore the keyboard; notes already held go on until released.
 
 ### Lower row: sequences of the selected part
-- **One touch**: the sequence plays **in loop** from the next change. **Two quick touches**: it plays **a single time (1×)**, then the one before comes back. If the part is off, it enters for that time only. Touch again while it blinks to call it off.
+- **One touch** on a pad that is off: **ON**, the sequence plays **a single time (1×)** from the next change, then the one before comes back. If the part was off, it enters for that time only.
+- **Two quick touches**: **LOOP**, it goes on until you switch it off or launch another. It brings the part in too.
+- **One touch** on a pad that is on: **OFF**. In loop, the part leaves at the next change; a pad that blinks is called off.
 - Light orange = in use. On the **DRUMS** pad the lower row has the patterns **A–H** (1× = one bar).
 - A single time shorter than a bar, or not a whole number of bars, is followed by silence up to the next bar, so everything stays together.
 
 ### EDIT
 - Touch an upper pad to assign it a part, or to select it; below appears the display of the MAIN PANEL for that part. **CHANGE PART**, **FREE THE PAD**.
-- Touch a lower pad to give the part a sequence: its own as it is now, or one of the **Sequence Session**. The part's own sequence is put on pad 9 when the part is assigned.
+- Touch a lower pad to give the part a sequence: its own as it is now, or one of the **Sequence Session**, from a list with names, steps, rate, date and preview (a click shows it, a double click chooses it). The part's own sequence is put on pad 9 when the part is assigned.
 
 ### MIDI Learn
 Right-click (or a long touch) on a pad or a button opens a menu: **MIDI Learn**, then play a note or move a controller; **Remove MIDI**. *MIDI* on a pad says that it has a control. Two quick notes are two touches.

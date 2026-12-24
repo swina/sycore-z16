@@ -574,9 +574,9 @@ pub enum AudioCommand {
     /// Another sequence for a part: from step 1 at the next change when it is playing, else at once.
     /// `once`: slot of a sequence played a single time, after which the part's own comes back.
     PerfSeq { part: usize, seq: Box<SeqPattern>, once: Option<u8> },
-    /// Calls off the sequence waiting on a part.
-    PerfSeqCancel { part: usize },
-    /// Drum Machine pattern, at the next change (again: called off); `once`: for one bar.
+    /// Calls off the sequence (pattern) waiting on a pad, or ends the one that plays a single time.
+    PerfCancel { pad: usize },
+    /// Drum Machine pattern, at the next change; `once`: for one bar.
     PerfDrumPattern { pattern: u8, once: bool },
 }
 
@@ -1667,36 +1667,22 @@ impl RtDspState {
                     if part < NUM_CHANNELS {
                         self.perf_drop_seq(part);
                         self.perf_seq[part] = Some((seq, once));
-                        let bit = 1u32 << part;
-                        if once.is_some() && self.perf.waits() && self.perf.silences(part) && self.perf.pending & bit == 0 {
-                            // its pad is off: in for this time only
-                            self.perf.pending |= bit;
-                            self.perf_leave_after |= bit;
-                        }
                         if !(self.perf.waits() && self.seq[part].playing) {
                             self.perf_take_seq(part);
                         }
+                        self.perf_bring_in(part, once.is_some());
                     }
                 }
-                AudioCommand::PerfSeqCancel { part } => {
-                    if part < NUM_CHANNELS {
-                        self.perf_drop_seq(part);
-                        let bit = 1u32 << part;
-                        if self.perf_leave_after & bit != 0 && !self.seq[part].playing {
-                            self.perf.pending &= !bit;
-                            self.perf_end_once(part, false);
-                        }
-                    }
-                }
+                AudioCommand::PerfCancel { pad } => self.perf_cancel(pad),
                 AudioCommand::PerfDrumPattern { pattern, once } => {
                     let p = pattern.min(7);
-                    if self.dm_rt.playing && self.perf.waits() {
-                        let again = !once && (self.perf_dm == Some((p, false)) || (p == self.dm_rt.pattern && self.perf_dm_back.is_none()));
-                        self.perf_dm = (!again).then_some((p, once));
+                    if self.perf.waits() {
+                        self.perf_dm = Some((p, once));
                     } else {
                         self.dm_selected = p;
                         self.dm_rt.select(p, self.dm_rt.playing && self.perf.cfg.quant != PerfQuant::Now);
                     }
+                    self.perf_bring_in(PERF_DRUMS as usize, once && self.perf.waits());
                 }
                 AudioCommand::PerfToggle { pad } => {
                     if pad <= PERF_DRUMS as usize && self.perf.toggle(pad) {
@@ -1865,7 +1851,8 @@ impl RtDspState {
             } else if enter && self.perf.playing && self.perf.has(pad) {
                 if pad == PERF_DRUMS as usize {
                     if !self.dm_rt.playing {
-                        self.dm_rt.start(&self.dm, self.dm_selected);
+                        let p = if self.perf_dm_back.is_some() { self.dm_rt.pattern } else { self.dm_selected };
+                        self.dm_rt.start(&self.dm, p);
                     }
                 } else if self.ch_ctrl[pad].mix.seq_enabled && !self.seq[pad].playing {
                     self.seq[pad].start();
@@ -1957,6 +1944,46 @@ impl RtDspState {
         }
     }
 
+    /// A sequence launched on a pad that is off (or going off) brings it in; `once`: for that time only.
+    fn perf_bring_in(&mut self, pad: usize, once: bool) {
+        let bit = 1u32 << pad;
+        if !once {
+            self.perf_leave_after &= !bit;
+        }
+        let on = self.perf.is_on(pad);
+        if !self.perf.has(pad) || on != (self.perf.pending & bit != 0) {
+            return; // not in the performance, or on at the next change already
+        }
+        if once && !on {
+            self.perf_leave_after |= bit;
+        }
+        if self.perf.waits() {
+            self.perf.pending ^= bit;
+        } else {
+            self.perf.cfg.on |= bit;
+            self.perf.pending &= !bit;
+            self.perf_apply(true);
+        }
+    }
+
+    fn perf_cancel(&mut self, pad: usize) {
+        let bit = 1u32 << pad;
+        let entering = self.perf_leave_after & bit != 0 && !self.perf.is_on(pad);
+        if pad == PERF_DRUMS as usize {
+            self.perf_dm = None;
+        } else if pad < NUM_CHANNELS {
+            if self.perf_seq[pad].is_some() {
+                self.perf_drop_seq(pad);
+            } else {
+                self.perf_end_once(pad, true);
+            }
+        }
+        if entering {
+            self.perf.pending &= !bit;
+            self.perf_leave_after &= !bit;
+        }
+    }
+
     /// Everything that was waiting for the change, but the pads.
     fn perf_take_waiting(&mut self) {
         for part in 0..NUM_CHANNELS {
@@ -1966,7 +1993,7 @@ impl RtDspState {
         }
         if let Some((p, once)) = self.perf_dm.take() {
             if once {
-                self.perf_dm_back.get_or_insert(self.dm_rt.pattern);
+                self.perf_dm_back.get_or_insert(self.dm_selected);
             } else {
                 self.dm_selected = p;
                 self.perf_dm_back = None;
@@ -2011,6 +2038,12 @@ impl RtDspState {
         if self.perf.on_bar {
             if let Some(p) = self.perf_dm_back.take() {
                 self.dm_rt.select(p, false);
+                let bit = 1u32 << PERF_DRUMS;
+                if self.perf_leave_after & bit != 0 {
+                    self.perf_leave_after &= !bit;
+                    self.perf.cfg.on &= !bit;
+                    self.dm_silence();
+                }
             }
             let again = std::mem::take(&mut self.perf_resume);
             for c in (0..NUM_CHANNELS).filter(|c| again & (1 << c) != 0) {
@@ -3039,8 +3072,8 @@ pub struct EngineCore {
     seq_gc_tx: Sender<Box<SeqPattern>>,
     /// What a part played before the sequence now waiting, with its slot (to call it off)
     pub(crate) perf_before: Mutex<[Option<(Option<u8>, SeqPattern)>; NUM_CHANNELS]>,
-    /// Last pad pressed, and when (two quick presses = a single time)
-    pub(crate) perf_last: Mutex<Option<(u8, Instant)>>,
+    /// Last pad pressed, when, and whether it was switched off (two quick presses = in loop)
+    pub(crate) perf_last: Mutex<Option<(u8, Instant, bool)>>,
     /// Dropping it ends the garbage collector thread
     gc_stop: Option<Sender<()>>,
     gc_thread: Option<thread::JoinHandle<()>>,

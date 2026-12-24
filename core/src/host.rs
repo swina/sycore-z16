@@ -615,7 +615,7 @@ mod tests {
     }
 
     #[test]
-    fn a_sequence_slot_plays_in_loop_or_a_single_time() {
+    fn a_sequence_slot_plays_a_single_time_or_in_loop() {
         let dir = temp("perf_slots");
         let mut rig = slot_rig(&dir, true);
         let core = Arc::clone(&rig.inst.core);
@@ -629,11 +629,8 @@ mod tests {
         core.send(PLAY);
         let mut at = 30_000;
         rig.frames(at);
-        // twice, quickly: a single time, then the part's own again
+        // one press: a single time, then the part's own again
         session::perf_press(&core, SLOT_1);
-        rig.frames(500);
-        session::perf_press(&core, SLOT_1);
-        at += 500;
         rig.frames(500);
         at += 500;
         assert_eq!(core.telemetry.perf_once[0].load(Ordering::Relaxed), 0);
@@ -643,14 +640,33 @@ mod tests {
             assert!(first.contains(&next_bar(&mut rig, &mut at).unwrap()), "its own sequence didn't come back");
         }
         assert_eq!((core.telemetry.perf_once[0].load(Ordering::Relaxed), &lock_unpoisoned(&core.shadow_channels)[0].program.sequence), (255, &own));
-        // once: in loop
-        std::thread::sleep(Duration::from_millis(400));
-        session::perf_press(&core, SLOT_1);
+        // two quick presses: in loop
+        let twice = |rig: &mut Rig, at: &mut usize| {
+            std::thread::sleep(Duration::from_millis(400));
+            for _ in 0..2 {
+                session::perf_press(&core, SLOT_1);
+                rig.frames(500);
+                *at += 500;
+            }
+        };
+        twice(&mut rig, &mut at);
+        assert_eq!(core.telemetry.perf_once[0].load(Ordering::Relaxed), 255);
         for _ in 0..2 {
             assert!(fifth.contains(&next_bar(&mut rig, &mut at).unwrap()));
         }
         assert!(lock_unpoisoned(&core.shadow_channels)[0].program.sequence.steps[4].active);
         assert_eq!(core.performance().pads[0].as_ref().unwrap().slot, Some(0));
+        // two presses on the one in loop leave it there, one switches it off, one more on again
+        twice(&mut rig, &mut at);
+        assert!(fifth.contains(&next_bar(&mut rig, &mut at).unwrap()));
+        std::thread::sleep(Duration::from_millis(400));
+        session::perf_press(&core, SLOT_1);
+        assert_eq!(next_bar(&mut rig, &mut at), None);
+        assert!(!core.performance().pads[0].as_ref().unwrap().on);
+        twice(&mut rig, &mut at);
+        for _ in 0..2 {
+            assert!(fifth.contains(&next_bar(&mut rig, &mut at).unwrap()), "it didn't come in again");
+        }
         core.send(AudioCommand::SeqTransport { play: false });
         rig.frames(4000);
         assert_eq!(rig.voices(), 0);
@@ -679,10 +695,8 @@ mod tests {
         rig.frames(200_000 - at);
         assert_eq!(core.telemetry.seq_step[0].load(Ordering::Relaxed), crate::sequencer::SEQ_STEP_STOPPED);
         std::thread::sleep(Duration::from_millis(400));
-        for _ in 0..2 {
-            session::perf_press(&core, SLOT_1);
-            rig.frames(500);
-        }
+        session::perf_press(&core, SLOT_1);
+        rig.frames(1000);
         rig.frames(288_000 + 50_000 - 201_000);
         assert_eq!(core.telemetry.seq_step[0].load(Ordering::Relaxed), 8);
         rig.frames(384_000 + 50_000 - 338_000);
@@ -695,14 +709,26 @@ mod tests {
             rig.frames(frames);
             core.telemetry.dm_pattern.load(Ordering::Relaxed)
         };
-        for _ in 0..2 {
-            session::perf_press(&core, SLOT_1 + 3);
-            rig.frames(500);
-        }
+        session::perf_press(&core, SLOT_1 + 3);
+        rig.frames(1000);
         assert_eq!(core.telemetry.perf_once[16].load(Ordering::Relaxed), 3);
         assert_eq!([pattern(&mut rig, 480_000 + 1_000 - 435_000), pattern(&mut rig, 96_000), pattern(&mut rig, 96_000)], [3, 0, 0]);
+        for _ in 0..2 {
+            session::perf_press(&core, SLOT_1 + 4);
+            rig.frames(500);
+        }
+        assert_eq!([pattern(&mut rig, 95_000), pattern(&mut rig, 96_000)], [4, 4]);
+        // off; then a pattern for one bar brings the drums in and out by itself
+        let playing = |rig: &mut Rig| {
+            rig.frames(96_000);
+            (core.telemetry.dm_playing.load(Ordering::Relaxed), core.telemetry.dm_pattern.load(Ordering::Relaxed))
+        };
+        std::thread::sleep(Duration::from_millis(400));
         session::perf_press(&core, SLOT_1 + 4);
-        assert_eq!([pattern(&mut rig, 96_000), pattern(&mut rig, 96_000)], [4, 4]);
+        assert!(!playing(&mut rig).0);
+        session::perf_press(&core, SLOT_1 + 1);
+        assert_eq!(playing(&mut rig), (true, 1));
+        assert!(!playing(&mut rig).0 && !playing(&mut rig).0);
         drop(rig);
         let _ = std::fs::remove_dir_all(&dir);
     }
