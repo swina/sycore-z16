@@ -193,6 +193,14 @@ fn performances_list(state: State<'_, AppState>) -> Vec<String> {
     performance_store::list(&state.default_data_dir)
 }
 
+/// The sequences on the pads of every saved performance.
+#[tauri::command]
+async fn performance_sequences(app: AppHandle) -> Result<Vec<performance_store::SavedSeq>, String> {
+    tauri::async_runtime::spawn_blocking(move || performance_store::sequences(&app.state::<AppState>().default_data_dir))
+        .await
+        .map_err(|e| format!("Performance sequences task failed: {}", e))
+}
+
 #[tauri::command]
 async fn performance_save(app: AppHandle, name: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -2641,6 +2649,7 @@ pub fn run() {
             perf_controls,
             perf_control,
             performances_list,
+            performance_sequences,
             performance_save,
             performance_load,
             performance_delete,

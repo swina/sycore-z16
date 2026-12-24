@@ -417,6 +417,7 @@ fn run(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> Result<Opt
 
         // ---- drum machine files
         "performances_list" => ok(performance_store::list(&inst.app_dir))?,
+        "performance_sequences" => ok(performance_store::sequences(&inst.app_dir))?,
         "performance_save" => {
             let name = performance_store::clean_name(&arg::<String>(a, "name")?)?;
             core.edit_performance(|p| p.name = name.clone());

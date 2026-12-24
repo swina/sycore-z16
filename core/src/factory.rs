@@ -112,6 +112,13 @@ mod tests {
         assert_eq!((perf.name.as_str(), perf.enabled, now.bpm), (DEMO_NAME, true, file.multi.bpm));
         assert!(dir.join(session::DRUM_FILE).is_file());
 
+        let seqs = performance_store::sequences(&dir);
+        assert_eq!(seqs.len(), 18);
+        assert_eq!((seqs[6].performance.as_str(), seqs[6].part, seqs[6].sound.as_str(), seqs[6].seq.name.as_str()), (DEMO_NAME, 1, "Engine Room Bass", "Night Engine"));
+        std::fs::write(performance_store::dir(&dir).join("Broken.json"), "{").unwrap();
+        assert_eq!(performance_store::sequences(&dir).len(), 18);
+        performance_store::delete(&dir, "Broken").unwrap();
+
         performance_store::delete(&dir, DEMO_NAME).unwrap();
         assert!(!install_demo(&dir), "a deleted demo came back");
         assert!(performance_store::list(&dir).is_empty());

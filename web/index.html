@@ -536,6 +536,7 @@ html, body {
 .pf-seq-list { height: 400px; max-height: 52vh; overflow-y: scroll; }
 .pf-seq-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) 170px 46px 34px 50px 92px; gap: 10px; align-items: center; padding: 6px 12px; border-bottom: 1px solid #18202a; font-family: var(--font-mono); font-size: 12px; color: var(--text-1); cursor: pointer; }
 .pf-seq-row .nm { font-size: 14px; line-height: 1.3; color: var(--text-0); overflow-wrap: anywhere; }
+.pf-seq-row .nm small { display: block; font-size: 11px; color: var(--text-1); }
 .pf-seq-row button { width: 38px; height: 36px; padding: 0; font-size: 13px; }
 .pf-seq-row button.on, #pf-seq-play.on { color: var(--phosphor); border-color: var(--phosphor); background: rgba(20,241,178,0.14); }
 .pf-seq-row svg { display: block; width: 170px; height: 38px; background: #0b0e12; border: 1px solid #1c232c; border-radius: 3px; }
@@ -4273,7 +4274,10 @@ select:focus, input:focus { border-color: var(--amber); }
   <div class="modal-card" style="width:1080px;max-width:96vw;" role="dialog" aria-modal="true" aria-labelledby="pf-seq-title">
     <div class="modal-head"><span id="pf-seq-title" class="modal-title"></span><button id="pf-seq-cancel" class="hw-btn" style="padding:6px 14px;">CANCEL</button></div>
     <div class="modal-body">
-      <input id="pf-seq-find" type="text" placeholder="Find by name…" autocomplete="off" aria-label="Find by name" style="font-size:13px;padding:7px 9px;" />
+      <div style="display:flex;gap:10px;">
+        <input id="pf-seq-find" type="text" placeholder="Find by name…" autocomplete="off" aria-label="Find by name" style="flex:1;min-width:0;font-size:13px;padding:7px 9px;" />
+        <select id="pf-seq-from" aria-label="Where the sequences come from" style="max-width:45%;font-size:13px;padding:7px 9px;"></select>
+      </div>
       <div class="pf-seq-split">
         <div class="pf-seq-table">
           <div class="pf-seq-row head"><span></span><span class="nm">NAME</span><span>PREVIEW</span><span>STEPS</span><span>ON</span><span>RATE</span><span>SAVED</span></div>
@@ -6578,13 +6582,35 @@ select:focus, input:focus { border-color: var(--amber); }
     }));
   }
 
-  function perfAssignSequence(k) {
+  /** The Sequence Session and the pads of the saved performances: a sequence that is in several places is one row. */
+  async function perfSequenceRows() {
+    let saved = [];
+    if (IS_TAURI) { try { saved = await invoke('performance_sequences'); } catch (e) { showToast(String(e), true); } }
+    const rows = [];
+    const known = new Map();
+    const add = (x, from, sound) => {
+      const q = x.sequence || {};
+      const key = JSON.stringify([x.name, q.rate, q.length, (q.steps || []).slice(0, q.length || 16).map((s) => (s.active ? [s.notes, s.velocity, s.gate, s.probability, s.params] : 0))]);
+      const old = known.get(key);
+      if (old && from !== PF_SESSION) { if (!old.from.includes(from)) old.from.push(from); return; }
+      const row = { value: x, name: x.name, sequence: q, created: x.created, from: [from], sound };
+      if (!old) known.set(key, row);
+      rows.push(row);
+    };
+    seqSession.forEach((x) => add(x, PF_SESSION, ''));
+    saved.forEach((x) => add(x, x.performance, x.sound));
+    return rows;
+  }
+
+  async function perfAssignSequence(k) {
     const pad = pfPad();
     if (!pad) { perfAssignPart(); return; }
     if (pad.part === PF_DRUMS) { pfPattern = k; renderPerf(); return; }
     const rows = [{ value: 'own', name: 'The part\'s sequence as it is now', sequence: rackState.channels[pad.part].program.sequence, top: true }];
     if (pad.seqs?.[k]) rows.push({ value: 'free', name: `Free pad ${k + 9}`, sequence: null, top: true });
-    seqSession.forEach((x) => rows.push({ value: x, name: x.name, sequence: x.sequence || {}, created: x.created }));
+    const i = pfCfg.selected;
+    rows.push(...await perfSequenceRows());
+    if (pfCfg.selected !== i || pfPad()?.part !== pad.part) return; // another pad was touched meanwhile
     perfPickSequence(`SEQUENCE FOR PAD ${k + 9} · ${perfCode(pad.part)} ${perfName(pad.part)}`, rows, (v) => perfChange((c) => {
       const p = c.pads[c.selected];
       const seqs = Array.from({ length: 8 }, (_, n) => p.seqs?.[n] || null);
@@ -6600,6 +6626,7 @@ select:focus, input:focus { border-color: var(--amber); }
   }
 
   // The sequences as a list, with the names in full and a preview: one click shows, two choose
+  const PF_SESSION = ''; // where a row comes from: the Sequence Session, or the name of a performance
   let pfSeqRows = [];
   let pfSeqSel = 0;
   let pfSeqDone = null;
@@ -6610,6 +6637,10 @@ select:focus, input:focus { border-color: var(--amber); }
     pfSeqDone = done;
     document.getElementById('pf-seq-title').textContent = title;
     document.getElementById('pf-seq-find').value = '';
+    const from = [...new Set(rows.flatMap((r) => r.from || []))].filter((f) => f !== PF_SESSION);
+    const sel = document.getElementById('pf-seq-from');
+    sel.innerHTML = `<option value="all">All the sequences</option><option value="session">Sequence Session</option>${from.map((f) => `<option value="p:${escapeHtml(f)}">Performance · ${escapeHtml(f)}</option>`).join('')}`;
+    sel.value = 'all';
     perfRenderSeqList();
     document.getElementById('modal-pf-seq').classList.add('open');
   }
@@ -6643,17 +6674,27 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('pf-seq-name').textContent = r?.name || '';
     document.getElementById('pf-seq-svg').innerHTML = r?.sequence ? seqSessPreviewSvg(r.sequence) : '';
     const g = r?.sequence?.gen || {};
-    document.getElementById('pf-seq-meta').textContent = r?.sequence ? [g.style, g.key && `${g.key} ${g.scale || ''}`, `${r.sequence.length || 16} steps`, perfRate(r.sequence)].filter(Boolean).join(' · ') : '';
+    document.getElementById('pf-seq-meta').textContent = r?.sequence ? [g.style, g.key && `${g.key} ${g.scale || ''}`, `${r.sequence.length || 16} steps`, perfRate(r.sequence), perfSeqWhere(r)].filter(Boolean).join(' · ') : '';
   }
+
+  /** The performances a row is in, and the sound it was made for. */
+  const perfSeqWhere = (r) => {
+    const names = (r.from || []).filter((f) => f !== PF_SESSION);
+    return names.length ? [names.join(', '), r.sound].filter(Boolean).join(' · ') : '';
+  };
 
   function perfRenderSeqList() {
     const find = document.getElementById('pf-seq-find').value.trim().toLowerCase();
+    const only = document.getElementById('pf-seq-from').value;
+    const source = only === 'session' ? PF_SESSION : only.slice(2);
     document.getElementById('pf-seq-list').innerHTML = pfSeqRows.map((r, i) => {
-      if (find && !r.top && !r.name.toLowerCase().includes(find)) return '';
+      if (!r.top && only !== 'all' && !r.from.includes(source)) return '';
+      const where = perfSeqWhere(r);
+      if (find && !r.top && !`${r.name} ${where}`.toLowerCase().includes(find)) return '';
       const when = r.created ? new Date(r.created) : null;
       const q = r.sequence;
       return `<div class="pf-seq-row${r.top ? ' top' : ''}" data-pf-seq="${i}" role="option">
-        ${q ? `<button type="button" class="hw-btn" data-pf-hear="${i}" aria-label="Listen to ${escapeHtml(r.name)}">&#9654;</button>` : '<span></span>'}<span class="nm">${escapeHtml(r.name)}</span>${q ? seqThumb(q) : '<span></span>'}
+        ${q ? `<button type="button" class="hw-btn" data-pf-hear="${i}" aria-label="Listen to ${escapeHtml(r.name)}">&#9654;</button>` : '<span></span>'}<span class="nm">${escapeHtml(r.name)}${where ? `<small>${escapeHtml(where)}</small>` : ''}</span>${q ? seqThumb(q) : '<span></span>'}
         <span>${q ? q.length || 16 : ''}</span><span>${q ? perfActiveSteps(q) : ''}</span><span>${q ? perfRate(q) : ''}</span>
         <span>${when && !Number.isNaN(when.getTime()) ? escapeHtml(when.toLocaleString([], { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) : ''}</span></div>`;
     }).join('');
@@ -7169,6 +7210,7 @@ select:focus, input:focus { border-color: var(--amber); }
       else perfShowHeard();
     });
     document.getElementById('pf-seq-find').addEventListener('input', perfRenderSeqList);
+    document.getElementById('pf-seq-from').addEventListener('change', perfRenderSeqList);
     document.getElementById('pf-seq-use').addEventListener('click', perfUseSequence);
     document.getElementById('pf-seq-cancel').addEventListener('click', perfCloseSeqList);
     document.getElementById('pf-seq-play').addEventListener('click', () => perfHear(pfSeqSel));
