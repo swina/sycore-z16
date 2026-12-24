@@ -683,7 +683,7 @@ The **PERFORM** page is made for playing live, also on a touch screen: a general
 
 ### Controls (left)
 - **▶ / ■** starts and stops together, on the same first beat, the Drum Machine (if it has a pad and it is on) and the armed sequencers. **●** turns the performance on and off: off, the whole app works as without this page.
-- **< >** select a pad. **CHANGE** (*Next bar*, *Next beat*, *Every 2 / 4 bars*, *At once*): when what you touch while playing takes effect. **BAR** and the four dots show where you are. **EDIT** assigns the pads. **⇧** does nothing yet.
+- **< >** select a pad. **CHANGE** (*Next bar*, *Next beat*, *Every 2 / 4 bars*, *At once*): when what you touch while playing takes effect. **BAR** and the four dots show where you are. **EDIT** assigns the pads. **⇧** (SHIFT) generates, see below.
 
 ### Upper row: parts
 Touch = the part enters or leaves (and is selected).
@@ -703,6 +703,12 @@ Touch = the part enters or leaves (and is selected).
 - Light orange = in use. On the **DRUMS** pad the lower row has the patterns **A–H** (1× = one bar).
 - A single time shorter than a bar, or not a whole number of bars, is followed by silence up to the next bar, so everything stays together.
 
+### SHIFT: generate
+- Tap **⇧** (it stays on until tapped again), or hold it with a finger, and touch a pad **9–16**: a new sequence is written on it, with the sequencer's GENERATE; on **DRUMS**, a new pattern, with the Drum Machine's GENERATE. **Shift + click** on a pad does the same.
+- Meanwhile the bar at the bottom has the settings: **STYLE**, **KEY** and scale, **NOTES** (how many) and **STEPS** for a part; **STYLE** and SIMPLE / COMPLEX for the drums. **UNDO** brings back what the last GENERATE replaced.
+- On a pad that is playing in loop, the new sequence takes over at the next change; a drum pattern at once. On the others it is only written: touch the pad, without SHIFT, to play it. Generated sequences are kept in the Sequence Session too.
+- **SHIFT + pad 1–8** selects the part without switching it. With MIDI Learn, SHIFT is on while its note or button is held.
+
 ### Encoders and faders (under the pads, not in EDIT)
 - Under each upper pad: three encoders and the **volume** of its part, with its level beside the fader. Encoders: **CUTOFF**, **RESONANCE** and, for a part with a sequence and for the drums, **DENSITY**; the parts played live have **REVERB** there. DENSITY thins that part's sequence only (on top of the general SEQ DENSITY); on the drums each track loses its weakest hits first, the pattern is not changed.
 - **Right-click** an encoder to choose what it moves: filter, amp envelope, oscillators, sends, inserts, compressor, pan, density. The choice is kept with the pad.
@@ -713,7 +719,8 @@ Touch = the part enters or leaves (and is selected).
 
 ### EDIT
 - Touch an upper pad to assign it a part, or to select it; below appears the display of the MAIN PANEL for that part. **CHANGE PART**, **FREE THE PAD**.
-- Touch a lower pad to give the part a sequence: its own as it is now, or one of the **Sequence Session**, from a list with names, a small drawing of the notes, steps, rate and date (a click shows it larger, a double click chooses it). **▶** lets you hear it with the sound of the part, in loop at the current tempo, until you stop it, choose another or close the list; not while the part's own sequence is playing. The part's own sequence is put on pad 9 when the part is assigned.
+- On **DRUMS**, touch a lower pad to see its pattern below: a click on a step switches it, **OPEN IN DRUMS** goes to the full page. Which pattern plays doesn't change.
+- On a part, touch a lower pad to give it a sequence: its own as it is now, or one of the **Sequence Session**, from a list with names, a small drawing of the notes, steps, rate and date (a click shows it larger, a double click chooses it). **▶** lets you hear it with the sound of the part, in loop at the current tempo, until you stop it, choose another or close the list; not while the part's own sequence is playing. The part's own sequence is put on pad 9 when the part is assigned.
 
 ### MIDI Learn
 Right-click (or a long touch) on a pad, a button, an encoder or a fader opens a menu: **MIDI Learn**, then play a note or move a controller (encoders and faders: a controller only, and they follow its value); **Remove MIDI**. *MIDI* on a pad says that it has a control. Two quick notes are two touches.

@@ -228,6 +228,12 @@ fn performance_delete(state: State<'_, AppState>, name: String) -> Result<(), St
     performance_store::delete(&state.default_data_dir, &name)
 }
 
+/// SHIFT of the PERFORMANCE page: with it the sequence pads write a new sequence.
+#[tauri::command]
+fn perf_shift(state: State<'_, AppState>, on: bool) {
+    state.audio.telemetry.perf_shift.store(on, Ordering::Relaxed);
+}
+
 /// Lets a sequence be heard on a part, in loop (`None`: stops).
 #[tauri::command]
 fn seq_audition(state: State<'_, AppState>, channel: usize, sequence: Option<sequencer::SeqPattern>) {
@@ -2625,6 +2631,7 @@ pub fn run() {
             perf_press,
             perf_select,
             seq_audition,
+            perf_shift,
             perf_controls,
             perf_control,
             performances_list,

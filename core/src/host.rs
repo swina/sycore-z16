@@ -742,6 +742,23 @@ mod tests {
     }
 
     #[test]
+    fn shift_makes_the_pads_generate_and_select() {
+        let dir = temp("perf_shift");
+        let rig = slot_rig(&dir, true);
+        let core = &rig.inst.core;
+        let t = &core.telemetry;
+        t.perf_shift.store(true, Ordering::Relaxed);
+        session::perf_press(core, SLOT_1 + 3);
+        session::perf_press(core, SLOT_1 + 3);
+        assert_eq!(t.perf_gen.load(Ordering::Relaxed), 2 * 8 + 3);
+        session::perf_press(core, PA_PAD + 1);
+        assert_eq!((core.performance().selected, t.perf_pending.load(Ordering::Relaxed)), (1, 0));
+        assert!(core.performance().pads[1].as_ref().unwrap().on, "SHIFT switched the part");
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_sequence_can_be_heard_before_it_is_chosen() {
         let dir = temp("perf_audition");
         let mut rig = slot_rig(&dir, false); // the pad is off: it is heard all the same

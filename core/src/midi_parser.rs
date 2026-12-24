@@ -609,7 +609,7 @@ fn drum_learn_handle(
     raw_hex: &str,
     port: u32,
 ) -> bool {
-    use crate::drum_machine::{DmLearn, DL_ANY_CH, DL_CTL, DL_FILL, DL_PATTERN_A, DL_PERF, DL_PLAY, DL_REPEAT, DL_SEQ_ARM};
+    use crate::drum_machine::{DmLearn, DL_ANY_CH, DL_CTL, DL_FILL, DL_PATTERN_A, DL_PERF, DL_PLAY, DL_REPEAT, DL_SEQ_ARM, DL_SHIFT};
     if msg.len() < 3 {
         return false;
     }
@@ -627,7 +627,7 @@ fn drum_learn_handle(
     };
     let armed = telemetry.dm_learn_armed.load(Ordering::Relaxed);
     let moved = press || kind == 1; // any CC value is learned
-    let learnable = kind == 1 || (armed != DL_SEQ_ARM as i32 && armed < DL_CTL as i32);
+    let learnable = kind == 1 || (armed != DL_SEQ_ARM as i32 && !(DL_CTL as i32..DL_SHIFT as i32).contains(&armed));
     if armed >= 0 && moved && learnable && !(kind == 1 && (number == 0 || number == 32 || number >= 120)) {
         telemetry.dm_learn_armed.store(-1, Ordering::Relaxed);
         if let Ok(mut map) = telemetry.dm_learn.lock() {
@@ -647,7 +647,11 @@ fn drum_learn_handle(
         Err(_) => None,
     };
     let Some(action) = action else { return false };
-    if action >= DL_CTL {
+    if action == DL_SHIFT {
+        if press || release {
+            telemetry.perf_shift.store(press, Ordering::Relaxed);
+        }
+    } else if action >= DL_CTL {
         let ctl = action - DL_CTL;
         // only the first value rings: the control thread takes the latest there is
         if kind == 1 && telemetry.perf_ctl[ctl as usize].swap((msg[2] & 0x7F) + 1, Ordering::AcqRel) == 0 && ctl_tx.try_send(Control::PerformValue(ctl)).is_err() {
@@ -679,6 +683,7 @@ fn drum_learn_handle(
 fn drum_action_name(a: u8) -> String {
     use crate::drum_machine::{DL_CTL, DL_FILL, DL_PATTERN_A, DL_PERF, DL_PLAY, DL_REPEAT, DL_SEQ_ARM};
     match a {
+        crate::drum_machine::DL_SHIFT => "PERFORM SHIFT".into(),
         a if a >= DL_CTL => crate::perf_controls::control_name(a - DL_CTL),
         a if a >= DL_PERF => crate::performance::action_name(a - DL_PERF),
         DL_PLAY => "DRUM PLAY/STOP".to_string(),
@@ -708,6 +713,18 @@ mod tests {
         p.handle(&[0x99, 36, 100]);
         p.handle(&[0x89, 36, 0]);
         assert_eq!(ctl.try_iter().collect::<Vec<_>>(), [Control::Perform(crate::performance::PA_PAD)]);
+    }
+
+    #[test]
+    fn shift_is_on_while_its_note_is_held() {
+        let (mut p, _rx, tel) = parser();
+        DmLearn { kind: 0, number: 40, channel: 9, action: crate::drum_machine::DL_SHIFT, port: 0 }.assign(&mut tel.dm_learn.lock().unwrap());
+        tel.dm_learn_any.store(true, Ordering::Relaxed);
+        let shift = || tel.perf_shift.load(Ordering::Relaxed);
+        p.handle(&[0x99, 40, 100]);
+        assert!(shift());
+        p.handle(&[0x89, 40, 0]);
+        assert!(!shift());
     }
 
     #[test]

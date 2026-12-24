@@ -417,10 +417,16 @@ pub fn perf_press(audio: &EngineCore, action: u8) {
         PA_ENABLE => audio.set_performance(PerfConfig { enabled: !cfg.enabled, ..cfg }, false),
         PA_CHANGE => audio.set_performance(PerfConfig { quant: cfg.quant.next(), ..cfg }, false),
         PA_PREV | PA_NEXT => audio.edit_performance(|c| c.step_selected(action == PA_PREV)),
+        _ if pad >= PERF_PADS && pad < PERF_PADS + PERF_SLOTS && t.perf_shift.load(Ordering::Relaxed) => {
+            // SHIFT: the page writes a new sequence on the pad (the generators are there)
+            let n = t.perf_gen.load(Ordering::Relaxed) / 8 + 1;
+            t.perf_gen.store(n.wrapping_mul(8) + (pad - PERF_PADS) as u32, Ordering::Relaxed);
+            return;
+        }
         _ if pad < PERF_PADS => {
             let Some(p) = &cfg.pads[pad] else { return };
             audio.edit_performance(|c| c.selected = pad as u8);
-            if cfg.enabled {
+            if cfg.enabled && !t.perf_shift.load(Ordering::Relaxed) {
                 audio.send(AudioCommand::PerfToggle { pad: p.part as usize });
             }
         }

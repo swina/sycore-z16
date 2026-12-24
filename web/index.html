@@ -513,6 +513,15 @@ html, body {
 .pf-menu select { width: 100%; padding: 7px; font: inherit; }
 .pf-edit-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-family: var(--font-mono); font-size: 12px; color: var(--text-1); }
 .pf-edit-bar b { color: var(--amber-bright); margin-right: auto; }
+.pf-gen-bar { color: #ff9dbd; }
+.pf-gen-bar label { display: inline-flex; align-items: center; gap: 5px; }
+.pf-gen-bar select, .pf-gen-bar input { font-family: var(--font-mono); font-size: 12px; min-height: 30px; }
+#pf-shift.on { color: #ff6f9f; border-color: #ff6f9f; background: rgba(255,111,159,0.16); }
+.pf-panel.shift .pf-pad:nth-child(n + 9) { outline: 2px solid #ff6f9f; outline-offset: 1px; }
+.pf-pattern { padding: 10px 12px; background: #0a0e13; border: 1px solid #252f3d; border-radius: 4px; }
+.pf-pattern .pf-prow { display: grid; grid-template-columns: 92px repeat(16, minmax(0, 1fr)); gap: 3px; align-items: center; margin-top: 3px; font-family: var(--font-mono); font-size: 11px; color: var(--text-1); }
+.pf-pattern .dm-step { height: 19px; }
+.pf-pattern .now { box-shadow: inset 0 0 0 1px #fff; }
 .pf-legend { font-family: var(--font-mono); font-size: 11px; line-height: 1.6; color: var(--text-1); }
 .pf-menu { position: fixed; z-index: 950; min-width: 190px; padding: 5px; background: #12171e; border: 1px solid #3d4858; border-radius: 5px; box-shadow: 0 10px 30px rgba(0,0,0,0.8); font-family: var(--font-mono); font-size: 12px; }
 .pf-menu div { padding: 5px 9px; color: var(--text-1); }
@@ -3608,7 +3617,7 @@ select:focus, input:focus { border-color: var(--amber); }
             </select>
             <div class="pf-pos" title="Bar and beat"><span id="pf-barno">BAR 1</span><span id="pf-beats" class="pf-beats"><i></i><i></i><i></i><i></i></span></div>
             <div class="pf-two">
-              <button class="hw-btn" disabled title="SHIFT: nothing yet" aria-label="Shift" style="opacity:0.45;">&#8679;</button>
+              <button id="pf-shift" class="hw-btn" data-pf-shift title="SHIFT + pad 9-16: GENERATE a new sequence (or drum pattern) on it. SHIFT + pad 1-8: only selects" aria-label="Shift: generate">&#8679;</button>
               <button id="pf-edit" class="hw-btn" data-pf-act="5" title="Assign parts and sequences to the pads">EDIT</button>
             </div>
           </div>
@@ -3626,7 +3635,9 @@ select:focus, input:focus { border-color: var(--amber); }
         </div>
         <div id="pf-edit-bar" class="pf-edit-bar" style="display:none;"></div>
         <div id="pf-oled"></div>
-        <div class="pf-edit-bar">
+        <div id="pf-pattern" class="pf-pattern" style="display:none;"></div>
+        <div id="pf-gen-bar" class="pf-edit-bar pf-gen-bar" style="display:none;"></div>
+        <div id="pf-file-bar" class="pf-edit-bar">
           <span>PERFORMANCE:</span><b id="pf-name">—</b>
           <button type="button" id="pf-files" class="hw-btn" title="Save this performance, or load another: parts and sounds, pads, drums, split and tempo">SAVE / LOAD…</button>
         </div>
@@ -5266,6 +5277,7 @@ select:focus, input:focus { border-color: var(--amber); }
     if (pageId === 'mod') document.querySelector('.nav-btn[data-page="matrix"]').classList.add('active');
 
     if (pageId !== 'perform') perfPlaceOled(false);
+    if (leftPerform && pfShift) perfSetShift(false);
     if (leftPerform) syncAllViewsFromChannel(); // its encoders move what the other pages show
     if (pageId === 'main') { layoutKnobBank(); syncMainPanel(); }
     if (pageId === 'mixer') renderMixerRack();
@@ -6164,17 +6176,21 @@ select:focus, input:focus { border-color: var(--amber); }
     return dmHumanize(steps, styleName, amount, true);
   }
 
+  function dmPutPattern(k, steps) {
+    const p = dmCfg.patterns[k];
+    p.steps = steps;
+    p.lengths = Array(DM_TRACKS).fill(16);
+    // the slot takes the style's name unless the user named it
+    if (!p.name || DM_STYLES[p.name.replace(/ \d+$/, '')]) p.name = dmCfg.style.slice(0, 16);
+  }
+
   function dmGenerate() {
     const steps = dmStylePattern(dmCfg.style, dmCfg.complex, dmCfg.humanize);
     if (dmGenToFill) {
       dmCfg.fill = steps;
       dmEditFill = true;
     } else {
-      const p = dmCfg.patterns[dmCfg.active];
-      p.steps = steps;
-      p.lengths = Array(DM_TRACKS).fill(16);
-      // the slot takes the style's name unless the user named it
-      if (!p.name || DM_STYLES[p.name.replace(/ \d+$/, '')]) p.name = dmCfg.style.slice(0, 16);
+      dmPutPattern(dmCfg.active, steps);
     }
     dmPush();
     renderDrums();
@@ -6377,7 +6393,9 @@ select:focus, input:focus { border-color: var(--amber); }
   function perfTelemetry(p) {
     if (!p) return;
     pfTel = p;
-    if (!pfRevs) pfRevs = { rev: p.rev, seq: p.seq_rev, edit: p.edit };
+    if (!pfRevs) pfRevs = { rev: p.rev, seq: p.seq_rev, edit: p.edit, gen: p.gen };
+    if (p.shift !== pfShift) { pfShift = p.shift; renderPerfGen(); }
+    if (p.gen !== pfRevs.gen) { pfRevs.gen = p.gen; perfGenerate(p.gen % 8); }
     if (p.edit !== pfRevs.edit) { pfRevs.edit = p.edit; if (activePage === 'perform') perfSetEdit(!pfEdit); }
     if (p.rev !== pfRevs.rev) { pfRevs.rev = p.rev; perfLoad(); }
     if (p.seq_rev !== pfRevs.seq) { pfRevs.seq = p.seq_rev; perfReadParts(); }
@@ -6395,12 +6413,11 @@ select:focus, input:focus { border-color: var(--amber); }
   function perfPlaceOled(here) {
     const oled = document.getElementById('main-oled');
     const pad = pfPad();
-    const show = here && pfEdit && pad;
+    const show = here && pfEdit && pad && pad.part !== PF_DRUMS;
     const home = show ? document.getElementById('pf-oled') : document.getElementById('view-main');
     if (oled.parentElement !== home) home.prepend(oled);
     if (show) {
-      const part = pad.part === PF_DRUMS ? dmCfg?.tracks?.[0]?.part ?? 9 : pad.part;
-      if (part !== selectedCh) selectChannel(part); else syncMainPanel();
+      if (pad.part !== selectedCh) selectChannel(pad.part); else syncMainPanel();
     }
   }
 
@@ -6443,6 +6460,8 @@ select:focus, input:focus { border-color: var(--amber); }
     const pad = pfPad();
     bar.style.display = pfEdit ? '' : 'none';
     document.getElementById('pf-live').style.display = pfEdit ? 'none' : '';
+    renderPerfPattern();
+    renderPerfGen();
     if (activePage === 'perform' && !pfEdit) perfCtlLoad();
     bar.innerHTML = pad
       ? `<b>PAD ${pfCfg.selected + 1} · ${perfCode(pad.part)} · ${escapeHtml(perfName(pad.part))}</b><button type="button" class="hw-btn" data-pf-bar="change">CHANGE PART</button><button type="button" class="hw-btn danger" data-pf-bar="free">FREE THE PAD</button>`
@@ -6512,7 +6531,7 @@ select:focus, input:focus { border-color: var(--amber); }
       const el = pads[8 + k];
       if (!el) continue;
       set(el.querySelector('.pf-midi'), dmLearnOf(DL_PERF + PA_PAD + 8 + k) ? 'MIDI' : '');
-      const lrn = learn(PA_PAD + 8 + k);
+      const lrn = (pfEdit && drums && (pfPattern ?? dmCfg?.active) === k ? ' cur' : '') + learn(PA_PAD + 8 + k);
       if (!pad || !perfSlot(k)) { paint(el, `free${lrn}`); continue; }
       const chosen = drums ? (dmTel?.playing ? dmTel.pattern : dmCfg?.active) === k : use[k];
       const waits = drums ? pfTel.drum_next === k : pfHas(pfTel.seq_pending, pad.part) && (once === 255 ? pad.slot === k : once === k);
@@ -6527,6 +6546,7 @@ select:focus, input:focus { border-color: var(--amber); }
     document.querySelectorAll('#view-perform [data-pf-act], #pf-quant').forEach((b) => {
       b.classList.toggle('pf-learning', dmLearnArmed === DL_PERF + Number(b.dataset.pfAct ?? b.dataset.pfLearn));
     });
+    document.getElementById('pf-shift').classList.toggle('pf-learning', dmLearnArmed === DL_CTL + 33);
     document.querySelectorAll('#pf-live [data-pf-ctl]').forEach((el) => el.classList.toggle('pf-learning', dmLearnArmed === DL_CTL + Number(el.dataset.pfCtl)));
   }
 
@@ -6557,7 +6577,7 @@ select:focus, input:focus { border-color: var(--amber); }
   function perfAssignSequence(k) {
     const pad = pfPad();
     if (!pad) { perfAssignPart(); return; }
-    if (pad.part === PF_DRUMS) { showToast(`Pattern ${DM_LETTERS[k]} is written on the DRUMS page`); return; }
+    if (pad.part === PF_DRUMS) { pfPattern = k; renderPerf(); return; }
     const rows = [{ value: 'own', name: 'The part\'s sequence as it is now', sequence: rackState.channels[pad.part].program.sequence, top: true }];
     if (pad.seqs?.[k]) rows.push({ value: 'free', name: `Free pad ${k + 9}`, sequence: null, top: true });
     seqSession.forEach((x) => rows.push({ value: x, name: x.name, sequence: x.sequence || {}, created: x.created }));
@@ -6673,7 +6693,120 @@ select:focus, input:focus { border-color: var(--amber); }
     if (r) pfSeqDone(r.value);
   }
 
-  async function perfPadTouched(i) {
+  // ---------- EDIT on DRUMS: the pattern of the pad touched
+  let pfPattern = null; // 0..7; null = the one selected
+  function renderPerfPattern() {
+    const box = document.getElementById('pf-pattern');
+    const show = pfEdit && pfPad()?.part === PF_DRUMS && dmCfg;
+    box.style.display = show ? '' : 'none';
+    if (!show) { pfPattern = null; return; }
+    const k = pfPattern ?? dmCfg.active;
+    const p = dmCfg.patterns[k];
+    box.innerHTML = `<div class="pf-edit-bar"><b>PATTERN ${DM_LETTERS[k]}${p.name ? ` · ${escapeHtml(p.name)}` : ''}</b><span>click a step: on / off</span><button type="button" class="hw-btn" data-pf-drums>OPEN IN DRUMS</button></div>
+      ${dmCfg.tracks.map((t, r) => `<div class="pf-prow"><span>${escapeHtml(t.name)}</span>${p.steps[r].map((st, c) => `<button type="button" class="dm-step${c % 4 === 0 ? ' beat' : ''}${st.on ? ` on${st.accent ? ' acc' : ''}${st.vel < 55 ? ' v50' : st.vel < 90 ? ' v75' : ''}` : ''}${c >= p.lengths[r] ? ' beyond' : ''}" data-pf-step="${r},${c}" aria-pressed="${st.on}" aria-label="${escapeHtml(t.name)} step ${c + 1}"${c >= p.lengths[r] ? ' disabled' : ''}>${st.on && st.ratchet > 1 ? `<span class="rat">${st.ratchet}</span>` : ''}</button>`).join('')}</div>`).join('')}`;
+  }
+
+  // ---------- SHIFT: GENERATE on pads 9-16
+  let pfShift = false;
+  let pfUndo = null; // what the last GENERATE replaced
+  const pfGenOf = {}; // settings per part, from its sequence the first time
+
+  function perfGenSettings(part) {
+    if (!pfGenOf[part]) {
+      const q = seqComplete(JSON.parse(JSON.stringify(rackState.channels[part].program.sequence || {})));
+      pfGenOf[part] = { style: q.gen.style, key: q.gen.key, scale: q.gen.scale, density: q.gen.density, length: q.length };
+    }
+    return pfGenOf[part];
+  }
+
+  function perfSetShift(on) {
+    pfShift = on;
+    if (IS_TAURI) invoke('perf_shift', { on });
+    renderPerfGen();
+  }
+
+  function renderPerfGen() {
+    const pad = pfPad();
+    const bar = document.getElementById('pf-gen-bar');
+    document.getElementById('pf-shift').classList.toggle('on', pfShift);
+    document.getElementById('pf-shift').setAttribute('aria-pressed', String(pfShift));
+    document.getElementById('pf-panel').classList.toggle('shift', pfShift && Boolean(pad));
+    bar.style.display = pfShift ? '' : 'none';
+    document.getElementById('pf-file-bar').style.display = pfShift ? 'none' : '';
+    if (!pfShift) return;
+    if (!pad) { bar.innerHTML = '<b>GENERATE</b><span>Select a pad with a part first</span>'; return; }
+    const pickList = (key, label, list, cur) => `<label>${label}<select data-pf-gen="${key}">${list.map(([v, t]) => `<option value="${escapeHtml(v)}"${String(v) === String(cur) ? ' selected' : ''}>${escapeHtml(t)}</option>`).join('')}</select></label>`;
+    const same = (l) => l.map((x) => [x, x]);
+    let fields;
+    if (pad.part === PF_DRUMS) {
+      fields = pickList('style', 'STYLE', same(Object.keys(DM_STYLES).sort(byName)), dmCfg.style) + pickList('complex', '', [['0', 'SIMPLE'], ['1', 'COMPLEX']], dmCfg.complex ? '1' : '0');
+    } else {
+      const g = perfGenSettings(pad.part);
+      fields = pickList('style', 'STYLE', Object.keys(SEQ_STYLES).map((k) => [k, SEQ_BASS_STYLES.includes(k) ? `Bass · ${k}` : k]).sort((a, b) => byName(a[1], b[1])), g.style)
+        + pickList('key', 'KEY', same(SEQ_NOTE_NAMES), g.key) + pickList('scale', '', same(Object.keys(SEQ_SCALES)), g.scale)
+        + pickList('density', 'NOTES', [...new Set([20, 35, 50, 65, 80, 100, g.density])].sort((a, b) => a - b).map((n) => [n, `${n}%`]), g.density)
+        + pickList('length', 'STEPS', [...new Set([8, 12, 16, 24, 32, 48, 64, g.length])].sort((a, b) => a - b).map((n) => [n, String(n)]), g.length);
+    }
+    bar.innerHTML = `<b style="color:#ff6f9f;margin-right:4px;">GENERATE · ${perfCode(pad.part)}</b>${fields}<span style="margin-right:auto;">then touch a pad 9–16</span><button type="button" class="hw-btn" data-pf-undo ${pfUndo ? '' : 'disabled'}>UNDO</button>`;
+  }
+
+  /** Is the sequence of this pad the one that plays (or will)? */
+  const perfSlotOn = (pad, k) => (pad.part === PF_DRUMS ? false : pad.slot === k && perfSlotInUse(pad, k)) && pfHas(pfTel.on ^ pfTel.pending, pad.part);
+
+  /** Puts a sequence on a pad; if that pad is in loop, the new one takes over at the next change. */
+  async function perfPutSequence(i, k, seq) {
+    const wasOn = perfSlotOn(pfCfg.pads[i], k);
+    await perfChange((c) => {
+      const p = c.pads[i];
+      p.seqs = Array.from({ length: 8 }, (_, n) => (n === k ? seq : p.seqs?.[n] || null));
+      if (p.slot === k) p.slot = null;
+    });
+    if (wasOn && IS_TAURI) { await invoke('perf_shift', { on: false }); await invoke('perf_press', { action: PA_PAD + 8 + k }); if (pfShift) await invoke('perf_shift', { on: true }); }
+  }
+
+  async function perfGenerate(k) {
+    const i = pfCfg.selected;
+    const pad = pfPad();
+    if (!pad || !rackState) return;
+    if (pad.part === PF_DRUMS) {
+      pfUndo = { drum: k, pattern: JSON.parse(JSON.stringify(dmCfg.patterns[k])) };
+      dmPutPattern(k, dmStylePattern(dmCfg.style, dmCfg.complex, dmCfg.humanize));
+      pfPattern = k;
+      dmPush(true);
+      renderPerf();
+      showToast(`Pattern ${DM_LETTERS[k]}: ${dmCfg.style} (${dmCfg.complex ? 'complex' : 'simple'})`);
+      return;
+    }
+    const old = pad.seqs?.[k] || null;
+    const g = perfGenSettings(pad.part);
+    const q = seqComplete(JSON.parse(JSON.stringify((old && old.sequence) || rackState.channels[pad.part].program.sequence || {})));
+    Object.assign(q.gen, { style: g.style, key: g.key, scale: g.scale, density: g.density });
+    q.length = g.length;
+    const name = seqGenerateInto(q);
+    if (!name) { showToast('Nothing to generate with these settings', true); return; }
+    seqSessionAdd(name, q);
+    pfUndo = { i, part: pad.part, k, seq: old };
+    await perfPutSequence(i, k, { name, sequence: q });
+    showToast(`Pad ${k + 9}: ${name}`);
+  }
+
+  async function perfUndoGenerate() {
+    const u = pfUndo;
+    pfUndo = null;
+    if (!u) return;
+    if (u.drum !== undefined) { dmCfg.patterns[u.drum] = u.pattern; dmPush(true); renderPerf(); }
+    else if (pfCfg.pads[u.i]?.part === u.part) await perfPutSequence(u.i, u.k, u.seq);
+    showToast('The one before is back');
+  }
+
+  async function perfPadTouched(i, shift = pfShift) {
+    if (shift) {
+      if (i >= 8) { perfGenerate(i - 8); return; }
+      if (!pfCfg.pads[i]) return;
+      if (IS_TAURI) pfCfg = await invoke('perf_select', { pad: i }); else pfCfg.selected = i;
+      renderPerf();
+      return;
+    }
     if (!pfEdit) {
       if (i < 8 && !pfCfg.pads[i]) return;
       perfPress(PA_PAD + i);
@@ -6920,7 +7053,7 @@ select:focus, input:focus { border-color: var(--amber); }
       } else {
         dmLearnArmed = armed ? null : DL_PERF + action;
         invoke('drum_learn_arm', { action: dmLearnArmed });
-        if (!armed) showToast(DL_PERF + action >= DL_CTL ? `${name}: move a controller` : `${name}: play a note or move a controller`);
+        if (!armed) showToast(DL_PERF + action >= DL_CTL && DL_PERF + action < DL_CTL + 33 ? `${name}: move a controller` : `${name}: play a note or move a controller`);
       }
       updatePerf();
     });
@@ -6943,11 +7076,47 @@ select:focus, input:focus { border-color: var(--amber); }
     grid.addEventListener('pointerdown', (e) => {
       if (e.button || pfEdit) return;
       const pad = e.target.closest('[data-pf-i]');
-      if (pad) perfPadTouched(Number(pad.dataset.pfI));
+      if (pad) perfPadTouched(Number(pad.dataset.pfI), pfShift || e.shiftKey);
     });
     grid.addEventListener('click', (e) => {
       const pad = e.target.closest('[data-pf-i]');
-      if (pad && (pfEdit || e.detail === 0)) perfPadTouched(Number(pad.dataset.pfI)); // e.detail 0: from the keyboard
+      if (pad && (pfEdit || e.detail === 0)) perfPadTouched(Number(pad.dataset.pfI), pfShift || e.shiftKey); // e.detail 0: from the keyboard
+    });
+    // SHIFT: held with a finger while another touches the pads, or a tap that leaves it on
+    const shift = document.getElementById('pf-shift');
+    let shiftDown = null;
+    shift.addEventListener('pointerdown', (e) => {
+      if (e.button) return;
+      shiftDown = { was: pfShift, at: performance.now() };
+      perfSetShift(true);
+    });
+    const shiftUp = () => {
+      if (shiftDown && (shiftDown.was || performance.now() - shiftDown.at > 400)) perfSetShift(false);
+      shiftDown = null;
+    };
+    shift.addEventListener('pointerup', shiftUp);
+    shift.addEventListener('pointercancel', shiftUp);
+    shift.addEventListener('click', (e) => { if (e.detail === 0) perfSetShift(!pfShift); });
+    document.getElementById('pf-gen-bar').addEventListener('change', (e) => {
+      const key = e.target.dataset.pfGen;
+      const pad = pfPad();
+      if (!key || !pad) return;
+      const v = e.target.value;
+      if (pad.part === PF_DRUMS) {
+        if (key === 'style') dmCfg.style = v; else dmCfg.complex = v === '1';
+        dmPush();
+      } else perfGenSettings(pad.part)[key] = key === 'density' || key === 'length' ? Number(v) : v;
+    });
+    document.getElementById('pf-gen-bar').addEventListener('click', (e) => { if (e.target.closest('[data-pf-undo]')) perfUndoGenerate(); });
+    document.getElementById('pf-pattern').addEventListener('click', (e) => {
+      if (e.target.closest('[data-pf-drums]')) { dmCfg.active = pfPattern ?? dmCfg.active; switchPage('drums'); return; }
+      const b = e.target.closest('[data-pf-step]');
+      if (!b) return;
+      const [r, c] = b.dataset.pfStep.split(',').map(Number);
+      const row = dmCfg.patterns[pfPattern ?? dmCfg.active].steps[r];
+      row[c] = row[c].on ? dmStep() : dmStep(true, 100);
+      dmPush();
+      renderPerfPattern();
     });
     view.addEventListener('click', (e) => {
       const b = e.target.closest('[data-pf-act]');
@@ -6957,9 +7126,10 @@ select:focus, input:focus { border-color: var(--amber); }
       if (bar?.dataset.pfBar === 'free') perfChange((c) => { c.pads[c.selected] = null; });
     });
     view.addEventListener('contextmenu', (e) => {
-      const el = e.target.closest('[data-pf-i], [data-pf-act], [data-pf-learn], [data-pf-ctl]');
+      const el = e.target.closest('[data-pf-i], [data-pf-act], [data-pf-learn], [data-pf-ctl], [data-pf-shift]');
       if (!el) return;
       e.preventDefault();
+      if (el.dataset.pfShift !== undefined) { perfMenu(e.clientX, e.clientY, DL_CTL - DL_PERF + 33, 'SHIFT (while held)'); return; }
       if (el.dataset.pfCtl !== undefined) {
         const n = Number(el.dataset.pfCtl);
         const pad = Math.floor(n / 4);
@@ -11963,7 +12133,11 @@ select:focus, input:focus { border-color: var(--amber); }
   function seqOf(chIdx = selectedCh) {
     const prog = rackState.channels[chIdx].program;
     if (!prog.sequence || typeof prog.sequence !== 'object') prog.sequence = {};
-    const q = prog.sequence;
+    return seqComplete(prog.sequence);
+  }
+
+  /** Fills what an older or shortened sequence lacks, in place. */
+  function seqComplete(q) {
     if (!Number.isInteger(q.length) || q.length < 1) q.length = 16;
     q.length = Math.min(SEQ_MAX, q.length);
     if (!q.rate) q.rate = 'Div1_16';
@@ -12757,23 +12931,31 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('btn-seq-generate').addEventListener('click', () => {
       const q = seqOf();
       const g = q.gen;
-      const steps = seqGeneratePattern({
-        style: g.style, key: g.key, scale: g.scale, octave: g.octave, octaveRange: g.octaveRange,
-        numSteps: q.length, density: g.density, melodyMode: g.melodyMode, rhythmMode: g.rhythmMode,
-        syncopation: g.syncopation, euclidRotation: g.euclidRotation,
-        chordsEnabled: g.chords !== 'off', chordAlt: g.chords === 'alt', maxPolyphony: g.voices,
-        arpMode: g.arpMode, arpNotes: g.arpNotes,
-      });
-      if (!steps) { showToast('Nothing to generate with these settings', true); return; }
-      steps.forEach((st, i) => { st.params = q.steps[i].params.slice(); q.steps[i] = st; });
-      seqApplyParamGen(q, q.steps);
-      seqApplyVelGen(q);
-      q.root_note = (g.octave + 1) * 12 + Math.max(0, SEQ_NOTE_NAMES.indexOf(g.key));
+      const name = seqGenerateInto(q);
+      if (!name) { showToast('Nothing to generate with these settings', true); return; }
       pushSeq();
       renderSeqView();
-      seqSessionAdd(`${g.style} · ${g.key} ${g.scale}${g.chords !== 'off' ? ' · chords' : ''}`, q);
+      seqSessionAdd(name, q);
       showToast(`Generated ${q.length} steps · ${g.style} · ${g.key} ${g.scale} (kept in the session)`);
     });
+  }
+
+  /** GENERATE: new steps in `q` with its own settings (`q.gen`). Returns a name, or '' when nothing comes out. */
+  function seqGenerateInto(q) {
+    const g = q.gen;
+    const steps = seqGeneratePattern({
+      style: g.style, key: g.key, scale: g.scale, octave: g.octave, octaveRange: g.octaveRange,
+      numSteps: q.length, density: g.density, melodyMode: g.melodyMode, rhythmMode: g.rhythmMode,
+      syncopation: g.syncopation, euclidRotation: g.euclidRotation,
+      chordsEnabled: g.chords !== 'off', chordAlt: g.chords === 'alt', maxPolyphony: g.voices,
+      arpMode: g.arpMode, arpNotes: g.arpNotes,
+    });
+    if (!steps) return '';
+    steps.forEach((st, i) => { st.params = q.steps[i].params.slice(); q.steps[i] = st; });
+    seqApplyParamGen(q, q.steps);
+    seqApplyVelGen(q);
+    q.root_note = (g.octave + 1) * 12 + Math.max(0, SEQ_NOTE_NAMES.indexOf(g.key));
+    return `${g.style} · ${g.key} ${g.scale}${g.chords !== 'off' ? ' · chords' : ''}`;
   }
 
   // ---------- Step parameters P1..P8 ----------

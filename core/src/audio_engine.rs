@@ -147,6 +147,9 @@ pub struct SharedTelemetry {
     pub perf_rev: AtomicU32,
     pub perf_seq_rev: AtomicU32,
     pub perf_edit: AtomicU32,
+    /// SHIFT of the page; a sequence pad pressed with it: presses counted * 8 + pad (0..=7)
+    pub perf_shift: AtomicBool,
+    pub perf_gen: AtomicU32,
     /// Learned controllers of the PERFORMANCE encoders and sliders: value + 1 still to apply (0 = none)
     pub perf_ctl: [AtomicU8; crate::perf_controls::CTL_COUNT as usize],
     pub perf_ctl_rev: AtomicU32,
@@ -213,6 +216,8 @@ impl SharedTelemetry {
             perf_rev: AtomicU32::new(0),
             perf_seq_rev: AtomicU32::new(0),
             perf_edit: AtomicU32::new(0),
+            perf_shift: AtomicBool::new(false),
+            perf_gen: AtomicU32::new(0),
             perf_ctl: std::array::from_fn(|_| AtomicU8::new(0)),
             perf_ctl_rev: AtomicU32::new(0),
             perf_drum_density: AtomicU32::new(1000),
@@ -330,6 +335,8 @@ impl SharedTelemetry {
                 seq_rev: self.perf_seq_rev.load(Ordering::Relaxed),
                 edit: self.perf_edit.load(Ordering::Relaxed),
                 ctl_rev: self.perf_ctl_rev.load(Ordering::Relaxed),
+                shift: self.perf_shift.load(Ordering::Relaxed),
+                gen: self.perf_gen.load(Ordering::Relaxed),
             },
             comp_gr_db: std::array::from_fn(|i| std::array::from_fn(|k| self.ch_comp_gr[i][k].load(Ordering::Relaxed) as f32 / 100.0)),
             channel_activity,
@@ -410,6 +417,8 @@ pub struct PerfTelemetry {
     pub seq_rev: u32,
     pub edit: u32,
     pub ctl_rev: u32,
+    pub shift: bool,
+    pub gen: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
