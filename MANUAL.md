@@ -768,6 +768,8 @@ Saves the performance with a name, and loads it back: the 16 parts with their so
 
 **Berlin Night Train** is the demo, on when the app starts for the first time and in the list for everybody else (in the plugin too, to be loaded): press **PLAY**, then select a part (pads **1–4**: strings, bass, arpeggio, drums) and touch a pad **9–16** to bring it in. Six sequences each and eight drum patterns, all in C minor over the same bass note: any of them goes with any other. The fifth pad is a lead to play on the keyboard (MIDI channel 1). It is made of oscillators and of the Z16 Synth Kit only. If you delete it, it doesn't come back.
 
+**Still Water Hours** is a second demo, slow and suspended (56 BPM, D): clouds of chords, a drone, a distant piano, glass bells and hardly any drums. The loops have different lengths, so they never line up the same way twice. The quickest way in is a **stage**: press **PLAY** and then STAGE 1, and go on to 8 taking your time. The part to play is on pad 6, with six sounds on pads 9–16.
+
 The performance in use is also kept with the session, in the Multi-Setups and in the DAW project. In the plugin the DAW's PLAY starts it too, and bars are counted from where it starts: begin on a bar.
 
 ---

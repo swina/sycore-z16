@@ -2,6 +2,12 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-24 · launchkey — A second demo performance
+
+- **Still Water Hours**, slow ambient: 24 sequences of different lengths, eight drum patterns hardly there, six
+  sounds for the played part and eight stages ready. Installed with the first one, at the first start.
+- `core/examples/still_demo.rs`; what the demos share is in `core/examples/common`.
+
 ## 2026-12-24 · launchkey — Controllers in the stages, presets for the played part
 
 - A stage keeps the encoders and the volume of every pad too, and brings them back at the change.
