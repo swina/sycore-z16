@@ -15,7 +15,7 @@ Every change, newest first, with date and branch.
 - **PERFORM** (`docs/performance_panel.md`): general PLAY, 8 pads for the parts and 8 for the sequences of
   the selected part (patterns for the drums), changes on the next bar, beat, 2 / 4 bars or at once.
 - A sequence pad: one touch = in loop, or off; two = a single time, then as it was. Sequences are chosen from a list
-  with full names and preview; the Sequence Session window shows the names in full too.
+  with full names, a drawing of the notes and **▶** to hear them with the part's sound; the Sequence Session window shows the names in full too.
 - Under the pads, three encoders for each part (cutoff, resonance, density of its sequence or of the drums, or any of 20
   parameters) and its volume; filter of the selected part, master volume and meter.
 - MIDI Learn on pads, buttons, encoders and faders with a right-click menu, also to remove it.

@@ -450,6 +450,18 @@ pub fn load_performance_multi(audio: &EngineCore, name: &str, mut multi: MultiSe
     audio.telemetry.perf_rev.fetch_add(1, Ordering::Relaxed);
 }
 
+/// Lets a sequence be heard with the part's sound (`None`: stops).
+pub fn audition_sequence(audio: &EngineCore, part: usize, seq: Option<crate::sequencer::SeqPattern>) {
+    let seq = seq.filter(|_| part < NUM_CHANNELS).map(|mut q| {
+        q.normalize();
+        q.trigger = None;
+        q.trigger_mode = crate::sequencer::SeqTriggerMode::Manual;
+        q.key_mode = crate::sequencer::SeqKeyMode::Stay;
+        Box::new(q)
+    });
+    audio.send(AudioCommand::SeqAudition { part, seq });
+}
+
 /// Selects a pad without switching it.
 pub fn perf_select(audio: &EngineCore, pad: u8) {
     audio.edit_performance(|c| c.selected = pad.min(crate::performance::PERF_PADS as u8 - 1));

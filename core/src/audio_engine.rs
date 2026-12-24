@@ -589,6 +589,9 @@ pub enum AudioCommand {
     /// Another sequence for a part: from step 1 at the next change when it is playing, else at once.
     /// `once`: slot of a sequence played a single time, after which the part's own comes back.
     PerfSeq { part: usize, seq: Box<SeqPattern>, once: Option<u8> },
+    /// Lets a sequence be heard on a part, in loop, until `None`; the part's own then comes back. Not
+    /// while the part's sequencer plays.
+    SeqAudition { part: usize, seq: Option<Box<SeqPattern>> },
     /// Calls off the sequence (pattern) waiting on a pad, or ends the one that plays a single time.
     PerfCancel { pad: usize },
     /// Drum Machine pattern, at the next change; `once`: for one bar.
@@ -1223,6 +1226,8 @@ struct RtDspState {
     perf_once: [Option<u8>; NUM_CHANNELS],
     perf_back: [Option<Box<SeqPattern>>; NUM_CHANNELS],
     perf_dm_back: Option<u8>,
+    /// Sequence being tried out: its part, and what comes back after it
+    audition: Option<(usize, Box<SeqPattern>)>,
     /// Parts brought in only for a single time; parts that start again on the next bar
     perf_leave_after: u32,
     perf_resume: u32,
@@ -1353,6 +1358,7 @@ impl RtDspState {
             perf_once: [None; NUM_CHANNELS],
             perf_back: std::array::from_fn(|_| None),
             perf_dm_back: None,
+            audition: None,
             perf_leave_after: 0,
             perf_resume: 0,
             dm_gc_tx: restore.dm_gc_tx,
@@ -1562,6 +1568,11 @@ impl RtDspState {
                             Ordering::Relaxed,
                         );
                         // the new program brings its own sequence: nothing waits or comes back
+                        if self.audition.as_ref().is_some_and(|(part, _)| *part == channel) {
+                            self.seq_stop(channel);
+                            let own = self.audition.take().map(|(_, q)| q);
+                            self.perf_free(own);
+                        }
                         self.perf_drop_seq(channel);
                         let back = self.perf_back[channel].take();
                         self.perf_free(back);
@@ -1679,6 +1690,7 @@ impl RtDspState {
                 }
                 AudioCommand::SetPerformance { cfg, restore } => self.perf_configure(cfg, restore),
                 AudioCommand::PerfSeq { part, seq, once } => {
+                    self.audition_stop();
                     if part < NUM_CHANNELS {
                         self.perf_drop_seq(part);
                         self.perf_seq[part] = Some((seq, once));
@@ -1689,6 +1701,21 @@ impl RtDspState {
                     }
                 }
                 AudioCommand::PerfCancel { pad } => self.perf_cancel(pad),
+                AudioCommand::SeqAudition { part, seq } => {
+                    self.audition_stop();
+                    match (seq, part < NUM_CHANNELS && !self.seq[part.min(NUM_CHANNELS - 1)].playing) {
+                        (Some(mut q), true) => {
+                            if let Some(prog) = Arc::get_mut(&mut self.programs[part]) {
+                                std::mem::swap(&mut prog.sequence, &mut *q);
+                                self.audition = Some((part, q));
+                                self.seq[part].start();
+                            } else {
+                                self.perf_free(Some(q));
+                            }
+                        }
+                        (seq, _) => self.perf_free(seq),
+                    }
+                }
                 AudioCommand::PerfDrumPattern { pattern, once } => {
                     let p = pattern.min(7);
                     if self.perf.waits() {
@@ -1815,6 +1842,7 @@ impl RtDspState {
 
     /// Transport of the app, of the DAW or of a MIDI clock: Drum Machine and sequencers together.
     fn transport(&mut self, play: bool) {
+        self.audition_stop();
         let pad = PERF_DRUMS as usize;
         if play && !self.perf.playing {
             self.perf.start();
@@ -1861,6 +1889,9 @@ impl RtDspState {
     /// Brings the performance's parts to the state of their pads. `enter`: those on may start now.
     fn perf_apply(&mut self, enter: bool) {
         for pad in 0..=PERF_DRUMS as usize {
+            if self.audition.as_ref().is_some_and(|(part, _)| *part == pad) {
+                continue;
+            }
             if self.perf.silences(pad) {
                 self.perf_leave(pad);
             } else if enter && self.perf.playing && self.perf.has(pad) {
@@ -1892,6 +1923,17 @@ impl RtDspState {
             }
         }
         self.perf_apply(false);
+    }
+
+    fn audition_stop(&mut self) {
+        let Some((part, mut own)) = self.audition.take() else { return };
+        self.seq_stop(part);
+        if let Some(prog) = Arc::get_mut(&mut self.programs[part]) {
+            std::mem::swap(&mut prog.sequence, &mut *own);
+            self.perf_free(Some(own));
+        } else {
+            self.audition = Some((part, own)); // at the next chance
+        }
     }
 
     /// Frees a sequence off the audio thread.
@@ -2095,6 +2137,7 @@ impl RtDspState {
     /// Drum PLAY: with TRANSPORT on it is the transport, the Transport sequencers start with it
     /// on the same downbeat.
     fn dm_start(&mut self) {
+        self.audition_stop();
         self.dm_rt.start(&self.dm, self.dm_selected);
         self.perf.cfg.on |= 1 << PERF_DRUMS; // started from its own page: its pad is on
         if self.dm.follow_transport {

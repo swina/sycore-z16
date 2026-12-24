@@ -236,6 +236,7 @@ pub fn dispatch(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> R
             return ok(core.performance());
         }
         "perf_press" => session::perf_press(core, arg(a, "action")?),
+        "seq_audition" => session::audition_sequence(core, channel(a)?, arg(a, "sequence")?),
         "perf_controls" => return ok(crate::perf_controls::all(core)),
         "perf_control" => {
             crate::perf_controls::set(core, arg(a, "ctl")?, arg(a, "value")?);

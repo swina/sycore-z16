@@ -228,6 +228,12 @@ fn performance_delete(state: State<'_, AppState>, name: String) -> Result<(), St
     performance_store::delete(&state.default_data_dir, &name)
 }
 
+/// Lets a sequence be heard on a part, in loop (`None`: stops).
+#[tauri::command]
+fn seq_audition(state: State<'_, AppState>, channel: usize, sequence: Option<sequencer::SeqPattern>) {
+    session::audition_sequence(&state.audio, channel, sequence);
+}
+
 /// The encoders and sliders of the page as they are now.
 #[tauri::command]
 fn perf_controls(state: State<'_, AppState>) -> z16_core::perf_controls::Controls {
@@ -2618,6 +2624,7 @@ pub fn run() {
             perf_set,
             perf_press,
             perf_select,
+            seq_audition,
             perf_controls,
             perf_control,
             performances_list,

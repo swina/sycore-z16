@@ -713,7 +713,7 @@ Touch = the part enters or leaves (and is selected).
 
 ### EDIT
 - Touch an upper pad to assign it a part, or to select it; below appears the display of the MAIN PANEL for that part. **CHANGE PART**, **FREE THE PAD**.
-- Touch a lower pad to give the part a sequence: its own as it is now, or one of the **Sequence Session**, from a list with names, steps, rate, date and preview (a click shows it, a double click chooses it). The part's own sequence is put on pad 9 when the part is assigned.
+- Touch a lower pad to give the part a sequence: its own as it is now, or one of the **Sequence Session**, from a list with names, a small drawing of the notes, steps, rate and date (a click shows it larger, a double click chooses it). **▶** lets you hear it with the sound of the part, in loop at the current tempo, until you stop it, choose another or close the list; not while the part's own sequence is playing. The part's own sequence is put on pad 9 when the part is assigned.
 
 ### MIDI Learn
 Right-click (or a long touch) on a pad, a button, an encoder or a fader opens a menu: **MIDI Learn**, then play a note or move a controller (encoders and faders: a controller only, and they follow its value); **Remove MIDI**. *MIDI* on a pad says that it has a control. Two quick notes are two touches.

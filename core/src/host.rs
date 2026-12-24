@@ -601,6 +601,10 @@ mod tests {
         seq.steps[4].active = true;
         cfg.pads[0].as_mut().unwrap().seqs = vec![Some(PerfSeq { name: "B".into(), sequence: seq })];
         rig.inst.core.set_performance(cfg, false);
+        let mut drum = DrumConfig::default();
+        drum.master = 0.0;
+        drum.tracks.iter_mut().for_each(|t| t.mute = true);
+        rig.inst.set_drum(drum);
         rig
     }
 
@@ -620,10 +624,6 @@ mod tests {
         let dir = temp("perf_slots");
         let mut rig = slot_rig(&dir, true);
         let core = Arc::clone(&rig.inst.core);
-        let mut drum = DrumConfig::default();
-        drum.master = 0.0;
-        drum.tracks.iter_mut().for_each(|t| t.mute = true);
-        rig.inst.set_drum(drum);
         let own = lock_unpoisoned(&core.shadow_channels)[0].program.sequence.clone();
         let first = 64..70;
         let fifth = 24_064..24_070;
@@ -737,6 +737,35 @@ mod tests {
         }
         assert_eq!(playing(&mut rig), (true, 1));
         assert!(!playing(&mut rig).0 && !playing(&mut rig).0);
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_sequence_can_be_heard_before_it_is_chosen() {
+        let dir = temp("perf_audition");
+        let mut rig = slot_rig(&dir, false); // the pad is off: it is heard all the same
+        let core = Arc::clone(&rig.inst.core);
+        let other = core.performance().pads[0].as_ref().unwrap().seqs[0].as_ref().unwrap().sequence.clone();
+        let step = || core.telemetry.seq_step[0].load(Ordering::Relaxed);
+        session::audition_sequence(&core, 0, Some(other.clone()));
+        assert!((24_064..24_070).contains(&rig.frames(50_000).unwrap()));
+        rig.frames(100_000);
+        assert_ne!(step(), crate::sequencer::SEQ_STEP_STOPPED, "it isn't in loop");
+        session::audition_sequence(&core, 0, None);
+        rig.frames(4_000);
+        assert_eq!((rig.voices(), step()), (0, crate::sequencer::SEQ_STEP_STOPPED));
+        // PLAY ends it, and the part plays its own sequence
+        session::audition_sequence(&core, 0, Some(other.clone()));
+        rig.frames(1_000);
+        core.send(AudioCommand::PerfToggle { pad: 0 });
+        core.send(PLAY);
+        assert!((64..70).contains(&rig.frames(20_000).unwrap()));
+        // while the part plays there is no trying out
+        session::audition_sequence(&core, 0, Some(other));
+        rig.frames(76_000 - 2_000);
+        let at = rig.frames(20_000);
+        assert!(at.is_some_and(|f| (2_064..2_070).contains(&f)), "heard at {at:?}");
         drop(rig);
         let _ = std::fs::remove_dir_all(&dir);
     }
