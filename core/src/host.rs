@@ -840,7 +840,14 @@ mod tests {
         a.inst.core.send(AudioCommand::SetMacroValue { index: 3, value: 0.25, channels: ALL_PARTS });
         a.inst.core.send(AudioCommand::SeqArmToggle { channels: 0b10 });
         a.run(2, &[(0, [0xC4, 1, 0])]); // Program Change on part 5
-        std::thread::sleep(Duration::from_millis(150));
+        let loaded = || a.inst.core.telemetry.pc_revision.load(Ordering::Relaxed) > 0;
+        for _ in 0..500 {
+            if loaded() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(loaded(), "the Program Change was not served");
         a.run(1, &[]);
         let json = serde_json::to_string(&a.inst.state()).unwrap();
 
