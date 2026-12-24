@@ -548,6 +548,19 @@ mod tests {
         rig.frames(4000);
         note(&rig, true);
         assert_eq!((rig.voices(), rig.frames(2000)), (0, None));
+        // it has no sequences: its pad, already selected, switches it; from another one it only selects
+        let is_on = |rig: &mut Rig| {
+            rig.frames(500);
+            rig.inst.core.telemetry.perf_on.load(Ordering::Relaxed) & 1 != 0
+        };
+        note(&rig, false);
+        session::perf_press(&rig.inst.core, PA_PAD);
+        assert!(is_on(&mut rig));
+        session::perf_select(&rig.inst.core, 3);
+        session::perf_press(&rig.inst.core, PA_PAD);
+        assert!(is_on(&mut rig) && rig.inst.core.performance().selected == 0);
+        session::perf_press(&rig.inst.core, PA_PAD);
+        assert!(!is_on(&mut rig));
         // switched off, the performance silences nobody
         let cfg = PerfConfig { enabled: false, ..rig.inst.core.performance() };
         rig.inst.core.set_performance(cfg, false);
@@ -695,8 +708,11 @@ mod tests {
         assert_eq!((core.telemetry.perf_seq_pending.load(Ordering::Relaxed), core.performance().pads[0].as_ref().unwrap().slot), (0, None));
         assert!(lock_unpoisoned(&core.shadow_channels)[0].program.sequence.steps[0].active);
         // off, then a single time: in for one pass, then off as it was
-        session::perf_press(&core, PA_PAD);
-        rig.frames(200_000 - at);
+        session::perf_press(&core, PA_PAD); // its pad only selects
+        rig.frames(500);
+        assert_eq!(core.telemetry.perf_pending.load(Ordering::Relaxed), 0, "the pad switched a part with sequences");
+        core.send(AudioCommand::PerfToggle { pad: 0 });
+        rig.frames(199_500 - at);
         assert_eq!(core.telemetry.seq_step[0].load(Ordering::Relaxed), crate::sequencer::SEQ_STEP_STOPPED);
         std::thread::sleep(Duration::from_millis(400));
         for _ in 0..2 {

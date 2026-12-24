@@ -426,7 +426,9 @@ pub fn perf_press(audio: &EngineCore, action: u8) {
         _ if pad < PERF_PADS => {
             let Some(p) = &cfg.pads[pad] else { return };
             audio.edit_performance(|c| c.selected = pad as u8);
-            if cfg.enabled && !t.perf_shift.load(Ordering::Relaxed) {
+            // it only selects: a part enters and leaves with its sequences, on the lower pads. One
+            // that has none, played from the keyboard, is switched by touching it again
+            if !p.has_lower() && cfg.selected as usize == pad && cfg.enabled && !t.perf_shift.load(Ordering::Relaxed) {
                 audio.send(AudioCommand::PerfToggle { pad: p.part as usize });
             }
         }
@@ -451,6 +453,7 @@ pub fn load_performance_multi(audio: &EngineCore, name: &str, mut multi: MultiSe
     audio.send(AudioCommand::SeqTransport { play: false });
     if let Some(p) = &mut multi.performance {
         p.name = name.to_string();
+        p.disarm();
     }
     restore_multi_setup(audio, multi);
     audio.telemetry.perf_rev.fetch_add(1, Ordering::Relaxed);

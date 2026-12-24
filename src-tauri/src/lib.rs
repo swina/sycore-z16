@@ -2545,7 +2545,12 @@ pub fn run() {
             let session_path = default_data_dir.join(LAST_SESSION_FILE);
             if session_path.is_file() {
                 match lock_unpoisoned(&bank).load_multi_setup(&session_path) {
-                    Ok(setup) => apply_multi_setup(&audio, setup),
+                    Ok(mut setup) => {
+                        if let Some(p) = &mut setup.performance {
+                            p.disarm();
+                        }
+                        apply_multi_setup(&audio, setup);
+                    }
                     Err(e) => eprintln!("Could not restore last session: {}", e),
                 }
             } else {

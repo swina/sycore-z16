@@ -102,6 +102,13 @@ fn default_params() -> [PerfParam; ENCODERS] {
     PerfParam::DEFAULTS
 }
 
+impl PerfPad {
+    /// Pads 9-16 bring it in and out: with its sequences, or with the drum patterns.
+    pub fn has_lower(&self) -> bool {
+        self.part == PERF_DRUMS || self.seqs.iter().any(Option::is_some)
+    }
+}
+
 /// Saved in the session, in Multi-Setups and in the DAW project.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PerfConfig {
@@ -169,6 +176,14 @@ impl PerfConfig {
             p.on = on & (1 << p.part) != 0;
         }
         self
+    }
+
+    /// How a performance begins: no sequence armed, they come in one at a time from pads 9-16. The
+    /// parts without sequences stay as they were, ready for the keyboard.
+    pub fn disarm(&mut self) {
+        for p in self.pads.iter_mut().flatten().filter(|p| p.has_lower()) {
+            p.on = false;
+        }
     }
 
     /// Selects the next (previous) pad that has a part.

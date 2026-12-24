@@ -6479,7 +6479,7 @@ select:focus, input:focus { border-color: var(--amber); }
       ? 'Touch a pad of the upper row to edit it, one of the lower row to choose its sequence. Right-click: MIDI Learn.'
       : !pfCfg.pads.some(Boolean) ? 'EDIT assigns the parts to the pads.'
         : !pfCfg.enabled ? 'PERFORMANCE is off (●): the pads only select.'
-          : 'Upper row: touch = the part enters / leaves. Lower row: touch = in loop / off, two quick touches = a single time. Right-click: MIDI Learn.';
+          : 'Upper row: selects the part (one without sequences: touch it again for on / off). Lower row: touch = in loop / off, two quick touches = a single time. Right-click: MIDI Learn.';
     updatePerf();
   }
 
@@ -6579,7 +6579,9 @@ select:focus, input:focus { border-color: var(--amber); }
       // joining while everything plays: in only if it is already sounding, so nothing barges in
       const sounding = part === PF_DRUMS ? Boolean(dmTel?.playing) : !perfIsSeq(part) || seqPlayheads[part] !== SEQ_STOPPED;
       const own = part < PF_DRUMS && (rackState.channels[part].program.sequence?.steps || []).some((st) => st.active);
-      c.pads[i] = { part, on: !pfTel.playing || sounding, slot: own ? 0 : null, seqs: [own ? perfOwnSequence(part) : null], params: ['Cutoff', 'Resonance', 'Density'] };
+      // with a sequence it starts disarmed (pads 9-16 bring it in); played from the keyboard, it is ready
+      const lower = part === PF_DRUMS || own;
+      c.pads[i] = { part, on: pfTel.playing ? sounding : !lower, slot: own ? 0 : null, seqs: [own ? perfOwnSequence(part) : null], params: ['Cutoff', 'Resonance', 'Density'] };
     }));
   }
 
