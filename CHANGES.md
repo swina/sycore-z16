@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-25 · setlist — Silence outside the zones
+
+- A preset that plays samples is silent on the keys and velocities its zones don't cover; the oscillators were heard
+  there. A zone whose file is missing still sounds with them.
+
 ## 2026-12-25 · setlist — Oscillator controls off with samples
 
 - VOICE & FILTER: when a preset plays samples, the oscillator controls, which do nothing there, are disabled. Their

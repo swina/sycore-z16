@@ -354,7 +354,7 @@ Each channel operates either in **Internal Synth Mode** or **Sample Mode** (auto
     | FX / risers / ambient | 1–5 s | Sirens, slow pitch movements on pads and drones |
   - **CURVE** (slide curve) — **EXP** (exponential): fast at first, slowing into the note (TB-303 / Minimoog, most natural). **LINEAR**: constant speed for the whole glide (808, modern FX).
   - **SLIDE MODE** — **ALWAYS**: every note slides from the previous one. **LEGATO**: only overlapping notes slide (and tied sequencer steps — MONO + SLIDE LEGATO + the Acid Slide style gives classic acid slides).
-  - In SAMPLE mode, with zones loaded, the oscillator controls (OSC A / B, SUB, NOISE, DRIFT, DETUNE, WIDTH, FM, PW, B LEVEL, B SEMI) have no effect on the samples and are disabled; their values are kept for SYNTH.
+  - In SAMPLE mode, with zones loaded, the oscillator controls (OSC A / B, SUB, NOISE, DRIFT, DETUNE, WIDTH, FM, PW, B LEVEL, B SEMI) have no effect on the samples and are disabled; their values are kept for SYNTH. A note that no zone covers (key or velocity) is silent.
   - VOICE, SLIDE and SLIDE MODE work in SYNTH and SAMPLE mode and are saved with the preset. VOICE / SLIDE MODE / CURVE and the SLIDE control sit on one row under the filter graph.
 
 ### Morph Filter Models

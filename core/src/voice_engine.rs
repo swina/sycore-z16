@@ -1530,13 +1530,16 @@ impl VoicePool {
 
         // Collect matching sample zones (if use_samples and zones exist)
         let mut matched_any_zone = false;
-        if prog.synth.use_samples && !prog.zones.is_empty() {
+        let sampled = prog.synth.use_samples && !prog.zones.is_empty();
+        let mut in_a_zone = false;
+        if sampled {
             for z in &prog.zones {
                 if note >= z.low_key
                     && note <= z.high_key
                     && velocity_u7 >= z.low_vel
                     && velocity_u7 <= z.high_vel
                 {
+                    in_a_zone = true;
                     if let Some(ref sample) = z.sample {
                         matched_any_zone = true;
                         self.allocate_and_trigger(
@@ -1554,6 +1557,10 @@ impl VoicePool {
             }
         }
 
+        if sampled && !in_a_zone {
+            return; // the samples don't cover this note: silence, not the oscillators
+        }
+        // (a zone whose file is missing still sounds, with the oscillators)
         if !matched_any_zone {
             self.allocate_and_trigger(ch_idx, note, vel, prog, ctrl, macros, sample_rate, None);
         }
@@ -2758,6 +2765,29 @@ mod mono_slide_tests {
             .filter(|v| v.active && !v.released)
             .map(|v| (v.note, v.glide_semi))
             .collect()
+    }
+
+    #[test]
+    fn a_note_outside_the_zones_is_silent() {
+        let (mut pool, mut prog, ctrl) = setup(VoiceMode::Poly, 0.0, SlideMode::Always);
+        let sample = Arc::new(SampleBuffer::from_pcm("s".into(), String::new(), 48000.0, vec![0.5; 4800], Vec::new()));
+        let zone = |low, high| KeyZone { low_vel: 1, high_vel: 100, ..KeyZone::from_sample(1, Arc::clone(&sample), low, high, low) };
+        prog.synth.use_samples = true;
+        prog.zones = vec![zone(48, 59), KeyZone { sample: None, ..zone(60, 71) }];
+        let mut sounds = |prog: &ChannelProgram, note, vel| {
+            let before = pool.active_count();
+            pool.note_on(0, note, vel, prog, &ctrl, false, &[0.0; NUM_MACROS], 48000.0);
+            pool.active_count() > before
+        };
+        assert!(sounds(&prog, 50, 90));
+        assert!(!sounds(&prog, 40, 90) && !sounds(&prog, 80, 90), "outside the keys");
+        assert!(!sounds(&prog, 51, 120), "outside the velocities");
+        assert!(sounds(&prog, 62, 90), "its file is missing");
+        prog.synth.use_samples = false;
+        assert!(sounds(&prog, 40, 90));
+        prog.synth.use_samples = true;
+        prog.zones.clear();
+        assert!(sounds(&prog, 41, 90));
     }
 
     #[test]
