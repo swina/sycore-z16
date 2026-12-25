@@ -23,6 +23,8 @@ midir = "0.10"
 crossbeam-channel = "0.5"
 # WAV files of REC
 hound = "3.5"
+# Tracks of the setlist: MP3, WAV, FLAC
+symphonia = { version = "0.5", default-features = false, features = ["mp3", "wav", "pcm", "flac"] }
 # The engine: DSP, MIDI parser, presets / banks, importers
 z16-core = { path = "../core" }
 # Universal Bridge (DAW plugin <-> standalone), shared-memory protocol

@@ -1,11 +1,12 @@
 //! The standalone app's audio: the engine of `z16-core` on a cpal device, its CPU settings, and
 //! the handover to the Universal Bridge.
 
+use crate::player::{mixer, Mixer, Remote};
 use crate::recorder::Recorder;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, HostId, SampleFormat, SampleRate, Stream, StreamConfig};
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 pub use z16_core::audio_engine::*;
 use z16_core::host::HostRenderer;
@@ -224,18 +225,42 @@ struct ActiveStreamHolder {
 // SAFETY: Stream is created, stored, and dropped only behind the control-plane Mutex (never sent across audio threads).
 unsafe impl Send for ActiveStreamHolder {}
 
-/// What an audio callback renders: the engine, and its output to REC.
+/// What an audio callback renders: the engine and the tracks of the setlist, and all of it to REC.
 struct AppRenderer {
     rt: EngineRenderer,
     channels: usize,
     telemetry: Arc<SharedTelemetry>,
     recorder: Arc<Recorder>,
+    rec_tracks: Arc<AtomicBool>,
+    rate: f32,
+    commands: crossbeam_channel::Sender<AudioCommand>,
+    /// Only the callback that is running takes it: never waited for
+    tracks: Arc<Mutex<Mixer>>,
 }
 
 impl AppRenderer {
     fn render(&mut self, out: &mut [f32]) {
+        let n = self.channels.max(1);
+        let mut tracks = self.tracks.try_lock().ok();
+        let play = tracks.as_mut().is_some_and(|t| t.begin(out.len() / n, self.rate));
+        if play && !self.telemetry.perf_playing.load(Ordering::Relaxed) {
+            let _ = self.commands.try_send(AudioCommand::SeqTransport { play: true });
+        }
         self.rt.render(out);
-        self.recorder.tap(out, self.channels, self.telemetry.perf_playing.load(Ordering::Relaxed));
+        let playing = self.telemetry.perf_playing.load(Ordering::Relaxed);
+        let with_tracks = self.rec_tracks.load(Ordering::Relaxed);
+        if let Some(t) = &mut tracks {
+            t.duck(out, n, self.rate);
+        }
+        if !with_tracks {
+            self.recorder.tap(out, n, playing);
+        }
+        if let Some(t) = &mut tracks {
+            t.mix(out, n, self.rate);
+        }
+        if with_tracks {
+            self.recorder.tap(out, n, playing);
+        }
     }
 }
 
@@ -246,6 +271,11 @@ pub struct AudioEngine {
     /// A DAW drives the engine through the Universal Bridge: no own audio stream.
     bridged: std::sync::atomic::AtomicBool,
     recorder: Arc<Recorder>,
+    rec_tracks: Arc<AtomicBool>,
+    tracks: Arc<Mutex<Mixer>>,
+    remote: Remote,
+    /// Sample rate of the open device, 0 = none
+    out_rate: AtomicU32,
 }
 
 impl std::ops::Deref for AudioEngine {
@@ -274,6 +304,7 @@ impl AudioEngine {
             total_cores,
         ) as u32;
 
+        let (tracks, remote) = mixer();
         let engine = Self {
             core: EngineCore::new(initial_channels, clamped_cpu.idle_sleep),
             stream_holder: Mutex::new(ActiveStreamHolder {
@@ -290,6 +321,10 @@ impl AudioEngine {
             }),
             bridged: std::sync::atomic::AtomicBool::new(false),
             recorder: Arc::default(),
+            rec_tracks: Arc::new(AtomicBool::new(true)),
+            tracks: Arc::new(Mutex::new(tracks)),
+            remote,
+            out_rate: AtomicU32::new(0),
         };
 
         let _ = engine.configure(None, None, 48000, 256);
@@ -312,9 +347,26 @@ impl AudioEngine {
         &self.recorder
     }
 
+    /// The tracks of the setlist in the recordings too, or only what is played over them.
+    pub fn set_rec_tracks(&self, on: bool) {
+        self.rec_tracks.store(on, Ordering::Relaxed);
+    }
+
+    pub fn tracks(&self) -> Remote {
+        self.remote.clone()
+    }
+
+    pub fn out_rate(&self) -> u32 {
+        self.out_rate.load(Ordering::Acquire)
+    }
+
     fn app_renderer(&self, cfg: RenderConfig) -> AppRenderer {
         AppRenderer {
             channels: cfg.channels,
+            rate: cfg.sample_rate,
+            commands: self.core.cmd_tx.clone(),
+            tracks: Arc::clone(&self.tracks),
+            rec_tracks: Arc::clone(&self.rec_tracks),
             rt: self.core.renderer(cfg),
             telemetry: Arc::clone(&self.telemetry),
             recorder: Arc::clone(&self.recorder),
@@ -464,6 +516,7 @@ impl AudioEngine {
         let (eff_threads, app_max_cores) = {
             let mut holder = self.stream_holder.lock().unwrap();
             holder._stream = None;
+            self.out_rate.store(0, Ordering::Release);
             (
                 holder.effective_dsp_threads as usize,
                 holder.cpu_cfg.app_max_cores as usize,
@@ -652,6 +705,7 @@ impl AudioEngine {
         {
             let mut holder = self.stream_holder.lock().unwrap();
             holder._stream = Some(stream);
+            self.out_rate.store(chosen_sr, Ordering::Release);
             holder.driver = actual_driver;
             holder.device = actual_device;
             holder.channels = chosen_channels;
@@ -682,6 +736,7 @@ impl AudioEngine {
         let (eff_threads, app_max_cores) = {
             let mut holder = self.stream_holder.lock().unwrap();
             holder._stream = None;
+            self.out_rate.store(0, Ordering::Release);
             holder.status = format!("Universal Bridge · DAW ({} CH OUT @ {} Hz)", channels, sample_rate);
             (holder.effective_dsp_threads as usize, holder.cpu_cfg.app_max_cores as usize)
         };

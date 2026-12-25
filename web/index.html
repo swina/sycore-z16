@@ -437,7 +437,7 @@ html, body {
   .nav-wide { display: none; }
 }
 @media (min-width: 1341px) { .nav-narrow { display: none; } }
-#btn-nav-perform.live { border-color: var(--phosphor); color: var(--phosphor); }
+#btn-nav-perform.live, #btn-nav-setlist.live { border-color: var(--phosphor); color: var(--phosphor); }
 
 /* PERFORMANCE: controls on the left, 8 + 8 touch pads, below the display of the part being edited */
 #view-perform { gap: 10px; padding-top: 8px; }
@@ -548,6 +548,31 @@ html, body {
 .pf-pattern .pf-prow { display: grid; grid-template-columns: 92px repeat(16, minmax(0, 1fr)); gap: 3px; align-items: center; margin-top: 3px; font-family: var(--font-mono); font-size: 11px; color: var(--text-1); }
 .pf-pattern .dm-step { height: 19px; }
 .pf-pattern .now { box-shadow: inset 0 0 0 1px #fff; }
+/* SETLIST */
+#view-setlist.active { display: flex; flex-direction: column; gap: 12px; }
+.sl-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-family: var(--font-mono); font-size: 12px; color: var(--text-1); }
+.sl-bar label { display: flex; align-items: center; gap: 6px; }
+.sl-bar select, .sl-bar input[type="text"], .sl-bar input[type="number"] { font-size: 13px; padding: 6px 8px; }
+.sl-bar .hw-btn { min-height: 34px; padding: 6px 12px; }
+.sl-now { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid #222c38; border-radius: 4px; background: #0a0e13; }
+.sl-now .hw-btn { min-width: 48px; min-height: 48px; font-size: 16px; }
+.sl-now b { display: block; font-size: 18px; font-weight: 600; color: var(--amber-bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-now small { display: block; min-height: 16px; font-size: 12px; color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-now input { width: 100%; }
+#sl-time { font-family: var(--font-mono); font-size: 18px; text-align: right; color: var(--text-0); white-space: nowrap; }
+#sl-play.on { border-color: var(--phosphor); color: var(--phosphor); }
+.sl-table { flex: 1; min-height: 120px; overflow: auto; border: 1px solid #222c38; border-radius: 3px; background: #05070a; }
+.sl-row { display: grid; grid-template-columns: 26px 40px minmax(150px, 1fr) 54px minmax(120px, 190px) 74px 118px 92px 72px 84px 34px; gap: 8px; align-items: center; min-width: 960px; padding: 6px 10px; border-bottom: 1px solid #18202a; font-family: var(--font-mono); font-size: 12px; color: var(--text-1); }
+.sl-row.head { position: sticky; top: 0; z-index: 1; background: #0f151d; font-size: 11px; }
+.sl-row.now { background: rgba(20,241,178,0.10); box-shadow: inset 3px 0 0 var(--phosphor); }
+.sl-row.cue { box-shadow: inset 3px 0 0 var(--amber); }
+.sl-row.over { box-shadow: inset 0 2px 0 var(--amber-bright); }
+.sl-row b { font-size: 14px; font-weight: 400; color: var(--text-0); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-row select, .sl-row input:not([type="checkbox"]) { width: 100%; min-width: 0; font-size: 12px; padding: 5px; }
+.sl-row .hw-btn { min-height: 30px; padding: 4px; }
+.sl-row .grip { cursor: grab; touch-action: none; user-select: none; text-align: center; color: var(--text-2); font-size: 15px; }
+.sl-start { display: flex; align-items: center; gap: 5px; }
+.sl-empty { padding: 26px; text-align: center; font-size: 13px; line-height: 1.6; color: var(--text-1); }
 .pf-save { display: grid; grid-template-columns: minmax(0, 1fr) 170px 74px 150px 74px; gap: 10px; }
 .pf-save label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-family: var(--font-mono); font-size: 11px; color: var(--text-1); }
 .pf-save .line { grid-column: 1 / -1; }
@@ -2889,6 +2914,7 @@ select:focus, input:focus { border-color: var(--amber); }
       <div class="nav-btns">
         <button class="nav-btn active" data-page="main">MAIN PANEL</button>
         <button id="btn-nav-perform" class="nav-btn" data-page="perform" title="Performance: general PLAY and one touch pad per part">PERFORM</button>
+        <button id="btn-nav-setlist" class="nav-btn" data-page="setlist" title="Setlist: tracks with crossfade, each with its performance">SETLIST</button>
         <button class="nav-btn" data-page="voice">VOICE &amp; FILTER</button>
         <button class="nav-btn" data-page="fx">PRESET FX</button>
         <button class="nav-btn" data-page="matrix">MOD MATRIX</button>
@@ -3651,6 +3677,32 @@ select:focus, input:focus { border-color: var(--amber); }
       </section>
 
       <!-- ==================== VIEW 7: MIDI SETTINGS ==================== -->
+      <!-- ==================== VIEW: SETLIST (app only) ==================== -->
+      <section id="view-setlist" class="page-view">
+        <div class="sl-bar">
+          <button type="button" id="sl-add" class="hw-btn phosphor" title="MP3, WAV or FLAC files">+ TRACKS…</button>
+          <button type="button" id="sl-add-perf" class="hw-btn" title="An entry without a track: only a performance">+ PERFORMANCE</button>
+          <label title="How long a track goes into the next; 0 = one right after the other">CROSSFADE <input id="sl-fade" type="number" min="0" max="30" step="0.5" style="width:70px;" /> s</label>
+          <span style="flex:1"></span>
+          <select id="sl-saved" aria-label="Saved setlists"></select>
+          <button type="button" id="sl-delete" class="hw-btn danger">DELETE</button>
+          <input id="sl-name" type="text" maxlength="60" placeholder="Name" autocomplete="off" aria-label="Name of the setlist" style="width:170px;" />
+          <button type="button" id="sl-save" class="hw-btn">SAVE</button>
+          <button type="button" id="sl-new" class="hw-btn">NEW</button>
+        </div>
+        <div class="sl-now">
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="hw-btn" data-sl-ask="Prev" title="The track before (from the beginning, if it is on for some seconds)" aria-label="Previous">&#9198;</button>
+            <button type="button" id="sl-play" class="hw-btn" data-sl-ask="Toggle" title="PLAY / PAUSE of the track" aria-label="Play or pause">&#9654;</button>
+            <button type="button" class="hw-btn" data-sl-ask="Stop" title="STOP" aria-label="Stop">&#9632;</button>
+            <button type="button" class="hw-btn" data-sl-ask="Next" title="The next one, with the crossfade" aria-label="Next">&#9197;</button>
+          </div>
+          <div><b id="sl-title">—</b><small id="sl-after"></small><input id="sl-seek" type="range" min="0" max="1" step="0.1" value="0" disabled aria-label="Position in the track" /></div>
+          <div id="sl-time">0:00</div>
+        </div>
+        <div id="sl-table" class="sl-table"></div>
+      </section>
+
       <!-- ==================== VIEW: PERFORMANCE ==================== -->
       <section id="view-perform" class="page-view">
         <div id="pf-file-bar" class="pf-title">
@@ -4317,6 +4369,7 @@ select:focus, input:focus { border-color: var(--amber); }
     <div class="modal-head"><span class="modal-title">FOLDER OF THE RECORDINGS</span><button id="rec-dir-close" class="hw-btn" style="padding:6px 14px;">CLOSE</button></div>
     <div class="modal-body">
       <div id="rec-dir-path" class="mono" style="font-size:13px;color:var(--text-0);overflow-wrap:anywhere;"></div>
+      <label class="mono" style="display:flex;align-items:center;gap:8px;margin-top:14px;font-size:12px;"><input id="rec-tracks" type="checkbox" checked /> Record the tracks of the setlist too</label>
     </div>
     <div class="modal-foot">
       <button id="rec-dir-reset" class="hw-btn" title="SY.CORE Z-16 in your music folder">USE THE MUSIC FOLDER</button>
@@ -5383,6 +5436,7 @@ select:focus, input:focus { border-color: var(--amber); }
     if (pageId === 'gen') { syncGenView(); genAnalyze(); }
     if (pageId === 'drums') renderDrums();
     if (pageId === 'perform') perfLoad();
+    if (pageId === 'setlist') slOpen();
     if (pageId === 'seq') renderSeqView();
     if (pageId === 'matrix') syncPatchBay();
     if (pageId === 'banks' && !keepLoaderTarget) prepareLoaderView(selectedCh);
@@ -7299,6 +7353,232 @@ select:focus, input:focus { border-color: var(--amber); }
     } catch (e) { showToast(String(e), true); }
   }
 
+  // ---------- SETLIST (app only)
+  let slList = { name: '', fade: 0, items: [] };
+  let slStat = { playing: false, paused: false, id: null, cue: null, position: 0, seconds: 0, errors: 0, error: '' };
+  let slPerfs = [];
+  let slErrors = null;
+  let slSeeking = false;
+  let slDrag = null;
+  let slSending = Promise.resolve();
+
+  const slTime = (s) => { const t = Math.max(0, Math.round(s)); const h = Math.floor(t / 3600); const m = Math.floor(t / 60) % 60; return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(t % 60).padStart(2, '0')}`; };
+  const slNumber = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? Math.max(0, n) : null; };
+  const slName = (i) => i.title || i.performance || 'Performance';
+
+  /** Changes the setlist; one change after the other, so that none is lost. */
+  function slChange(change, draw = true) {
+    change(slList);
+    if (draw) slRender();
+    slSending = slSending.then(async () => {
+      try {
+        const sent = JSON.stringify(slList);
+        const back = await invoke('setlist_set', { list: slList });
+        // new entries come back with their number; what was changed meanwhile is sent after this
+        if (draw && JSON.stringify(slList) === sent) { slList = back; slRender(); }
+      } catch (e) { showToast(String(e), true); }
+    });
+    return slSending;
+  }
+
+  async function slOpen() {
+    if (!IS_TAURI) { slRender(); return; }
+    try {
+      slPerfs = (await invoke('performances_list')).map((p) => p.name);
+      slList = await invoke('setlist_get');
+      await slSaved();
+      slRender();
+    } catch (e) { showToast(String(e), true); }
+  }
+
+  async function slSaved() {
+    const names = await invoke('setlists_list');
+    const sel = document.getElementById('sl-saved');
+    sel.innerHTML = `<option value="">${names.length ? 'Open a setlist…' : 'No setlists saved'}</option>${names.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('')}`;
+    sel.value = names.includes(slList.name) ? slList.name : '';
+  }
+
+  function slRender() {
+    const el = (id) => document.getElementById(id);
+    if (document.activeElement !== el('sl-fade')) el('sl-fade').value = slList.fade;
+    if (document.activeElement !== el('sl-name')) el('sl-name').value = slList.name;
+    if (!slList.items.length) {
+      el('sl-table').innerHTML = '<div class="sl-empty">Add the tracks of the concert with <b>+ TRACKS…</b><br>Each one can have a performance, which is put on when the track begins.</div>';
+      slShow();
+      return;
+    }
+    const perfs = (cur) => {
+      const names = cur && !slPerfs.includes(cur) ? [cur, ...slPerfs] : slPerfs;
+      return `<option value="">—</option>${names.map((n) => `<option value="${escapeHtml(n)}"${n === cur ? ' selected' : ''}>${escapeHtml(n)}${slPerfs.includes(n) ? '' : ' (not found)'}</option>`).join('')}`;
+    };
+    el('sl-table').innerHTML = `<div class="sl-row head"><span></span><span></span><span>TRACK</span><span>TIME</span><span>PERFORMANCE</span><span>STAGE</span><span title="The performance starts with the track, so many seconds after its beginning">PLAY AFTER</span><span>VOLUME</span><span title="Crossfade into this track, in seconds. Empty: the one of the setlist">FADE IN</span><span>AT THE END</span><span></span></div>${slList.items.map((i, n) => `<div class="sl-row" data-sl="${i.id}">
+      <span class="grip" title="Drag to move it">⠿</span>
+      <button type="button" class="hw-btn" data-sl-go title="Play this one now" aria-label="Play">${n + 1}</button>
+      <b title="${escapeHtml(i.file || '')}">${escapeHtml(slName(i))}</b>
+      <span>${i.file ? slTime(i.seconds) : ''}</span>
+      <select data-sl-f="performance" aria-label="Performance">${perfs(i.performance)}</select>
+      <select data-sl-f="stage" aria-label="Stage recalled at the beginning"${i.performance ? '' : ' disabled'}><option value="">—</option>${[1, 2, 3, 4, 5, 6, 7, 8].map((s) => `<option value="${s - 1}"${i.stage === s - 1 ? ' selected' : ''}>${s}</option>`).join('')}</select>
+      <span class="sl-start"><input type="checkbox" data-sl-f="play"${i.play ? ' checked' : ''} title="PLAY of the performance with the track" aria-label="Start the performance with the track" /><input type="number" data-sl-f="play_after" min="0" step="0.01" value="${i.play_after}"${i.play && i.file ? '' : ' disabled'} aria-label="Seconds after the beginning" /></span>
+      <input type="range" data-sl-f="volume" min="0" max="1.5" step="0.01" value="${i.volume}"${i.file ? '' : ' disabled'} title="${Math.round(i.volume * 100)}%" aria-label="Volume" />
+      <input type="number" data-sl-f="fade" min="0" max="30" step="0.5" value="${i.fade ?? ''}" placeholder="${slList.fade}" aria-label="Crossfade into it" />
+      <select data-sl-f="stop" aria-label="At the end"><option value="">NEXT</option><option value="1"${i.stop ? ' selected' : ''}>STOP</option></select>
+      <button type="button" class="hw-btn danger" data-sl-rm title="Take it off the setlist" aria-label="Remove">✕</button></div>`).join('')}`;
+    slShow();
+  }
+
+  /** What changes while it plays. */
+  function slShow() {
+    const el = (id) => document.getElementById(id);
+    const s = slStat;
+    const at = s.id ?? s.cue;
+    const k = slList.items.findIndex((i) => i.id === at);
+    const item = slList.items[k];
+    const next = item && !item.stop ? slList.items[k + 1] : null;
+    el('btn-nav-setlist').classList.toggle('live', s.playing);
+    el('sl-title').textContent = item ? slName(item) : '—';
+    el('sl-after').textContent = !item ? '' : !s.playing ? 'Ready' : [s.paused ? 'PAUSE' : '', item.file ? (next ? `Then: ${slName(next)}` : 'Then: stop') : 'Only a performance: NEXT goes on'].filter(Boolean).join(' · ');
+    const run = s.playing && !s.paused;
+    el('sl-play').textContent = run ? (item && !item.file ? '■' : '❚❚') : '▶';
+    el('sl-play').classList.toggle('on', run);
+    const long = s.playing ? s.seconds : item?.seconds || 0;
+    const seek = el('sl-seek');
+    seek.disabled = !s.playing || !long;
+    seek.max = String(long || 1);
+    if (!slSeeking) seek.value = String(s.position);
+    el('sl-time').textContent = `${slTime(slSeeking ? Number(seek.value) : s.position)} / ${slTime(long)}`;
+    document.querySelectorAll('#sl-table [data-sl]').forEach((r) => {
+      const id = Number(r.dataset.sl);
+      r.classList.toggle('now', s.playing && id === s.id);
+      r.classList.toggle('cue', !s.playing && id === s.cue);
+    });
+  }
+
+  async function slPoll() {
+    try {
+      const s = await invoke('setlist_status');
+      if (slErrors !== null && s.errors !== slErrors) showToast(s.error, true);
+      slErrors = s.errors;
+      const live = s.playing !== slStat.playing;
+      slStat = s;
+      if (activePage === 'setlist' || live) slShow();
+    } catch (_) { return; } // not in the plugin
+    setTimeout(slPoll, activePage === 'setlist' ? 150 : 700);
+  }
+
+  async function slAddTracks() {
+    if (!IS_TAURI) { showToast('The setlist is in the desktop app'); return; }
+    try {
+      const r = await invoke('setlist_pick_tracks');
+      if (r.items.length) await slChange((l) => { l.items.push(...r.items); });
+      if (r.errors.length) showToast(r.errors.join(' · '), true);
+    } catch (e) { showToast(String(e), true); }
+  }
+
+  function slField(row, input, live) {
+    const id = Number(row.dataset.sl);
+    const f = input.dataset.slF;
+    const v = input.value;
+    const value = f === 'play' ? input.checked : f === 'stop' ? v === '1' : f === 'performance' ? v || null : f === 'stage' ? (v === '' ? null : Number(v)) : f === 'fade' ? (v === '' ? null : slNumber(v)) : slNumber(v) ?? 0;
+    slChange((l) => {
+      const i = l.items.find((x) => x.id === id);
+      if (!i) return;
+      i[f] = value;
+      if (f === 'performance' && !value) i.stage = null;
+    }, !live);
+  }
+
+  function slBind() {
+    const el = (id) => document.getElementById(id);
+    const table = el('sl-table');
+    document.querySelectorAll('[data-sl-ask]').forEach((b) => b.addEventListener('click', () => { if (IS_TAURI) invoke('setlist_ask', { ask: b.dataset.slAsk }); }));
+    el('sl-add').addEventListener('click', slAddTracks);
+    el('sl-add-perf').addEventListener('click', () => {
+      if (!IS_TAURI) { showToast('The setlist is in the desktop app'); return; }
+      const name = slPerfs.includes(pfCfg.name) ? pfCfg.name : slPerfs[0];
+      if (!name) { showToast('Save a performance first', true); return; }
+      slChange((l) => { l.items.push({ performance: name }); l.items = l.items.map((i) => ({ id: 0, file: null, title: '', seconds: 0, stage: null, play: false, play_after: 0, volume: 1, fade: null, stop: false, ...i })); });
+    });
+    el('sl-fade').addEventListener('change', (e) => slChange((l) => { l.fade = slNumber(e.target.value) ?? 0; }));
+    const seek = el('sl-seek');
+    seek.addEventListener('input', () => { slSeeking = true; slShow(); });
+    seek.addEventListener('change', async () => {
+      if (IS_TAURI) await invoke('setlist_ask', { ask: { Seek: Number(seek.value) } });
+      setTimeout(() => { slSeeking = false; }, 200);
+    });
+    table.addEventListener('input', (e) => { if (e.target.dataset.slF === 'volume') slField(e.target.closest('[data-sl]'), e.target, true); });
+    table.addEventListener('change', (e) => { if (e.target.dataset.slF) slField(e.target.closest('[data-sl]'), e.target, false); });
+    table.addEventListener('click', (e) => {
+      const row = e.target.closest('[data-sl]');
+      if (!row) return;
+      const id = Number(row.dataset.sl);
+      if (e.target.closest('[data-sl-go]')) invoke('setlist_ask', { ask: { Go: id } });
+      else if (e.target.closest('[data-sl-rm]')) slChange((l) => { l.items = l.items.filter((i) => i.id !== id); });
+    });
+    // with the pointer: the window keeps the drag and drop of the browser for files, and touch has none
+    const rowAt = (e) => document.elementFromPoint(e.clientX, e.clientY)?.closest('#sl-table [data-sl]');
+    const over = (row) => table.querySelectorAll('[data-sl]').forEach((r) => r.classList.toggle('over', r === row));
+    table.addEventListener('pointerdown', (e) => {
+      if (!e.target.closest('.grip')) return;
+      e.preventDefault();
+      slDrag = Number(e.target.closest('[data-sl]').dataset.sl);
+      table.setPointerCapture(e.pointerId);
+    });
+    table.addEventListener('pointermove', (e) => {
+      if (slDrag === null) return;
+      const box = table.getBoundingClientRect();
+      if (e.clientY < box.top + 40) table.scrollTop -= 12;
+      if (e.clientY > box.bottom - 30) table.scrollTop += 12;
+      over(rowAt(e));
+    });
+    table.addEventListener('pointercancel', () => { slDrag = null; over(null); });
+    table.addEventListener('pointerup', (e) => {
+      if (slDrag === null) return;
+      const id = slDrag;
+      const row = rowAt(e);
+      const last = table.querySelector('[data-sl]:last-child');
+      slDrag = null;
+      over(null);
+      const before = row ? Number(row.dataset.sl) : null;
+      if (id === before || (!row && e.clientY < last.getBoundingClientRect().bottom)) return;
+      slChange((l) => {
+        const [i] = l.items.splice(l.items.findIndex((x) => x.id === id), 1);
+        const at = before === null ? -1 : l.items.findIndex((x) => x.id === before);
+        l.items.splice(at < 0 ? l.items.length : at, 0, i);
+      });
+    });
+    el('sl-saved').addEventListener('change', async (e) => {
+      if (!e.target.value) return;
+      try { await slSending; slList = await invoke('setlist_load', { name: e.target.value }); slRender(); showToast(`Setlist: ${slList.name}`); } catch (err) { showToast(String(err), true); }
+    });
+    el('sl-save').addEventListener('click', async () => {
+      if (!IS_TAURI) return;
+      const name = el('sl-name').value.trim();
+      if (!name) { showToast('Name the setlist first', true); return; }
+      try {
+        await slSending;
+        const there = await invoke('setlists_list');
+        if (name.toLowerCase() !== slList.name.toLowerCase() && there.some((n) => n.toLowerCase() === name.toLowerCase()) && !perfAskTwice(el('sl-save'), 'OVERWRITE?')) return;
+        slList = await invoke('setlist_save', { name });
+        await slSaved();
+        slRender();
+        showToast(`Setlist saved: ${slList.name}`);
+      } catch (e) { showToast(String(e), true); }
+    });
+    el('sl-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') el('sl-save').click(); e.stopPropagation(); });
+    el('sl-delete').addEventListener('click', async () => {
+      const name = el('sl-saved').value;
+      if (!name) { showToast('Choose a saved setlist first', true); return; }
+      if (!perfAskTwice(el('sl-delete'), 'DELETE?')) return;
+      try { await invoke('setlist_delete', { name }); await slSaved(); showToast(`Setlist deleted: ${name}`); } catch (e) { showToast(String(e), true); }
+    });
+    el('sl-new').addEventListener('click', () => {
+      if (!IS_TAURI || (slList.items.length && !perfAskTwice(el('sl-new'), 'EMPTY IT?'))) return;
+      slChange((l) => { l.name = ''; l.items = []; });
+      el('sl-saved').value = '';
+    });
+    if (IS_TAURI) slPoll();
+  }
+
   // ---------- REC (app only)
   const REC_PLAY_KEY = 'sycore_z16_rec_with_play';
   let recTimer = null;
@@ -7357,6 +7637,7 @@ select:focus, input:focus { border-color: var(--amber); }
     try {
       const path = await invoke(cmd);
       if (path) document.getElementById('rec-dir-path').textContent = path;
+      document.getElementById('rec-tracks').checked = await invoke('rec_tracks', { on: null });
       document.getElementById('modal-rec-dir').classList.add('open');
     } catch (e) { showToast(String(e), true); }
   }
@@ -7546,6 +7827,8 @@ select:focus, input:focus { border-color: var(--amber); }
     for (const [id, cmd] of [['pf-rec-dir', 'rec_dir_get'], ['rec-dir-pick', 'rec_dir_dialog'], ['rec-dir-reset', 'rec_dir_reset'], ['rec-dir-open', 'rec_dir_open']]) {
       document.getElementById(id).addEventListener('click', () => recDir(cmd));
     }
+    document.getElementById('rec-tracks').addEventListener('change', (e) => { if (IS_TAURI) invoke('rec_tracks', { on: e.target.checked }); });
+    slBind();
     document.getElementById('rec-dir-close').addEventListener('click', () => document.getElementById('modal-rec-dir').classList.remove('open'));
     document.getElementById('pf-rec-play').addEventListener('click', (e) => recWithPlay(!e.currentTarget.classList.contains('active')));
     try { recWithPlay(localStorage.getItem(REC_PLAY_KEY) === '1'); } catch (_) {}

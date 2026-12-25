@@ -2,7 +2,9 @@ mod audio_engine;
 mod daw_bridge;
 mod launchkey;
 mod midi_router;
+mod player;
 mod recorder;
+mod setlist;
 
 use z16_core::performance::{PerfConfig, PerfInfo};
 use z16_core::shared_file::SharedLists;
@@ -70,6 +72,9 @@ struct DeviceConfig {
     /// Folder of the recordings (`None`: in the music folder)
     #[serde(default)]
     rec_dir: Option<PathBuf>,
+    /// REC leaves out the tracks of the setlist
+    #[serde(default)]
+    rec_no_tracks: bool,
 }
 
 fn load_device_config(default_dir: &Path) -> DeviceConfig {
@@ -139,6 +144,9 @@ pub struct AppState {
     /// Lists that plugin instances may change too
     pub templates: SharedLists,
     pub seq_session: SharedLists,
+    /// The setlist, and what plays it
+    setlist: Mutex<setlist::Setlist>,
+    player: setlist::Player,
 }
 
 // ==================== DRUM MACHINE ====================
@@ -246,6 +254,10 @@ async fn performance_sounds_to_bank(app: AppHandle) -> Result<session::SoundsSav
 /// Puts a saved performance on: parts, sounds, pads, Drum Machine, split and tempo.
 fn load_performance(state: &AppState, name: &str) -> Result<(), String> {
     let file = performance_store::load(&state.default_data_dir, name, &lock_unpoisoned(&state.bank))?;
+    put_performance(state, name, file)
+}
+
+fn put_performance(state: &AppState, name: &str, file: performance_store::PerformanceFile) -> Result<(), String> {
     session::load_performance_multi(&state.audio, name, file.multi);
     store_split(state, file.split)?;
     session::cue_drums(&state.audio, &file.drum);
@@ -273,12 +285,153 @@ impl launchkey::App for LaunchkeyApp {
             state.audio.telemetry.push_midi_log(0, "SYS", "--".to_string(), format!("Launchkey: {name} not loaded: {e}"));
         }
         // saved while it was off: the keyboard would lose its pads
-        let perf = state.audio.performance();
-        if !perf.enabled {
-            state.audio.set_performance(PerfConfig { enabled: true, ..perf }, false);
-        }
-        state.audio.telemetry.perf_loads.fetch_add(1, Ordering::Relaxed);
+        performance_changed(&state);
     }
+}
+
+/// Another performance was put on, not by the page: it is on, and the page shows it.
+fn performance_changed(state: &AppState) {
+    let perf = state.audio.performance();
+    if !perf.enabled {
+        state.audio.set_performance(PerfConfig { enabled: true, ..perf }, false);
+    }
+    state.audio.telemetry.perf_loads.fetch_add(1, Ordering::Relaxed);
+}
+
+// ==================== SETLIST ====================
+
+/// The app as the setlist sees it.
+struct SetlistApp {
+    app: AppHandle,
+    audio: Arc<AudioEngine>,
+}
+
+impl setlist::Host for SetlistApp {
+    type Perf = performance_store::PerformanceFile;
+
+    fn rate(&self) -> u32 {
+        self.audio.out_rate()
+    }
+
+    fn performance(&self) -> String {
+        self.audio.performance().name
+    }
+
+    fn read(&self, name: &str) -> Result<Self::Perf, String> {
+        let state = self.app.state::<AppState>();
+        let bank = lock_unpoisoned(&state.bank);
+        performance_store::load(&state.default_data_dir, name, &bank)
+    }
+
+    fn put(&self, name: &str, p: Self::Perf) -> Result<(), String> {
+        let state = self.app.state::<AppState>();
+        let done = put_performance(&state, name, p);
+        performance_changed(&state);
+        // a stage recalled before the engine has stopped would wait for a bar that never comes
+        for _ in 0..40 {
+            if !self.audio.telemetry.perf_playing.load(Ordering::Relaxed) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        done
+    }
+
+    fn stage(&self, n: u8) {
+        self.audio.telemetry.perf_store.store(false, Ordering::Relaxed); // recalled, never written
+        session::perf_press(&self.audio, z16_core::performance::PA_STAGE + n);
+    }
+
+    fn play(&self, on: bool) {
+        self.audio.send(AudioCommand::SeqTransport { play: on });
+    }
+}
+
+fn store_setlist(state: &AppState, list: setlist::Setlist) -> Result<setlist::Setlist, String> {
+    let list = list.sanitize();
+    *lock_unpoisoned(&state.setlist) = list.clone();
+    state.player.ask(setlist::Ask::Set(list.clone()));
+    setlist::save_current(&state.default_data_dir, &list)?;
+    Ok(list)
+}
+
+#[tauri::command]
+fn setlist_get(state: State<'_, AppState>) -> setlist::Setlist {
+    lock_unpoisoned(&state.setlist).clone()
+}
+
+#[tauri::command]
+fn setlist_set(state: State<'_, AppState>, list: setlist::Setlist) -> Result<setlist::Setlist, String> {
+    store_setlist(&state, list)
+}
+
+#[tauri::command]
+fn setlists_list(state: State<'_, AppState>) -> Vec<String> {
+    setlist::names(&state.default_data_dir)
+}
+
+#[tauri::command]
+fn setlist_save(state: State<'_, AppState>, name: String) -> Result<setlist::Setlist, String> {
+    let list = lock_unpoisoned(&state.setlist).clone();
+    let list = setlist::save(&state.default_data_dir, &name, list)?;
+    store_setlist(&state, list)
+}
+
+/// Opens a saved one; what plays stops.
+#[tauri::command]
+fn setlist_load(state: State<'_, AppState>, name: String) -> Result<setlist::Setlist, String> {
+    let list = setlist::load(&state.default_data_dir, &name)?;
+    state.player.ask(setlist::Ask::Stop);
+    store_setlist(&state, list)
+}
+
+#[tauri::command]
+fn setlist_delete(state: State<'_, AppState>, name: String) -> Result<(), String> {
+    setlist::delete(&state.default_data_dir, &name)
+}
+
+#[derive(Serialize)]
+struct TracksPicked {
+    items: Vec<setlist::Item>,
+    errors: Vec<String>,
+}
+
+/// Audio files for the setlist, with their length.
+#[tauri::command]
+async fn setlist_pick_tracks(app: AppHandle) -> Result<TracksPicked, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let picked = app.dialog().file().add_filter("Audio (MP3, WAV, FLAC)", &player::EXTENSIONS).blocking_pick_files().unwrap_or_default();
+        let mut out = TracksPicked { items: Vec::new(), errors: Vec::new() };
+        for f in picked {
+            match f.into_path().map_err(|e| e.to_string()).and_then(|p| setlist::track(&p)) {
+                Ok(i) => out.items.push(i),
+                Err(e) => out.errors.push(e),
+            }
+        }
+        out
+    })
+    .await
+    .map_err(|e| format!("Dialog error: {}", e))
+}
+
+#[tauri::command]
+fn setlist_ask(state: State<'_, AppState>, ask: setlist::Ask) {
+    state.player.ask(ask);
+}
+
+#[tauri::command]
+fn setlist_status(state: State<'_, AppState>) -> setlist::Status {
+    state.player.status()
+}
+
+/// Whether REC takes the tracks too; `on`: changes it.
+#[tauri::command]
+fn rec_tracks(state: State<'_, AppState>, on: Option<bool>) -> bool {
+    if let Some(on) = on {
+        update_device_config(&state.default_data_dir, |c| c.rec_no_tracks = !on);
+        state.audio.set_rec_tracks(on);
+    }
+    !load_device_config(&state.default_data_dir).rec_no_tracks
 }
 
 #[tauri::command]
@@ -2756,7 +2909,13 @@ pub fn run() {
 
             let templates = session::shared_templates(&default_data_dir);
             let seq_session = session::shared_seq_session(&default_data_dir);
+            audio.set_rec_tracks(!load_device_config(&default_data_dir).rec_no_tracks);
+            let current = setlist::load_current(&default_data_dir);
+            let host = SetlistApp { app: app.handle().clone(), audio: Arc::clone(&audio) };
+            let player = setlist::Player::start(host, audio.tracks(), current.clone());
             app.manage(AppState {
+                setlist: Mutex::new(current),
+                player,
                 audio,
                 midi,
                 bank,
@@ -2827,6 +2986,16 @@ pub fn run() {
             rec_dir_dialog,
             rec_dir_reset,
             rec_dir_open,
+            rec_tracks,
+            setlist_get,
+            setlist_set,
+            setlists_list,
+            setlist_save,
+            setlist_load,
+            setlist_delete,
+            setlist_pick_tracks,
+            setlist_ask,
+            setlist_status,
             drum_transport,
             drum_stop_at_end,
             drum_fill,

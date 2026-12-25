@@ -46,7 +46,7 @@
   // the audio device is the DAW's
   document.addEventListener('DOMContentLoaded', () => {
     const s = document.createElement('style');
-    s.textContent = '.nav-btn[data-page="audio"], #btn-midi-refresh, #pf-rec-box { display: none !important; }';
+    s.textContent = '.nav-btn[data-page="audio"], #btn-midi-refresh, #pf-rec-box, .nav-btn[data-page="setlist"] { display: none !important; }';
     document.head.append(s);
   });
 })();
