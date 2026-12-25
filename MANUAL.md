@@ -813,6 +813,24 @@ The performance in use is also kept with the session, in the Multi-Setups and in
 
 ---
 
+## 13d. Setlist
+
+Only in the app. The **SETLIST** page plays the **tracks** of a concert one after the other (MP3, WAV, FLAC), and with each one puts on the **performance** to play over it.
+
+- **+ TRACKS…** adds files, **+ PERFORMANCE** an entry without a track. Drag ⠿ to move an entry; its number plays it now.
+- **CROSSFADE**: how many seconds a track goes into the next, up to 30; 0 = one right after the other. **FADE IN** of a track is only for the passage into it (empty = the one of the setlist). It is never more than half of either track. ⏭ uses it too.
+- **PERFORMANCE**: put on just before the track begins, without interrupting the one that is ending; the sounds of the performance before go silent for a moment. **STAGE** is recalled at once: with it the pads are armed. If the performance is already on, it is not loaded again.
+- **PLAY AFTER**: ticked, the performance starts with the track, so many seconds after its beginning (to put the first beat in its place), and stops with it. Not ticked, PLAY is yours. The performance keeps its tempo: it doesn't follow the one of the track.
+- **AT THE END**: *NEXT* goes on, *STOP* waits for you, with the next one ready.
+- **⏮** goes back to the beginning, or to the track before in the first three seconds. **❚❚** pauses the track, not the performance.
+- **SAVE** keeps the setlist with a name (`setlists/` in the data folder). The one on the page is kept anyway. The audio files stay where they are.
+- The tracks go to outputs 1–2, with their own volume, after the master. **REC** records them too: *FOLDER…* has a switch to leave them out.
+- While a DAW has the audio through the Universal Bridge, the setlist doesn't play.
+
+What you have not saved of a performance is lost when the setlist puts on another one.
+
+---
+
 ## 14. MIDI Settings, MIDI Learn & Default CC Chart
 
 Open **MIDI** to connect hardware MIDI keyboards, sequencers, or virtual MIDI ports (such as loopMIDI or IAC Driver). The page has three tabs (the last one used is remembered):

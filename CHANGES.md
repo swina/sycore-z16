@@ -2,6 +2,13 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-25 · setlist — Setlist
+
+- New page **SETLIST** (app only): MP3, WAV and FLAC tracks one after the other with a crossfade (general and per
+  track), each with a performance, a stage and the start of its PLAY. Setlists are saved by name.
+- `src-tauri/src/player.rs` (reading, sample rate, mix in the callback) and `setlist.rs`; new library: `symphonia`.
+- REC takes the tracks too, or leaves them out.
+
 ## 2026-12-25 · setlist — A preset doesn't take the sequence away
 
 - PERFORMANCE on: loading a preset (page or Program Change) on a part with sequences on its pads changes only the
