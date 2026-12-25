@@ -2,6 +2,10 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-25 · main — Version 0.10.1
+
+- All that is below, down to 0.9.0: 0.10.0 was never published. Release notes updated.
+
 ## 2026-12-25 · main — The tempo from the top bar
 
 - **BPM** in the top bar can be changed there: a click or the **B** key to write it, the wheel for ±1 (with Shift ±0.1).

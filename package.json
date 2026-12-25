@@ -2,7 +2,7 @@
   "name": "sycore-z16",
   "private": true,
   "license": "GPL-3.0-or-later",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build",

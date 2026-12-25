@@ -1,6 +1,6 @@
 [package]
 name = "sycore-z16"
-version = "0.10.0"
+version = "0.10.1"
 description = "SY.CORE Z-16 — 16-Channel Multitimbral Morph Filter Sampler & Synthesizer with Multi-Out Audio Routing and E4B/SFZ/WAV Import"
 authors = ["Antonio Nardone"]
 edition = "2021"
