@@ -10,7 +10,7 @@ use crossbeam_channel::Sender;
 use midir::{Ignore, MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
 use serde::Serialize;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -47,10 +47,27 @@ const CC_FADER_BUTTONS: u8 = 37;
 const FADERS: usize = 9;
 const CC_TRACK_NEXT: u8 = 102;
 const CC_TRACK_PREV: u8 = 103;
+/// The two buttons beside the pads: the performance before and after
+const CC_UP: u8 = 106;
+const CC_DOWN: u8 = 107;
 const CC_PLAY: u8 = 115;
 const CC_STOP: u8 = 116;
 /// Notes of the two rows of pads
 const ROWS: [u8; 2] = [96, 112];
+
+/// The performance chosen is loaded when the buttons rest for this time: the ones passed by are not.
+const CHOSEN: Duration = Duration::from_millis(800);
+const NOTICE: Duration = Duration::from_millis(1500);
+
+/// What the keyboard needs of the app.
+pub trait App: Send + 'static {
+    /// Name of a pattern of the Drum Machine
+    fn pattern(&self, i: usize) -> String;
+    /// The saved performances, in the order of the list
+    fn performances(&self) -> Vec<String>;
+    /// Puts one on; returns when it is ready
+    fn load(&self, name: &str);
+}
 
 /// The port that controls the surface, not the one that plays. Windows: `MIDIIN2 (Launchkey MK4 49
 /// MIDI)`, `MIDIOUT2 (...`; macOS and Linux: `... DAW In` / `... DAW Out`.
@@ -117,9 +134,9 @@ impl Launchkey {
         Some(LaunchkeyInfo { on, state })
     }
 
-    pub fn start(&self, core: Arc<AudioEngine>, press: Sender<Control>, patterns: impl Fn(usize) -> String + Send + 'static) {
+    pub fn start(&self, core: Arc<AudioEngine>, press: Sender<Control>, app: impl App) {
         let shared = Arc::clone(&self.shared);
-        let worker = std::thread::Builder::new().name("z16-launchkey".into()).spawn(move || run(&shared, &core, &press, patterns));
+        let worker = std::thread::Builder::new().name("z16-launchkey".into()).spawn(move || run(&shared, &core, &press, &app));
         *lock_unpoisoned(&self.worker) = worker.ok();
     }
 
@@ -131,7 +148,7 @@ impl Launchkey {
     }
 }
 
-fn run(shared: &Shared, core: &Arc<AudioEngine>, press: &Sender<Control>, patterns: impl Fn(usize) -> String) {
+fn run(shared: &Shared, core: &Arc<AudioEngine>, press: &Sender<Control>, app: &impl App) {
     let mut link: Option<Link> = None;
     let mut looked: Option<Instant> = None;
     let mut state = ABSENT;
@@ -166,7 +183,7 @@ fn run(shared: &Shared, core: &Arc<AudioEngine>, press: &Sender<Control>, patter
             core.telemetry.midi_rev.fetch_add(1, Ordering::Relaxed);
         }
         if let Some(l) = &mut link {
-            if l.show(&view).and_then(|_| l.show_controls(core, &patterns)).is_err() {
+            if l.show(&view).and_then(|_| l.show_controls(core, app)).is_err() {
                 link = None; // unplugged
                 state = READY;
                 looked = Some(Instant::now());
@@ -191,6 +208,9 @@ struct Link {
     /// Mode of the encoders, and where each of them is for the keyboard (255: to be told)
     knob_mode: Arc<AtomicU8>,
     knobs: Arc<[AtomicU8; KNOBS]>,
+    /// Presses of the buttons beside the pads not seen yet (down: +1), and what they are choosing
+    steps: Arc<AtomicI32>,
+    browse: Browse,
     /// Header of its messages: the Mini has another one
     header: [u8; 6],
     /// Texts as they are on the displays: (display, line)
@@ -219,6 +239,8 @@ impl Link {
         let knob_mode = Arc::new(AtomicU8::new(KNOBS_PLUGIN[2]));
         let knobs: Arc<[AtomicU8; KNOBS]> = Arc::new(std::array::from_fn(|_| AtomicU8::new(255)));
         let (their_mode, turned) = (Arc::clone(&knob_mode), Arc::clone(&knobs));
+        let steps = Arc::new(AtomicI32::new(0));
+        let stepped = Arc::clone(&steps);
         let input = input
             .connect(
                 &from,
@@ -236,6 +258,7 @@ impl Link {
                             perf_controls::set_knob(&core, page, i, v as f32 / 127.0);
                         }
                     }
+                    Some(Event::Step(by)) => drop(stepped.fetch_add(by, Ordering::Relaxed)),
                     Some(Event::Fader(i, v)) => move_fader(&core, i, v, &mut hands[i]),
                     Some(Event::Stop) if !core.telemetry.perf_playing.load(Ordering::Relaxed) => {}
                     Some(Event::Stop) => drop(press.try_send(Control::Perform(PA_PLAY))),
@@ -245,7 +268,7 @@ impl Link {
                 (),
             )
             .map_err(|e| e.to_string())?;
-        let mut link = Self { out, _input: input, mode, since: Instant::now(), repaint, knob_mode, knobs, header: [0xF0, 0x00, 0x20, 0x29, 0x02, if mini { 0x13 } else { 0x14 }], texts: HashMap::new(), lights: None };
+        let mut link = Self { out, _input: input, mode, since: Instant::now(), repaint, knob_mode, knobs, steps, browse: Browse::default(), header: [0xF0, 0x00, 0x20, 0x29, 0x02, if mini { 0x13 } else { 0x14 }], texts: HashMap::new(), lights: None };
         for m in [DAW_MODE_ON, PADS_OURS, FADERS_VOLUME, KNOBS_PLUGIN] {
             link.out.send(&m).map_err(|e| e.to_string())?;
         }
@@ -273,7 +296,7 @@ impl Link {
 
 impl Link {
     /// Tells the encoders where they are, so that they go on from there, and writes the displays.
-    fn show_controls(&mut self, core: &AudioEngine, patterns: &impl Fn(usize) -> String) -> Result<(), midir::SendError> {
+    fn show_controls(&mut self, core: &AudioEngine, app: &impl App) -> Result<(), midir::SendError> {
         if let Some(page) = knob_page(self.knob_mode.load(Ordering::Relaxed)) {
             for (i, knob) in perf_controls::knobs(core, page).iter().enumerate() {
                 let Some(k) = knob else {
@@ -295,8 +318,20 @@ impl Link {
             let value = volume.map_or(String::new(), |v| format!("{:.0}%", v * 140.0));
             self.write(CC_FADERS + i as u8, [&title, "Volume", &value])?;
         }
-        let [name, part, playing] = perf_view::titles(core, patterns);
-        self.write(SCREEN, [&name, &part, &playing])
+        let [name, part, playing] = perf_view::titles(core, |i| app.pattern(i));
+        let steps = self.steps.swap(0, Ordering::Relaxed);
+        let running = core.telemetry.perf_playing.load(Ordering::Relaxed);
+        match self.browse.tick(steps, running, &name, Instant::now(), || app.performances()) {
+            Browsing::No => self.write(SCREEN, [&name, &part, &playing]),
+            Browsing::Playing => self.write(SCREEN, [&name, "Stop first,", "then change performance"]),
+            Browsing::Shows(chosen, place) => self.write(SCREEN, [&chosen, &place, ""]),
+            Browsing::Load(chosen) => {
+                self.write(SCREEN, [&chosen, "Loading...", ""])?;
+                app.load(&chosen);
+                self.steps.store(0, Ordering::Relaxed);
+                Ok(())
+            }
+        }
     }
 
     /// Three lines of a display: only what changes is sent.
@@ -322,6 +357,62 @@ impl Link {
 
     fn sysex(&mut self, body: &[u8]) -> Result<(), midir::SendError> {
         self.out.send(&[&self.header[..], body, &[0xF7]].concat())
+    }
+}
+
+/// The choice of a performance with the two buttons beside the pads.
+#[derive(Default)]
+struct Browse {
+    names: Vec<String>,
+    /// The one shown, and since when
+    at: Option<(usize, Instant)>,
+    refused: Option<Instant>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Browsing {
+    No,
+    /// Not while playing: loading stops everything
+    Playing,
+    /// Its name, and its place in the list
+    Shows(String, String),
+    Load(String),
+}
+
+impl Browse {
+    fn tick(&mut self, steps: i32, playing: bool, now: &str, time: Instant, list: impl FnOnce() -> Vec<String>) -> Browsing {
+        if playing {
+            self.at = None;
+            if steps != 0 {
+                self.refused = Some(time);
+            }
+            return match self.refused {
+                Some(t) if time - t < NOTICE => Browsing::Playing,
+                _ => Browsing::No,
+            };
+        }
+        self.refused = None;
+        if steps != 0 {
+            let from = match self.at {
+                Some((i, _)) => i as i32,
+                None => {
+                    self.names = list();
+                    // one that is not saved comes before the first
+                    self.names.iter().position(|n| n == now).map_or(if steps > 0 { -1 } else { 0 }, |i| i as i32)
+                }
+            };
+            if self.names.is_empty() {
+                return Browsing::No;
+            }
+            self.at = Some(((from + steps).rem_euclid(self.names.len() as i32) as usize, time));
+        }
+        let Some((i, since)) = self.at else { return Browsing::No };
+        if time - since < CHOSEN {
+            return Browsing::Shows(self.names[i].clone(), format!("{} / {}", i + 1, self.names.len()));
+        }
+        self.at = None;
+        // back where it was: nothing to do
+        if self.names[i] == now { Browsing::No } else { Browsing::Load(self.names[i].clone()) }
     }
 }
 
@@ -363,6 +454,8 @@ enum Event {
     FaderMode,
     KnobMode(u8),
     Knob(usize, u8),
+    /// Another performance: the next (1) or the one before (-1)
+    Step(i32),
     /// Which one, and where it is
     Fader(usize, u8),
 }
@@ -400,6 +493,8 @@ fn read(msg: &[u8]) -> Option<Event> {
         0xB0 | 0xBF if b > 0 => match a {
             CC_PLAY => Some(Event::Press(PA_PLAY)),
             CC_STOP => Some(Event::Stop),
+            CC_UP => Some(Event::Step(-1)),
+            CC_DOWN => Some(Event::Step(1)),
             CC_TRACK_PREV => Some(Event::Press(PA_PREV)),
             CC_TRACK_NEXT => Some(Event::Press(PA_NEXT)),
             // the ninth is STORE, which comes after the stages
@@ -491,6 +586,36 @@ mod tests {
         assert_eq!(ascii("Città · 1×"), "Citta - 1");
         // a fader waits for the volume to come under it, then moves it
         assert!(!takes_hold(None, 10, 90.0) && !takes_hold(Some(10), 60, 90.0) && takes_hold(Some(60), 100, 90.0) && takes_hold(Some(100), 101, 100.0));
+    }
+
+    #[test]
+    fn the_buttons_beside_the_pads_choose_a_performance() {
+        assert_eq!((read(&[0xB0, 106, 127]), read(&[0xB0, 107, 127]), read(&[0xB0, 107, 0])), (Some(Event::Step(-1)), Some(Event::Step(1)), None));
+        let list = || ["A", "B", "C"].map(String::from).to_vec();
+        let shows = |n: &str, i: usize| Browsing::Shows(n.into(), format!("{i} / 3"));
+        let t = Instant::now();
+        let ms = |n| t + Duration::from_millis(n);
+        let mut b = Browse::default();
+        assert_eq!(b.tick(0, false, "B", t, list), Browsing::No);
+        // two steps on, round the end: loaded once, after a rest
+        assert_eq!(b.tick(1, false, "B", t, list), shows("C", 3));
+        assert_eq!(b.tick(1, false, "B", ms(700), list), shows("A", 1));
+        assert_eq!(b.tick(0, false, "B", ms(1400), list), shows("A", 1));
+        assert_eq!(b.tick(0, false, "B", ms(1500), list), Browsing::Load("A".into()));
+        assert_eq!(b.tick(0, false, "A", ms(1600), list), Browsing::No);
+        // back to where it was: not loaded again
+        assert_eq!(b.tick(-1, false, "A", ms(2000), list), shows("C", 3));
+        assert_eq!(b.tick(1, false, "A", ms(2100), list), shows("A", 1));
+        assert_eq!(b.tick(0, false, "A", ms(3000), list), Browsing::No);
+        // one never saved, and an empty list
+        assert_eq!(b.tick(1, false, "new", ms(3000), list), shows("A", 1));
+        assert_eq!(Browse::default().tick(-1, false, "new", t, list), shows("C", 3));
+        assert_eq!(Browse::default().tick(1, false, "", t, Vec::new), Browsing::No);
+        // PLAY calls it off, and while playing nothing is loaded
+        assert_eq!(b.tick(0, true, "new", ms(3100), list), Browsing::No);
+        assert_eq!(b.tick(1, true, "new", ms(3200), list), Browsing::Playing);
+        assert_eq!(b.tick(0, true, "new", ms(5000), list), Browsing::No);
+        assert_eq!(b.tick(0, false, "new", ms(9000), list), Browsing::No);
     }
 
     /// With the keyboard connected: `cargo test launchkey -- --ignored --nocapture`

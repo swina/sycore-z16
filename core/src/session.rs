@@ -213,7 +213,13 @@ fn put_channel_program(audio: &EngineCore, channel: usize, program: &ChannelProg
 
 /// A preset loaded from a bank / file / Program Change sets the channel's SEQ button as it
 /// was saved: armed only if the preset was saved armed, otherwise disarmed.
-pub fn apply_loaded_preset(audio: &EngineCore, channel: usize, program: ChannelProgram) -> ChannelProgram {
+/// In a PERFORMANCE that is on, a part with sequences on its pads keeps the one it has: the preset
+/// is only its sound.
+pub fn apply_loaded_preset(audio: &EngineCore, channel: usize, mut program: ChannelProgram) -> ChannelProgram {
+    if plays_from_pads(audio, channel) {
+        program.sequence = Default::default(); // none of its own: the channel's stays
+        program.seq_armed = lock_unpoisoned(&audio.shadow_channels)[channel].mix.seq_enabled;
+    }
     let program = apply_channel_program(audio, channel, program);
     if channel < NUM_CHANNELS {
         let mix = {
@@ -224,6 +230,11 @@ pub fn apply_loaded_preset(audio: &EngineCore, channel: usize, program: ChannelP
         audio.send(AudioCommand::SetChannelMix { channel, mix });
     }
     program
+}
+
+fn plays_from_pads(audio: &EngineCore, channel: usize) -> bool {
+    let cfg = lock_unpoisoned(&audio.shadow_perf);
+    cfg.enabled && channel < NUM_CHANNELS && cfg.pads.iter().flatten().any(|p| p.part as usize == channel && p.seqs.iter().any(Option::is_some))
 }
 
 /// Applies a loaded Multi-Setup (BPM, bus matrix, macros, 16 channels) to the engine.
@@ -579,7 +590,10 @@ pub fn perf_press(audio: &EngineCore, action: u8) {
             let n = (a - PA_STAGE) as usize;
             if t.perf_store.swap(false, Ordering::Relaxed) {
                 let stage = stage_now(audio, &cfg);
-                audio.edit_performance(|c| c.stages[n] = Some(stage));
+                audio.edit_performance(|c| {
+                    let name = c.stages[n].take().map(|old| old.name).unwrap_or_default();
+                    c.stages[n] = Some(crate::performance::PerfStage { name, ..stage });
+                });
             } else if let (true, Some(stage)) = (cfg.enabled, &cfg.stages[n]) {
                 perf_stage(audio, &cfg, stage, n as u8);
             }
@@ -797,7 +811,7 @@ fn launch(audio: &EngineCore, i: usize, pad: &crate::performance::PerfPad, slot:
 /// The pads as they are, or will be at the next change.
 fn stage_now(audio: &EngineCore, cfg: &PerfConfig) -> crate::performance::PerfStage {
     let pads = cfg.pads.iter().map(|p| p.as_ref().map(|p| crate::perf_view::pad_now(&audio.telemetry, p))).collect();
-    crate::performance::PerfStage { pads, values: crate::perf_controls::snapshot(audio) }
+    crate::performance::PerfStage { name: String::new(), pads, values: crate::perf_controls::snapshot(audio) }
 }
 
 /// Brings the pads to a stage, all at the next change. What is already so goes on undisturbed.

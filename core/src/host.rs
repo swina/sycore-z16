@@ -693,6 +693,33 @@ mod tests {
     }
 
     #[test]
+    fn a_preset_loaded_on_a_part_leaves_the_sequence_of_its_pads() {
+        let dir = temp("perf_sound");
+        let mut rig = slot_rig(&dir, true);
+        let core = Arc::clone(&rig.inst.core);
+        session::perf_press(&core, SLOT_1);
+        rig.frames(500);
+        let now = |c: usize| {
+            let chs = lock_unpoisoned(&core.shadow_channels);
+            (chs[c].program.name.clone(), chs[c].program.sequence.clone(), chs[c].mix.seq_enabled)
+        };
+        let (_, playing, armed) = now(0);
+        let mut preset = crate::voice_engine::ChannelProgram { name: "Other".into(), seq_armed: !armed, ..Default::default() };
+        preset.sequence.normalize();
+        preset.sequence.steps[12].active = true;
+        session::apply_loaded_preset(&core, 0, preset.clone());
+        assert_eq!(now(0), ("Other".into(), playing, armed));
+        // a part without pads, and any part with the PERFORMANCE off: the preset's own
+        session::apply_loaded_preset(&core, 5, preset.clone());
+        assert_eq!(now(5), ("Other".into(), preset.sequence.clone(), !armed));
+        core.set_performance(PerfConfig { enabled: false, ..core.performance() }, false);
+        session::apply_loaded_preset(&core, 0, preset.clone());
+        assert_eq!(now(0), ("Other".into(), preset.sequence.clone(), !armed));
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_slot_can_be_called_off_and_a_silent_part_plays_it_once() {
         let dir = temp("perf_slots2");
         let mut rig = slot_rig(&dir, true);
@@ -810,7 +837,11 @@ mod tests {
         rig.frames(60_000); // 90500 of 96000
         assert!(!core.telemetry.dm_playing.load(Ordering::Relaxed), "the drums didn't wait");
         rig.frames(10_000);
-        std::thread::sleep(Duration::from_millis(60)); // the instance's thread completes it
+        // the instance's thread completes it, later on a busy computer
+        let asked = std::time::Instant::now();
+        while view(&core).stages[0] == StageLook::Coming && asked.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
         assert_eq!((state(), first_step(), view(&core).stages[0]), ((true, Some(0), true, 2), Some(4), StageLook::Current));
         assert!(core.telemetry.dm_playing.load(Ordering::Relaxed));
         // the same stage again changes nothing
@@ -820,6 +851,13 @@ mod tests {
         rig.frames(96_000);
         assert_eq!((state(), first_step()), ((true, Some(1), false, 2), Some(8)));
         assert!(!core.telemetry.dm_playing.load(Ordering::Relaxed));
+        // a name stays when the stage is written again
+        let mut cfg = core.performance();
+        cfg.stages[1].as_mut().unwrap().name = "  Big   drop ".into();
+        core.set_performance(cfg, false);
+        press(&mut rig, PA_STORE);
+        press(&mut rig, PA_STAGE + 1);
+        assert_eq!(core.performance().stages[1].as_ref().unwrap().name, "Big drop");
         // they are saved with the performance
         let saved = serde_json::to_string(&core.performance()).unwrap();
         let read: PerfConfig = serde_json::from_str(&saved).unwrap();

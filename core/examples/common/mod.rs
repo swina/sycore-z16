@@ -534,7 +534,7 @@ pub fn make(app_dir: &Path, wav: Option<&Path>, demo: Demo) -> String {
             let mut values = values.clone();
             values[5].retain(|v| v.param.is_none()); // each voice has its own filter and echo
             values[..4].iter_mut().flatten().filter(|v| v.param == Some(Cutoff)).for_each(|v| v.value = (v.value + open).clamp(0.0, 1.0));
-            PerfStage { pads, values }
+            PerfStage { pads, values, ..PerfStage::default() }
         }).collect();
         lines.clear();
         let mut loudest = -99.0f32;

@@ -311,7 +311,7 @@ fn compose(app_dir: &Path, inst: &HostInstance) -> (MultiSetup, DrumConfig) {
             }
             pad.iter_mut().filter(|v| v.param == Some(Cutoff)).for_each(|v| v.value = (v.value + open).clamp(0.0, 1.0));
         }
-        perf.stages[n] = Some(PerfStage { pads, values });
+        perf.stages[n] = Some(PerfStage { pads, values, ..PerfStage::default() });
     }
     (m, drums())
 }

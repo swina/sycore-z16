@@ -2,6 +2,50 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-25 · setlist — Silence outside the zones
+
+- A preset that plays samples is silent on the keys and velocities its zones don't cover; the oscillators were heard
+  there. A zone whose file is missing still sounds with them.
+
+## 2026-12-25 · setlist — Oscillator controls off with samples
+
+- VOICE & FILTER: when a preset plays samples, the oscillator controls, which do nothing there, are disabled. Their
+  values are kept.
+
+## 2026-12-25 · setlist — Shorter names in the top bar, a key for each page
+
+- MAIN, PERFORMANCE, FX, BANKS, OUTPUT BUS and **?** (the manual) in place of the longer names: the buttons no longer
+  overlap.
+- **F1–F12** open the pages in the order of the bar, **Shift+F1–F3** MIDI, AUDIO and the manual.
+
+## 2026-12-25 · setlist — Setlist
+
+- New page **SETLIST** (app only): MP3, WAV and FLAC tracks one after the other with a crossfade (general and per
+  track), each with a performance, a stage and the start of its PLAY. Setlists are saved by name.
+- `src-tauri/src/player.rs` (reading, sample rate, mix in the callback) and `setlist.rs`; new library: `symphonia`.
+- REC takes the tracks too, or leaves them out.
+
+## 2026-12-25 · setlist — A preset doesn't take the sequence away
+
+- PERFORMANCE on: loading a preset (page or Program Change) on a part with sequences on its pads changes only the
+  sound; the sequence in use stays. Elsewhere the preset's sequence comes with it, as before.
+
+## 2026-12-25 · setlist — Launchkey MK4: change performance
+
+- **▲ ▼** beside the pads go through the saved performances, with the name on the display; the one chosen is loaded
+  after a moment. Not while playing.
+
+## 2026-12-25 · setlist — Names for the stages
+
+- PERFORM: right-click on a stage gives it a **name**, shown on its button and saved with the performance.
+
+## 2026-12-25 · setlist — REC
+
+- PERFORM (app only): **● REC** records what is heard in a 24-bit stereo WAV; **WITH PLAY** waits for PLAY.
+  All the outputs are summed. `src-tauri/src/recorder.rs`.
+- The file is called after the performance: name, category, tempo, key and scale. **FOLDER…** opens or changes the
+  folder of the recordings (at first *SY.CORE Z-16* in the music folder).
+
 ## 2026-12-25 · launchkey — Twelve more demo performances
 
 - Berlin School: **Radio Telescope**, **Autumn Motorway**, **Crystal Observatory**, **Phase Garden**. Drum & bass:
