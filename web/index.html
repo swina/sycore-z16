@@ -6544,10 +6544,11 @@ select:focus, input:focus { border-color: var(--amber); }
   function perfTelemetry(p) {
     if (!p) return;
     pfTel = p;
-    if (!pfRevs) pfRevs = { loads: p.loads, rev: p.rev, seq: p.seq_rev, edit: p.edit, gen: p.gen };
+    if (!pfRevs) pfRevs = { rec: p.rec, loads: p.loads, rev: p.rev, seq: p.seq_rev, edit: p.edit, gen: p.gen };
     if (p.shift !== pfShift) { pfShift = p.shift; renderPerfGen(); }
     if (p.gen !== pfRevs.gen) { pfRevs.gen = p.gen; perfGenerate(p.gen % 8); }
     if (p.edit !== pfRevs.edit) { pfRevs.edit = p.edit; if (activePage === 'perform') perfSetEdit(!pfEdit); }
+    if (p.rec !== pfRevs.rec) { pfRevs.rec = p.rec; recToggle(); }
     if (p.loads !== pfRevs.loads) { pfRevs.loads = p.loads; pfRevs.rev = p.rev; perfLoadedElsewhere(); }
     if (p.rev !== pfRevs.rev) { pfRevs.rev = p.rev; perfLoad(); }
     if (p.seq_rev !== pfRevs.seq) { pfRevs.seq = p.seq_rev; perfReadParts(); }
@@ -6586,11 +6587,19 @@ select:focus, input:focus { border-color: var(--amber); }
     return !pad.seqs?.some(Boolean) && (ch === 255 ? pad.part : ch) === 0;
   }
 
+  /** AUTOFILL of a drum pattern: every how many bars, 0 = none. Its own, or the one of the DRUMS page. */
+  function perfFillEvery(k) {
+    return pfCfg.drum_fills?.[k] ?? (dmCfg?.autofill_on ? dmCfg.autofill_bars : 0);
+  }
+
   /** What a pad of the lower row holds: { name } or null; and whether it is the one in use. */
   function perfSlot(k) {
     const pad = pfPad();
     if (!pad) return null;
-    if (pad.part === PF_DRUMS) return { name: dmCfg?.patterns?.[k]?.name || `Pattern ${DM_LETTERS[k]}`, code: DM_LETTERS[k] };
+    if (pad.part === PF_DRUMS) {
+      const every = perfFillEvery(k);
+      return { name: dmCfg?.patterns?.[k]?.name || `Pattern ${DM_LETTERS[k]}`, code: `${every ? `FILL ${every} · ` : ''}${DM_LETTERS[k]}` };
+    }
     if (perfPlayed(pad)) { const r = pad.presets?.[k]; return r ? { name: r.name, code: r.category || 'User' } : null; }
     const q = pad.seqs?.[k];
     return q ? { name: q.name, code: `${q.sequence.length}` } : null;
@@ -6704,7 +6713,7 @@ select:focus, input:focus { border-color: var(--amber); }
       const moves = pfHas(pending, pad.part); // the part enters or leaves, and its sequence with it
       const lit = single || (chosen && (isOn || moves));
       paint(el, `${waits || (lit && moves) ? 'orange waits' : lit ? 'orange' : 'filled'}${lrn}`);
-      const kind = single ? '1×' : played ? 'ON' : 'LOOP';
+      const kind = drums && chosen && dmTel?.playing && dmTel.fill === 2 ? 'FILL' : single ? '1×' : played ? 'ON' : 'LOOP';
       set(el.querySelector('[data-state]'), waits || (lit && moves && !isOn) ? `${kind} IN ${left}` : lit && moves ? `OUT ${left}` : lit ? kind : chosen ? 'OFF' : '');
     }
     updateStages();
@@ -6982,7 +6991,9 @@ select:focus, input:focus { border-color: var(--amber); }
     if (!show) { pfPattern = null; return; }
     const k = pfPattern ?? dmCfg.active;
     const p = dmCfg.patterns[k];
-    box.innerHTML = `<div class="pf-edit-bar"><b>PATTERN ${DM_LETTERS[k]}${p.name ? ` · ${escapeHtml(p.name)}` : ''}</b><span>click a step: on / off</span><button type="button" class="hw-btn" data-pf-drums>OPEN IN DRUMS</button></div>
+    const own = pfCfg.drum_fills?.[k] ?? null;
+    const everyBars = [...new Set([1, 2, 3, 4, 6, 8, 12, 16, 24, 32, own || 4])].sort((a, b) => a - b);
+    box.innerHTML = `<div class="pf-edit-bar"><b>PATTERN ${DM_LETTERS[k]}${p.name ? ` · ${escapeHtml(p.name)}` : ''}</b><span>click a step: on / off</span><label title="A fill on the last bar of every so many, counted from when the pattern comes in">AUTOFILL <select data-pf-fill><option value="">As in DRUMS (${dmCfg.autofill_on ? `every ${dmCfg.autofill_bars}` : 'off'})</option><option value="0"${own === 0 ? ' selected' : ''}>Off</option>${everyBars.map((n) => `<option value="${n}"${own === n ? ' selected' : ''}>${n === 1 ? 'Every bar' : `Every ${n} bars`}</option>`).join('')}</select></label><button type="button" class="hw-btn" data-pf-drums>OPEN IN DRUMS</button></div>
       ${dmCfg.tracks.map((t, r) => `<div class="pf-prow"><span>${escapeHtml(t.name)}</span>${p.steps[r].map((st, c) => `<button type="button" class="dm-step${c % 4 === 0 ? ' beat' : ''}${st.on ? ` on${st.accent ? ' acc' : ''}${st.vel < 55 ? ' v50' : st.vel < 90 ? ' v75' : ''}` : ''}${c >= p.lengths[r] ? ' beyond' : ''}" data-pf-step="${r},${c}" aria-pressed="${st.on}" aria-label="${escapeHtml(t.name)} step ${c + 1}"${c >= p.lengths[r] ? ' disabled' : ''}>${st.on && st.ratchet > 1 ? `<span class="rat">${st.ratchet}</span>` : ''}</button>`).join('')}</div>`).join('')}`;
   }
 
@@ -7753,6 +7764,15 @@ select:focus, input:focus { border-color: var(--amber); }
       } else perfGenSettings(pad.part)[key] = key === 'density' || key === 'length' ? Number(v) : v;
     });
     document.getElementById('pf-gen-bar').addEventListener('click', (e) => { if (e.target.closest('[data-pf-undo]')) perfUndoGenerate(); });
+    document.getElementById('pf-pattern').addEventListener('change', (e) => {
+      if (e.target.dataset.pfFill === undefined) return;
+      const k = pfPattern ?? dmCfg.active;
+      const v = e.target.value;
+      perfChange((c) => {
+        c.drum_fills = Array.from({ length: 8 }, (_, i) => c.drum_fills?.[i] ?? null);
+        c.drum_fills[k] = v === '' ? null : Number(v);
+      });
+    });
     document.getElementById('pf-pattern').addEventListener('click', (e) => {
       if (e.target.closest('[data-pf-drums]')) { dmCfg.active = pfPattern ?? dmCfg.active; switchPage('drums'); return; }
       const b = e.target.closest('[data-pf-step]');

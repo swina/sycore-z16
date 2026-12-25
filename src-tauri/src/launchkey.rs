@@ -52,6 +52,7 @@ const CC_UP: u8 = 106;
 const CC_DOWN: u8 = 107;
 const CC_PLAY: u8 = 115;
 const CC_STOP: u8 = 116;
+const CC_REC: u8 = 117;
 /// Notes of the two rows of pads
 const ROWS: [u8; 2] = [96, 112];
 
@@ -183,7 +184,9 @@ fn run(shared: &Shared, core: &Arc<AudioEngine>, press: &Sender<Control>, app: &
             core.telemetry.midi_rev.fetch_add(1, Ordering::Relaxed);
         }
         if let Some(l) = &mut link {
-            if l.show(&view).and_then(|_| l.show_controls(core, app)).is_err() {
+            let r = core.recorder().status();
+            let rec = if !r.recording { RecLook::Off } else if r.waiting { RecLook::Waits } else { RecLook::On };
+            if l.show(&view, rec).and_then(|_| l.show_controls(core, app)).is_err() {
                 link = None; // unplugged
                 state = READY;
                 looked = Some(Instant::now());
@@ -219,8 +222,17 @@ struct Link {
     lights: Option<[u8; LIGHTS]>,
 }
 
-/// The pads, PLAY, the buttons under the faders
-const LIGHTS: usize = 16 + 1 + FADERS;
+/// The pads, PLAY, the buttons under the faders, REC
+const LIGHTS: usize = 16 + 1 + FADERS + 1;
+const REC_LIGHT: usize = LIGHTS - 1;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RecLook {
+    Off,
+    /// Begins with PLAY: blinks
+    Waits,
+    On,
+}
 
 impl Link {
     fn open(press: Sender<Control>, core: Arc<AudioEngine>) -> Result<Self, String> {
@@ -258,6 +270,7 @@ impl Link {
                             perf_controls::set_knob(&core, page, i, v as f32 / 127.0);
                         }
                     }
+                    Some(Event::Rec) => drop(core.telemetry.perf_rec.fetch_add(1, Ordering::Relaxed)),
                     Some(Event::Step(by)) => drop(stepped.fetch_add(by, Ordering::Relaxed)),
                     Some(Event::Fader(i, v)) => move_fader(&core, i, v, &mut hands[i]),
                     Some(Event::Stop) if !core.telemetry.perf_playing.load(Ordering::Relaxed) => {}
@@ -275,7 +288,7 @@ impl Link {
         Ok(link)
     }
 
-    fn show(&mut self, view: &PerfView) -> Result<(), midir::SendError> {
+    fn show(&mut self, view: &PerfView, rec: RecLook) -> Result<(), midir::SendError> {
         if self.mode.load(Ordering::Relaxed) != PADS_DAW {
             self.lights = None; // all of them again when the pads come back
             return Ok(());
@@ -283,7 +296,7 @@ impl Link {
         if self.repaint.swap(false, Ordering::Relaxed) {
             self.lights = None;
         }
-        let new = lights(view, self.since.elapsed().as_millis() / 250 % 2 == 1);
+        let new = lights(view, rec, self.since.elapsed().as_millis() / 250 % 2 == 1);
         for (i, &c) in new.iter().enumerate() {
             if self.lights.map_or(true, |old| old[i] != c) {
                 self.out.send(&light(i, c))?;
@@ -450,6 +463,7 @@ impl Drop for Link {
 enum Event {
     Press(u8),
     Stop,
+    Rec,
     PadMode(u8),
     FaderMode,
     KnobMode(u8),
@@ -493,6 +507,7 @@ fn read(msg: &[u8]) -> Option<Event> {
         0xB0 | 0xBF if b > 0 => match a {
             CC_PLAY => Some(Event::Press(PA_PLAY)),
             CC_STOP => Some(Event::Stop),
+            CC_REC => Some(Event::Rec),
             CC_UP => Some(Event::Step(-1)),
             CC_DOWN => Some(Event::Step(1)),
             CC_TRACK_PREV => Some(Event::Press(PA_PREV)),
@@ -505,15 +520,20 @@ fn read(msg: &[u8]) -> Option<Event> {
     }
 }
 
-/// Colours (of the keyboard's palette), but for PLAY: its brightness. `flash`: for what blinks also
+/// Colours (of the keyboard's palette), but for PLAY and REC: their brightness. `flash`: for what blinks also
 /// with the transport stopped.
-fn lights(view: &PerfView, flash: bool) -> [u8; LIGHTS] {
+fn lights(view: &PerfView, rec: RecLook, flash: bool) -> [u8; LIGHTS] {
     // the pads that wait blink with the beat; the keyboard's own blinking needs a clock
     let dark = view.pos / 2 % 2 == 1;
     std::array::from_fn(|i| match view.pads.get(i) {
         Some(p) if p.waits && dark => 0,
         Some(p) => colour(p),
         None if i == 16 => if view.playing { 127 } else { 24 },
+        None if i == REC_LIGHT => match rec {
+            RecLook::On => 127,
+            RecLook::Waits if !flash => 127,
+            _ => 24,
+        },
         None => match view.stages.get(i - 17) {
             None if view.storing && !flash => 5,
             None => 1,
@@ -545,6 +565,7 @@ fn light(i: usize, value: u8) -> [u8; 3] {
     match i {
         0..=15 => [0x90, ROWS[i / 8] + (i % 8) as u8, value],
         16 => [0xB3, CC_PLAY, value],
+        REC_LIGHT => [0xB3, CC_REC, value],
         _ => [0xB0, CC_FADER_BUTTONS + (i - 17) as u8, value],
     }
 }
@@ -568,7 +589,7 @@ mod tests {
         assert_eq!((light(0, 5), light(15, 5), light(16, 5)), ([0x90, 96, 5], [0x90, 119, 5], [0xB3, 115, 5]));
         let mut v = PerfView { playing: true, ..PerfView::default() };
         v.pads[2] = PadView { look: PadLook::On, waits: true, selected: true };
-        let on = |v: &PerfView, i: usize| lights(v, false)[i];
+        let on = |v: &PerfView, i: usize| lights(v, RecLook::Off, false)[i];
         assert_eq!((on(&v, 2), on(&v, 3), on(&v, 16)), (5, 0, 127));
         v.pos = 2;
         assert_eq!(on(&v, 2), 0);
@@ -583,6 +604,10 @@ mod tests {
         assert_eq!((read(&[0xBF, 37, 0]), read(&[0xBF, 13, 0]), read(&[0xB6, 0x1F, 1])), (None, Some(Event::Fader(8, 0)), Some(Event::FaderMode)));
         assert_eq!((read(&[0xBF, 28, 7]), read(&[0xB6, 0x1E, 6])), (Some(Event::Knob(7, 7)), Some(Event::KnobMode(6))));
         assert_eq!((knob_page(2), knob_page(6)), (Some(KnobPage::Part), None));
+        // REC: bright while it records, blinks while it waits for PLAY
+        assert_eq!((read(&[0xB0, 117, 127]), read(&[0xB0, 117, 0]), light(REC_LIGHT, 9)), (Some(Event::Rec), None, [0xB3, 117, 9]));
+        let rec = |r, flash| lights(&v, r, flash)[REC_LIGHT];
+        assert_eq!((rec(RecLook::Off, false), rec(RecLook::On, true), rec(RecLook::Waits, false), rec(RecLook::Waits, true)), (24, 127, 127, 24));
         assert_eq!(ascii("Città · 1×"), "Citta - 1");
         // a fader waits for the volume to come under it, then moves it
         assert!(!takes_hold(None, 10, 90.0) && !takes_hold(Some(10), 60, 90.0) && takes_hold(Some(60), 100, 90.0) && takes_hold(Some(100), 101, 100.0));
