@@ -81,6 +81,12 @@ fn six(names: [&'static str; 6], f: impl Fn(&mut ChannelProgram)) -> Vec<Channel
     mono(&mut v[4], 70.0);
     bell(&mut v[5], 0.34, 3.5);
     (v[5].env1, v[5].filter.cutoff_hz) = (env(2.0, 1500.0, 0.0, 1500.0), 3800.0);
+    // keys, pluck and bell with the name of a sound of `common/sounds.rs` are that one
+    for p in &mut v {
+        if let Some(own) = sounds::find(&p.name) {
+            *p = own;
+        }
+    }
     v
 }
 
@@ -105,7 +111,7 @@ fn build(song: Song, style: &'static str, sounds: [ChannelProgram; 4], params: [
             p.fx.slot1 = echo(bpm, if bpm > 140.0 { 1.5 } else { 0.75 }, 0.28, 0.45, 0.55);
             sends(p, 0.36, 0.08);
         }),
-        voices_loud: -20.5,
+        voices_loud: -17.5,
         reverb: (0.82, 0.45), feedback: 0.42, ceiling: -14.0,
     }
 }
@@ -166,7 +172,7 @@ fn radio_telescope() -> Demo {
         name: "Radio Telescope", description: "Listening to the dark: long climbs over a patient pulse, signals that come back changed.",
         bpm: 100.0, key: (2, "D"), scale: "Minor",
         sounds: ["Dish Array", "Patient Motor", "Hydrogen Line", "Answering Star"],
-        voices: ["Deep Space Lead", "Control Room Keys", "Signal Pluck", "Milky Strings", "Night Shift Reed", "Pulsar Bell"],
+        voices: ["Deep Space Lead", "Ballad Eighty-Seven", "Coin Slot", "Milky Strings", "Night Shift Reed", "Digital Frost"],
         tweak: |s| { s[2].filter.cutoff_hz = 850.0; s[0].filter.cutoff_hz = 760.0; },
         seqs: [
             vec![
@@ -225,7 +231,7 @@ fn autumn_motorway() -> Demo {
         name: "Autumn Motorway", description: "A straight road at dusk: driving octaves, a hopeful tune in the mirror, rain now and then.",
         bpm: 124.0, key: (-3, "A"), scale: "Minor",
         sounds: ["Dusk Horizon", "Diesel Octaves", "Dashboard Lights", "Rain on the Roof"],
-        voices: ["Overtaking Lead", "Service Station Piano", "Cat's Eye Pluck", "Evening Strings", "Tunnel Reed", "Toll Bell"],
+        voices: ["Overtaking Lead", "Suitcase Tines", "Nylon Evening", "Evening Strings", "Tunnel Reed", "Cathedral Toll"],
         tweak: |s| { s[1].filter.cutoff_hz = 260.0; s[1].filter.drive = 0.28; s[0].env1 = env(300.0, 1200.0, 0.8, 1200.0); s[2].filter.cutoff_hz = 1300.0; },
         seqs: [
             vec![
@@ -284,7 +290,7 @@ fn crystal_observatory() -> Demo {
         name: "Crystal Observatory", description: "Everything turns in threes: glass sequences, a slow choir, light bent by a prism.",
         bpm: 92.0, key: (6, "F#"), scale: "Dorian",
         sounds: ["Prism Choir", "Lens Grinder", "Refraction", "Ice Dial"],
-        voices: ["Spectrum Lead", "Quartz Keys", "Facet Pluck", "White Choir", "Copper Reed", "Orrery Bell"],
+        voices: ["Spectrum Lead", "Toy Box", "Thumb Kalimba", "White Choir", "Copper Reed", "Rim of the Glass"],
         tweak: |s| {
             bell(&mut s[2], 0.30, 1.0 + 1.0);
             (s[2].filter.frame_a, s[2].filter.cutoff_hz) = (Lp12Classic, 1700.0);
@@ -348,7 +354,7 @@ fn phase_garden() -> Demo {
         name: "Phase Garden", description: "Loops of 5, 7, 9 and 11 steps that grow into each other: the bar is only a suggestion.",
         bpm: 116.0, key: (4, "E"), scale: "Minor",
         sounds: ["Green Light", "Root System", "Climbing Vine", "Seed Rattle"],
-        voices: ["Tendril Lead", "Wooden Keys", "Thorn Pluck", "Moss Strings", "Bamboo Reed", "Dew Bell"],
+        voices: ["Tendril Lead", "Attic Upright", "Silk Koto", "Moss Strings", "Bamboo Reed", "Carillon Square"],
         tweak: |s| {
             osc(&mut s[2], Saw, Some(Sine), 0.8, 7.0, 0.8);
             s[2].filter.cutoff_hz = 900.0;
@@ -468,7 +474,7 @@ fn glass_elevator() -> Demo {
         name: "Glass Elevator", description: "Liquid: warm chords and a round bass, the city getting smaller below.",
         bpm: 172.0, key: (-3, "A"), scale: "Minor",
         sounds: ["Atrium", "Counterweight", "Floor Numbers", "Lobby Keys"],
-        voices: ["Penthouse Lead", "Lounge Piano", "Button Pluck", "Skylight Strings", "Doorman Reed", "Arrival Chime"],
+        voices: ["Penthouse Lead", "Diner Reeds", "Harp by the Window", "Skylight Strings", "Doorman Reed", "Celesta Cabinet"],
         tweak: |s| {
             osc(&mut s[1], Sine, Some(Saw), 0.30, 6.0, 0.2);
             (s[1].synth.sub_level, s[1].filter.cutoff_hz, s[1].fx.slot1.mix) = (0.35, 420.0, 0.15);
@@ -532,7 +538,7 @@ fn iron_swarm() -> Demo {
         name: "Iron Swarm", description: "Hard and mechanical: a bass that snarls and changes shape, drums like hail on a hangar.",
         bpm: 176.0, key: (4, "E"), scale: "Minor",
         sounds: ["Hangar Air", "Swarm Core", "Servo", "Alarm Horn"],
-        voices: ["Drill Lead", "Cold Keys", "Rivet Pluck", "Turbine Pad", "Klaxon Reed", "Shrapnel Bell"],
+        voices: ["Drill Lead", "Backbeat Clav", "Porch Banjo", "Turbine Pad", "Klaxon Reed", "Orchestra Tubes"],
         tweak: |s| {
             let b = &mut s[1];
             osc(b, Saw, Some(Square), 1.0, 34.0, 0.3);
@@ -600,7 +606,7 @@ fn jungle_paper() -> Demo {
         name: "Jungle Paper", description: "Chopped breaks and deep sub, pads from another room, a bit of dub in the corners.",
         bpm: 166.0, key: (-5, "G"), scale: "Minor",
         sounds: ["Other Room", "Concrete Sub", "Paper Cuts", "Dub Corner"],
-        voices: ["Alley Lead", "Dusty Keys", "Snip Pluck", "Smoke Strings", "Melodic Reed", "Tin Bell"],
+        voices: ["Alley Lead", "Worn Tape Keys", "Rosewood Bars", "Smoke Strings", "Melodic Reed", "Bronze Gong"],
         tweak: |s| {
             osc(&mut s[1], Sine, Some(Sine), 0.5, 3.0, 0.1);
             (s[1].synth.sub_level, s[1].filter.cutoff_hz, s[1].env1) = (0.2, 600.0, env(4.0, 900.0, 0.8, 120.0));
@@ -664,7 +670,7 @@ fn midnight_ferry() -> Demo {
         name: "Midnight Ferry", description: "Deep and sparse: half-time weight, long shadows, a foghorn and the water below.",
         bpm: 170.0, key: (0, "C"), scale: "Minor",
         sounds: ["Black Water", "Engine Room Hum", "Harbour Lights", "Foghorn Stab"],
-        voices: ["Captain's Lead", "Cabin Keys", "Rope Pluck", "Night Strings", "Gangway Reed", "Ship's Bell"],
+        voices: ["Captain's Lead", "Two Manuals", "Pizzicato Section", "Night Strings", "Gangway Reed", "Night Telephone"],
         tweak: |s| {
             (s[1].filter.cutoff_hz, s[1].synth.detune_cents, s[1].lfo1) = (200.0, 14.0, lfo(LfoWave::Sine, 0.71));
             (s[0].filter.cutoff_hz, s[0].env1) = (650.0, env(600.0, 2000.0, 0.8, 1800.0));
@@ -775,7 +781,7 @@ fn neon_parade() -> Demo {
         name: "Neon Parade", description: "Festival size: brass-like stacks, a jumping bass and a tune for many voices.",
         bpm: 126.0, key: (5, "F"), scale: "Minor",
         sounds: ["Parade Stack", "Float Engine", "Ribbon Arp", "Crowd Lead"],
-        voices: ["Fireworks Lead", "Ballroom Piano", "Ticker Pluck", "Lantern Pad", "Marching Reed", "Confetti Bell"],
+        voices: ["Fireworks Lead", "Warehouse Piano", "Sunrise Supersaw", "Lantern Pad", "Marching Reed", "Herd at Dusk"],
         tweak: |s| { s[0].synth.detune_cents = 26.0; s[0].filter.cutoff_hz = 2900.0; s[1].filter.resonance = 0.34; },
         seqs: [
             vec![
@@ -834,7 +840,7 @@ fn afterglow_avenue() -> Demo {
         name: "Afterglow Avenue", description: "Progressive and warm: deep chords, a patient groove, a melody that takes its time.",
         bpm: 122.0, key: (2, "D"), scale: "Minor",
         sounds: ["Sunset Chords", "Kerb Bass", "Street Lamps", "Slow Horizon"],
-        voices: ["Late Lead", "Rooftop Piano", "Window Pluck", "Amber Strings", "Corner Reed", "Glass Bell"],
+        voices: ["Late Lead", "Chapel Drawbars", "Hammered Strings", "Amber Strings", "Corner Reed", "Bells Backwards"],
         tweak: |s| {
             osc(&mut s[0], Saw, Some(Square), 0.7, 12.0, 1.0);
             (s[0].filter.cutoff_hz, s[0].env1) = (1200.0, env(10.0, 700.0, 0.55, 420.0));

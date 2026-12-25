@@ -2,6 +2,8 @@
 //! bare sounds to start from, drum rows, and the measures.
 #![allow(dead_code)]
 
+pub mod sounds;
+
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use z16_core::audio_engine::{AudioCommand, RenderConfig};
@@ -510,6 +512,7 @@ pub fn make(app_dir: &Path, wav: Option<&Path>, demo: Demo) -> String {
             v.fx.amp_gain_db = (v.fx.amp_gain_db + need).clamp(-24.0, 12.0);
         }
     }
+    voices.iter_mut().for_each(|v| v.fx.amp_gain_db = (v.fx.amp_gain_db + sounds::louder(&v.name)).min(12.0));
     let first = voices[0].clone();
     let e = &mut b.multi.channels[CH_VOICE];
     (e.mix.aux_a_send, e.mix.aux_b_send) = (first.fx.master_fx1_send, first.fx.master_fx2_send);
