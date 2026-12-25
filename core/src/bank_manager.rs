@@ -108,6 +108,13 @@ pub struct MultiChannelEntry {
     pub mix: ChannelMix,
 }
 
+/// A preset on a pad of the PERFORMANCE.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PerfPresetSound {
+    pub id: u32,
+    pub program: ChannelProgram,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MultiSetup {
     pub name: String,
@@ -115,6 +122,12 @@ pub struct MultiSetup {
     pub channels: Vec<MultiChannelEntry>,
     pub bus_config: BusMatrixConfig,
     pub macros: Vec<MacroControl>,
+    /// PERFORMANCE pads; `None` in files saved before it
+    #[serde(default)]
+    pub performance: Option<crate::performance::PerfConfig>,
+    /// The sounds of its `PerfPad::presets`
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub perf_presets: Vec<PerfPresetSound>,
     /// Master FX layout (`FX_LAYOUT`); missing = 0 = old files.
     #[serde(default)]
     pub fx_layout: u32,
@@ -689,6 +702,24 @@ impl BankManager {
         })
     }
 
+    /// Adds presets to the active bank. Those whose name is there already are left out: (added, left out).
+    pub fn add_new_presets(&mut self, programs: Vec<ChannelProgram>) -> Result<(Vec<String>, Vec<String>), String> {
+        let mut bank = self.read_bank_by_id(&self.active_bank_id)?;
+        let (mut added, mut there) = (Vec::new(), Vec::new());
+        for p in programs {
+            if bank.presets.iter().any(|x| x.name.eq_ignore_ascii_case(&p.name)) {
+                there.push(p.name);
+            } else {
+                added.push(p.name.clone());
+                bank.presets.push(p);
+            }
+        }
+        if !added.is_empty() {
+            self.write_bank(&bank)?;
+        }
+        Ok((added, there))
+    }
+
     pub fn remove_preset_from_bank(
         &mut self,
         bank_id: &str,
@@ -701,6 +732,30 @@ impl BankManager {
         bank.presets.remove(preset_index);
         self.write_bank(&bank)?;
         Ok(())
+    }
+
+    /// Renames a preset in its bank (favorites follow) and returns the old name. Names are unique in
+    /// a bank: saving finds the preset to overwrite by name.
+    pub fn rename_preset(&mut self, bank_id: &str, preset_index: usize, new_name: &str) -> Result<String, String> {
+        let new_name = new_name.trim();
+        if new_name.is_empty() {
+            return Err("The preset needs a name".to_string());
+        }
+        let mut bank = self.read_bank_by_id(bank_id)?;
+        if bank.presets.iter().enumerate().any(|(i, p)| i != preset_index && p.name.eq_ignore_ascii_case(new_name)) {
+            return Err(format!("\"{new_name}\" is already in this bank"));
+        }
+        let preset = bank.presets.get_mut(preset_index).ok_or("Preset index out of range")?;
+        let old_name = std::mem::replace(&mut preset.name, new_name.to_string());
+        self.write_bank(&bank)?;
+        let mut favs = self.load_favorites();
+        if let Some(f) = favs.get_mut(&bank.id).and_then(|l| l.iter_mut().find(|f| f.eq_ignore_ascii_case(&old_name))) {
+            *f = new_name.to_string();
+            if let Ok(json) = serde_json::to_string_pretty(&favs) {
+                let _ = write_atomic(&self.favorites_path(), json);
+            }
+        }
+        Ok(old_name)
     }
 
     /// Moves (or copies, `keep_in_source`) presets from one bank to another. A name already in
@@ -1414,8 +1469,15 @@ impl BankManager {
         bus_config: &BusMatrixConfig,
         macro_ccs: &[u8; 16],
         macro_vals: &[f32; 16],
+        performance: Option<crate::performance::PerfConfig>,
+        mut perf_presets: Vec<PerfPresetSound>,
         collect_samples: bool,
     ) -> Result<String, String> {
+        if collect_samples {
+            for p in &mut perf_presets {
+                collect_zone_samples(&mut p.program, path)?;
+            }
+        }
         let mut entries = Vec::with_capacity(NUM_CHANNELS);
         for ch in channels.iter() {
             let mut prog = ch.program.clone();
@@ -1438,6 +1500,8 @@ impl BankManager {
             channels: entries,
             bus_config: bus_config.clone(),
             macros,
+            performance,
+            perf_presets,
             fx_layout: FX_LAYOUT,
         };
         let json = serde_json::to_string_pretty(&setup)
@@ -1470,6 +1534,8 @@ impl BankManager {
                 .collect(),
             bus_config: bus_config.clone(),
             macros,
+            performance: None,
+            perf_presets: Vec::new(),
             fx_layout: FX_LAYOUT,
         }
     }
@@ -1494,6 +1560,9 @@ impl BankManager {
         }
         for entry in &mut setup.channels {
             rehydrate_program_samples_from(&mut entry.program, &[base_dir, &self.banks_dir, &self.base_dir]);
+        }
+        for p in &mut setup.perf_presets {
+            rehydrate_program_samples_from(&mut p.program, &[base_dir, &self.banks_dir, &self.base_dir]);
         }
         setup
     }

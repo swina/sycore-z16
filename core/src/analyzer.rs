@@ -81,19 +81,22 @@ pub fn render_note(program: &ChannelProgram, note: u8, frames: usize) -> Vec<(f3
     out
 }
 
-/// The preset's output stage on a rendered note: insert FX 1 -> 2, AMP, LIMITER.
+/// The preset's output stage on a rendered note: insert FX 1 -> 2, COMPRESSOR, AMP, LIMITER.
 fn apply_preset_fx(program: &ChannelProgram, st: &mut [(f32, f32)]) {
     let fx = &program.fx;
     let mut fx1 = crate::audio_engine::InsertFxProcessor::new(SR);
     let mut fx2 = crate::audio_engine::InsertFxProcessor::new(SR);
+    let mut comp = crate::audio_engine::Compressor::new();
+    let [amount, attack, release] = [fx.comp_amount, fx.comp_attack, fx.comp_release].map(|v| v.clamp(0.0, 1.0));
     let mut lim = crate::voice_engine::PresetLimiter::new(SR);
     let amp = crate::voice_engine::db_to_gain(fx.amp_gain_db.clamp(-24.0, 12.0));
     let ceiling = crate::voice_engine::db_to_gain(fx.limiter_ceiling_db.clamp(-24.0, 0.0));
     for s in st.iter_mut() {
         let (mut l, mut r) = fx1.process(s.0, s.1, &fx.slot1, 0.0, 0.0, SR);
         (l, r) = fx2.process(l, r, &fx.slot2, 0.0, 0.0, SR);
-        l *= amp;
-        r *= amp;
+        let g = if amount > 0.0 { comp.gain(l.abs().max(r.abs()), amount, attack, release, SR) } else { 1.0 };
+        l *= amp * g;
+        r *= amp * g;
         if fx.limiter {
             (l, r) = lim.process(l, r, ceiling);
         }

@@ -68,7 +68,7 @@ pub fn dispatch(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> R
             }));
         }
         "audio_list_driver_devices" => return ok(json!([])),
-        "midi_list_devices" => return ok(json!({ "inputs": ["DAW"], "active_input": "DAW" })),
+        "midi_list_devices" | "midi_refresh" => return ok(json!({ "inputs": [{ "name": "DAW", "id": 0, "role": "Play", "connected": true, "busy": false }], "clock": "DAW" })),
         "midi_set_monitor" => tel.midi_monitor_on.store(arg(a, "enabled")?, Ordering::Relaxed),
         "midi_panic" => core.send(AudioCommand::Panic),
         "open_manual" => crate::manual::open()?,
@@ -229,6 +229,29 @@ pub fn dispatch(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> R
         }
         "split_arm_learn" => tel.split_learn_armed.store(learn_slot(arg(a, "split")?, MAX_SPLITS), Ordering::Relaxed),
 
+        // ---- performance
+        "perf_get" => return ok(core.performance()),
+        "perf_set" => {
+            core.set_performance(arg(a, "config")?, false);
+            return ok(core.performance());
+        }
+        "perf_assign_preset" => {
+            session::perf_assign_preset(core, &inst.bank, arg(a, "pad")?, arg(a, "slot")?, arg(a, "presetIndex")?)?;
+            return ok(core.performance());
+        }
+        "perf_press" => session::perf_press(core, arg(a, "action")?),
+        "seq_audition" => session::audition_sequence(core, channel(a)?, arg(a, "sequence")?),
+        "perf_shift" => tel.perf_shift.store(arg(a, "on")?, Ordering::Relaxed),
+        "perf_controls" => return ok(crate::perf_controls::all(core)),
+        "perf_control" => {
+            crate::perf_controls::set(core, arg(a, "ctl")?, arg(a, "value")?);
+            return ok(crate::perf_controls::all(core));
+        }
+        "perf_select" => {
+            session::perf_select(core, arg(a, "pad")?);
+            return ok(core.performance());
+        }
+
         // ---- drum machine
         "drum_get" => return ok(&*lock_unpoisoned(&inst.drum)),
         "drum_set" => {
@@ -252,7 +275,7 @@ pub fn dispatch(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> R
                 return Err(format!("CC#{cc} can't be assigned (use 1-119, not 32)"));
             }
             let mut map = lock_unpoisoned(&tel.dm_learn).clone();
-            DmLearn { kind: 1, number: cc, channel: drum_machine::DL_ANY_CH, action }.assign(&mut map);
+            DmLearn { kind: 1, number: cc, channel: drum_machine::DL_ANY_CH, action, port: 0 }.assign(&mut map);
             session::apply_drum_learn(core, map.clone());
             return ok(map);
         }
@@ -310,6 +333,16 @@ mod tests {
         assert_ne!(sb["active_bank_id"], id);
         assert!(sb["banks"].as_array().unwrap().iter().any(|x| x["id"] == id));
         assert_eq!(last_bank(), app_bank, "the app's current bank changed");
+        call(&a, "bank_toggle_favorite", json!({ "bankId": id, "presetIndex": 0 })).unwrap();
+        let rename = |i: usize, name: &str| call(&a, "bank_rename_preset", json!({ "bankId": id, "presetIndex": i, "name": name, "channels": [0, 1] }));
+        let other = call(&a, "get_full_state", json!({})).unwrap()["channels"][1]["program"]["name"].clone();
+        let s = rename(0, " Renamed ").unwrap();
+        assert_eq!((&s["presets"][0]["name"], &s["presets"][0]["favorite"], s["presets"].as_array().unwrap().len()), (&json!("Renamed"), &json!(true), 1));
+        assert_eq!((&s["channels"][0]["program"]["name"], &s["channels"][1]["program"]["name"]), (&json!("Renamed"), &other));
+        let save = json!({ "channel": 0, "bankId": id, "presetName": "Second", "collectSamples": false, "category": "Lead" });
+        call(&a, "bank_save_channel_preset", save).unwrap();
+        assert!(rename(1, "renamed").is_err() && rename(1, "  ").is_err() && rename(9, "X").is_err());
+        rename(1, "SECOND").unwrap();
         call(&a, "bank_category_add", json!({ "name": "From A" })).unwrap();
         let s = call(&b, "bank_category_add", json!({ "name": "From B" })).unwrap();
         assert!(s["categories"].as_array().unwrap().contains(&json!("From A")));
@@ -325,10 +358,42 @@ mod tests {
         let kit = call(&a, "drum_synth_kit", json!({ "part": 9 })).unwrap();
         let zones = kit["program"]["zones"].as_array().unwrap().len();
         assert!(zones > 1);
+        let wave = |zone: usize| call(&a, "zone_waveform", json!({ "channel": 9, "zoneIndex": zone, "bins": 900 })).unwrap();
+        let kick = wave(0);
+        let of = |k: &str| kick[k].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect::<Vec<_>>();
+        let (lo, hi) = (of("min"), of("max"));
+        assert_eq!((lo.len(), hi.len()), (900, 900));
+        assert!(lo.iter().zip(&hi).all(|(l, h)| l <= h) && hi.iter().any(|h| *h > 0.5) && lo.iter().any(|l| *l < -0.5));
+        assert_eq!(wave(99), Value::Null);
         let left = call(&a, "channel_remove_zone", json!({ "channel": 9, "zoneIndex": 0 })).unwrap();
         assert_eq!(left["program"]["zones"].as_array().unwrap().len(), zones - 1);
         let mut drum = call(&a, "drum_get", json!({})).unwrap();
         drum["swing"] = json!(0.0);
+        let mut perf = call(&a, "perf_get", json!({})).unwrap();
+        perf["enabled"] = json!(true);
+        perf["pads"][2] = json!({ "part": 9, "on": true });
+        call(&a, "perf_set", json!({ "config": perf })).unwrap();
+        assert_eq!(call(&a, "performance_save", json!({ "name": " Live: one? ", "info": { "category": " Test  jam ", "key": "D", "scale": "Dorian", "description": "x".repeat(300) } })).unwrap(), "Live one");
+        assert!(call(&a, "performance_save", json!({ "name": "?" })).is_err());
+        let rows = call(&b, "performances_list", json!({})).unwrap();
+        let one = rows.as_array().unwrap().iter().find(|r| r["name"] == "Live one").unwrap();
+        assert_eq!((&one["category"], &one["key"], &one["scale"], one["description"].as_str().unwrap().len()), (&json!("Test jam"), &json!("D"), &json!("Dorian"), 200));
+        assert!(rows.as_array().unwrap().iter().all(|r| r["bpm"].as_f64().unwrap() > 30.0 && r["category"] != "" && r["description"] != ""));
+        // saved again without saying anything: as it was
+        call(&a, "performance_save", json!({ "name": "Live one" })).unwrap();
+        assert_eq!(call(&b, "performances_list", json!({})).unwrap(), rows);
+        let names: Vec<_> = rows.as_array().unwrap().iter().map(|r| r["name"].as_str().unwrap().to_lowercase()).collect();
+        assert!(names.len() > 10 && names.contains(&crate::factory::DEMO_NAME.to_lowercase()) && names.windows(2).all(|w| w[0] <= w[1]));
+        let s = call(&b, "performance_load", json!({ "name": "Live one" })).unwrap();
+        assert_eq!(s["channels"][9]["program"]["zones"].as_array().unwrap().len(), zones - 1);
+        assert_eq!(s["channels"][0]["program"]["name"], call(&a, "get_full_state", json!({})).unwrap()["channels"][0]["program"]["name"]);
+        assert!(lock_unpoisoned(&b.core.shadow_channels)[9].program.zones.iter().all(|z| z.sample.is_some()), "samples not read");
+        let p = call(&b, "perf_get", json!({})).unwrap();
+        assert_eq!((&p["name"], &p["enabled"], &p["pads"][2]["part"], &p["pads"][2]["on"]), (&json!("Live one"), &json!(true), &json!(9), &json!(true)));
+        let cued = b.core.telemetry.dm_playing.load(Ordering::Relaxed);
+        assert!(!cued);
+        call(&a, "performance_delete", json!({ "name": "Live one" })).unwrap();
+        assert!(call(&b, "performance_load", json!({ "name": "Live one" })).is_err());
         call(&a, "drum_preset_save", json!({ "name": "Beat", "config": drum })).unwrap();
         assert_eq!(call(&b, "drum_presets_list", json!({})).unwrap(), json!(["Beat"]));
         assert_eq!(call(&b, "drum_preset_load", json!({ "name": "Beat" })).unwrap()["preset_name"], "Beat");

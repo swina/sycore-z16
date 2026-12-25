@@ -1,11 +1,13 @@
 mod audio_engine;
 mod daw_bridge;
+mod launchkey;
 mod midi_router;
 
+use z16_core::performance::{PerfConfig, PerfInfo};
 use z16_core::shared_file::SharedLists;
 use z16_core::{
     analyzer, bank_manager, drum_kit, drum_machine, e4b_importer, factory, keyboard_split, lock_unpoisoned,
-    modulation_matrix, sequencer, session, sf2_importer, voice_engine, zplane_filter,
+    modulation_matrix, performance_store, sequencer, session, sf2_importer, voice_engine, zplane_filter,
 };
 
 use audio_engine::{
@@ -23,7 +25,7 @@ use session::{
 };
 use sf2_importer::sf2_collect_sources;
 use e4b_importer::{parse_e4b_bank, E4bBankSummary, ParsedE4bBank};
-use midi_router::{MidiDeviceList, MidiRouter};
+use midi_router::{InputRole, InputSetting, MidiDeviceList, MidiRouter, MidiSettings};
 use modulation_matrix::{EnvParams, LfoParams, ModMatrixSlot, NUM_MACROS};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -53,6 +55,9 @@ struct DeviceConfig {
     buffer_size: Option<u32>,
     #[serde(default)]
     midi_in: Option<String>,
+    /// Every MIDI input used (`midi_in`: the one of the versions with a single input)
+    #[serde(default)]
+    midi: MidiSettings,
     /// SEQ DENSITY 0.0..=1.0 and its MIDI CC
     #[serde(default)]
     seq_density: Option<f32>,
@@ -163,6 +168,128 @@ fn drum_get(state: State<'_, AppState>) -> DrumConfig {
 #[tauri::command]
 fn drum_set(state: State<'_, AppState>, config: DrumConfig) -> Result<DrumConfig, String> {
     store_drum(&state, config)
+}
+
+/// PERFORMANCE pads, with their live state.
+#[tauri::command]
+fn perf_get(state: State<'_, AppState>) -> PerfConfig {
+    state.audio.performance()
+}
+
+#[tauri::command]
+fn perf_set(state: State<'_, AppState>, config: PerfConfig) -> PerfConfig {
+    state.audio.set_performance(config, false);
+    state.audio.performance()
+}
+
+/// Puts a preset of the active bank on a lower pad (`None`: the sound the part has now).
+#[tauri::command]
+async fn perf_assign_preset(app: AppHandle, pad: usize, slot: usize, preset_index: Option<usize>) -> Result<PerfConfig, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        session::perf_assign_preset(&state.audio, &state.bank, pad, slot, preset_index)?;
+        Ok(state.audio.performance())
+    })
+    .await
+    .map_err(|e| format!("Preset task failed: {}", e))?
+}
+
+/// A control of the page pressed (`performance::PA_*`).
+#[tauri::command]
+fn perf_press(state: State<'_, AppState>, action: u8) {
+    session::perf_press(&state.audio, action);
+}
+
+/// Saved performances (`performances/*.json`).
+#[tauri::command]
+async fn performances_list(state: State<'_, AppState>) -> Result<Vec<performance_store::Summary>, String> {
+    Ok(performance_store::summaries(&state.default_data_dir))
+}
+
+/// The sequences on the pads of every saved performance.
+#[tauri::command]
+async fn performance_sequences(app: AppHandle) -> Result<Vec<performance_store::SavedSeq>, String> {
+    tauri::async_runtime::spawn_blocking(move || performance_store::sequences(&app.state::<AppState>().default_data_dir))
+        .await
+        .map_err(|e| format!("Performance sequences task failed: {}", e))
+}
+
+#[tauri::command]
+async fn performance_save(app: AppHandle, name: String, info: Option<PerfInfo>) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let name = performance_store::clean_name(&name)?;
+        session::name_performance(&state.audio, &name, info);
+        let drum = lock_unpoisoned(&state.drum).clone();
+        performance_store::save(&state.default_data_dir, &name, session::current_setup(&state.audio, &name), current_split(&state), drum)?;
+        Ok(name)
+    })
+    .await
+    .map_err(|e| format!("Performance save task failed: {}", e))?
+}
+
+/// The sounds of the performance as presets of the active bank.
+#[tauri::command]
+async fn performance_sounds_to_bank(app: AppHandle) -> Result<session::SoundsSaved, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        session::performance_sounds_to_bank(&state.audio, &state.bank)
+    })
+    .await
+    .map_err(|e| format!("Sounds save task failed: {}", e))?
+}
+
+/// Puts a saved performance on: parts, sounds, pads, Drum Machine, split and tempo.
+#[tauri::command]
+async fn performance_load(app: AppHandle, name: String) -> Result<FullRackState, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let file = performance_store::load(&state.default_data_dir, &name, &lock_unpoisoned(&state.bank))?;
+        session::load_performance_multi(&state.audio, &name, file.multi);
+        store_split(&state, file.split)?;
+        session::cue_drums(&state.audio, &file.drum);
+        store_drum(&state, file.drum)?;
+        Ok(snapshot_rack_parts(&state.audio, &state.bank, &state.default_data_dir))
+    })
+    .await
+    .map_err(|e| format!("Performance load task failed: {}", e))?
+}
+
+#[tauri::command]
+fn performance_delete(state: State<'_, AppState>, name: String) -> Result<(), String> {
+    performance_store::delete(&state.default_data_dir, &name)
+}
+
+/// SHIFT of the PERFORMANCE page: with it the sequence pads write a new sequence.
+#[tauri::command]
+fn perf_shift(state: State<'_, AppState>, on: bool) {
+    state.audio.telemetry.perf_shift.store(on, Ordering::Relaxed);
+}
+
+/// Lets a sequence be heard on a part, in loop (`None`: stops).
+#[tauri::command]
+fn seq_audition(state: State<'_, AppState>, channel: usize, sequence: Option<sequencer::SeqPattern>) {
+    session::audition_sequence(&state.audio, channel, sequence);
+}
+
+/// The encoders and sliders of the page as they are now.
+#[tauri::command]
+fn perf_controls(state: State<'_, AppState>) -> z16_core::perf_controls::Controls {
+    z16_core::perf_controls::all(&state.audio)
+}
+
+/// Moves one of them (0..1).
+#[tauri::command]
+fn perf_control(state: State<'_, AppState>, ctl: u8, value: f32) -> z16_core::perf_controls::Controls {
+    z16_core::perf_controls::set(&state.audio, ctl, value);
+    z16_core::perf_controls::all(&state.audio)
+}
+
+/// Selects a pad without switching it.
+#[tauri::command]
+fn perf_select(state: State<'_, AppState>, pad: u8) -> PerfConfig {
+    session::perf_select(&state.audio, pad);
+    state.audio.performance()
 }
 
 /// PLAY (from `selected`; while an ending is armed: calls it off) / STOP now.
@@ -343,7 +470,7 @@ fn drum_learn_set_cc(state: State<'_, AppState>, action: u8, cc: u8) -> Result<V
         return Err(format!("CC#{} can't be assigned (use 1-119, not 32)", cc));
     }
     if let Ok(mut m) = state.audio.telemetry.dm_learn.lock() {
-        drum_machine::DmLearn { kind: 1, number: cc, channel: drum_machine::DL_ANY_CH, action }.assign(&mut m);
+        drum_machine::DmLearn { kind: 1, number: cc, channel: drum_machine::DL_ANY_CH, action, port: 0 }.assign(&mut m);
         state.audio.telemetry.dm_learn_any.store(true, Ordering::Relaxed);
     }
     Ok(drum_learn_get(state))
@@ -544,19 +671,45 @@ fn audio_set_cpu_config(
 
 #[tauri::command]
 fn midi_list_devices(state: State<'_, AppState>) -> MidiDeviceList {
-    state.midi.list_inputs()
+    state.midi.list()
 }
 
+/// The inputs, after trying again those that another program had.
 #[tauri::command]
-fn midi_connect_in(state: State<'_, AppState>, port_name: String) -> Result<String, String> {
-    let res = state.midi.connect_input(&port_name)?;
-    let saved = if port_name.is_empty() || port_name.eq_ignore_ascii_case("None") {
-        None
-    } else {
-        Some(res.clone())
-    };
-    update_device_config(&state.default_data_dir, |c| c.midi_in = saved);
-    Ok(res)
+fn midi_refresh(state: State<'_, AppState>) -> MidiDeviceList {
+    state.midi.refresh();
+    state.midi.list()
+}
+
+fn save_midi_settings(state: &AppState, midi: MidiSettings) {
+    update_device_config(&state.default_data_dir, |c| {
+        c.midi_in = midi.inputs.iter().find(|i| i.role == InputRole::Play).map(|i| i.name.clone());
+        c.midi = midi;
+    });
+}
+
+/// What a MIDI input is used for: Off, Play or Control.
+#[tauri::command]
+fn midi_set_input(state: State<'_, AppState>, name: String, role: InputRole) -> MidiDeviceList {
+    let s = state.midi.set_input(&name, role);
+    save_midi_settings(&state, s);
+    state.midi.list()
+}
+
+/// The input that gives MIDI Clock and Start / Stop; `None` = none.
+#[tauri::command]
+fn midi_set_clock(state: State<'_, AppState>, name: Option<String>) -> MidiDeviceList {
+    let s = state.midi.set_clock(name);
+    save_midi_settings(&state, s);
+    state.midi.list()
+}
+
+/// The pads of a Launchkey MK4 become those of the PERFORMANCE while it is on.
+#[tauri::command]
+fn midi_set_launchkey(state: State<'_, AppState>, on: bool) -> MidiDeviceList {
+    let s = state.midi.set_launchkey(on);
+    save_midi_settings(&state, s);
+    state.midi.list()
 }
 
 /// Replaces a channel's step sequence (edits and Generate from the UI).
@@ -1009,6 +1162,15 @@ fn channel_update_zone(
         program: updated_prog,
         mix,
     })
+}
+
+/// Waveform of a zone's sample for the display, one min / max pair per column.
+#[tauri::command]
+async fn zone_waveform(state: State<'_, AppState>, channel: usize, zone_index: usize, bins: usize) -> Result<Option<voice_engine::Waveform>, String> {
+    let audio = Arc::clone(&state.audio);
+    tauri::async_runtime::spawn_blocking(move || session::zone_waveform(&audio, channel, zone_index, bins))
+        .await
+        .map_err(|e| format!("Waveform task failed: {}", e))
 }
 
 #[tauri::command]
@@ -1574,6 +1736,26 @@ async fn bank_remove_preset(
     })
     .await
     .map_err(|e| format!("Preset remove task failed: {}", e))?
+}
+
+/// Renames a preset in its bank, and the parts among `channels` that hold it.
+#[tauri::command]
+async fn bank_rename_preset(
+    state: State<'_, AppState>,
+    bank_id: String,
+    preset_index: usize,
+    name: String,
+    channels: Vec<usize>,
+) -> Result<FullRackState, String> {
+    let audio = Arc::clone(&state.audio);
+    let bank = Arc::clone(&state.bank);
+    let default_data_dir = state.default_data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<FullRackState, String> {
+        session::rename_bank_preset(&audio, &bank, &bank_id, preset_index, &name, &channels)?;
+        Ok(snapshot_rack_parts(&audio, &bank, &default_data_dir))
+    })
+    .await
+    .map_err(|e| format!("Preset rename task failed: {}", e))?
 }
 
 #[tauri::command]
@@ -2241,6 +2423,8 @@ async fn multi_save_dialog(
             (state.audio.telemetry.macro_values[i].load(Ordering::Relaxed) as f32) / 10000.0;
     }
 
+    let performance = state.audio.performance();
+    let perf_presets = session::used_presets(&state.audio, &performance);
     let bank = Arc::clone(&state.bank);
     let saved = tauri::async_runtime::spawn_blocking(move || {
         lock_unpoisoned(&bank).save_multi_setup(
@@ -2251,6 +2435,8 @@ async fn multi_save_dialog(
             &bus_cfg,
             &macro_ccs,
             &macro_vals,
+            Some(performance),
+            perf_presets,
             collect_samples,
         )
     })
@@ -2324,7 +2510,7 @@ pub fn run() {
             let initial_channels = lock_unpoisoned(&bank).build_initial_channels();
             let audio = Arc::new(AudioEngine::new(initial_channels, initial_cpu_cfg));
 
-            let (pc_tx, pc_rx) = bounded::<(usize, u16, u8)>(64);
+            let (pc_tx, pc_rx) = bounded::<session::Control>(64);
             let bridge_parser = midi_router::MidiParser::new(
                 audio.cmd_tx.clone(),
                 pc_tx.clone(),
@@ -2339,7 +2525,7 @@ pub fn run() {
             // Program Change (0xC0 + Bank Select) without locking the MIDI / audio threads
             let audio_pc = Arc::clone(&audio);
             let bank_pc = Arc::clone(&bank);
-            thread::spawn(move || session::run_program_changes(&audio_pc, &bank_pc, pc_rx));
+            thread::spawn(move || session::run_controls(&audio_pc, &bank_pc, pc_rx));
 
             // Restore the last audio device and MIDI input (by name). Failures fall
             // back to defaults and never overwrite the saved selection.
@@ -2364,22 +2550,41 @@ pub fn run() {
             if let Some(cc) = dev_cfg.seq_density_cc.filter(|c| *c < 128) {
                 audio.telemetry.seq_density_cc.store(cc, Ordering::Relaxed);
             }
-            if let Some(ref name) = dev_cfg.midi_in {
-                if let Err(e) = midi.connect_input(name) {
-                    audio.telemetry.push_midi_log(0, "SYS", "--".to_string(), format!("Saved MIDI IN not available: {}", e));
+            let midi_cfg = match (dev_cfg.midi, dev_cfg.midi_in) {
+                (m, Some(name)) if m.inputs.is_empty() && m.clock.is_none() => {
+                    MidiSettings { clock: Some(name.clone()), inputs: vec![InputSetting { name, role: InputRole::Play }], ..m }
                 }
-            }
+                (m, _) => m,
+            };
+            midi.set_settings(midi_cfg);
+            // devices plugged in later, or again, open by themselves
+            let midi_watch = Arc::clone(&midi);
+            thread::spawn(move || loop {
+                thread::sleep(Duration::from_secs(2));
+                midi_watch.sync();
+            });
 
             // Restore the 16 channels as they were at the last close, then keep the
             // session file up to date (every 5 s when something changed, and on exit).
+            let new_demo = factory::install_demo(&default_data_dir);
             let session_path = default_data_dir.join(LAST_SESSION_FILE);
             if session_path.is_file() {
                 match lock_unpoisoned(&bank).load_multi_setup(&session_path) {
-                    Ok(setup) => apply_multi_setup(&audio, setup),
+                    Ok(mut setup) => {
+                        if let Some(p) = &mut setup.performance {
+                            p.disarm();
+                        }
+                        apply_multi_setup(&audio, setup);
+                    }
                     Err(e) => eprintln!("Could not restore last session: {}", e),
                 }
             } else {
                 factory::load_default_kit(&audio, &default_data_dir);
+                if new_demo {
+                    if let Err(e) = factory::load_demo(&audio, &default_data_dir, &lock_unpoisoned(&bank)) {
+                        eprintln!("Demo performance not loaded: {e}");
+                    }
+                }
             }
             let audio_save = Arc::clone(&audio);
             let session_dir = default_data_dir.clone();
@@ -2418,6 +2623,7 @@ pub fn run() {
                 .map(DrumConfig::sanitize)
                 .unwrap_or_default();
             apply_drum(&audio, &drum_cfg);
+            session::cue_drums(&audio, &drum_cfg);
             if let Some(map) = std::fs::read_to_string(default_data_dir.join(DRUM_LEARN_FILE))
                 .ok()
                 .and_then(|t| serde_json::from_str::<Vec<drum_machine::DmLearn>>(&t).ok())
@@ -2439,6 +2645,11 @@ pub fn run() {
                 templates,
                 seq_session,
             });
+            let state = app.state::<AppState>();
+            let handle = app.handle().clone();
+            state.midi.start_launchkey(Arc::clone(&state.audio), move |i| {
+                lock_unpoisoned(&handle.state::<AppState>().drum).patterns.get(i).map(|p| if p.name.is_empty() { format!("Pattern {}", (b'A' + i as u8) as char) } else { p.name.clone() }).unwrap_or_default()
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -2450,7 +2661,10 @@ pub fn run() {
             audio_configure,
             audio_set_cpu_config,
             midi_list_devices,
-            midi_connect_in,
+            midi_refresh,
+            midi_set_input,
+            midi_set_clock,
+            midi_set_launchkey,
             midi_panic,
             open_manual,
             midi_set_monitor,
@@ -2471,6 +2685,21 @@ pub fn run() {
             split_import_dialog,
             drum_get,
             drum_set,
+            perf_get,
+            perf_set,
+            perf_press,
+            perf_assign_preset,
+            perf_select,
+            seq_audition,
+            perf_shift,
+            perf_controls,
+            perf_control,
+            performances_list,
+            performance_sequences,
+            performance_save,
+            performance_sounds_to_bank,
+            performance_load,
+            performance_delete,
             drum_transport,
             drum_stop_at_end,
             drum_fill,
@@ -2507,6 +2736,7 @@ pub fn run() {
             bus_set_config,
             channel_update_zone,
             channel_remove_zone,
+            zone_waveform,
             channel_add_wav_zone_dialog,
             channel_load_sfz_dialog,
             channel_load_wav_folder_dialog,
@@ -2522,6 +2752,7 @@ pub fn run() {
             bank_delete,
             bank_save_channel_preset,
             bank_remove_preset,
+            bank_rename_preset,
             bank_toggle_favorite,
             bank_assign_category,
             bank_transfer_presets,
@@ -2548,6 +2779,7 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 let state = app.state::<AppState>();
+                state.midi.stop_launchkey();
                 let mut last = String::new();
                 save_session_if_changed(&state.audio, &state.default_data_dir, &mut last);
             }

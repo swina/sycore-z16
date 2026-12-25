@@ -431,10 +431,168 @@ html, body {
   box-shadow: inset 0 0 8px rgba(255, 159, 28, 0.2);
 }
 /* the 13 buttons side by side down to the smallest window (1180 px) */
-@media (max-width: 1300px) {
+@media (max-width: 1340px) {
   .nav-btns, .nav-right { gap: 3px; }
   .nav-btn { padding: 5px 6px; }
+  .nav-wide { display: none; }
 }
+@media (min-width: 1341px) { .nav-narrow { display: none; } }
+#btn-nav-perform.live { border-color: var(--phosphor); color: var(--phosphor); }
+
+/* PERFORMANCE: controls on the left, 8 + 8 touch pads, below the display of the part being edited */
+#view-perform { gap: 10px; padding-top: 8px; }
+.pf-panel { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; }
+.pf-side { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; font-family: var(--font-mono); }
+.pf-two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.pf-side .hw-btn { min-height: 38px; padding: 4px; font-size: 12px; }
+#pf-play { font-size: 17px; color: var(--phosphor); }
+#pf-play.on { border-color: var(--phosphor); background: rgba(20,241,178,0.16); }
+#pf-enabled { font-size: 17px; color: #6b3b50; }
+#pf-enabled.on { color: #ff6f9f; border-color: #ff6f9f; background: rgba(255,111,159,0.14); }
+.pf-side select { width: 100%; min-height: 34px; font-family: var(--font-mono); font-size: 12px; }
+.pf-pos { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 8px; background: #05070a; border: 1px solid #222c38; border-radius: 3px; font-size: 13px; font-weight: 700; color: var(--amber-bright); font-variant-numeric: tabular-nums; }
+.pf-beats { display: flex; gap: 4px; }
+.pf-beats i { width: 9px; height: 9px; border-radius: 50%; border: 1px solid #3a4656; }
+.pf-beats i.on { background: var(--amber-bright); border-color: var(--amber-bright); }
+.pf-pads { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 9px 8px; }
+.pf-pad {
+  position: relative; display: flex; flex-direction: column; justify-content: space-between; min-width: 0;
+  /* square, but lower when the window is wide and not tall: all the page stays in view */
+  aspect-ratio: 1; width: 100%; max-height: max(84px, calc((100vh - 540px) / 2));
+  padding: 7px 8px; overflow: hidden; text-align: left; cursor: pointer; font-family: var(--font-mono); font-size: 11px;
+  --hi: #353c46; --mid: #23282f; --lo: #14171c; --edge: #0a0c0f; --glow: transparent; --ring: 0 0 0 0 transparent;
+  color: #9aa8b8; border: 1px solid var(--edge); border-radius: 9px;
+  /* a rubber pad lit from below: bright in the middle, darker towards the edges, a bevel all round */
+  background: radial-gradient(circle at 50% 46%, var(--hi) 0%, var(--mid) 52%, var(--lo) 100%);
+  box-shadow: var(--ring), 0 0 16px var(--glow), 0 3px 5px rgba(0,0,0,0.75),
+    inset 0 1px 1px rgba(255,255,255,0.28), inset 0 -3px 5px rgba(0,0,0,0.38), inset 0 0 0 2px rgba(0,0,0,0.12);
+  touch-action: manipulation; user-select: none; -webkit-user-select: none;
+}
+.pf-pad:active {
+  transform: translateY(1px) scale(0.985);
+  box-shadow: var(--ring), 0 0 22px var(--glow), 0 1px 2px rgba(0,0,0,0.8), inset 0 3px 7px rgba(0,0,0,0.45), inset 0 0 0 2px rgba(0,0,0,0.15);
+}
+.pf-pad:focus-visible { outline: 2px solid var(--amber-bright); outline-offset: 2px; }
+.pf-pad b { font-size: 12px; line-height: 1.2; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.pf-what { min-width: 0; }
+.pf-what b { -webkit-line-clamp: 2 !important; }
+.pf-cat { display: block; margin-top: 2px; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-pad .pf-line { display: flex; justify-content: space-between; gap: 4px; font-weight: 700; white-space: nowrap; }
+.pf-pad.sky, .pf-pad.amber, .pf-pad.green, .pf-pad.orange { color: #0a1017; }
+.pf-pad.sky { --hi: #d2efff; --mid: #93cdee; --lo: #6fa9cb; --edge: #3d6d88; --glow: rgba(125,200,245,0.22); }
+.pf-pad.amber { --hi: #ffe3a0; --mid: #ffbd3f; --lo: #d98f12; --edge: #8a5a08; --glow: rgba(255,170,40,0.42); }
+.pf-pad.green { --hi: #ccffdc; --mid: #6fe79b; --lo: #3db56c; --edge: #1f6e3f; --glow: rgba(80,235,140,0.5); }
+.pf-pad.orange { --hi: #ffe9d2; --mid: #ffc288; --lo: #dd9550; --edge: #8c5723; --glow: rgba(255,175,100,0.42); }
+/* PLAY MODE: the part selected */
+.pf-pad.red { color: #fff; --hi: #ff8a7d; --mid: #e23b30; --lo: #9f1d17; --edge: #6a100c; --glow: rgba(255,70,55,0.5); }
+.pf-pad.red.dim { --hi: #a8463d; --mid: #7d241e; --lo: #4a1310; --edge: #6a100c; --glow: rgba(255,70,55,0.15); }
+.pf-stages { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; }
+.pf-stages .hw-btn, #pf-store { min-height: 32px; padding: 4px; font-family: var(--font-mono); font-size: 11px; }
+.pf-stages .empty { color: var(--text-2); }
+.pf-stages .stored { color: #d9c2ff; border-color: #7a5bb0; background: rgba(140,100,220,0.16); }
+.pf-stages .current { color: #1a0a24; border-color: #f0a6ff; background: #e08af5; font-weight: 700; }
+.pf-stages .coming { color: #1a0a24; border-color: #f0a6ff; background: #e08af5; animation: pf-blink 0.5s steps(2, jump-none) infinite; }
+#pf-store.on { color: #fff; border-color: #ff6f66; background: #c22f26; animation: pf-blink 0.5s steps(2, jump-none) infinite; }
+/* holds a sequence that is not in use: unlit, with a blue rim */
+.pf-pad.filled { color: var(--text-0); --hi: #3d4b59; --mid: #28323d; --lo: #171d24; --edge: #4d7f9d; }
+.pf-pad.waits { animation: pf-blink 0.5s steps(2, jump-none) infinite; }
+@keyframes pf-blink { from { filter: none; } to { filter: brightness(0.55); } }
+.pf-pad.cur { --ring: 0 0 0 2px #0b0e13, 0 0 0 4px #ffffff; }
+.pf-panel.off .pf-pads { opacity: 0.45; }
+.pf-pad .pf-prog { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: rgba(10,16,23,0.55); }
+.pf-learning { outline: 2px dashed #ff6f9f; outline-offset: 2px; }
+.pf-midi { font-size: 9px; font-weight: 700; opacity: 0.75; }
+/* under the pads, one column each: three encoders and the volume; on the left the filter and the master */
+.pf-live { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; flex: 1 0 auto; min-height: 280px; }
+.pf-live-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.pf-live-side canvas { width: 100%; height: 78px; background: #030507; border: 1px solid #222c38; border-radius: 3px; display: block; }
+.pf-strips { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; }
+.pf-strip { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; min-height: 0; padding-top: 2px; border-radius: 5px; font-family: var(--font-mono); font-size: 10px; color: var(--text-1); }
+.pf-strip.cur { background: rgba(255,255,255,0.04); }
+.pf-enc { display: flex; flex-direction: column; align-items: center; gap: 1px; width: 100%; cursor: ns-resize; touch-action: none; user-select: none; -webkit-user-select: none; border-radius: 5px; }
+.pf-enc svg { width: 50px; height: 46px; display: block; }
+.pf-enc b, .pf-fader b { font-size: 11px; color: var(--phosphor); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pf-enc:focus-visible, .pf-fader:focus-visible { outline: 2px solid var(--amber-bright); outline-offset: 1px; }
+.pf-fader { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; min-height: 96px; cursor: ns-resize; touch-action: none; user-select: none; -webkit-user-select: none; border-radius: 5px; }
+.pf-track { position: relative; flex: 1; width: 34px; background: #14181e; border: 1px solid #2b3441; border-radius: 4px; }
+.pf-track::before { content: ''; position: absolute; left: 14px; top: 9px; bottom: 9px; width: 4px; border-radius: 2px; background: #020304; }
+.pf-track .pf-unity { position: absolute; left: 3px; right: 3px; height: 1px; background: #5b6879; }
+.pf-track .pf-peak { position: absolute; right: 2px; bottom: 2px; width: 3px; height: 0; background: var(--phosphor); }
+.pf-track i { position: absolute; left: 2px; right: 6px; height: 18px; margin-bottom: -9px; border-radius: 3px; background: linear-gradient(180deg, #4b5563 0%, #1f2630 46%, #e7eef4 47%, #e7eef4 54%, #1f2630 55%, #39424e 100%); border: 1px solid #0a0d11; box-shadow: 0 2px 5px rgba(0,0,0,0.7); }
+.pf-master { flex: 1; display: flex; justify-content: center; gap: 12px; min-height: 0; padding: 8px; background: #030507; border: 1px solid #222c38; border-radius: 3px; font-family: var(--font-mono); font-size: 10px; color: var(--amber); }
+.pf-master .pf-fader { width: 56px; min-height: 0; }
+.pf-master .pf-track { background: #06090d; }
+.pf-meter { display: flex; gap: 4px; }
+.pf-meter span { position: relative; width: 14px; background: #1b1206; overflow: hidden; }
+.pf-meter i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(0deg, #ff9f1c 0 78%, #ff4d4d 92%); background-size: 100% 200px; background-position: bottom; }
+.pf-menu select { width: 100%; padding: 7px; font: inherit; }
+.pf-title { display: flex; align-items: center; gap: 12px; margin-bottom: -4px; font-family: var(--font-mono); font-size: 11px; line-height: 1.2; color: var(--text-0); }
+.pf-title b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--amber-bright); }
+.pf-title span { white-space: nowrap; }
+.pf-title span:empty { display: none; }
+.pf-title .hw-btn { margin-left: auto; flex-shrink: 0; min-height: 0; padding: 3px 10px; font-size: 10px; }
+.pf-edit-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-family: var(--font-mono); font-size: 12px; color: var(--text-1); }
+.pf-edit-bar b { color: var(--amber-bright); margin-right: auto; }
+.pf-gen-bar { color: #ff9dbd; }
+.pf-gen-bar label { display: inline-flex; align-items: center; gap: 5px; }
+.pf-gen-bar select, .pf-gen-bar input { font-family: var(--font-mono); font-size: 12px; min-height: 30px; }
+#pf-shift.on { color: #ff6f9f; border-color: #ff6f9f; background: rgba(255,111,159,0.16); }
+.pf-panel.shift .pf-pad:nth-child(n + 9) { outline: 2px solid #ff6f9f; outline-offset: 1px; }
+.pf-pattern { padding: 10px 12px; background: #0a0e13; border: 1px solid #252f3d; border-radius: 4px; }
+.pf-pattern .pf-prow { display: grid; grid-template-columns: 92px repeat(16, minmax(0, 1fr)); gap: 3px; align-items: center; margin-top: 3px; font-family: var(--font-mono); font-size: 11px; color: var(--text-1); }
+.pf-pattern .dm-step { height: 19px; }
+.pf-pattern .now { box-shadow: inset 0 0 0 1px #fff; }
+.pf-save { display: grid; grid-template-columns: minmax(0, 1fr) 170px 74px 150px 74px; gap: 10px; }
+.pf-save label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-family: var(--font-mono); font-size: 11px; color: var(--text-1); }
+.pf-save .line { grid-column: 1 / -1; }
+.pf-save input, .pf-save select { width: 100%; min-width: 0; font-size: 13px; padding: 7px 8px; }
+.pf-save output { padding: 7px 0; font-size: 14px; color: var(--amber-bright); }
+.pf-save-go { display: flex; align-items: center; gap: 8px; }
+.pf-save-go span { flex: 1; font-size: 12px; line-height: 1.4; color: var(--text-1); }
+.pf-save-go .hw-btn { min-height: 34px; padding: 6px 14px; }
+.pf-file-table { border: 1px solid #222c38; border-radius: 3px; background: #05070a; }
+.pf-file-list { height: 330px; max-height: 42vh; overflow-y: scroll; }
+.pf-file-row { display: grid; grid-template-columns: minmax(0, 1fr) 130px 48px 120px 150px; gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #18202a; font-family: var(--font-mono); font-size: 12px; color: var(--text-1); }
+.pf-file-row b { display: block; font-size: 14px; font-weight: 400; color: var(--text-0); overflow-wrap: anywhere; }
+.pf-file-row.now b { color: var(--amber-bright); }
+.pf-file-row small { display: block; margin-top: 3px; font-family: var(--font-ui, inherit); font-size: 12px; line-height: 1.4; }
+.pf-file-row.head { padding-right: 24px; background: #0f151d; font-size: 11px; }
+.pf-file-row > span:last-child { display: flex; gap: 6px; justify-content: flex-end; }
+.pf-legend:empty { display: none; }
+.pf-legend { font-family: var(--font-mono); font-size: 11px; line-height: 1.6; color: var(--text-1); }
+.pf-menu { position: fixed; z-index: 950; min-width: 190px; padding: 5px; background: #12171e; border: 1px solid #3d4858; border-radius: 5px; box-shadow: 0 10px 30px rgba(0,0,0,0.8); font-family: var(--font-mono); font-size: 12px; }
+.pf-menu div { padding: 5px 9px; color: var(--text-1); }
+.pf-menu button { display: block; width: 100%; padding: 9px; text-align: left; font: inherit; color: var(--text-0); background: none; border: none; border-radius: 3px; cursor: pointer; }
+.pf-menu button:hover:not(:disabled) { background: #232c38; }
+.pf-menu button:disabled { color: var(--text-2); cursor: default; }
+.pf-seq-split { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; }
+.pf-seq-table { border: 1px solid #222c38; border-radius: 3px; background: #05070a; }
+.pf-seq-list { height: 400px; max-height: 52vh; overflow-y: scroll; }
+.pf-seq-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) 170px 46px 34px 50px 92px; gap: 10px; align-items: center; padding: 6px 12px; border-bottom: 1px solid #18202a; font-family: var(--font-mono); font-size: 12px; color: var(--text-1); cursor: pointer; }
+.pf-seq-row .nm { font-size: 14px; line-height: 1.3; color: var(--text-0); overflow-wrap: anywhere; }
+.pf-seq-row .nm small { display: block; font-size: 11px; color: var(--text-1); }
+.pf-seq-row button { width: 38px; height: 36px; padding: 0; font-size: 13px; }
+.pf-seq-row button.on, #pf-seq-play.on { color: var(--phosphor); border-color: var(--phosphor); background: rgba(20,241,178,0.14); }
+.pf-seq-row svg { display: block; width: 170px; height: 38px; background: #0b0e12; border: 1px solid #1c232c; border-radius: 3px; }
+.pf-seq-row.sel svg { border-color: var(--amber); }
+.pf-seq-row:hover { background: #141a22; }
+.pf-seq-row.sel { background: rgba(255,159,28,0.16); }
+.pf-seq-row.sel .nm { color: var(--amber-bright); }
+.pf-seq-row.top .nm { color: var(--phosphor); }
+.pf-seq-row.head { padding-right: 24px; background: #0f151d; cursor: default; }
+#modal-pf-seq.presets .pf-seq-split { grid-template-columns: minmax(0, 1fr) 220px; }
+#modal-pf-seq .cat { display: none; }
+#modal-pf-seq.presets .cat { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#modal-pf-seq.presets .pf-seq-row { grid-template-columns: minmax(0, 1fr) 140px; }
+#modal-pf-seq.presets .pf-seq-row > :not(.nm, .cat), #modal-pf-seq.presets #pf-seq-svg, #modal-pf-seq.presets #pf-seq-play { display: none; }
+#modal-pf-seq.presets #pf-seq-use { margin-top: auto; }
+#modal-pf-seq.presets .modal-card { max-width: 720px !important; }
+.pf-seq-row.head, .pf-seq-row.head .nm { font-size: 11px; color: var(--text-1); }
+.pf-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pf-pick button { min-height: 54px; padding: 8px 10px; text-align: left; font-family: var(--font-mono); font-size: 12px; color: var(--text-0); background: #0c1016; border: 1px solid #2b3441; border-radius: 5px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-pick button:hover { border-color: var(--amber); }
+.pf-pick small { display: block; margin-bottom: 3px; color: var(--text-1); }
+@media (prefers-reduced-motion: reduce) { .pf-pad.waits { animation: none; border: 2px dashed #0a1017; } }
 
 .nav-right {
   display: flex;
@@ -1375,9 +1533,16 @@ select:focus, input:focus { border-color: var(--amber); }
   font-size: 8.5px;
 }
 #view-fx.ctrl-mode-knobs .fx-mod-row {
-  grid-template-columns: 1fr auto 44px;
-  padding: 4px 8px;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 6px 8px;
 }
+/* knobs: the insert parameters two by two, name above and value below */
+#view-fx.ctrl-mode-knobs .fx-params:not(.one) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#view-fx.ctrl-mode-knobs .fx-params .param-row { font-family: var(--font-mono); font-size: 9px; color: var(--text-1); text-align: center; }
+#view-fx.ctrl-mode-knobs .fx-params .param-label { display: contents; }
+#view-fx.ctrl-mode-knobs .fx-params .param-label span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#view-fx.ctrl-mode-knobs .fx-params .param-label b { order: 2; font-size: 10px; color: var(--phosphor); }
+#view-fx.ctrl-mode-knobs .fx-params .mini-knob { order: 1; }
 
 #view-fx.ctrl-mode-knobs .mini-knob { width: 62px; height: 62px; }
 #view-fx.ctrl-mode-knobs .mini-knob .mini-knob-cap { width: 36px; height: 36px; }
@@ -1823,7 +1988,7 @@ select:focus, input:focus { border-color: var(--amber); }
 .seq-param-card { border: 1px solid #26303d; border-radius: 3px; padding: 6px; display: flex; flex-direction: column; gap: 4px; font-family: var(--font-mono); font-size: 10px; }
 .seq-param-card select, .seq-param-card input[type="number"] { font-size: 10px; width: 100%; }
 .seq-param-card label { display: flex; align-items: center; gap: 4px; color: var(--amber-bright); font-weight: 700; cursor: pointer; }
-.seq-sess-split { display: grid; grid-template-columns: 300px 1fr; gap: 12px; min-height: 360px; }
+.seq-sess-split { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; min-height: 360px; }
 .seq-sess-preview { display: flex; flex-direction: column; gap: 8px; border: 1px solid #222c38; border-radius: 3px; padding: 10px; }
 .seq-sess-preview svg { width: 100%; height: 190px; background: #0b0e12; border: 1px solid #1c232c; border-radius: 3px; }
 .seq-sess-meta { font-family: var(--font-mono); font-size: 10px; color: var(--text-1); line-height: 1.6; }
@@ -1831,10 +1996,10 @@ select:focus, input:focus { border-color: var(--amber); }
 .seq-session-row.sel { background: rgba(255,159,28,0.12); }
 .seq-session-row { cursor: pointer; }
 .seq-session-list { max-height: 420px; overflow: auto; border: 1px solid #222c38; border-radius: 3px; }
-.seq-session-row { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid #18202a; font-family: var(--font-mono); font-size: 11px; }
+.seq-session-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-bottom: 1px solid #18202a; font-family: var(--font-mono); font-size: 11px; }
 .seq-session-row:hover { background: #141a22; }
-.seq-session-row .nm { flex: 1; color: var(--text-0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.seq-session-row .meta { color: var(--text-2); font-size: 9px; }
+.seq-session-row .nm { flex: 1; min-width: 0; font-size: 13px; line-height: 1.3; color: var(--text-0); overflow-wrap: anywhere; }
+.seq-session-row .meta { flex-shrink: 0; color: var(--text-1); font-size: 11px; }
 .seq-editor { display: grid; grid-template-columns: auto repeat(4, minmax(70px, 1fr)) repeat(3, minmax(110px, 1.2fr)) auto; gap: 10px; align-items: end; }
 .seq-editor .param-row select { font-size: 11px; }
 .seq-gen-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px 12px; align-items: end; }
@@ -1843,12 +2008,18 @@ select:focus, input:focus { border-color: var(--amber); }
 /* KEYMAP & ZONES PAGE */
 #keymap-canvas-wrap { height: 168px; background: #030507; border: 1px solid #2c3746; flex-shrink: 0; }
 #keymap-canvas { width: 100%; height: 100%; display: block; cursor: pointer; }
-.zone-bottom-grid { display: grid; grid-template-columns: 270px 1.25fr 1fr; gap: 10px; flex: 1; min-height: 180px; }
+.zone-bottom-grid { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 10px; flex: 1; min-height: 180px; }
 .zone-list { overflow-y: auto; flex: 1; border: 1px solid #222c38; background: #05070a; }
 .zone-item { display: flex; justify-content: space-between; padding: 5px 7px; border-bottom: 1px solid #19212c; font-family: var(--font-mono); font-size: 10px; cursor: pointer; }
 .zone-item:hover { background: #141a22; }
 .zone-item.active { background: rgba(255,159,28,0.16); color: var(--amber-bright); }
-#zone-wave-canvas { width: 100%; height: 132px; background: #030507; border: 1px solid #222c38; display: block; }
+/* right of the zone list: the parameters, and under them the waveform on the whole width */
+.zone-edit-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; }
+.zone-params { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px 10px; }
+.zone-params input[type="number"] { width: 100%; }
+.zone-wave-box { flex: 1; min-height: 0; }
+.zone-wave-wrap { position: relative; flex: 1; min-height: 84px; background: #030507; border: 1px solid #222c38; }
+#zone-wave-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
 /* OUTPUT & BUS MATRIX PAGE */
 .bus-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; }
@@ -1931,6 +2102,19 @@ select:focus, input:focus { border-color: var(--amber); }
 .dm-f input[type=range] { width: 90px; }
 .dm-f input[type=number] { width: 44px; font-size: 10px; }
 .dm-f b { color: var(--phosphor); min-width: 30px; }
+/* tools and footer on one line at the default window size */
+@media (max-width: 1300px) {
+  .dm-head-tools .hw-btn, .dm-footer .hw-btn { padding: 6px 6px; }
+  .dm-head-tools { gap: 4px; }
+  .dm-head-tools #dm-style { width: 98px; }
+  .dm-head-tools #dm-humanize { width: 44px !important; }
+  .dm-footer { gap: 6px; }
+  .dm-footer .dm-f input[type=range] { width: 48px; }
+  .dm-footer .dm-f input[type=number] { width: 46px; }
+  .dm-footer #dm-fill-kind { width: 100px; }
+  .dm-transport { gap: 5px; }
+  .dm-transport .hw-btn { padding: 6px 8px; }
+}
 .dm-seg { display: inline-flex; }
 .dm-seg button { font: 700 9px var(--font-mono); padding: 2px 6px; background: #0b1016; color: var(--text-1); border: 1px solid #26303c; cursor: pointer; }
 .dm-seg button.on { color: #000; background: var(--dm-on); border-color: var(--dm-on); }
@@ -1964,6 +2148,13 @@ select:focus, input:focus { border-color: var(--amber); }
 .midi-tabs { display: flex; gap: 6px; }
 .midi-tabs .hw-btn { padding: 5px 16px; }
 #view-midi .midi-mon-list { max-height: none; }
+.midi-inputs { display: flex; flex-direction: column; border: 1px solid #222c38; border-radius: 3px; background: #05070a; max-height: 176px; overflow-y: auto; flex-shrink: 0; }
+.midi-inputs > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 6px 10px; border-bottom: 1px solid #18202a; font-family: var(--font-mono); font-size: 13px; color: var(--text-0); }
+.midi-inputs > div:last-child { border-bottom: none; }
+.midi-inputs small { margin-left: 8px; font-size: 11px; color: var(--amber); }
+.midi-inputs .off { color: var(--text-1); }
+.midi-roles { display: flex; gap: 4px; }
+.midi-roles .hw-btn { padding: 5px 10px; }
 .midi-led-grid { display: grid; grid-template-columns: repeat(16, 1fr); gap: 4px; }
 .midi-ch-lamp { background: #07090d; border: 1px solid #202935; padding: 6px 2px; text-align: center; font-family: var(--font-mono); font-size: 9px; color: var(--text-2); }
 .midi-ch-lamp.on { border-color: var(--phosphor); color: var(--phosphor); background: rgba(20,241,178,0.15); }
@@ -2050,9 +2241,10 @@ select:focus, input:focus { border-color: var(--amber); }
 /* preset list columns: check, favorite, PC, name, category, type, zones */
 #modal-preset-list .modal-row-left { display: grid; grid-template-columns: 16px 20px 58px minmax(0, 1fr) 150px 62px 56px; align-items: center; gap: 10px; }
 #modal-preset-list .modal-row-left > * { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#modal-preset-list .modal-row-actions { width: 104px; justify-content: flex-end; }
+#modal-preset-list .modal-row-actions { width: 136px; justify-content: flex-end; }
 #view-banks .preset-cols { position: sticky; top: 0; z-index: 1; padding: 6px 10px; background: #0f151d; border-bottom-color: #2b3848; font-size: 11px; color: var(--text-1); }
 #view-banks .preset-cols:hover { background: #0f151d; }
+#modal-preset-list input.preset-rename { width: 100%; padding: 4px 7px; font-size: 13px; }
 .preset-cat { color: var(--cyan); }
 #modal-preset-list .src-tag { justify-self: start; }
 .preset-zones { font-size: 12px; text-align: right; color: var(--text-1); }
@@ -2165,9 +2357,16 @@ select:focus, input:focus { border-color: var(--amber); }
 .fx-node.lit { border-color: var(--amber); color: var(--amber-bright); background: rgba(255,159,28,0.1); }
 .fx-node.lit-p { border-color: var(--phosphor-dim); color: var(--phosphor); background: rgba(20,241,178,0.08); }
 .fx-arrow { color: var(--text-2); font-size: 11px; }
-.fx-top-grid { display: grid; grid-template-columns: 1fr 1fr 0.85fr; gap: 10px; }
 .fx-send-meter-fill.gr { background: linear-gradient(90deg, #f59e0b, #ef4444); }
-.fx-slots-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: 1; min-height: 0; }
+.fx-cols { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; flex: 1 0 auto; }
+.fx-col { gap: 10px; min-width: 0; }
+.fx-type, .fx-sub { height: 28px; }
+.fx-type { width: 100%; font-family: var(--font-mono); font-size: 11px; color: var(--phosphor); }
+.fx-sub { display: flex; align-items: center; font-family: var(--font-mono); font-size: 10px; color: var(--text-1); }
+.fx-params { display: grid; grid-template-columns: minmax(0, 1fr); gap: 11px 6px; }
+.fx-ctrl { margin-top: auto; display: flex; flex-direction: column; gap: 5px; }
+.fx-ctrl .param-label { align-items: center; }
+.fx-ctrl .fx-cord-badge { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-send-meter-wrap { display: flex; flex-direction: column; gap: 3px; }
 .fx-send-meter-track {
   position: relative; height: 9px; background: #040608; border: 1px solid #222c38;
@@ -2183,19 +2382,17 @@ select:focus, input:focus { border-color: var(--amber); }
   box-shadow: 0 0 4px rgba(255,243,214,0.9); pointer-events: none;
 }
 .fx-mod-row {
-  display: grid; grid-template-columns: 122px 1fr 48px; align-items: center; gap: 7px;
+  display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; gap: 7px;
   padding: 7px 8px; background: #090c11; border: 1px solid #1f2835; border-radius: 2px;
 }
-.fx-mod-row select { font-family: var(--font-mono); font-size: 10px; color: var(--amber-bright); }
+.fx-mod-row select { grid-column: 1 / -1; width: 100%; font-family: var(--font-mono); font-size: 10px; color: var(--amber-bright); }
+.fx-mod-row b { font-size: 10px; text-align: right; color: var(--amber-bright); }
 .fx-cord-badge {
   font-family: var(--font-mono); font-size: 9px; padding: 2px 6px;
   border: 1px solid #293445; border-radius: 2px; color: var(--text-2); background: #070a0e;
 }
 .fx-cord-badge.active { border-color: var(--amber); color: var(--amber-bright); background: rgba(255,159,28,0.12); }
-.fx-slot-card { display: flex; flex-direction: column; gap: 9px; }
 .fx-slot-card.bypassed { opacity: 0.72; }
-.fx-slot-head-controls { display: flex; align-items: center; gap: 6px; }
-.fx-slot-head-controls select { min-width: 148px; font-family: var(--font-mono); font-size: 11px; color: var(--phosphor); }
 
 #toast {
   position: fixed; bottom: 14px; right: 56px; background: #11161d; border: 1px solid var(--amber);
@@ -2540,7 +2737,7 @@ select:focus, input:focus { border-color: var(--amber); }
           </h1>
           <p class="splash-desc">
             A 16-channel multitimbral morph-filter sampler and synthesizer with 128-voice polyphony,
-            16-slot cord-to-cord modulation matrix, .E4B / .SFZ bank management, and 8-bus multi-out audio routing.
+            24-slot cord-to-cord modulation matrix, .E4B / .SF2 / .SFZ import, and 8-bus multi-out audio routing.
           </p>
         </div>
 
@@ -2685,6 +2882,7 @@ select:focus, input:focus { border-color: var(--amber); }
     <nav id="nav-rail">
       <div class="nav-btns">
         <button class="nav-btn active" data-page="main">MAIN PANEL</button>
+        <button id="btn-nav-perform" class="nav-btn" data-page="perform" title="Performance: general PLAY and one touch pad per part">PERFORM</button>
         <button class="nav-btn" data-page="voice">VOICE &amp; FILTER</button>
         <button class="nav-btn" data-page="fx">PRESET FX</button>
         <button class="nav-btn" data-page="matrix">MOD MATRIX</button>
@@ -2698,7 +2896,7 @@ select:focus, input:focus { border-color: var(--amber); }
       <div class="nav-right">
         <button class="nav-btn" data-page="midi" title="MIDI Settings &amp; CC Macro Mapping">MIDI</button>
         <button class="nav-btn" data-page="audio" title="Audio Interface &amp; Multi-Setup Settings">AUDIO</button>
-        <button class="nav-btn" type="button" data-open-manual title="Open the user manual in the browser">MANUAL &#8599;</button>
+        <button class="nav-btn" type="button" data-open-manual title="Open the user manual in the browser" aria-label="Manual"><span class="nav-wide">MANUAL &#8599;</span><span class="nav-narrow">?</span></button>
       </div>
     </nav>
 
@@ -3031,119 +3229,122 @@ select:focus, input:focus { border-color: var(--amber); }
           </div>
         </div>
 
-        <div class="fx-top-grid">
-          <div class="panel-box">
+        <!-- one column per stage, left to right; AMP & LIMITER last -->
+        <div class="fx-cols">
+          <div id="ifx-card-0" class="panel-box fx-col fx-slot-card">
             <div class="panel-head">
-              <span class="panel-title">MASTER FX 1 SEND &mdash; AUX A (ALGORITHMIC REVERB)</span>
-              <span id="badge-fx-send1-cord" class="fx-cord-badge">UNASSIGNED</span>
+              <span class="panel-title">INSERT FX 1</span>
+              <button id="btn-ifx-en-0" class="hw-btn active" style="padding:2px 9px;">ON</button>
             </div>
-            <div class="param-row">
-              <div class="param-label"><span>PRESET BASE SEND</span><b id="val-fx-send1">18%</b></div>
-              <input id="rng-fx-send1" class="param-slider phosphor" type="range" min="0" max="1" step="0.01" value="0.18" />
+            <select id="sel-ifx-type-0" class="fx-type" aria-label="Insert FX 1 type"></select>
+            <div class="fx-params">
+              <div class="param-row"><div class="param-label"><span>DRY / WET MIX</span><b id="val-ifx-mix-0">—</b></div><input id="rng-ifx-mix-0" class="param-slider phosphor" type="range" min="0" max="1" step="0.01" value="0.42" /></div>
+              <div class="param-row"><div class="param-label"><span id="lbl-ifx-p1-0">PARAM 1</span><b id="val-ifx-p1-0">—</b></div><input id="rng-ifx-p1-0" class="param-slider" type="range" min="0" max="1" step="0.01" value="0.54" /></div>
+              <div class="param-row"><div class="param-label"><span id="lbl-ifx-p2-0">PARAM 2</span><b id="val-ifx-p2-0">—</b></div><input id="rng-ifx-p2-0" class="param-slider cyan" type="range" min="0" max="1" step="0.01" value="0.68" /></div>
+              <div class="param-row"><div class="param-label"><span id="lbl-ifx-p3-0">PARAM 3</span><b id="val-ifx-p3-0">—</b></div><input id="rng-ifx-p3-0" class="param-slider" type="range" min="0" max="1" step="0.01" value="0.55" /></div>
             </div>
-            <div class="fx-send-meter-wrap">
-              <div class="param-label"><span>LIVE EFFECTIVE SEND (BASE × CONTROLLER)</span><b id="val-fx-send1-eff" style="color:var(--phosphor);">18%</b></div>
-              <div class="fx-send-meter-track">
-                <div id="bar-fx-send1" class="fx-send-meter-fill" style="width:18%;"></div>
-                <div id="mark-fx-send1" class="fx-send-base-mark" style="left:18%;"></div>
+            <div id="row-ifx-gr-0" class="fx-send-meter-wrap" style="display:none;">
+              <div class="param-label"><span>GAIN REDUCTION</span><b id="val-ifx-gr-0" style="color:var(--phosphor);">0.0 dB</b></div>
+              <div class="fx-send-meter-track"><div id="bar-ifx-gr-0" class="fx-send-meter-fill gr" style="width:0%;"></div></div>
+            </div>
+            <div class="fx-ctrl">
+              <div class="param-label"><span>CONTROLLER</span><span id="badge-ifx-cord-0" class="fx-cord-badge">UNASSIGNED</span></div>
+              <div class="fx-mod-row">
+                <select id="sel-ifx-ctrl-0" title="MIDI A-P or modulation source that scales the DRY / WET MIX"></select>
+                <input id="rng-ifx-camt-0" class="param-slider" type="range" min="-1" max="1" step="0.01" title="Controller range: +100% = controller at 0 -> no effect, at max -> the BASE level; +50% = at 0 half the BASE; negative = inverted (controller max -> less effect)" value="0" />
+                <b id="val-ifx-camt-0" class="mono">0%</b>
               </div>
             </div>
-            <div class="fx-mod-row">
-              <select id="sel-fx-send1-ctrl" title="Assign MIDI A-P or Mod Source to Master FX 1 Send"></select>
-              <input id="rng-fx-send1-amt" class="param-slider" type="range" min="-1" max="1" step="0.01" title="Controller range: +100% = controller at 0 -> no effect, at max -> the BASE level; +50% = at 0 half the BASE; negative = inverted (controller max -> less effect)" value="0.85" />
-              <b id="val-fx-send1-amt" class="mono" style="font-size:10px;text-align:right;color:var(--amber-bright);">+85%</b>
-            </div>
           </div>
-
-          <div class="panel-box">
+          <div id="ifx-card-1" class="panel-box fx-col fx-slot-card">
             <div class="panel-head">
-              <span class="panel-title">MASTER FX 2 SEND &mdash; AUX B (CHORUS / DELAY)</span>
-              <span id="badge-fx-send2-cord" class="fx-cord-badge">UNASSIGNED</span>
+              <span class="panel-title">INSERT FX 2</span>
+              <button id="btn-ifx-en-1" class="hw-btn active" style="padding:2px 9px;">ON</button>
             </div>
-            <div class="param-row">
-              <div class="param-label"><span>PRESET BASE SEND</span><b id="val-fx-send2">14%</b></div>
-              <input id="rng-fx-send2" class="param-slider cyan" type="range" min="0" max="1" step="0.01" value="0.14" />
+            <select id="sel-ifx-type-1" class="fx-type" aria-label="Insert FX 2 type"></select>
+            <div class="fx-params">
+              <div class="param-row"><div class="param-label"><span>DRY / WET MIX</span><b id="val-ifx-mix-1">—</b></div><input id="rng-ifx-mix-1" class="param-slider phosphor" type="range" min="0" max="1" step="0.01" value="0.24" /></div>
+              <div class="param-row"><div class="param-label"><span id="lbl-ifx-p1-1">PARAM 1</span><b id="val-ifx-p1-1">—</b></div><input id="rng-ifx-p1-1" class="param-slider" type="range" min="0" max="1" step="0.01" value="0.36" /></div>
+              <div class="param-row"><div class="param-label"><span id="lbl-ifx-p2-1">PARAM 2</span><b id="val-ifx-p2-1">—</b></div><input id="rng-ifx-p2-1" class="param-slider cyan" type="range" min="0" max="1" step="0.01" value="0.4" /></div>
+              <div class="param-row"><div class="param-label"><span id="lbl-ifx-p3-1">PARAM 3</span><b id="val-ifx-p3-1">—</b></div><input id="rng-ifx-p3-1" class="param-slider" type="range" min="0" max="1" step="0.01" value="0.62" /></div>
             </div>
-            <div class="fx-send-meter-wrap">
-              <div class="param-label"><span>LIVE EFFECTIVE SEND (BASE × CONTROLLER)</span><b id="val-fx-send2-eff" style="color:var(--cyan);">14%</b></div>
-              <div class="fx-send-meter-track">
-                <div id="bar-fx-send2" class="fx-send-meter-fill" style="width:14%;"></div>
-                <div id="mark-fx-send2" class="fx-send-base-mark" style="left:14%;"></div>
+            <div id="row-ifx-gr-1" class="fx-send-meter-wrap" style="display:none;">
+              <div class="param-label"><span>GAIN REDUCTION</span><b id="val-ifx-gr-1" style="color:var(--phosphor);">0.0 dB</b></div>
+              <div class="fx-send-meter-track"><div id="bar-ifx-gr-1" class="fx-send-meter-fill gr" style="width:0%;"></div></div>
+            </div>
+            <div class="fx-ctrl">
+              <div class="param-label"><span>CONTROLLER</span><span id="badge-ifx-cord-1" class="fx-cord-badge">UNASSIGNED</span></div>
+              <div class="fx-mod-row">
+                <select id="sel-ifx-ctrl-1" title="MIDI A-P or modulation source that scales the DRY / WET MIX"></select>
+                <input id="rng-ifx-camt-1" class="param-slider" type="range" min="-1" max="1" step="0.01" title="Controller range: +100% = controller at 0 -> no effect, at max -> the BASE level; +50% = at 0 half the BASE; negative = inverted (controller max -> less effect)" value="0" />
+                <b id="val-ifx-camt-1" class="mono">0%</b>
               </div>
             </div>
-            <div class="fx-mod-row">
-              <select id="sel-fx-send2-ctrl" title="Assign MIDI A-P or Mod Source to Master FX 2 Send"></select>
-              <input id="rng-fx-send2-amt" class="param-slider" type="range" min="-1" max="1" step="0.01" title="Controller range: +100% = controller at 0 -> no effect, at max -> the BASE level; +50% = at 0 half the BASE; negative = inverted (controller max -> less effect)" value="0.85" />
-              <b id="val-fx-send2-amt" class="mono" style="font-size:10px;text-align:right;color:var(--amber-bright);">+85%</b>
+          </div>
+          <div class="panel-box fx-col">
+            <div class="panel-head"><span class="panel-title">MASTER FX 1 SEND</span></div>
+            <div class="fx-sub">AUX A · REVERB</div>
+            <div class="fx-params one">
+              <div class="param-row"><div class="param-label"><span>BASE SEND</span><b id="val-fx-send1">—</b></div><input id="rng-fx-send1" class="param-slider phosphor" type="range" min="0" max="1" step="0.01" value="0.18" /></div>
+            </div>
+            <div class="fx-send-meter-wrap">
+              <div class="param-label" title="BASE SEND x CONTROLLER, now"><span>EFFECTIVE SEND</span><b id="val-fx-send1-eff" style="color:var(--phosphor);">0%</b></div>
+              <div class="fx-send-meter-track">
+                <div id="bar-fx-send1" class="fx-send-meter-fill" style="width:0%;"></div>
+                <div id="mark-fx-send1" class="fx-send-base-mark" style="left:0%;"></div>
+              </div>
+            </div>
+            <div class="fx-ctrl">
+              <div class="param-label"><span>CONTROLLER</span><span id="badge-fx-send1-cord" class="fx-cord-badge">UNASSIGNED</span></div>
+              <div class="fx-mod-row">
+                <select id="sel-fx-send1-ctrl" title="MIDI A-P or modulation source that scales the BASE SEND"></select>
+                <input id="rng-fx-send1-amt" class="param-slider" type="range" min="-1" max="1" step="0.01" title="Controller range: +100% = controller at 0 -> no effect, at max -> the BASE level; +50% = at 0 half the BASE; negative = inverted (controller max -> less effect)" value="0" />
+                <b id="val-fx-send1-amt" class="mono">0%</b>
+              </div>
             </div>
           </div>
-
-          <div class="panel-box">
+          <div class="panel-box fx-col">
+            <div class="panel-head"><span class="panel-title">MASTER FX 2 SEND</span></div>
+            <div class="fx-sub">AUX B · CHORUS / DELAY</div>
+            <div class="fx-params one">
+              <div class="param-row"><div class="param-label"><span>BASE SEND</span><b id="val-fx-send2">—</b></div><input id="rng-fx-send2" class="param-slider cyan" type="range" min="0" max="1" step="0.01" value="0.14" /></div>
+            </div>
+            <div class="fx-send-meter-wrap">
+              <div class="param-label" title="BASE SEND x CONTROLLER, now"><span>EFFECTIVE SEND</span><b id="val-fx-send2-eff" style="color:var(--cyan);">0%</b></div>
+              <div class="fx-send-meter-track">
+                <div id="bar-fx-send2" class="fx-send-meter-fill" style="width:0%;"></div>
+                <div id="mark-fx-send2" class="fx-send-base-mark" style="left:0%;"></div>
+              </div>
+            </div>
+            <div class="fx-ctrl">
+              <div class="param-label"><span>CONTROLLER</span><span id="badge-fx-send2-cord" class="fx-cord-badge">UNASSIGNED</span></div>
+              <div class="fx-mod-row">
+                <select id="sel-fx-send2-ctrl" title="MIDI A-P or modulation source that scales the BASE SEND"></select>
+                <input id="rng-fx-send2-amt" class="param-slider" type="range" min="-1" max="1" step="0.01" title="Controller range: +100% = controller at 0 -> no effect, at max -> the BASE level; +50% = at 0 half the BASE; negative = inverted (controller max -> less effect)" value="0" />
+                <b id="val-fx-send2-amt" class="mono">0%</b>
+              </div>
+            </div>
+          </div>
+          <div class="panel-box fx-col">
             <div class="panel-head">
-              <span class="panel-title">PRESET AMP &amp; LIMITER</span>
+              <span class="panel-title">PRESET AMP</span>
               <button id="btn-fx-limiter" class="hw-btn active" style="padding:2px 8px;" title="LIMITER: keeps the preset's output under the CEILING (on by default; protects ears and speakers from loud imported samples)">LIMITER ON</button>
             </div>
-            <div class="param-row">
-              <div class="param-label"><span title="Preset output gain after the insert FX (saved with the preset; not the MIDI CC 7 channel volume)">AMP GAIN</span><b id="val-fx-amp">0.0 dB</b></div>
-              <input id="rng-fx-amp" class="param-slider phosphor" type="range" min="-24" max="12" step="0.5" value="0" title="Double-click: 0 dB" />
-            </div>
-            <div class="param-row">
-              <div class="param-label"><span title="Highest level the preset can reach">CEILING</span><b id="val-fx-ceiling">-1.0 dBFS</b></div>
-              <input id="rng-fx-ceiling" class="param-slider cyan" type="range" min="-24" max="0" step="0.5" value="-1" />
+            <div class="fx-sub">COMPRESSOR &rarr; GAIN &rarr; LIMITER</div>
+            <div class="fx-params">
+              <div class="param-row"><div class="param-label"><span title="Compressor on the whole preset, after both inserts (4:1, automatic make-up) · 0 = off">COMP AMOUNT</span><b id="val-fx-comp">—</b></div><input id="rng-fx-comp" class="param-slider" type="range" min="0" max="1" step="0.01" value="0" /></div>
+              <div class="param-row"><div class="param-label"><span title="Slow lets the hit through, fast flattens it">COMP ATTACK</span><b id="val-fx-comp-atk">—</b></div><input id="rng-fx-comp-atk" class="param-slider" type="range" min="0" max="1" step="0.01" value="0.7" /></div>
+              <div class="param-row"><div class="param-label"><span title="Short pumps, long is smoother">COMP RELEASE</span><b id="val-fx-comp-rel">—</b></div><input id="rng-fx-comp-rel" class="param-slider" type="range" min="0" max="1" step="0.01" value="0.45" /></div>
+              <div class="param-row"><div class="param-label"><span title="Preset output gain after the insert FX (saved with the preset; not the MIDI CC 7 channel volume)">AMP GAIN</span><b id="val-fx-amp">—</b></div><input id="rng-fx-amp" class="param-slider phosphor" type="range" min="-24" max="12" step="0.5" value="0" title="Double-click: 0 dB" /></div>
+              <div class="param-row"><div class="param-label"><span title="Highest level the preset can reach">CEILING</span><b id="val-fx-ceiling">—</b></div><input id="rng-fx-ceiling" class="param-slider cyan" type="range" min="-24" max="0" step="0.5" value="-1" /></div>
             </div>
             <div class="fx-send-meter-wrap">
-              <div class="param-label"><span>GAIN REDUCTION</span><b id="val-fx-gr" style="color:var(--phosphor);">0.0 dB</b></div>
+              <div class="param-label"><span>COMP REDUCTION</span><b id="val-ifx-gr-2" style="color:var(--phosphor);">0.0 dB</b></div>
+              <div class="fx-send-meter-track"><div id="bar-ifx-gr-2" class="fx-send-meter-fill gr" style="width:0%;"></div></div>
+            </div>
+            <div class="fx-send-meter-wrap">
+              <div class="param-label"><span>LIMITER REDUCTION</span><b id="val-fx-gr" style="color:var(--phosphor);">0.0 dB</b></div>
               <div class="fx-send-meter-track"><div id="bar-fx-gr" class="fx-send-meter-fill gr" style="width:0%;"></div></div>
-            </div>
-          </div>
-        </div>
-
-        <div class="fx-slots-grid">
-          <div id="ifx-card-0" class="panel-box fx-slot-card">
-            <div class="panel-head">
-              <span class="panel-title">PRESET INSERT FX 1 (SLOT 1 / 2)</span>
-              <div class="fx-slot-head-controls">
-                <select id="sel-ifx-type-0"></select>
-                <button id="btn-ifx-en-0" class="hw-btn active" style="padding:2px 9px;">ON</button>
-              </div>
-            </div>
-            <div class="param-grid-2">
-              <div class="param-row"><div class="param-label"><span>DRY / WET MIX</span><b id="val-ifx-mix-0">42%</b></div><input id="rng-ifx-mix-0" class="param-slider phosphor" type="range" min="0" max="1" step="0.01" value="0.42" /></div>
-              <div class="param-row"><div class="param-label"><span id="lbl-ifx-p1-0">DRIVE</span><b id="val-ifx-p1-0">54%</b></div><input id="rng-ifx-p1-0" class="param-slider" type="range" min="0" max="1" step="0.01" value="0.54" /></div>
-              <div class="param-row"><div class="param-label"><span id="lbl-ifx-p2-0">TONE</span><b id="val-ifx-p2-0">68%</b></div><input id="rng-ifx-p2-0" class="param-slider cyan" type="range" min="0" max="1" step="0.01" value="0.68" /></div>
-              <div class="param-row"><div class="param-label"><span id="lbl-ifx-p3-0">OUTPUT TRIM</span><b id="val-ifx-p3-0">55%</b></div><input id="rng-ifx-p3-0" class="param-slider" type="range" min="0" max="1" step="0.01" value="0.55" /></div>
-            </div>
-            <div style="margin-top:auto;display:flex;flex-direction:column;gap:4px;">
-              <div class="param-label"><span>FX 1 MIX CONTROLLER (MIDI A&ndash;P)</span><span id="badge-ifx-cord-0" class="fx-cord-badge">UNASSIGNED</span></div>
-              <div class="fx-mod-row">
-                <select id="sel-ifx-ctrl-0" title="Assign MIDI A-P controller to Preset FX 1 Mix"></select>
-                <input id="rng-ifx-camt-0" class="param-slider" type="range" min="-1" max="1" step="0.01" title="Controller range: +100% = controller at 0 -> no effect, at max -> the BASE level; +50% = at 0 half the BASE; negative = inverted (controller max -> less effect)" value="0" />
-                <b id="val-ifx-camt-0" class="mono" style="font-size:10px;text-align:right;color:var(--amber-bright);">0%</b>
-              </div>
-            </div>
-          </div>
-
-          <div id="ifx-card-1" class="panel-box fx-slot-card">
-            <div class="panel-head">
-              <span class="panel-title">PRESET INSERT FX 2 (SLOT 2 / 2)</span>
-              <div class="fx-slot-head-controls">
-                <select id="sel-ifx-type-1"></select>
-                <button id="btn-ifx-en-1" class="hw-btn active" style="padding:2px 9px;">ON</button>
-              </div>
-            </div>
-            <div class="param-grid-2">
-              <div class="param-row"><div class="param-label"><span>DRY / WET MIX</span><b id="val-ifx-mix-1">24%</b></div><input id="rng-ifx-mix-1" class="param-slider phosphor" type="range" min="0" max="1" step="0.01" value="0.24" /></div>
-              <div class="param-row"><div class="param-label"><span id="lbl-ifx-p1-1">TIME</span><b id="val-ifx-p1-1">310 ms</b></div><input id="rng-ifx-p1-1" class="param-slider" type="range" min="0" max="1" step="0.01" value="0.36" /></div>
-              <div class="param-row"><div class="param-label"><span id="lbl-ifx-p2-1">FEEDBACK</span><b id="val-ifx-p2-1">36%</b></div><input id="rng-ifx-p2-1" class="param-slider cyan" type="range" min="0" max="1" step="0.01" value="0.40" /></div>
-              <div class="param-row"><div class="param-label"><span id="lbl-ifx-p3-1">TONE</span><b id="val-ifx-p3-1">62%</b></div><input id="rng-ifx-p3-1" class="param-slider" type="range" min="0" max="1" step="0.01" value="0.62" /></div>
-            </div>
-            <div style="margin-top:auto;display:flex;flex-direction:column;gap:4px;">
-              <div class="param-label"><span>FX 2 MIX CONTROLLER (MIDI A&ndash;P)</span><span id="badge-ifx-cord-1" class="fx-cord-badge">UNASSIGNED</span></div>
-              <div class="fx-mod-row">
-                <select id="sel-ifx-ctrl-1" title="Assign MIDI A-P controller to Preset FX 2 Mix"></select>
-                <input id="rng-ifx-camt-1" class="param-slider" type="range" min="-1" max="1" step="0.01" title="Controller range: +100% = controller at 0 -> no effect, at max -> the BASE level; +50% = at 0 half the BASE; negative = inverted (controller max -> less effect)" value="0" />
-                <b id="val-ifx-camt-1" class="mono" style="font-size:10px;text-align:right;color:var(--amber-bright);">0%</b>
-              </div>
             </div>
           </div>
         </div>
@@ -3407,41 +3608,89 @@ select:focus, input:focus { border-color: var(--amber); }
             <div id="zone-list" class="zone-list"></div>
           </div>
 
+          <div class="zone-edit-col">
           <div class="panel-box">
-            <div class="panel-head"><span class="panel-title">ZONE PARAMETERS (KEY / VEL / TUNE / LOOP)</span><span id="zone-edit-name" class="mono" style="font-size:10px;color:var(--amber);">NO ZONE</span></div>
-            <div class="param-grid-3">
+            <div class="panel-head">
+              <span class="panel-title">ZONE PARAMETERS <span id="zone-edit-name" style="color:var(--amber);margin-left:8px;">NO ZONE</span></span>
+              <div style="display:flex;align-items:center;gap:14px;">
+                <label class="mono" style="font-size:10px;display:flex;align-items:center;gap:5px;cursor:pointer;">
+                  <input id="zi-loop" type="checkbox" /> CROSSFADE LOOP
+                </label>
+                <button id="btn-zone-apply" class="hw-btn phosphor" style="padding:4px 10px;">APPLY ZONE</button>
+              </div>
+            </div>
+            <div class="zone-params">
               <div class="param-row"><div class="param-label"><span>LOW KEY</span><b id="zv-lokey">0</b></div><input id="zi-lokey" type="number" min="0" max="127" value="0" /></div>
               <div class="param-row"><div class="param-label"><span>HIGH KEY</span><b id="zv-hikey">127</b></div><input id="zi-hikey" type="number" min="0" max="127" value="127" /></div>
               <div class="param-row"><div class="param-label"><span>ROOT KEY</span><b id="zv-root">60</b></div><input id="zi-root" type="number" min="0" max="127" value="60" /></div>
               <div class="param-row"><div class="param-label"><span>LOW VEL</span></div><input id="zi-lovel" type="number" min="0" max="127" value="0" /></div>
               <div class="param-row"><div class="param-label"><span>HIGH VEL</span></div><input id="zi-hivel" type="number" min="0" max="127" value="127" /></div>
+              <div class="param-row"><div class="param-label"><span>VOLUME</span><b id="zv-vol">100%</b></div><input id="zi-vol" class="param-slider phosphor" type="range" min="0" max="2" step="0.02" value="1" /></div>
               <div class="param-row"><div class="param-label"><span>TUNE (ST)</span></div><input id="zi-tune" type="number" min="-36" max="36" value="0" /></div>
               <div class="param-row"><div class="param-label"><span>FINE (CT)</span></div><input id="zi-fine" type="number" min="-100" max="100" value="0" /></div>
-              <div class="param-row"><div class="param-label"><span>VOLUME</span><b id="zv-vol">100%</b></div><input id="zi-vol" class="param-slider phosphor" type="range" min="0" max="2" step="0.02" value="1" /></div>
-              <div class="param-row"><div class="param-label"><span>PAN</span><b id="zv-pan">C</b></div><input id="zi-pan" class="param-slider cyan" type="range" min="-1" max="1" step="0.02" value="0" /></div>
-            </div>
-            <div class="param-grid-3">
               <div class="param-row"><div class="param-label"><span>SAMPLE START</span></div><input id="zi-start" type="number" min="0" value="0" /></div>
               <div class="param-row"><div class="param-label"><span>LOOP START</span></div><input id="zi-lstart" type="number" min="0" value="0" /></div>
               <div class="param-row"><div class="param-label"><span>LOOP END</span></div><input id="zi-lend" type="number" min="0" value="0" /></div>
-            </div>
-            <div style="display:flex;align-items:center;justify-content:space-between;">
-              <label class="mono" style="font-size:10px;display:flex;align-items:center;gap:5px;cursor:pointer;">
-                <input id="zi-loop" type="checkbox" /> CROSSFADE LOOP ENABLED
-              </label>
-              <button id="btn-zone-apply" class="hw-btn phosphor" style="padding:4px 10px;">APPLY ZONE</button>
+              <div class="param-row"><div class="param-label"><span>PAN</span><b id="zv-pan">C</b></div><input id="zi-pan" class="param-slider cyan" type="range" min="-1" max="1" step="0.02" value="0" /></div>
             </div>
           </div>
 
-          <div class="panel-box">
-            <div class="panel-head"><span class="panel-title">SAMPLE WAVEFORM &amp; LOOP MARKERS</span><span id="zone-sr-info" class="mono" style="font-size:9px;color:var(--text-1);">—</span></div>
-            <canvas id="zone-wave-canvas" width="420" height="132"></canvas>
+          <div class="panel-box zone-wave-box">
+            <div class="panel-head"><span class="panel-title">SAMPLE WAVEFORM &amp; LOOP MARKERS</span><span id="zone-sr-info" class="mono" style="font-size:10px;color:var(--text-1);">—</span></div>
+            <div class="zone-wave-wrap"><canvas id="zone-wave-canvas"></canvas></div>
             <div id="zone-path-info" class="mono" style="font-size:9px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">—</div>
+          </div>
           </div>
         </div>
       </section>
 
       <!-- ==================== VIEW 7: MIDI SETTINGS ==================== -->
+      <!-- ==================== VIEW: PERFORMANCE ==================== -->
+      <section id="view-perform" class="page-view">
+        <div id="pf-file-bar" class="pf-title">
+          <b id="pf-name">—</b><span id="pf-style"></span><span id="pf-key"></span>
+          <button type="button" id="pf-files" class="hw-btn" title="Save this performance, or load another: parts and sounds, pads, drums, split and tempo">SAVE / LOAD…</button>
+        </div>
+        <div id="pf-panel" class="pf-panel">
+          <div class="pf-side">
+            <div class="pf-two">
+              <button id="pf-play" class="hw-btn" data-pf-act="0" title="PLAY / STOP: Drum Machine and sequencers together">&#9654;</button>
+              <button id="pf-enabled" class="hw-btn" data-pf-act="1" title="PERFORMANCE ON / OFF. Off: everything works as without this page">&#9679;</button>
+            </div>
+            <div class="pf-two">
+              <button class="hw-btn" data-pf-act="2" title="Previous pad" aria-label="Previous pad">&lt;</button>
+              <button class="hw-btn" data-pf-act="3" title="Next pad" aria-label="Next pad">&gt;</button>
+            </div>
+            <select id="pf-quant" data-pf-learn="4" title="When a change made while playing takes effect" aria-label="Change">
+              <option value="Bar">Next bar</option><option value="Beat">Next beat</option><option value="Bars2">Every 2 bars</option><option value="Bars4">Every 4 bars</option><option value="Now">At once</option>
+            </select>
+            <div class="pf-pos" title="Bar and beat"><span id="pf-barno">BAR 1</span><span id="pf-beats" class="pf-beats"><i></i><i></i><i></i><i></i></span></div>
+            <div class="pf-two">
+              <button id="pf-shift" class="hw-btn" data-pf-shift title="SHIFT + pad 9-16: GENERATE a new sequence (or drum pattern) on it. SHIFT + pad 1-8: only selects" aria-label="Shift: generate">&#8679;</button>
+              <button id="pf-edit" class="hw-btn" data-pf-act="5" title="Assign parts and sequences to the pads">EDIT</button>
+            </div>
+          </div>
+          <div id="pf-pads" class="pf-pads"></div>
+          <button id="pf-store" class="hw-btn pf-stage-row" data-pf-stage="8" title="STORE, then a stage: keeps there which parts are on and with which sequences">STORE</button>
+          <div id="pf-stages" class="pf-stages pf-stage-row"></div>
+        </div>
+        <div id="pf-live" class="pf-live">
+          <div class="pf-live-side">
+            <canvas id="pf-filter" width="300" height="156" title="Filter of the selected part"></canvas>
+            <div class="pf-master">
+              <div class="pf-fader" data-pf-ctl="32" role="slider" tabindex="0" aria-label="Master volume" aria-valuemin="0" aria-valuemax="100" title="Master volume"><span>MASTER</span><div class="pf-track"><div class="pf-unity"></div><i></i></div><b></b></div>
+              <div class="pf-meter" aria-hidden="true"><span><i id="pf-ml"></i></span><span><i id="pf-mr"></i></span></div>
+            </div>
+          </div>
+          <div id="pf-strips" class="pf-strips"></div>
+        </div>
+        <div id="pf-edit-bar" class="pf-edit-bar" style="display:none;"></div>
+        <div id="pf-oled"></div>
+        <div id="pf-pattern" class="pf-pattern" style="display:none;"></div>
+        <div id="pf-gen-bar" class="pf-edit-bar pf-gen-bar" style="display:none;"></div>
+        <div id="pf-legend" class="pf-legend"></div>
+      </section>
+
       <!-- ==================== VIEW: DRUM MACHINE ==================== -->
       <section id="view-drums" class="page-view">
         <div class="panel-box dm-panel">
@@ -3527,13 +3776,15 @@ select:focus, input:focus { border-color: var(--amber); }
         </div>
           <div class="panel-box" data-midi-panel="settings" style="flex:1;min-height:0;">
             <div class="panel-head">
-              <span class="panel-title">MIDI INPUT PORT, CLOCK &amp; 16-CHANNEL MONITOR</span>
+              <span class="panel-title">MIDI INPUTS, CLOCK &amp; 16-CHANNEL MONITOR</span>
               <button id="btn-midi-refresh" class="hw-btn" style="padding:3px 8px;">REFRESH PORTS</button>
             </div>
+            <div id="midi-inputs" class="midi-inputs"></div>
+            <div id="midi-launchkey" class="midi-inputs" style="display:none;"></div>
             <div class="param-grid-2">
               <div class="param-row">
-                <div class="param-label"><span>MIDI INPUT DEVICE (16-CH MULTITIMBRAL)</span></div>
-                <select id="sel-midi-in"></select>
+                <div class="param-label"><span>CLOCK AND START / STOP FROM</span></div>
+                <select id="sel-midi-clock"></select>
               </div>
               <div class="param-row">
                 <div class="param-label"><span>INTERNAL / CLOCK BPM (FOR LFO SYNC)</span></div>
@@ -4047,6 +4298,70 @@ select:focus, input:focus { border-color: var(--amber); }
   </div>
 </div>
 
+<!-- MODAL: PERFORMANCES saved -->
+<div id="modal-pf-files" class="modal-backdrop">
+  <div class="modal-card" style="width:1000px;max-width:96vw;" role="dialog" aria-modal="true" aria-label="Performances">
+    <div class="modal-head"><span class="modal-title">PERFORMANCES</span><button id="pf-files-close" class="hw-btn" style="padding:6px 14px;">CLOSE</button></div>
+    <div class="modal-body">
+      <div class="pf-save">
+        <label class="wide">NAME<input id="pf-file-name" type="text" maxlength="60" autocomplete="off" /></label>
+        <label>CATEGORY<input id="pf-file-category" type="text" maxlength="30" list="pf-file-categories" autocomplete="off" /><datalist id="pf-file-categories"></datalist></label>
+        <label>KEY<select id="pf-file-key"></select></label>
+        <label>SCALE<select id="pf-file-scale"></select></label>
+        <label>TEMPO<output id="pf-file-bpm"></output></label>
+        <label class="line">DESCRIPTION<input id="pf-file-description" type="text" maxlength="200" autocomplete="off" placeholder="Its character, how to play it…" /></label>
+        <div class="line pf-save-go">
+          <span>Saves parts and sounds, pads, stages, drums, split and tempo.</span>
+          <button id="pf-file-sounds" class="hw-btn">SAVE SOUNDS IN THE BANK</button>
+          <button id="pf-file-save" class="hw-btn phosphor">SAVE</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;">
+        <input id="pf-file-find" type="text" placeholder="Find…" autocomplete="off" aria-label="Find a performance" style="flex:1;min-width:0;font-size:13px;padding:7px 9px;" />
+        <select id="pf-file-only" aria-label="Category" style="max-width:45%;font-size:13px;padding:7px 9px;"></select>
+      </div>
+      <div class="pf-file-table">
+        <div class="pf-file-row head"><span>NAME</span><span>CATEGORY</span><span>BPM</span><span>KEY</span><span></span></div>
+        <div id="pf-file-list" class="pf-file-list"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: PERFORMANCE, the sequence of a pad -->
+<div id="modal-pf-seq" class="modal-backdrop">
+  <div class="modal-card" style="width:1080px;max-width:96vw;" role="dialog" aria-modal="true" aria-labelledby="pf-seq-title">
+    <div class="modal-head"><span id="pf-seq-title" class="modal-title"></span><button id="pf-seq-cancel" class="hw-btn" style="padding:6px 14px;">CANCEL</button></div>
+    <div class="modal-body">
+      <div style="display:flex;gap:10px;">
+        <input id="pf-seq-find" type="text" placeholder="Find by name…" autocomplete="off" aria-label="Find by name" style="flex:1;min-width:0;font-size:13px;padding:7px 9px;" />
+        <select id="pf-seq-from" aria-label="Where the sequences come from" style="max-width:45%;font-size:13px;padding:7px 9px;"></select>
+      </div>
+      <div class="pf-seq-split">
+        <div class="pf-seq-table">
+          <div class="pf-seq-row head"><span></span><span class="nm">NAME</span><span class="cat">CATEGORY</span><span>PREVIEW</span><span>STEPS</span><span>ON</span><span>RATE</span><span>SAVED</span></div>
+          <div id="pf-seq-list" class="pf-seq-list" role="listbox" aria-label="Sequences"></div>
+        </div>
+        <div class="seq-sess-preview">
+          <div id="pf-seq-name" style="font-family:var(--font-mono);font-size:14px;font-weight:700;line-height:1.35;color:var(--amber-bright);overflow-wrap:anywhere;"></div>
+          <svg id="pf-seq-svg" viewBox="0 0 640 190" preserveAspectRatio="none" aria-hidden="true"></svg>
+          <div id="pf-seq-meta" class="mono" style="font-size:12px;line-height:1.5;color:var(--text-1);"></div>
+          <button id="pf-seq-play" class="hw-btn" style="margin-top:auto;min-height:42px;font-size:12px;">&#9654; LISTEN</button>
+          <button id="pf-seq-use" class="hw-btn phosphor" style="min-height:42px;font-size:12px;">USE ON THIS PAD</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: PERFORMANCE, what goes on a pad -->
+<div id="modal-pf-add" class="modal-backdrop">
+  <div class="modal-card" style="width:680px;" role="dialog" aria-modal="true" aria-labelledby="pf-add-title">
+    <div class="modal-head"><span id="pf-add-title" class="modal-title"></span><button id="pf-add-done" class="hw-btn" style="padding:6px 14px;">CANCEL</button></div>
+    <div class="modal-body"><div id="pf-pick" class="pf-pick"></div></div>
+  </div>
+</div>
+
 <!-- MODALS: SOUND PACK import / create -->
 <div id="modal-pack-import" class="modal-backdrop pack-modal">
   <div class="modal-card" style="width:560px;" role="dialog" aria-modal="true" aria-labelledby="pack-import-title">
@@ -4083,7 +4398,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
 <!-- MODAL: SAVE PRESET / BANK / MULTI -->
 <div id="modal-seq-session" class="modal-backdrop">
-  <div class="modal-card" style="width:900px;max-width:94vw;">
+  <div class="modal-card" style="width:1080px;max-width:96vw;">
     <div class="modal-head">
       <span class="modal-title">SEQUENCE SESSION <b id="seq-session-count2" style="color:var(--phosphor);margin-left:6px;">0</b></span>
       <button id="btn-close-seq-session" class="hw-btn" style="padding:3px 9px;">CLOSE</button>
@@ -4568,6 +4883,13 @@ select:focus, input:focus { border-color: var(--amber); }
       p2: ['TONE', (v) => `${Math.round(v * 100)}%`],
       p3: ['OUTPUT TRIM', (v) => `${Math.round((0.35 + v * 1.15) * 100)}%`],
     },
+    Compressor: {
+      label: 'Compressor (4:1, auto make-up)', short: 'COMP',
+      defaults: { mix: 1.0, param1: 0.45, param2: 0.70, param3: 0.45 },
+      p1: ['AMOUNT', (v) => `${Math.round(v * 100)}%`],
+      p2: ['ATTACK', (v) => { const ms = 0.1 * Math.pow(500, v); return `${ms.toFixed(ms < 10 ? 1 : 0)} ms`; }],
+      p3: ['RELEASE', (v) => `${Math.round(40 * Math.pow(20, v))} ms`],
+    },
     EqTilt: {
       label: '3-Band Tilt EQ', short: 'EQ TILT',
       defaults: { mix: 0.72, param1: 0.58, param2: 0.52, param3: 0.50 },
@@ -4597,6 +4919,9 @@ select:focus, input:focus { border-color: var(--amber); }
       master_fx2_send: 0.15,
       slot1: { fx_type: 'Off', enabled: false, mix: 0.35, param1: 0.5, param2: 0.5, param3: 0.5 },
       slot2: { fx_type: 'Off', enabled: false, mix: 0.30, param1: 0.5, param2: 0.5, param3: 0.5 },
+      comp_amount: 0,
+      comp_attack: 0.7,
+      comp_release: 0.45,
       amp_gain_db: 0,
       limiter: true,
       limiter_ceiling_db: -1,
@@ -4610,6 +4935,9 @@ select:focus, input:focus { border-color: var(--amber); }
     if (typeof prog.fx.master_fx2_send !== 'number') prog.fx.master_fx2_send = 0.15;
     if (!prog.fx.slot1) prog.fx.slot1 = defaultPresetFx().slot1;
     if (!prog.fx.slot2) prog.fx.slot2 = defaultPresetFx().slot2;
+    if (typeof prog.fx.comp_amount !== 'number') prog.fx.comp_amount = 0;
+    if (typeof prog.fx.comp_attack !== 'number') prog.fx.comp_attack = 0.7;
+    if (typeof prog.fx.comp_release !== 'number') prog.fx.comp_release = 0.45;
     if (typeof prog.fx.amp_gain_db !== 'number') prog.fx.amp_gain_db = 0;
     if (typeof prog.fx.limiter !== 'boolean') prog.fx.limiter = true;
     if (typeof prog.fx.limiter_ceiling_db !== 'number') prog.fx.limiter_ceiling_db = -1;
@@ -5007,12 +5335,16 @@ select:focus, input:focus { border-color: var(--amber); }
 
   function switchPage(pageId, keepLoaderTarget) {
     if (pageId === 'banks' && activePage !== 'banks') loaderReturnPage = activePage;
+    const leftPerform = activePage === 'perform' && pageId !== 'perform';
     activePage = pageId;
     document.querySelectorAll('.page-view').forEach((v) => v.classList.toggle('active', v.id === `view-${pageId}`));
     document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.page === pageId));
     document.getElementById('btn-part-mixer').classList.toggle('active', pageId === 'mixer');
     if (pageId === 'mod') document.querySelector('.nav-btn[data-page="matrix"]').classList.add('active');
 
+    if (pageId !== 'perform') perfPlaceOled(false);
+    if (leftPerform && pfShift) perfSetShift(false);
+    if (leftPerform) syncAllViewsFromChannel(); // its encoders move what the other pages show
     if (pageId === 'main') { layoutKnobBank(); syncMainPanel(); }
     if (pageId === 'mixer') renderMixerRack();
     if (pageId === 'voice') drawZPlaneCanvas('zplane-canvas', true);
@@ -5022,6 +5354,7 @@ select:focus, input:focus { border-color: var(--amber); }
     if (pageId === 'midi') { renderMidiMacroCards(); renderTransportCcCards(); }
     if (pageId === 'gen') { syncGenView(); genAnalyze(); }
     if (pageId === 'drums') renderDrums();
+    if (pageId === 'perform') perfLoad();
     if (pageId === 'seq') renderSeqView();
     if (pageId === 'matrix') syncPatchBay();
     if (pageId === 'banks' && !keepLoaderTarget) prepareLoaderView(selectedCh);
@@ -5631,7 +5964,7 @@ select:focus, input:focus { border-color: var(--amber); }
   const dmLen = (t) => (dmEditFill ? 16 : dmCfg.patterns[dmCfg.active].lengths[t]);
   const dmPlaying = () => Boolean(dmTel && dmTel.playing);
   const dmLearnOf = (action) => dmLearn.find((l) => l.action === action);
-  const dmLearnSrc = (l) => `${l.kind === 0 ? `${midiNoteName(l.number)} (#${l.number})` : `CC#${l.number}`} ${l.channel >= DL_ANY_CH ? 'ANY CH' : `CH ${l.channel + 1}`}`;
+  const dmLearnSrc = (l) => `${l.kind === 0 ? `${midiNoteName(l.number)} (#${l.number})` : `CC#${l.number}`} ${l.channel >= DL_ANY_CH ? 'ANY CH' : `CH ${l.channel + 1}`}${l.port ? ` · ${midiPortName(l.port)}` : ''}`;
   const dmLearnTitle = (action) => {
     const l = dmLearnOf(action);
     if (!l) return ' · right-click: MIDI Learn';
@@ -5909,17 +6242,21 @@ select:focus, input:focus { border-color: var(--amber); }
     return dmHumanize(steps, styleName, amount, true);
   }
 
+  function dmPutPattern(k, steps) {
+    const p = dmCfg.patterns[k];
+    p.steps = steps;
+    p.lengths = Array(DM_TRACKS).fill(16);
+    // the slot takes the style's name unless the user named it
+    if (!p.name || DM_STYLES[p.name.replace(/ \d+$/, '')]) p.name = dmCfg.style.slice(0, 16);
+  }
+
   function dmGenerate() {
     const steps = dmStylePattern(dmCfg.style, dmCfg.complex, dmCfg.humanize);
     if (dmGenToFill) {
       dmCfg.fill = steps;
       dmEditFill = true;
     } else {
-      const p = dmCfg.patterns[dmCfg.active];
-      p.steps = steps;
-      p.lengths = Array(DM_TRACKS).fill(16);
-      // the slot takes the style's name unless the user named it
-      if (!p.name || DM_STYLES[p.name.replace(/ \d+$/, '')]) p.name = dmCfg.style.slice(0, 16);
+      dmPutPattern(dmCfg.active, steps);
     }
     dmPush();
     renderDrums();
@@ -6015,6 +6352,7 @@ select:focus, input:focus { border-color: var(--amber); }
   function dmLearnRender() {
     if (activePage === 'drums') renderDrums();
     else if (activePage === 'midi') renderTransportCcCards();
+    else if (activePage === 'perform') updatePerf();
   }
 
   const TRANSPORT_CCS = [
@@ -6073,6 +6411,1020 @@ select:focus, input:focus { border-color: var(--amber); }
     dmLearnArmed = arm;
     renderDrums();
     if (arm != null) showToast('MIDI Learn: play a note or move a controller');
+  }
+
+  // ==================== PERFORMANCE ====================
+  const PF_DRUMS = 16;
+  const PF_QUANT = { Now: 0, Beat: 4, Bar: 16, Bars2: 32, Bars4: 64 };
+  // actions of the page (core/src/performance.rs, PA_*); + DL_PERF in the MIDI Learn map
+  const DL_PERF = 12, PA_EDIT = 5, PA_PAD = 6;
+  let pfCfg = { enabled: false, quant: 'Bar', selected: 0, pads: Array(8).fill(null) };
+  let pfTel = { on: 0, pending: 0, playing: false, pos: 0, seq_pending: 0, drum_next: 255, once: Array(17).fill(255), rev: 0, seq_rev: 0, edit: 0 };
+  let pfEdit = false;
+  let pfRevs = null; // revisions already shown
+
+  const pfHas = (mask, part) => (mask & (1 << part)) !== 0;
+  const pfPad = () => pfCfg.pads[pfCfg.selected] || null;
+  const perfIsSeq = (part) => part < PF_DRUMS && Boolean(rackState?.channels[part]?.mix.seq_enabled);
+  const perfName = (part) => (part === PF_DRUMS ? 'DRUM MACHINE' : rackState?.channels[part]?.program.name || '—');
+  const perfCat = (part) => (rackState?.channels[part]?.program.category || 'User').trim() || 'User';
+  const perfCode = (part) => (part === PF_DRUMS ? 'DRUMS' : `P${String(part + 1).padStart(2, '0')}`);
+
+  async function perfLoad() {
+    if (IS_TAURI) {
+      try { pfCfg = await invoke('perf_get'); } catch (_) { /* keeps the last one */ }
+    }
+    renderPerf();
+  }
+
+  /** Changes pads or settings (`change` edits pfCfg); the engine keeps the live state of the pads. */
+  async function perfChange(change) {
+    pfCfg.pads.forEach((p) => { if (p) p.on = pfHas(pfTel.on, p.part); });
+    change(pfCfg);
+    pfTel = { ...pfTel, on: pfCfg.pads.reduce((m, p) => (p && p.on ? m | (1 << p.part) : m), 0) };
+    renderPerf();
+    if (IS_TAURI) {
+      try { pfCfg = await invoke('perf_set', { config: pfCfg }); renderPerf(); } catch (err) { showToast(String(err), true); }
+    }
+  }
+
+  /** The part's sequence was changed by a pad: reads it back, so that the other pages show it. */
+  async function perfReadParts() {
+    try {
+      rackState = await invoke('get_full_state');
+      syncAllViewsFromChannel();
+      renderPerf();
+    } catch (_) { /* next time */ }
+  }
+
+  function perfTelemetry(p) {
+    if (!p) return;
+    pfTel = p;
+    if (!pfRevs) pfRevs = { rev: p.rev, seq: p.seq_rev, edit: p.edit, gen: p.gen };
+    if (p.shift !== pfShift) { pfShift = p.shift; renderPerfGen(); }
+    if (p.gen !== pfRevs.gen) { pfRevs.gen = p.gen; perfGenerate(p.gen % 8); }
+    if (p.edit !== pfRevs.edit) { pfRevs.edit = p.edit; if (activePage === 'perform') perfSetEdit(!pfEdit); }
+    if (p.rev !== pfRevs.rev) { pfRevs.rev = p.rev; perfLoad(); }
+    if (p.seq_rev !== pfRevs.seq) { pfRevs.seq = p.seq_rev; perfReadParts(); }
+    document.getElementById('btn-nav-perform').classList.toggle('live', pfCfg.enabled && pfCfg.pads.some(Boolean));
+    if (activePage === 'perform') updatePerf();
+    if (p.ctl_rev !== pfCtlRev) { pfCtlRev = p.ctl_rev; if (activePage === 'perform' && !pfEdit) perfCtlLoad(); }
+  }
+
+  function perfPress(action) {
+    if (action === PA_EDIT) { perfSetEdit(!pfEdit); return; }
+    if (IS_TAURI) invoke('perf_press', { action });
+  }
+
+  /** EDIT: the display of the MAIN PANEL is lent to this page for the part of the selected pad. */
+  function perfPlaceOled(here) {
+    const oled = document.getElementById('main-oled');
+    const pad = pfPad();
+    const show = here && pfEdit && pad && pad.part !== PF_DRUMS;
+    const home = show ? document.getElementById('pf-oled') : document.getElementById('view-main');
+    if (oled.parentElement !== home) home.prepend(oled);
+    if (show) {
+      if (pad.part !== selectedCh) selectChannel(pad.part); else syncMainPanel();
+    }
+  }
+
+  function perfSetEdit(on) {
+    pfEdit = on;
+    renderPerf();
+  }
+
+  /** Played from the keyboard: its pads 9-16 are presets. By convention, the part on MIDI channel 1. */
+  function perfPlayed(pad) {
+    if (!pad || pad.part === PF_DRUMS) return false;
+    if (pad.presets?.some(Boolean)) return true;
+    const ch = rackState?.channels[pad.part]?.mix.midi_in ?? 255;
+    return !pad.seqs?.some(Boolean) && (ch === 255 ? pad.part : ch) === 0;
+  }
+
+  /** What a pad of the lower row holds: { name } or null; and whether it is the one in use. */
+  function perfSlot(k) {
+    const pad = pfPad();
+    if (!pad) return null;
+    if (pad.part === PF_DRUMS) return { name: dmCfg?.patterns?.[k]?.name || `Pattern ${DM_LETTERS[k]}`, code: DM_LETTERS[k] };
+    if (perfPlayed(pad)) { const r = pad.presets?.[k]; return r ? { name: r.name, code: r.category || 'User' } : null; }
+    const q = pad.seqs?.[k];
+    return q ? { name: q.name, code: `${q.sequence.length}` } : null;
+  }
+
+  function renderPerf() {
+    const grid = document.getElementById('pf-pads');
+    if (!rackState || !grid) return;
+    pfUseRev++;
+    if (activePage === 'perform') perfPlaceOled(true);
+    const upper = pfCfg.pads.map((p, i) => `<button type="button" class="pf-pad" data-pf-i="${i}">${p
+      ? `<span class="pf-line"><span>${perfCode(p.part)}</span><span data-kind></span></span><span class="pf-what"><b>${escapeHtml(perfName(p.part))}</b>${p.part === PF_DRUMS ? '' : `<span class="pf-cat" title="${escapeHtml(perfCat(p.part))}">${escapeHtml(perfCat(p.part))}</span>`}</span><span class="pf-line"><span data-state></span><span class="pf-midi"></span></span><span class="pf-prog"></span>`
+      : `<span class="pf-line"><span>${i + 1}</span></span><b>${pfEdit ? '+ PART' : ''}</b><span class="pf-line"><span></span><span class="pf-midi"></span></span>`}</button>`);
+    const lower = Array.from({ length: 8 }, (_, k) => {
+      const q = perfSlot(k);
+      return `<button type="button" class="pf-pad" data-pf-i="${8 + k}">${q
+        ? `<span class="pf-line"><span>${k + 9}</span><span>${escapeHtml(q.code)}</span></span><b>${escapeHtml(q.name)}</b><span class="pf-line"><span data-state></span><span class="pf-midi"></span></span>`
+        : `<span class="pf-line"><span>${k + 9}</span></span><b>${pfEdit && pfPad() ? (perfPlayed(pfPad()) ? '+ PRESET' : '+ SEQ') : ''}</b><span class="pf-line"><span></span><span class="pf-midi"></span></span>`}</button>`;
+    });
+    grid.innerHTML = upper.concat(lower).join('');
+    document.getElementById('pf-panel').classList.toggle('off', !pfCfg.enabled && !pfEdit);
+    document.getElementById('pf-enabled').classList.toggle('on', pfCfg.enabled);
+    document.getElementById('pf-enabled').setAttribute('aria-pressed', String(pfCfg.enabled));
+    document.getElementById('pf-edit').classList.toggle('active', pfEdit);
+    document.getElementById('pf-quant').value = pfCfg.quant;
+    const info = pfCfg.info || {};
+    document.getElementById('pf-name').textContent = pfCfg.name || 'not saved yet';
+    document.getElementById('pf-name').title = info.description || '';
+    document.getElementById('pf-style').textContent = info.category || '';
+    document.getElementById('pf-key').textContent = [info.key, info.scale].filter(Boolean).join(' ');
+    const bar = document.getElementById('pf-edit-bar');
+    const pad = pfPad();
+    bar.style.display = pfEdit ? '' : 'none';
+    document.getElementById('pf-live').style.display = pfEdit ? 'none' : '';
+    renderPerfPattern();
+    renderPerfGen();
+    if (activePage === 'perform' && !pfEdit) perfCtlLoad();
+    bar.innerHTML = pad
+      ? `<b>PAD ${pfCfg.selected + 1} · ${perfCode(pad.part)} · ${escapeHtml(perfName(pad.part))}</b><button type="button" class="hw-btn" data-pf-bar="change">CHANGE PART</button><button type="button" class="hw-btn danger" data-pf-bar="free">FREE THE PAD</button>`
+      : `<b>PAD ${pfCfg.selected + 1} · FREE</b><button type="button" class="hw-btn phosphor" data-pf-bar="change">ASSIGN A PART</button>`;
+    // only for who begins: the rest is in the tooltips and in the manual
+    document.getElementById('pf-legend').textContent = pfCfg.pads.some(Boolean) || pfEdit ? '' : 'EDIT assigns the parts to the pads.';
+    updatePerf();
+  }
+
+  /** The part's own sequence is the one stored in slot k (and hasn't been edited since). */
+  function perfSlotInUse(pad, k) {
+    const q = pad.seqs?.[k]?.sequence;
+    const cur = rackState?.channels[pad.part]?.program.sequence;
+    if (pad.slot !== k || !q || !cur || q.length !== cur.length) return false;
+    const notes = (x) => JSON.stringify((x.steps || []).slice(0, q.length).map((st) => st.active && [st.notes, st.velocity, st.gate, !!st.tie, st.tie_steps || 0, !!st.accent, st.probability ?? 100]));
+    return q.rate === cur.rate && notes(q) === notes(cur);
+  }
+
+  let pfUseRev = 0; // grows at every render: pads, settings or parts read again
+  let pfUse = { key: '', on: [] }; // which lower pads are in use: compared only when something changed
+  function perfUse(pad) {
+    const key = [pad.part, pad.slot, pfUseRev].join('|');
+    if (key !== pfUse.key) pfUse = { key, on: Array.from({ length: 8 }, (_, k) => perfSlotInUse(pad, k)) };
+    return pfUse.on;
+  }
+
+  function updatePerf() {
+    const { on, pending, playing, pos } = pfTel;
+    const set = (el, text) => { if (el && el.textContent !== text) el.textContent = text; };
+    const paint = (el, cls) => { const c = `pf-pad ${cls}`.trim(); if (el.className !== c) el.className = c; };
+    const play = document.getElementById('pf-play');
+    play.classList.toggle('on', playing);
+    set(play, playing ? '■' : '▶');
+    set(document.getElementById('pf-barno'), `BAR ${Math.floor(pos / 16) + 1}`);
+    document.querySelectorAll('#pf-beats i').forEach((dot, i) => dot.classList.toggle('on', playing && Math.floor(pos / 4) % 4 === i));
+    const q = PF_QUANT[pfCfg.quant] || 0;
+    const left = q ? Math.ceil((q - (pos % q)) / 4) : 0; // beats to the change
+    const learn = (i) => (dmLearnArmed === DL_PERF + i ? ' pf-learning' : '');
+    const pads = document.querySelectorAll('#pf-pads .pf-pad');
+    pfCfg.pads.forEach((p, i) => {
+      const el = pads[i];
+      if (!el) return;
+      const cur = (i === pfCfg.selected ? ' cur' : '') + learn(PA_PAD + i);
+      set(el.querySelector('.pf-midi'), dmLearnOf(DL_PERF + PA_PAD + i) ? 'MIDI' : '');
+      if (!p) { paint(el, `free${cur}`); return; }
+      const isOn = pfHas(on, p.part);
+      const waits = pfHas(pending, p.part);
+      const seq = perfIsSeq(p.part);
+      const step = seq ? seqPlayheads[p.part] : SEQ_STOPPED;
+      // on but its sequence is still to start: armed
+      const armed = isOn && (!playing || (seq && step === SEQ_STOPPED));
+      const tone = i === pfCfg.selected && !pfEdit ? `red${isOn ? '' : ' dim'}` : waits || armed ? 'amber' : isOn ? 'green' : 'sky';
+      paint(el, `${tone}${waits ? ' waits' : ''}${cur}`);
+      el.setAttribute('aria-pressed', String(isOn));
+      set(el.querySelector('[data-kind]'), p.part === PF_DRUMS ? '' : seq ? 'SEQ' : 'LIVE');
+      set(el.querySelector('[data-state]'), waits ? `${isOn ? 'OUT' : 'IN'} ${left}` : armed ? 'READY' : isOn ? 'ON' : 'OFF');
+      const len = rackState?.channels[p.part]?.program.sequence?.length || 16;
+      el.querySelector('.pf-prog').style.width = step === SEQ_STOPPED ? '0' : `${Math.min(100, ((step + 1) / len) * 100)}%`;
+    });
+    const pad = pfPad();
+    const drums = pad?.part === PF_DRUMS;
+    const once = pad ? pfTel.once[pad.part] : 255;
+    const played = perfPlayed(pad);
+    const use = !pad || drums ? [] : played ? Array.from({ length: 8 }, (_, k) => pad.slot === k && pad.presets?.[k]?.name === perfName(pad.part)) : perfUse(pad);
+    for (let k = 0; k < 8; k++) {
+      const el = pads[8 + k];
+      if (!el) continue;
+      set(el.querySelector('.pf-midi'), dmLearnOf(DL_PERF + PA_PAD + 8 + k) ? 'MIDI' : '');
+      const lrn = (pfEdit && drums && (pfPattern ?? dmCfg?.active) === k ? ' cur' : '') + learn(PA_PAD + 8 + k);
+      if (!pad || !perfSlot(k)) { paint(el, `free${lrn}`); continue; }
+      const chosen = drums ? (dmTel ? dmTel.pattern : dmCfg?.active) === k : use[k];
+      const waits = drums ? pfTel.drum_next === k : pfHas(pfTel.seq_pending, pad.part) && (once === 255 ? pad.slot === k : once === k);
+      const single = once === k;
+      const isOn = pfHas(on, pad.part) || !pfCfg.enabled;
+      const moves = pfHas(pending, pad.part); // the part enters or leaves, and its sequence with it
+      const lit = single || (chosen && (isOn || moves));
+      paint(el, `${waits || (lit && moves) ? 'orange waits' : lit ? 'orange' : 'filled'}${lrn}`);
+      const kind = single ? '1×' : played ? 'ON' : 'LOOP';
+      set(el.querySelector('[data-state]'), waits || (lit && moves && !isOn) ? `${kind} IN ${left}` : lit && moves ? `OUT ${left}` : lit ? kind : chosen ? 'OFF' : '');
+    }
+    updateStages();
+    document.querySelectorAll('#view-perform [data-pf-act], #pf-quant').forEach((b) => {
+      b.classList.toggle('pf-learning', dmLearnArmed === DL_PERF + Number(b.dataset.pfAct ?? b.dataset.pfLearn));
+    });
+    document.getElementById('pf-shift').classList.toggle('pf-learning', dmLearnArmed === DL_CTL + 33);
+    document.querySelectorAll('#pf-live [data-pf-ctl]').forEach((el) => el.classList.toggle('pf-learning', dmLearnArmed === DL_CTL + Number(el.dataset.pfCtl)));
+  }
+
+  // ---------- STAGES: pads 1-8 with their sequences, stored and recalled together (`perf_view` has the same rules)
+  const PA_STAGE = 100, PF_STORE = 8;
+  /** A pad as it will be after the next change. */
+  function perfPadNow(p) {
+    const slot = p.part !== PF_DRUMS ? p.slot : pfTel.drum_next !== 255 ? pfTel.drum_next : dmTel ? dmTel.pattern : dmCfg?.active;
+    return { on: pfHas(pfTel.on ^ pfTel.pending, p.part), slot: slot ?? null };
+  }
+
+  function perfStageLook(n) {
+    const stage = pfCfg.stages?.[n];
+    if (!stage) return 'empty';
+    const known = pfCfg.pads.map((p, i) => [p, stage.pads[i]]).filter(([p, s]) => p && s && p.part === s.part);
+    const same = known.length > 0 && known.every(([p, s]) => { const now = perfPadNow(p); return now.on === s.on && (!s.on || now.slot === (s.slot ?? null)); });
+    if (pfTel.stage_next === n) return 'coming';
+    if (!same) return 'stored';
+    return pfTel.drum_next !== 255 || pfCfg.pads.some((p) => p && pfHas(pfTel.pending | pfTel.seq_pending, p.part)) ? 'coming' : 'current';
+  }
+
+  function updateStages() {
+    const box = document.getElementById('pf-stages');
+    if (!box.children.length) box.innerHTML = Array.from({ length: 8 }, (_, n) => `<button type="button" class="hw-btn" data-pf-stage="${n}">STAGE ${n + 1}</button>`).join('');
+    document.querySelectorAll('.pf-stage-row').forEach((el) => { el.style.display = pfEdit ? 'none' : ''; });
+    [...box.children].forEach((b, n) => {
+      const look = perfStageLook(n);
+      const c = `hw-btn ${look}${dmLearnArmed === DL_STAGE + n ? ' pf-learning' : ''}`;
+      if (b.className !== c) {
+        b.className = c;
+        b.title = look === 'empty' ? `Stage ${n + 1} is free: STORE, then touch it` : `Stage ${n + 1}: touch to recall it. Right-click: MIDI Learn, empty it`;
+      }
+    });
+    const store = document.getElementById('pf-store');
+    store.classList.toggle('on', Boolean(pfTel.store));
+    store.setAttribute('aria-pressed', String(Boolean(pfTel.store)));
+    store.classList.toggle('pf-learning', dmLearnArmed === DL_STAGE + PF_STORE);
+  }
+
+  function perfTouchStage(n) {
+    if (n < PF_STORE && !pfTel.store && !pfCfg.stages?.[n]) { showToast(`Stage ${n + 1} is free: STORE, then touch it`); return; }
+    if (n < PF_STORE && pfTel.store) showToast(`Stage ${n + 1} stored`);
+    else if (n < PF_STORE && !pfCfg.enabled) { showToast('PERFORMANCE is off (●)', true); return; }
+    perfPress(PA_STAGE + n);
+  }
+
+  // ---------- EDIT: what goes on a pad
+  let pfPickDone = null;
+  function perfPick(title, options, done) {
+    document.getElementById('pf-add-title').textContent = title;
+    document.getElementById('pf-pick').innerHTML = options.map((o, i) => `<button type="button" data-pf-pick="${i}"><small>${escapeHtml(o.small)}</small>${escapeHtml(o.name)}</button>`).join('');
+    pfPickDone = (i) => done(options[i].value);
+    document.getElementById('modal-pf-add').classList.add('open');
+  }
+
+  const perfOwnSequence = (part) => ({ name: `${perfName(part)} · own`, sequence: JSON.parse(JSON.stringify(rackState.channels[part].program.sequence)) });
+
+  function perfAssignPart() {
+    const i = pfCfg.selected;
+    const used = new Set(pfCfg.pads.filter((p, k) => p && k !== i).map((p) => p.part));
+    const free = [PF_DRUMS, ...Array.from({ length: 16 }, (_, c) => c)].filter((p) => !used.has(p));
+    const assign = async (part) => {
+      await perfChange((c) => {
+        if (!c.pads.some(Boolean)) c.enabled = true;
+        // joining while everything plays: in only if it is already sounding, so nothing barges in
+        const sounding = part === PF_DRUMS ? Boolean(dmTel?.playing) : perfPlayed({ part }) || !perfIsSeq(part) || seqPlayheads[part] !== SEQ_STOPPED;
+        const own = part < PF_DRUMS && !perfPlayed({ part }) && (rackState.channels[part].program.sequence?.steps || []).some((st) => st.active);
+        // with a sequence it starts disarmed (pads 9-16 bring it in); played from the keyboard, it is ready
+        const lower = part === PF_DRUMS || own;
+        c.pads[i] = { part, on: pfTel.playing ? sounding : !lower, slot: own ? 0 : null, seqs: [own ? perfOwnSequence(part) : null], params: ['Cutoff', 'Resonance', 'Density'] };
+      });
+      if (perfPlayed({ part })) await perfPutPreset(i, 0, null); // the sound it has, to come back to it
+    };
+    perfPick(`PART FOR PAD ${i + 1}`, free.map((p) => ({ value: p, small: `${perfCode(p)}${perfIsSeq(p) ? ' · SEQ' : ''}`, name: perfName(p) })), assign);
+  }
+
+  /** The Sequence Session and the pads of the saved performances: a sequence that is in several places is one row. */
+  async function perfSequenceRows() {
+    let saved = [];
+    if (IS_TAURI) { try { saved = await invoke('performance_sequences'); } catch (e) { showToast(String(e), true); } }
+    const rows = [];
+    const known = new Map();
+    const add = (x, from, sound) => {
+      const q = x.sequence || {};
+      const key = JSON.stringify([x.name, q.rate, q.length, (q.steps || []).slice(0, q.length || 16).map((s) => (s.active ? [s.notes, s.velocity, s.gate, s.probability, s.params] : 0))]);
+      const old = known.get(key);
+      if (old && from !== PF_SESSION) { if (!old.from.includes(from)) old.from.push(from); return; }
+      const row = { value: x, name: x.name, sequence: q, created: x.created, from: [from], sound };
+      if (!old) known.set(key, row);
+      rows.push(row);
+    };
+    seqSession.forEach((x) => add(x, PF_SESSION, ''));
+    saved.forEach((x) => add(x, x.performance, x.sound));
+    return rows;
+  }
+
+  /** EDIT on the played part: a preset of the active bank, or the sound it has now. */
+  function perfAssignPreset(k) {
+    const pad = pfPad();
+    const i = pfCfg.selected;
+    const rows = [{ value: 'own', name: `The sound of the part as it is now: ${perfName(pad.part)}`, category: perfCat(pad.part), top: true }];
+    if (pad.presets?.[k]) rows.push({ value: 'free', name: `Free pad ${k + 9}`, top: true });
+    (rackState.presets || []).forEach((p) => rows.push({ value: p.index, name: p.name, category: (p.category || 'User').trim() || 'User' }));
+    perfPickSequence(`PRESET FOR PAD ${k + 9} · ${perfCode(pad.part)} · ${rackState.active_bank_id || ''}`, rows, async (v) => {
+      if (v === 'free') { perfChange((c) => { const p = c.pads[i]; p.presets[k] = null; if (p.slot === k) p.slot = null; }); return; }
+      await perfPutPreset(i, k, v === 'own' ? null : v);
+    }, true);
+  }
+
+  async function perfPutPreset(pad, slot, presetIndex) {
+    if (!IS_TAURI) return;
+    try { pfCfg = await invoke('perf_assign_preset', { pad, slot, presetIndex }); renderPerf(); } catch (e) { showToast(String(e), true); }
+  }
+
+  async function perfAssignSequence(k) {
+    const pad = pfPad();
+    if (!pad) { perfAssignPart(); return; }
+    if (perfPlayed(pad)) { perfAssignPreset(k); return; }
+    if (pad.part === PF_DRUMS) { pfPattern = k; renderPerf(); return; }
+    const rows = [{ value: 'own', name: 'The part\'s sequence as it is now', sequence: rackState.channels[pad.part].program.sequence, top: true }];
+    if (pad.seqs?.[k]) rows.push({ value: 'free', name: `Free pad ${k + 9}`, sequence: null, top: true });
+    const i = pfCfg.selected;
+    rows.push(...await perfSequenceRows());
+    if (pfCfg.selected !== i || pfPad()?.part !== pad.part) return; // another pad was touched meanwhile
+    perfPickSequence(`SEQUENCE FOR PAD ${k + 9} · ${perfCode(pad.part)} ${perfName(pad.part)}`, rows, (v) => perfChange((c) => {
+      const p = c.pads[c.selected];
+      const seqs = Array.from({ length: 8 }, (_, n) => p.seqs?.[n] || null);
+      if (v === 'free') { seqs[k] = null; if (p.slot === k) p.slot = null; }
+      else if (v === 'own') { seqs[k] = perfOwnSequence(p.part); p.slot = k; }
+      else {
+        // a session entry has no trigger or key mode of its own: the part's are kept when it is launched
+        seqs[k] = { name: v.name, sequence: { ...JSON.parse(JSON.stringify(rackState.channels[p.part].program.sequence)), ...JSON.parse(JSON.stringify(v.sequence)) } };
+        if (p.slot === k) p.slot = null;
+      }
+      p.seqs = seqs;
+    }));
+  }
+
+  // The sequences as a list, with the names in full and a preview: one click shows, two choose
+  const PF_SESSION = ''; // where a row comes from: the Sequence Session, or the name of a performance
+  let pfSeqRows = [];
+  let pfSeqSel = 0;
+  let pfSeqDone = null;
+  function perfPickSequence(title, rows, done, presets = false) {
+    document.getElementById('modal-pf-seq').classList.toggle('presets', presets);
+    pfHeard = null;
+    pfSeqRows = rows;
+    pfSeqSel = 0;
+    pfSeqDone = done;
+    document.getElementById('pf-seq-title').textContent = title;
+    document.getElementById('pf-seq-find').value = '';
+    const from = [...new Set(rows.flatMap((r) => r.from || []))].filter((f) => f !== PF_SESSION);
+    const sel = document.getElementById('pf-seq-from');
+    sel.innerHTML = `<option value="all">All the sequences</option><option value="session">Sequence Session</option>${from.map((f) => `<option value="p:${escapeHtml(f)}">Performance · ${escapeHtml(f)}</option>`).join('')}`;
+    if (presets) {
+      const count = {};
+      rows.forEach((r) => { if (!r.top) count[r.category] = (count[r.category] || 0) + 1; });
+      sel.innerHTML = `<option value="all">All the categories</option>${Object.keys(count).sort(byName).map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)} (${count[c]})</option>`).join('')}`;
+    }
+    sel.value = 'all';
+    perfRenderSeqList();
+    document.getElementById('modal-pf-seq').classList.add('open');
+  }
+
+  const perfActiveSteps = (q) => (q.steps || []).slice(0, q.length || 16).filter((st) => st.active).length;
+  const perfRate = (q) => (SEQ_RATES.find(([v]) => v === q.rate) || [0, '1/16'])[1];
+
+  /** The notes of a sequence as one small drawing (a single path: the list can have 500 rows). */
+  function seqThumb(q) {
+    const len = Math.max(1, Math.min(64, q.length || 16));
+    const steps = (q.steps || []).slice(0, len);
+    const notes = steps.flatMap((st) => (st.active ? st.notes || [] : []));
+    if (!notes.length) return '<svg viewBox="0 0 192 38" aria-hidden="true"></svg>';
+    let lo = Math.min(...notes);
+    let hi = Math.max(...notes);
+    if (hi - lo < 7) { lo -= Math.ceil((7 - hi + lo) / 2); hi = lo + 7; }
+    const w = 192 / len;
+    const d = steps.map((st, i) => (st.active ? (st.notes || []).map((n) => `M${(i * w + w * 0.1).toFixed(1)} ${(34 - ((n - lo) / (hi - lo)) * 30).toFixed(1)}h${(w * 0.8).toFixed(1)}`).join('') : '')).join('');
+    const beats = Array.from({ length: Math.ceil(len / 4) }, (_, b) => (b ? `M${(b * 4 * w).toFixed(1)} 0v38` : '')).join('');
+    return `<svg viewBox="0 0 192 38" preserveAspectRatio="none" aria-hidden="true"><path d="${beats}" stroke="#1c2530" stroke-width="1"/><path d="${d}" stroke="#ffbe4f" stroke-width="2.6"/></svg>`;
+  }
+
+  function perfSelectSeq(i) {
+    pfSeqSel = i;
+    document.querySelectorAll('#pf-seq-list [data-pf-seq]').forEach((row) => {
+      const on = Number(row.dataset.pfSeq) === i;
+      row.classList.toggle('sel', on);
+      row.setAttribute('aria-selected', String(on));
+    });
+    const r = pfSeqRows[i];
+    document.getElementById('pf-seq-name').textContent = r?.name || '';
+    document.getElementById('pf-seq-svg').innerHTML = r?.sequence ? seqSessPreviewSvg(r.sequence) : '';
+    const g = r?.sequence?.gen || {};
+    document.getElementById('pf-seq-meta').textContent = r?.sequence ? [g.style, g.key && `${g.key} ${g.scale || ''}`, `${r.sequence.length || 16} steps`, perfRate(r.sequence), perfSeqWhere(r)].filter(Boolean).join(' · ') : perfSeqWhere(r || {});
+  }
+
+  /** The performances a row is in, and the sound it was made for. */
+  const perfSeqWhere = (r) => {
+    if (r.category) return r.category;
+    const names = (r.from || []).filter((f) => f !== PF_SESSION);
+    return names.length ? [names.join(', '), r.sound].filter(Boolean).join(' · ') : '';
+  };
+
+  function perfRenderSeqList() {
+    const find = document.getElementById('pf-seq-find').value.trim().toLowerCase();
+    const only = document.getElementById('pf-seq-from').value;
+    const source = only === 'session' ? PF_SESSION : only.slice(2);
+    document.getElementById('pf-seq-list').innerHTML = pfSeqRows.map((r, i) => {
+      if (!r.top && only !== 'all' && (r.category ? r.category !== only : !r.from.includes(source))) return '';
+      const where = perfSeqWhere(r);
+      if (find && !r.top && !`${r.name} ${where}`.toLowerCase().includes(find)) return '';
+      const when = r.created ? new Date(r.created) : null;
+      const q = r.sequence;
+      return `<div class="pf-seq-row${r.top ? ' top' : ''}" data-pf-seq="${i}" role="option">
+        ${q ? `<button type="button" class="hw-btn" data-pf-hear="${i}" aria-label="Listen to ${escapeHtml(r.name)}">&#9654;</button>` : '<span></span>'}<span class="nm">${escapeHtml(r.name)}${where && !r.category ? `<small>${escapeHtml(where)}</small>` : ''}</span><span class="cat">${escapeHtml(r.category || '')}</span>${q ? seqThumb(q) : '<span></span>'}
+        <span>${q ? q.length || 16 : ''}</span><span>${q ? perfActiveSteps(q) : ''}</span><span>${q ? perfRate(q) : ''}</span>
+        <span>${when && !Number.isNaN(when.getTime()) ? escapeHtml(when.toLocaleString([], { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) : ''}</span></div>`;
+    }).join('');
+    perfSelectSeq(pfSeqSel);
+    perfShowHeard();
+  }
+
+  // The sequence heard, with the sound of the pad's part: in loop until stopped, another one or the window closed
+  let pfHeard = null;
+  function perfShowHeard() {
+    document.querySelectorAll('#pf-seq-list [data-pf-hear]').forEach((b) => {
+      const on = Number(b.dataset.pfHear) === pfHeard;
+      b.classList.toggle('on', on);
+      b.textContent = on ? '■' : '▶';
+    });
+    const big = document.getElementById('pf-seq-play');
+    const on = pfHeard !== null && pfHeard === pfSeqSel;
+    big.classList.toggle('on', on);
+    big.textContent = on ? '■ STOP' : '▶ LISTEN';
+    big.disabled = !pfSeqRows[pfSeqSel]?.sequence;
+  }
+
+  function perfHear(i) {
+    const part = pfPad()?.part;
+    const stop = i === null || i === pfHeard;
+    if (stop && pfHeard === null) return;
+    if (!stop && pfHeard === null && seqPlayheads[part] !== SEQ_STOPPED) { showToast(`${perfCode(part)} is playing: stop it to listen to another sequence`, true); return; }
+    pfHeard = stop ? null : i;
+    if (IS_TAURI) invoke('seq_audition', { channel: part, sequence: stop ? null : pfSeqRows[i].sequence }).catch((e) => showToast(String(e), true));
+    perfShowHeard();
+  }
+
+  function perfCloseSeqList() {
+    perfHear(null);
+    document.getElementById('modal-pf-seq').classList.remove('open');
+  }
+
+  function perfUseSequence() {
+    const r = pfSeqRows[pfSeqSel];
+    perfCloseSeqList();
+    if (r) pfSeqDone(r.value);
+  }
+
+  // ---------- EDIT on DRUMS: the pattern of the pad touched
+  let pfPattern = null; // 0..7; null = the one selected
+  function renderPerfPattern() {
+    const box = document.getElementById('pf-pattern');
+    const show = pfEdit && pfPad()?.part === PF_DRUMS && dmCfg;
+    box.style.display = show ? '' : 'none';
+    if (!show) { pfPattern = null; return; }
+    const k = pfPattern ?? dmCfg.active;
+    const p = dmCfg.patterns[k];
+    box.innerHTML = `<div class="pf-edit-bar"><b>PATTERN ${DM_LETTERS[k]}${p.name ? ` · ${escapeHtml(p.name)}` : ''}</b><span>click a step: on / off</span><button type="button" class="hw-btn" data-pf-drums>OPEN IN DRUMS</button></div>
+      ${dmCfg.tracks.map((t, r) => `<div class="pf-prow"><span>${escapeHtml(t.name)}</span>${p.steps[r].map((st, c) => `<button type="button" class="dm-step${c % 4 === 0 ? ' beat' : ''}${st.on ? ` on${st.accent ? ' acc' : ''}${st.vel < 55 ? ' v50' : st.vel < 90 ? ' v75' : ''}` : ''}${c >= p.lengths[r] ? ' beyond' : ''}" data-pf-step="${r},${c}" aria-pressed="${st.on}" aria-label="${escapeHtml(t.name)} step ${c + 1}"${c >= p.lengths[r] ? ' disabled' : ''}>${st.on && st.ratchet > 1 ? `<span class="rat">${st.ratchet}</span>` : ''}</button>`).join('')}</div>`).join('')}`;
+  }
+
+  // ---------- SHIFT: GENERATE on pads 9-16
+  let pfShift = false;
+  let pfUndo = null; // what the last GENERATE replaced
+  const pfGenOf = {}; // settings per part, from its sequence the first time
+
+  function perfGenSettings(part) {
+    if (!pfGenOf[part]) {
+      const q = seqComplete(JSON.parse(JSON.stringify(rackState.channels[part].program.sequence || {})));
+      pfGenOf[part] = { style: q.gen.style, key: q.gen.key, scale: q.gen.scale, density: q.gen.density, length: q.length };
+    }
+    return pfGenOf[part];
+  }
+
+  function perfSetShift(on) {
+    pfShift = on;
+    if (IS_TAURI) invoke('perf_shift', { on });
+    renderPerfGen();
+  }
+
+  function renderPerfGen() {
+    const pad = pfPad();
+    const bar = document.getElementById('pf-gen-bar');
+    document.getElementById('pf-shift').classList.toggle('on', pfShift);
+    document.getElementById('pf-shift').setAttribute('aria-pressed', String(pfShift));
+    document.getElementById('pf-panel').classList.toggle('shift', pfShift && Boolean(pad));
+    bar.style.display = pfShift ? '' : 'none';
+    if (!pfShift) return;
+    if (!pad) { bar.innerHTML = '<b>GENERATE</b><span>Select a pad with a part first</span>'; return; }
+    const pickList = (key, label, list, cur) => `<label>${label}<select data-pf-gen="${key}">${list.map(([v, t]) => `<option value="${escapeHtml(v)}"${String(v) === String(cur) ? ' selected' : ''}>${escapeHtml(t)}</option>`).join('')}</select></label>`;
+    const same = (l) => l.map((x) => [x, x]);
+    let fields;
+    if (pad.part === PF_DRUMS) {
+      fields = pickList('style', 'STYLE', same(Object.keys(DM_STYLES).sort(byName)), dmCfg.style) + pickList('complex', '', [['0', 'SIMPLE'], ['1', 'COMPLEX']], dmCfg.complex ? '1' : '0');
+    } else {
+      const g = perfGenSettings(pad.part);
+      fields = pickList('style', 'STYLE', Object.keys(SEQ_STYLES).map((k) => [k, SEQ_BASS_STYLES.includes(k) ? `Bass · ${k}` : k]).sort((a, b) => byName(a[1], b[1])), g.style)
+        + pickList('key', 'KEY', same(SEQ_NOTE_NAMES), g.key) + pickList('scale', '', same(Object.keys(SEQ_SCALES)), g.scale)
+        + pickList('density', 'NOTES', [...new Set([20, 35, 50, 65, 80, 100, g.density])].sort((a, b) => a - b).map((n) => [n, `${n}%`]), g.density)
+        + pickList('length', 'STEPS', [...new Set([8, 12, 16, 24, 32, 48, 64, g.length])].sort((a, b) => a - b).map((n) => [n, String(n)]), g.length);
+    }
+    bar.innerHTML = `<b style="color:#ff6f9f;margin-right:4px;">GENERATE · ${perfCode(pad.part)}</b>${fields}<span style="margin-right:auto;">then touch a pad 9–16</span><button type="button" class="hw-btn" data-pf-undo ${pfUndo ? '' : 'disabled'}>UNDO</button>`;
+  }
+
+  /** Is the sequence of this pad the one that plays (or will)? */
+  const perfSlotOn = (pad, k) => (pad.part === PF_DRUMS ? false : pad.slot === k && perfSlotInUse(pad, k)) && pfHas(pfTel.on ^ pfTel.pending, pad.part);
+
+  /** Puts a sequence on a pad; if that pad is in loop, the new one takes over at the next change. */
+  async function perfPutSequence(i, k, seq) {
+    const wasOn = perfSlotOn(pfCfg.pads[i], k);
+    await perfChange((c) => {
+      const p = c.pads[i];
+      p.seqs = Array.from({ length: 8 }, (_, n) => (n === k ? seq : p.seqs?.[n] || null));
+      if (p.slot === k) p.slot = null;
+    });
+    if (wasOn && IS_TAURI) { await invoke('perf_shift', { on: false }); await invoke('perf_press', { action: PA_PAD + 8 + k }); if (pfShift) await invoke('perf_shift', { on: true }); }
+  }
+
+  async function perfGenerate(k) {
+    const i = pfCfg.selected;
+    const pad = pfPad();
+    if (!pad || !rackState) return;
+    if (perfPlayed(pad)) { showToast(`${perfCode(pad.part)} is played from the keyboard: its pads 9–16 are presets`, true); return; }
+    if (pad.part === PF_DRUMS) {
+      pfUndo = { drum: k, pattern: JSON.parse(JSON.stringify(dmCfg.patterns[k])) };
+      dmPutPattern(k, dmStylePattern(dmCfg.style, dmCfg.complex, dmCfg.humanize));
+      pfPattern = k;
+      dmPush(true);
+      renderPerf();
+      showToast(`Pattern ${DM_LETTERS[k]}: ${dmCfg.style} (${dmCfg.complex ? 'complex' : 'simple'})`);
+      return;
+    }
+    const old = pad.seqs?.[k] || null;
+    const g = perfGenSettings(pad.part);
+    const q = seqComplete(JSON.parse(JSON.stringify((old && old.sequence) || rackState.channels[pad.part].program.sequence || {})));
+    Object.assign(q.gen, { style: g.style, key: g.key, scale: g.scale, density: g.density });
+    q.length = g.length;
+    const name = seqGenerateInto(q);
+    if (!name) { showToast('Nothing to generate with these settings', true); return; }
+    seqSessionAdd(name, q);
+    pfUndo = { i, part: pad.part, k, seq: old };
+    await perfPutSequence(i, k, { name, sequence: q });
+    showToast(`Pad ${k + 9}: ${name}`);
+  }
+
+  async function perfUndoGenerate() {
+    const u = pfUndo;
+    pfUndo = null;
+    if (!u) return;
+    if (u.drum !== undefined) { dmCfg.patterns[u.drum] = u.pattern; dmPush(true); renderPerf(); }
+    else if (pfCfg.pads[u.i]?.part === u.part) await perfPutSequence(u.i, u.k, u.seq);
+    showToast('The one before is back');
+  }
+
+  async function perfPadTouched(i, shift = pfShift) {
+    if (shift) {
+      if (i >= 8) { perfGenerate(i - 8); return; }
+      if (!pfCfg.pads[i]) return;
+      if (IS_TAURI) pfCfg = await invoke('perf_select', { pad: i }); else pfCfg.selected = i;
+      renderPerf();
+      return;
+    }
+    if (!pfEdit) {
+      if (i < 8 && !pfCfg.pads[i]) return;
+      perfPress(PA_PAD + i);
+      return;
+    }
+    if (i >= 8) { perfAssignSequence(i - 8); return; }
+    pfCfg.selected = i;
+    if (IS_TAURI) { try { pfCfg = await invoke('perf_select', { pad: i }); } catch (_) { /* stays local */ } }
+    renderPerf();
+    if (!pfCfg.pads[i]) perfAssignPart();
+  }
+
+  // ---------- encoders and faders under the pads (core/src/perf_controls.rs): values are 0..1
+  const DL_CTL = DL_PERF + 22, DL_STAGE = DL_CTL + 34, PF_MASTER = 32, PF_UNITY = 1 / 1.4;
+  const PF_PARAMS = [['Cutoff', 'CUTOFF'], ['Resonance', 'RESONANCE'], ['Morph', 'MORPH'], ['Drive', 'DRIVE'], ['Attack', 'ATTACK'], ['Decay', 'DECAY'], ['Release', 'RELEASE'],
+    ['Sub', 'SUB'], ['Noise', 'NOISE'], ['Detune', 'DETUNE'], ['Fm', 'FM AMOUNT'], ['Reverb', 'REVERB'], ['Delay', 'DELAY'], ['Insert1Mix', 'FX 1 MIX'], ['Insert2Mix', 'FX 2 MIX'],
+    ['Insert1Param', 'FX 1 PARAM'], ['Insert2Param', 'FX 2 PARAM'], ['Compressor', 'COMPRESSOR'], ['Pan', 'PAN'], ['Density', 'DENSITY']];
+  const PF_ENC_COLORS = ['#ff9f1c', '#22d3ee', '#14f1b2'];
+  let pfCtl = null; // { pads: [{ part, ctls: [{ param, value, text } x4], filter, mix, ... } | null], master }
+  let pfCtlRev = 0;
+  let pfStripsFor = '';
+  const pfDrags = new Map(); // pointer id -> { ctl, y, value }
+  const pfSend = new Map(); // control -> value still to send
+  let pfSending = false;
+
+  const pfCtlOf = (n) => (n === PF_MASTER ? pfCtl?.master : pfCtl?.pads[Math.floor(n / 4)]?.ctls[n % 4]);
+  const pfParamName = (p) => (PF_PARAMS.find(([k]) => k === p) || ['', '—'])[1];
+
+  function perfCtlTake(c) {
+    // what a finger is moving, or is still to be sent, stays as it is on the screen
+    const held = new Map([...pfSend.keys(), ...[...pfDrags.values()].map((d) => d.ctl)].map((n) => [n, pfCtlOf(n)?.value]));
+    pfCtl = c;
+    held.forEach((v, n) => { const x = pfCtlOf(n); if (x && v !== undefined) x.value = v; });
+    c.pads.forEach((p) => {
+      if (!p) return;
+      const ch = rackState.channels[p.part];
+      ch.mix = p.mix;
+      Object.assign(ch.program, { filter: p.filter, fx: p.fx, synth: p.synth, env1: p.env1 });
+    });
+    rackState.bus_config.master_gain = c.master.value / PF_UNITY;
+    drawPerfCtl();
+  }
+
+  async function perfCtlLoad() {
+    if (!IS_TAURI) { drawPerfCtl(); return; }
+    try { perfCtlTake(await invoke('perf_controls')); } catch (_) { /* next time */ }
+  }
+
+  /** Sends the latest values, one call at a time: a fast finger never queues old ones. */
+  async function perfCtlFlush() {
+    if (pfSending) return;
+    pfSending = true;
+    while (pfSend.size) {
+      const [ctl, value] = pfSend.entries().next().value;
+      pfSend.delete(ctl);
+      if (!IS_TAURI) continue;
+      try { perfCtlTake(await invoke('perf_control', { ctl, value })); } catch (err) { showToast(String(err), true); }
+    }
+    pfSending = false;
+  }
+
+  function perfCtlSet(n, v) {
+    const c = pfCtlOf(n);
+    if (!c) return;
+    c.value = Math.max(0, Math.min(1, v));
+    if (n !== PF_MASTER && c.param && c.param !== 'Pan' && c.param !== 'Density') setChannelDirty(pfCtl.pads[Math.floor(n / 4)].part, true);
+    pfSend.set(n, c.value);
+    drawPerfCtl();
+    perfCtlFlush();
+  }
+
+  function drawPerfCtl() {
+    const box = document.getElementById('pf-strips');
+    const pads = pfCtl?.pads || [];
+    const key = JSON.stringify(pads.map((p) => p && p.ctls.map((c) => c.param)));
+    if (key !== pfStripsFor || !box.children.length) {
+      pfStripsFor = key;
+      box.innerHTML = Array.from({ length: 8 }, (_, i) => {
+        const p = pads[i];
+        if (!p) return '<div class="pf-strip"></div>';
+        const slider = (k, cls, name, inner) => `<div class="${cls}" data-pf-ctl="${i * 4 + k}" role="slider" tabindex="0" aria-label="Pad ${i + 1} ${name}" aria-valuemin="0" aria-valuemax="100">${inner}</div>`;
+        return `<div class="pf-strip">${[0, 1, 2].map((k) => slider(k, 'pf-enc', pfParamName(p.ctls[k].param), `<span>${pfParamName(p.ctls[k].param)}</span>
+            <svg viewBox="0 0 40 38" aria-hidden="true"><path d="${describeSvgArc(20, 20, 16.5, -135, 135)}" fill="none" stroke="#1d2632" stroke-width="3.4"/><path class="arc" fill="none" stroke="${PF_ENC_COLORS[k]}" stroke-width="3.4" stroke-linecap="round"/><circle cx="20" cy="20" r="11.5" fill="#1a1f27" stroke="#090b0e" stroke-width="1.5"/><line class="tip" x1="20" y1="10.5" x2="20" y2="15.5" stroke="${PF_ENC_COLORS[k]}" stroke-width="2.2" stroke-linecap="round"/></svg><b></b>`)).join('')}
+          ${slider(3, 'pf-fader', 'volume', '<div class="pf-track"><div class="pf-unity"></div><span class="pf-peak"></span><i></i></div><b></b>')}</div>`;
+      }).join('');
+    }
+    document.querySelectorAll('#pf-live [data-pf-ctl]').forEach((el) => {
+      const n = Number(el.dataset.pfCtl);
+      const c = pfCtlOf(n);
+      if (!c) return;
+      el.setAttribute('aria-valuenow', String(Math.round(c.value * 100)));
+      el.setAttribute('aria-valuetext', c.text);
+      el.querySelector('b').textContent = n === PF_MASTER || n % 4 === 3 ? `${Math.round((c.value / PF_UNITY) * 100)}%` : c.text;
+      const arc = el.querySelector('.arc');
+      if (arc) {
+        const mid = c.param === 'Pan' || c.param === 'Morph';
+        const a = -135 + c.value * 270;
+        arc.setAttribute('d', describeSvgArc(20, 20, 16.5, mid ? 0 : -135, a));
+        el.querySelector('.tip').setAttribute('transform', `rotate(${a.toFixed(1)} 20 20)`);
+      } else {
+        const at = (v) => `calc(10px + (100% - 20px) * ${v.toFixed(4)})`;
+        el.querySelector('i').style.bottom = at(c.value);
+        el.querySelector('.pf-unity').style.bottom = at(PF_UNITY);
+      }
+    });
+    const sel = pads[pfCfg.selected];
+    if (sel) drawZPlaneCanvas('pf-filter', false, sel.part);
+    else { const cv = document.getElementById('pf-filter'); cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); }
+    document.querySelectorAll('#pf-strips .pf-strip').forEach((s, i) => s.classList.toggle('cur', Boolean(pads[i]) && i === pfCfg.selected));
+  }
+
+  /** Meters, at every telemetry frame. */
+  function perfMeters(f) {
+    if (activePage !== 'perform' || pfEdit) return;
+    const pct = (v) => `${Math.min(100, Math.round((v || 0) * 100))}%`;
+    document.getElementById('pf-ml').style.height = pct(f.bus_peaks_l[0]);
+    document.getElementById('pf-mr').style.height = pct(f.bus_peaks_r[0]);
+    document.querySelectorAll('#pf-strips .pf-strip').forEach((s, i) => {
+      const p = pfCtl?.pads[i];
+      if (p && s.children.length) s.querySelector('.pf-peak').style.height = pct(f.channel_peaks[p.part] * 0.96);
+    });
+  }
+
+  function bindPerfCtl() {
+    const live = document.getElementById('pf-live');
+    live.addEventListener('pointerdown', (e) => {
+      const el = e.target.closest('[data-pf-ctl]');
+      const c = el && pfCtlOf(Number(el.dataset.pfCtl));
+      if (e.button || !c) return;
+      const ctl = Number(el.dataset.pfCtl);
+      const fader = el.classList.contains('pf-fader');
+      pfDrags.set(e.pointerId, { ctl, y: e.clientY, value: c.value, range: fader ? Math.max(60, el.querySelector('.pf-track').clientHeight - 20) : 170 });
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    live.addEventListener('pointermove', (e) => {
+      const d = pfDrags.get(e.pointerId);
+      if (!d) return;
+      d.value = Math.max(0, Math.min(1, d.value + (d.y - e.clientY) / (d.range * (e.shiftKey ? 5 : 1))));
+      d.y = e.clientY;
+      perfCtlSet(d.ctl, d.value);
+    });
+    ['pointerup', 'pointercancel'].forEach((ev) => live.addEventListener(ev, (e) => pfDrags.delete(e.pointerId)));
+    live.addEventListener('wheel', (e) => {
+      const el = e.target.closest('[data-pf-ctl]');
+      const c = el && pfCtlOf(Number(el.dataset.pfCtl));
+      if (!c) return;
+      e.preventDefault();
+      perfCtlSet(Number(el.dataset.pfCtl), c.value + (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 0.005 : 0.02));
+    }, { passive: false });
+    live.addEventListener('dblclick', (e) => {
+      const el = e.target.closest('.pf-fader'); // faders: back to 100 %
+      if (el) perfCtlSet(Number(el.dataset.pfCtl), PF_UNITY);
+    });
+    live.addEventListener('keydown', (e) => {
+      const el = e.target.closest('[data-pf-ctl]');
+      const step = { ArrowUp: 0.02, ArrowRight: 0.02, ArrowDown: -0.02, ArrowLeft: -0.02, PageUp: 0.1, PageDown: -0.1 }[e.key];
+      const c = el && pfCtlOf(Number(el.dataset.pfCtl));
+      if (!c || !step) return;
+      e.preventDefault();
+      perfCtlSet(Number(el.dataset.pfCtl), c.value + step);
+    });
+  }
+
+  // ---------- saved performances
+  let pfAsk = null; // the button waiting for its second click
+  function perfAskTwice(btn, text) {
+    if (pfAsk === btn) { pfAsk = null; return true; }
+    if (pfAsk?.isConnected) pfAsk.textContent = pfAsk.dataset.label;
+    pfAsk = btn;
+    btn.dataset.label = btn.textContent;
+    btn.textContent = text;
+    return false;
+  }
+
+  let pfFiles = []; // the saved ones: { name, category, bpm, key, scale, description }
+  async function perfOpenFiles() {
+    pfAsk = null;
+    pfFiles = [];
+    if (IS_TAURI) { try { pfFiles = await invoke('performances_list'); } catch (e) { showToast(String(e), true); } }
+    const el = (id) => document.getElementById(id);
+    const info = pfCfg.info || {};
+    const options = (list, cur, none) => `<option value="">${none}</option>${[...new Set([...list, ...(cur ? [cur] : [])])].map((x) => `<option${x === cur ? ' selected' : ''}>${escapeHtml(x)}</option>`).join('')}`;
+    el('pf-file-name').value = pfCfg.name || '';
+    el('pf-file-category').value = info.category || '';
+    el('pf-file-key').innerHTML = options(SEQ_NOTE_NAMES, info.key, '—');
+    el('pf-file-scale').innerHTML = options(Object.keys(SEQ_SCALES), info.scale, '—');
+    el('pf-file-description').value = info.description || '';
+    el('pf-file-bpm').textContent = `${Math.round(rackState?.bpm || 120)}`;
+    el('pf-file-save').textContent = 'SAVE';
+    const bank = (rackState?.banks || []).find((b) => b.id === rackState.active_bank_id)?.name || 'current bank';
+    el('pf-file-sounds').title = `Adds the sounds of the parts on the pads, and the presets of the played part, to the bank "${bank}". A name that is there already is left as it is`;
+    const cats = [...new Set(pfFiles.map((f) => f.category).filter(Boolean))].sort(byName);
+    el('pf-file-categories').innerHTML = cats.map((c) => `<option value="${escapeHtml(c)}"></option>`).join('');
+    const only = el('pf-file-only').value;
+    el('pf-file-only').innerHTML = `<option value="">All the categories</option>${cats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)} (${pfFiles.filter((f) => f.category === c).length})</option>`).join('')}`;
+    el('pf-file-only').value = cats.includes(only) ? only : '';
+    perfRenderFiles();
+    el('modal-pf-files').classList.add('open');
+  }
+
+  function perfRenderFiles() {
+    const find = document.getElementById('pf-file-find').value.trim().toLowerCase();
+    const only = document.getElementById('pf-file-only').value;
+    const rows = pfFiles.filter((f) => (!only || f.category === only) && (!find || [f.name, f.category, f.description, f.key, f.scale].join(' ').toLowerCase().includes(find)));
+    document.getElementById('pf-file-list').innerHTML = rows.map((f) => {
+      const n = escapeHtml(f.name);
+      return `<div class="pf-file-row${f.name === pfCfg.name ? ' now' : ''}"><div><b>${n}</b>${f.description ? `<small>${escapeHtml(f.description)}</small>` : ''}</div><span>${escapeHtml(f.category || '')}</span><span>${f.bpm ? Math.round(f.bpm) : ''}</span><span>${escapeHtml([f.key, f.scale].filter(Boolean).join(' '))}</span>
+        <span><button class="hw-btn phosphor" data-pf-load="${n}">LOAD</button><button class="hw-btn danger" data-pf-rm="${n}">DELETE</button></span></div>`;
+    }).join('') || `<div class="pf-file-row"><div>${pfFiles.length ? 'Nothing found' : 'No performances saved yet'}</div></div>`;
+  }
+
+  async function perfSoundsToBank() {
+    if (!IS_TAURI) { showToast('Presets are saved in the desktop build'); return; }
+    try {
+      const r = await invoke('performance_sounds_to_bank');
+      const there = r.there.length ? ` · already there: ${r.there.join(', ')}` : '';
+      showToast(r.added.length ? `In the bank: ${r.added.join(', ')}${there}` : `Nothing to add${there}`);
+      if (r.added.length) await perfReadParts();
+    } catch (e) { showToast(String(e), true); }
+  }
+
+  async function perfSaveFile() {
+    if (!IS_TAURI) { showToast('Performances are saved in the desktop build'); return; }
+    const btn = document.getElementById('pf-file-save');
+    const name = document.getElementById('pf-file-name').value.trim();
+    if (!name) { showToast('Name the performance first', true); return; }
+    const taken = pfFiles.some((f) => f.name.toLowerCase() === name.toLowerCase());
+    const of = (k) => document.getElementById(`pf-file-${k}`).value.trim();
+    const info = { category: of('category'), key: of('key'), scale: of('scale'), description: of('description') };
+    if (taken && !perfAskTwice(btn, 'OVERWRITE?')) return;
+    try {
+      const saved = await invoke('performance_save', { name, info });
+      showToast(`Performance saved: ${saved}`);
+      await perfLoad();
+      perfOpenFiles();
+    } catch (e) { showToast(String(e), true); }
+  }
+
+  async function perfLoadFile(name) {
+    showToast(`Loading ${name}…`);
+    try {
+      rackState = await invoke('performance_load', { name });
+      document.getElementById('modal-pf-files').classList.remove('open');
+      document.getElementById('inp-bpm').value = String(Math.round(rackState.bpm));
+      await dmLoad();
+      await splitLoad();
+      pfCfg = await invoke('perf_get');
+      dirtyChannels.clear();
+      try { localStorage.setItem(DIRTY_STORAGE_KEY, '[]'); } catch (_) {}
+      syncAllViewsFromChannel();
+      renderPerf();
+      showToast(`Performance loaded: ${name}`);
+    } catch (e) { showToast(String(e), true); }
+  }
+
+  // ---------- MIDI Learn: right-click (or long touch) on pads and buttons
+  function perfCloseMenu() { document.getElementById('pf-menu')?.remove(); }
+  function perfMenu(x, y, action, name, enc, stage = null) {
+    perfCloseMenu();
+    const l = dmLearnOf(DL_PERF + action);
+    const armed = dmLearnArmed === DL_PERF + action;
+    const src = l ? `${l.kind === 0 ? `Note ${midiNoteName(l.number)}` : `CC ${l.number}`} · ${l.channel >= DL_ANY_CH ? 'any channel' : `channel ${l.channel + 1}`} · ${midiPortName(l.port) || 'any input'}` : 'No MIDI control';
+    const menu = document.createElement('div');
+    menu.id = 'pf-menu';
+    menu.className = 'pf-menu';
+    menu.setAttribute('role', 'menu');
+    menu.innerHTML = `<div>${escapeHtml(name)}<br>${escapeHtml(src)}</div><button type="button" role="menuitem" data-m="learn">${armed ? 'Stop learning' : 'MIDI Learn'}</button><button type="button" role="menuitem" data-m="clear" ${l ? '' : 'disabled'}>Remove MIDI</button>${stage !== null ? '<button type="button" role="menuitem" data-m="empty">Empty the stage</button>' : ''}${enc
+      ? `<div>Moves</div><select aria-label="What the encoder moves">${PF_PARAMS.filter(([k]) => k !== 'Density' || pfCfg.pads[enc.pad].part === PF_DRUMS || perfIsSeq(pfCfg.pads[enc.pad].part)).map(([k, t]) => `<option value="${k}"${k === enc.param ? ' selected' : ''}>${t}</option>`).join('')}</select>` : ''}`;
+    document.body.appendChild(menu);
+    menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - menu.offsetWidth - 6))}px`;
+    menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - menu.offsetHeight - 6))}px`;
+    menu.addEventListener('click', async (e) => {
+      const what = e.target.closest('[data-m]')?.dataset.m;
+      if (!what) return;
+      perfCloseMenu();
+      if (what === 'empty') { perfChange((c) => { c.stages[stage] = null; }); return; }
+      if (!IS_TAURI) return;
+      if (what === 'clear') {
+        dmLearn = await invoke('drum_learn_clear', { action: DL_PERF + action });
+        showToast(`${name}: MIDI control removed`);
+      } else {
+        dmLearnArmed = armed ? null : DL_PERF + action;
+        invoke('drum_learn_arm', { action: dmLearnArmed });
+        if (!armed) showToast(DL_PERF + action >= DL_CTL && DL_PERF + action < DL_CTL + 33 ? `${name}: move a controller` : `${name}: play a note or move a controller`);
+      }
+      updatePerf();
+    });
+    menu.querySelector('select')?.addEventListener('change', (e) => {
+      const param = e.target.value;
+      perfCloseMenu();
+      perfChange((c) => {
+        const p = c.pads[enc.pad];
+        p.params = [...(p.params || ['Cutoff', 'Resonance', 'Density'])];
+        p.params[enc.k] = param;
+      });
+    });
+    menu.querySelector('button').focus();
+  }
+
+  function bindPerf() {
+    const view = document.getElementById('view-perform');
+    const grid = document.getElementById('pf-pads');
+    // pointerdown, not click: no delay, and several fingers at once
+    grid.addEventListener('pointerdown', (e) => {
+      if (e.button || pfEdit) return;
+      const pad = e.target.closest('[data-pf-i]');
+      if (pad) perfPadTouched(Number(pad.dataset.pfI), pfShift || e.shiftKey);
+    });
+    grid.addEventListener('click', (e) => {
+      const pad = e.target.closest('[data-pf-i]');
+      if (pad && (pfEdit || e.detail === 0)) perfPadTouched(Number(pad.dataset.pfI), pfShift || e.shiftKey); // e.detail 0: from the keyboard
+    });
+    // SHIFT: held with a finger while another touches the pads, or a tap that leaves it on
+    const shift = document.getElementById('pf-shift');
+    let shiftDown = null;
+    shift.addEventListener('pointerdown', (e) => {
+      if (e.button) return;
+      shiftDown = { was: pfShift, at: performance.now() };
+      perfSetShift(true);
+    });
+    const shiftUp = () => {
+      if (shiftDown && (shiftDown.was || performance.now() - shiftDown.at > 400)) perfSetShift(false);
+      shiftDown = null;
+    };
+    shift.addEventListener('pointerup', shiftUp);
+    shift.addEventListener('pointercancel', shiftUp);
+    shift.addEventListener('click', (e) => { if (e.detail === 0) perfSetShift(!pfShift); });
+    document.getElementById('pf-gen-bar').addEventListener('change', (e) => {
+      const key = e.target.dataset.pfGen;
+      const pad = pfPad();
+      if (!key || !pad) return;
+      const v = e.target.value;
+      if (pad.part === PF_DRUMS) {
+        if (key === 'style') dmCfg.style = v; else dmCfg.complex = v === '1';
+        dmPush();
+      } else perfGenSettings(pad.part)[key] = key === 'density' || key === 'length' ? Number(v) : v;
+    });
+    document.getElementById('pf-gen-bar').addEventListener('click', (e) => { if (e.target.closest('[data-pf-undo]')) perfUndoGenerate(); });
+    document.getElementById('pf-pattern').addEventListener('click', (e) => {
+      if (e.target.closest('[data-pf-drums]')) { dmCfg.active = pfPattern ?? dmCfg.active; switchPage('drums'); return; }
+      const b = e.target.closest('[data-pf-step]');
+      if (!b) return;
+      const [r, c] = b.dataset.pfStep.split(',').map(Number);
+      const row = dmCfg.patterns[pfPattern ?? dmCfg.active].steps[r];
+      row[c] = row[c].on ? dmStep() : dmStep(true, 100);
+      dmPush();
+      renderPerfPattern();
+    });
+    view.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pf-act]');
+      if (b) perfPress(Number(b.dataset.pfAct));
+      const stage = e.target.closest('[data-pf-stage]');
+      if (stage) perfTouchStage(Number(stage.dataset.pfStage));
+      const bar = e.target.closest('[data-pf-bar]');
+      if (bar?.dataset.pfBar === 'change') perfAssignPart();
+      if (bar?.dataset.pfBar === 'free') perfChange((c) => { c.pads[c.selected] = null; });
+    });
+    view.addEventListener('contextmenu', (e) => {
+      const el = e.target.closest('[data-pf-i], [data-pf-act], [data-pf-learn], [data-pf-ctl], [data-pf-shift], [data-pf-stage]');
+      if (!el) return;
+      e.preventDefault();
+      if (el.dataset.pfStage !== undefined) {
+        const n = Number(el.dataset.pfStage);
+        perfMenu(e.clientX, e.clientY, DL_STAGE - DL_PERF + n, n === PF_STORE ? 'STORE' : `STAGE ${n + 1}`, null, pfCfg.stages?.[n] ? n : null);
+        return;
+      }
+      if (el.dataset.pfShift !== undefined) { perfMenu(e.clientX, e.clientY, DL_CTL - DL_PERF + 33, 'SHIFT (while held)'); return; }
+      if (el.dataset.pfCtl !== undefined) {
+        const n = Number(el.dataset.pfCtl);
+        const pad = Math.floor(n / 4);
+        pfDrags.clear();
+        const enc = n !== PF_MASTER && n % 4 < 3 ? { pad, k: n % 4, param: pfCtlOf(n)?.param } : null;
+        perfMenu(e.clientX, e.clientY, DL_CTL - DL_PERF + n, n === PF_MASTER ? 'MASTER VOLUME' : enc ? `PAD ${pad + 1} · ${pfParamName(enc.param)}` : `PAD ${pad + 1} · VOLUME`, enc);
+        return;
+      }
+      const i = el.dataset.pfI === undefined ? null : Number(el.dataset.pfI);
+      // a long touch had already pressed the pad: pressed again, nothing changes
+      if (i !== null && i < 8 && !pfEdit && e.pointerType === 'touch' && pfCfg.pads[i]) perfPress(PA_PAD + i);
+      const action = i === null ? Number(el.dataset.pfAct ?? el.dataset.pfLearn) : PA_PAD + i;
+      perfMenu(e.clientX, e.clientY, action, i === null ? ['PLAY', 'PERFORMANCE', 'PREV', 'NEXT', 'CHANGE', 'EDIT'][action] : `PAD ${i + 1}`);
+    });
+    document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('#pf-menu')) perfCloseMenu(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') perfCloseMenu(); });
+    const modal = document.getElementById('modal-pf-add');
+    document.getElementById('pf-pick').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pf-pick]');
+      if (!b) return;
+      modal.classList.remove('open');
+      pfPickDone(Number(b.dataset.pfPick));
+    });
+    const seqList = document.getElementById('pf-seq-list');
+    seqList.addEventListener('click', (e) => {
+      const row = e.target.closest('[data-pf-seq]');
+      if (!row) return;
+      const i = Number(row.dataset.pfSeq);
+      if (e.target.closest('[data-pf-hear]')) { perfSelectSeq(i); perfHear(i); return; }
+      if (e.detail >= 2 && i === pfSeqSel) { perfUseSequence(); return; }
+      perfSelectSeq(i);
+      if (pfHeard !== null && pfHeard !== i && pfSeqRows[i].sequence) perfHear(i); // listening: goes on with this one
+      else perfShowHeard();
+    });
+    document.getElementById('pf-seq-find').addEventListener('input', perfRenderSeqList);
+    document.getElementById('pf-seq-from').addEventListener('change', perfRenderSeqList);
+    document.getElementById('pf-seq-use').addEventListener('click', perfUseSequence);
+    document.getElementById('pf-seq-cancel').addEventListener('click', perfCloseSeqList);
+    document.getElementById('pf-seq-play').addEventListener('click', () => perfHear(pfSeqSel));
+    document.getElementById('pf-add-done').addEventListener('click', () => modal.classList.remove('open'));
+    document.getElementById('pf-quant').addEventListener('change', (e) => { const quant = e.target.value; perfChange((c) => { c.quant = quant; }); });
+    bindPerfCtl();
+    document.getElementById('pf-files').addEventListener('click', perfOpenFiles);
+    document.getElementById('pf-files-close').addEventListener('click', () => document.getElementById('modal-pf-files').classList.remove('open'));
+    document.getElementById('pf-file-save').addEventListener('click', perfSaveFile);
+    document.getElementById('pf-file-sounds').addEventListener('click', perfSoundsToBank);
+    document.getElementById('pf-file-find').addEventListener('input', perfRenderFiles);
+    document.getElementById('pf-file-only').addEventListener('change', perfRenderFiles);
+    document.getElementById('pf-file-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') perfSaveFile(); });
+    document.getElementById('pf-file-name').addEventListener('input', () => { pfAsk = null; document.getElementById('pf-file-save').textContent = 'SAVE'; });
+    document.getElementById('pf-file-list').addEventListener('click', async (e) => {
+      const b = e.target.closest('button');
+      if (b?.dataset.pfLoad !== undefined && perfAskTwice(b, 'REPLACE ALL?')) perfLoadFile(b.dataset.pfLoad);
+      if (b?.dataset.pfRm !== undefined && perfAskTwice(b, 'SURE?')) {
+        try { await invoke('performance_delete', { name: b.dataset.pfRm }); } catch (err) { showToast(String(err), true); }
+        perfOpenFiles();
+      }
+    });
+    perfLoad();
   }
 
   function dmTransportPlay() {
@@ -7858,6 +9210,11 @@ select:focus, input:focus { border-color: var(--amber); }
 
     // Preset AMP & LIMITER
     const fmtDb = (d) => `${d > 0 ? '+' : ''}${d.toFixed(1)} dB`;
+    const compSpec = INSERT_FX_SPECS.Compressor;
+    [['', fx.comp_amount, (v) => (v > 0 ? compSpec.p1[1](v) : 'OFF')], ['-atk', fx.comp_attack, compSpec.p2[1]], ['-rel', fx.comp_release, compSpec.p3[1]]].forEach(([k, v, text]) => {
+      document.getElementById(`rng-fx-comp${k}`).value = String(v);
+      document.getElementById(`val-fx-comp${k}`).textContent = text(v);
+    });
     document.getElementById('rng-fx-amp').value = String(fx.amp_gain_db);
     document.getElementById('val-fx-amp').textContent = fmtDb(fx.amp_gain_db);
     document.getElementById('rng-fx-ceiling').value = String(fx.limiter_ceiling_db);
@@ -7866,7 +9223,7 @@ select:focus, input:focus { border-color: var(--amber); }
     limBtn.textContent = fx.limiter ? 'LIMITER ON' : 'LIMITER OFF';
     limBtn.classList.toggle('active', fx.limiter);
     document.getElementById('rng-fx-ceiling').disabled = !fx.limiter;
-    document.getElementById('fx-chain-amp').textContent = `AMP ${fmtDb(fx.amp_gain_db)}${fx.limiter ? ` · LIM ${fx.limiter_ceiling_db}` : ''}`;
+    document.getElementById('fx-chain-amp').textContent = `${fx.comp_amount > 0 ? `COMP ${Math.round(fx.comp_amount * 100)}% · ` : ''}AMP ${fmtDb(fx.amp_gain_db)}${fx.limiter ? ` · LIM ${fx.limiter_ceiling_db}` : ''}`;
 
     // Master FX 1 & 2 Base Sends
     document.getElementById('rng-fx-send1').value = String(fx.master_fx1_send);
@@ -7914,6 +9271,7 @@ select:focus, input:focus { border-color: var(--amber); }
     // Per-Preset Insert FX Slots (Slot 1 & Slot 2)
     [fx.slot1, fx.slot2].forEach((slot, idx) => {
       const spec = INSERT_FX_SPECS[slot.fx_type] || INSERT_FX_SPECS.Off;
+      document.getElementById(`row-ifx-gr-${idx}`).style.display = slot.fx_type === 'Compressor' ? '' : 'none';
       const isLive = slot.enabled && slot.fx_type !== 'Off';
       const card = document.getElementById(`ifx-card-${idx}`);
       card.classList.toggle('bypassed', !isLive);
@@ -7991,7 +9349,7 @@ select:focus, input:focus { border-color: var(--amber); }
     }
   }
 
-  function drawZPlaneCanvas(canvasId, updateHud) {
+  function drawZPlaneCanvas(canvasId, updateHud, chIdx = selectedCh) {
     const c = document.getElementById(canvasId);
     if (!c || !rackState) return;
     if (canvasId === 'main-filter-canvas') {
@@ -8003,7 +9361,7 @@ select:focus, input:focus { border-color: var(--amber); }
     }
     const ctx = c.getContext('2d');
     const w = c.width, h = c.height;
-    const ch = rackState.channels[selectedCh];
+    const ch = rackState.channels[chIdx];
     const f = ch.program.filter;
 
     // Preview live macro modulation impact on the graph!
@@ -8187,21 +9545,48 @@ select:focus, input:focus { border-color: var(--amber); }
     }
   }
 
+  // Waveform of the selected zone, one column per pixel: read from the sample itself. The 128 peaks
+  // saved with the zone are shown until it arrives (and in the browser preview).
+  let zoneWave = { key: '', min: null, max: null };
+  async function loadZoneWave(z, bins) {
+    const ch = selectedCh;
+    const zi = selectedZoneIdx;
+    const key = [ch, zi, z.sample_path, z.sample_frames, bins].join('|');
+    if (!IS_TAURI || zoneWave.key === key) return;
+    zoneWave = { key, min: null, max: null };
+    try {
+      const w = await invoke('zone_waveform', { channel: ch, zoneIndex: zi, bins });
+      if (zoneWave.key !== key || !w) return; // another zone was selected meanwhile
+      zoneWave = { key, min: w.min, max: w.max };
+      drawZoneWaveCanvas(z);
+    } catch (_) { /* the peaks stay */ }
+  }
+
   function drawZoneWaveCanvas(z) {
     const c = document.getElementById('zone-wave-canvas');
-    if (!c) return;
+    if (!c || !c.clientWidth) return;
+    const w = c.clientWidth, h = c.clientHeight;
+    const dpr = window.devicePixelRatio || 1;
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
     const ctx = c.getContext('2d');
-    const w = c.width, h = c.height;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
     ctx.strokeStyle = '#1b2430';
     ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
-    if (!z || !z.preview_peaks || !z.preview_peaks.length) return;
-    const bw = w / z.preview_peaks.length;
+    if (!z) return;
+    loadZoneWave(z, c.width);
     ctx.fillStyle = '#14f1b2';
-    z.preview_peaks.forEach((pk, i) => {
-      const bh = Math.max(2, pk * (h - 14));
-      ctx.fillRect(i * bw, (h - bh) * 0.5, Math.max(1, bw - 1), bh);
-    });
+    const half = h / 2 - 5;
+    if (zoneWave.max) {
+      const bw = w / zoneWave.max.length;
+      zoneWave.max.forEach((hi, i) => {
+        const y = h / 2 - hi * half;
+        ctx.fillRect(i * bw, y, bw, Math.max(1 / dpr, (hi - zoneWave.min[i]) * half));
+      });
+    } else if (z.preview_peaks && z.preview_peaks.length) {
+      const bw = w / z.preview_peaks.length;
+      z.preview_peaks.forEach((pk, i) => ctx.fillRect(i * bw, h / 2 - pk * half, bw, Math.max(1, pk * half * 2)));
+    }
     const frames = Math.max(1, z.sample_frames);
     ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 2;
     const sx = (z.sample_start / frames) * w;
@@ -8548,7 +9933,37 @@ select:focus, input:focus { border-color: var(--amber); }
     });
   }
 
+  // Preset being renamed in the list: { idx, name } or null
+  let presetRename = null;
+
+  async function doRenamePreset() {
+    const { idx, name } = presetRename;
+    const bankId = rackState.active_bank_id;
+    const old = rackState.presets[idx]?.name;
+    const wanted = name.trim();
+    if (!wanted) { showToast('Type a name for the preset', true); return; }
+    if (wanted === old) { presetRename = null; renderBankManagerModal(); return; }
+    // the parts this preset was loaded on take the new name too
+    const channels = rackState.channels.map((c, i) => i).filter((i) => activePresetIdx[i] === idx && rackState.channels[i].program.name === old);
+    if (IS_TAURI) {
+      try {
+        rackState = await invoke('bank_rename_preset', { bankId, presetIndex: idx, name: wanted, channels });
+      } catch (err) { showToast(String(err), true); return; } // still open: the name can be corrected
+    } else {
+      const presets = previewBanks[bankId].presets;
+      if (presets.some((p, i) => i !== idx && p.name.toLowerCase() === wanted.toLowerCase())) { showToast(`"${wanted}" is already in this bank`, true); return; }
+      presets[idx].name = wanted;
+      channels.forEach((i) => { rackState.channels[i].program.name = wanted; });
+      syncPreviewBanksToRackState(bankId);
+    }
+    presetRename = null;
+    renderBankManagerModal();
+    syncMainPanel();
+    showToast(`Renamed "${old}" to "${wanted}"`);
+  }
+
   function resetBankFilterAndSelection() {
+    presetRename = null;
     bankFilterQuery = '';
     bankFilterCat = '__all__';
     bankFilterSrc = '__all__';
@@ -8717,23 +10132,51 @@ select:focus, input:focus { border-color: var(--amber); }
         <div class="modal-row-actions"></div>
       </div>` + filtered.map((pr) => {
       const checked = bankSelectedIndices.has(pr.index);
+      const renaming = presetRename !== null && presetRename.idx === pr.index;
       return `
       <div class="modal-row${checked ? ' selected' : ''}" data-row-pidx="${pr.index}">
         <label class="modal-row-left" style="cursor:pointer;">
           <input type="checkbox" class="bank-pr-chk" data-chk-pidx="${pr.index}" ${checked ? 'checked' : ''} />
           <button type="button" class="fav-btn${pr.favorite ? ' on' : ''}" data-fav-pidx="${pr.index}" title="${pr.favorite ? 'Remove from favorites' : 'Add to favorites'}">${pr.favorite ? '&#9733;' : '&#9734;'}</button>
           <span style="color:var(--amber);">${String(pr.index).padStart(3, '0')}</span>
-          <span style="color:var(--text-0);" title="${escapeHtml(pr.name)}">${escapeHtml(pr.name)}</span>
+          ${renaming
+            ? `<input type="text" class="preset-rename" value="${escapeHtml(presetRename.name)}" aria-label="New name of the preset" autocomplete="off" />`
+            : `<span style="color:var(--text-0);" title="${escapeHtml(pr.name)}">${escapeHtml(pr.name)}</span>`}
           <span class="preset-cat" title="${escapeHtml(pr.category || 'User')}">${escapeHtml(pr.category || 'User')}</span>
           <span class="src-tag src-${presetSourceOf(pr)}">${(PRESET_SOURCES.find(([k]) => k === presetSourceOf(pr)) || ['', ''])[1].toUpperCase()}</span>
           <span class="preset-zones">${pr.zone_count > 0 ? pr.zone_count : ''}</span>
         </label>
         <div class="modal-row-actions">
-          <button class="hw-btn phosphor" data-pidx="${pr.index}" style="padding:3px 9px;">LOAD</button>
-          <button class="hw-btn danger" data-del-pidx="${pr.index}" title="Remove preset from bank" style="padding:3px 7px;">&times;</button>
+          ${renaming
+            ? `<button class="hw-btn phosphor" data-rename-ok style="padding:3px 9px;">OK</button>
+          <button class="hw-btn" data-rename-cancel style="padding:3px 7px;">CANCEL</button>`
+            : `<button class="hw-btn phosphor" data-pidx="${pr.index}" style="padding:3px 9px;">LOAD</button>
+          <button class="hw-btn" data-ren-pidx="${pr.index}" title="Rename" aria-label="Rename" style="padding:3px 7px;">&#9998;</button>
+          <button class="hw-btn danger" data-del-pidx="${pr.index}" title="Remove preset from bank" style="padding:3px 7px;">&times;</button>`}
         </div>
       </div>`;
     }).join('');
+
+    list.querySelectorAll('[data-ren-pidx]').forEach((btn) => btn.addEventListener('click', () => {
+      const idx = parseInt(btn.dataset.renPidx, 10);
+      const top = list.scrollTop;
+      presetRename = { idx, name: rackState.presets[idx].name };
+      renderBankManagerModal();
+      list.scrollTop = top;
+      const inp = list.querySelector('.preset-rename');
+      if (inp) { inp.focus({ preventScroll: true }); inp.select(); }
+    }));
+    const renameInp = list.querySelector('.preset-rename');
+    if (renameInp) {
+      const cancel = () => { presetRename = null; renderBankManagerModal(); };
+      renameInp.addEventListener('input', () => { presetRename.name = renameInp.value; });
+      renameInp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') doRenamePreset();
+        if (e.key === 'Escape') cancel();
+      });
+      list.querySelector('[data-rename-ok]').addEventListener('click', doRenamePreset);
+      list.querySelector('[data-rename-cancel]').addEventListener('click', cancel);
+    }
 
     list.querySelectorAll('.bank-pr-chk').forEach((chk) => {
       chk.addEventListener('click', (e) => {
@@ -8806,6 +10249,7 @@ select:focus, input:focus { border-color: var(--amber); }
     list.querySelectorAll('button[data-del-pidx]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const pidx = parseInt(btn.dataset.delPidx, 10);
+        presetRename = null;
         const bankId = rackState.active_bank_id;
         bankSelectedIndices.clear();
         if (IS_TAURI) {
@@ -8842,6 +10286,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
   function prepareLoaderView(chIdx) {
     setBankTab('presets');
+    presetRename = null;
     loaderTargetCh = chIdx;
     document.getElementById('bank-new-bar').classList.remove('open');
     document.getElementById('bank-del-confirm-bar').classList.remove('open');
@@ -9174,15 +10619,35 @@ select:focus, input:focus { border-color: var(--amber); }
     }
   }
 
-  async function refreshMidiList() {
-    const sel = document.getElementById('sel-midi-in');
-    if (IS_TAURI) {
-      const m = await invoke('midi_list_devices');
-      sel.innerHTML = `<option value="None">-- None --</option>` + m.inputs.map((p) => `<option value="${p}">${p}</option>`).join('');
-      sel.value = m.active_input || 'None';
-    } else {
-      sel.innerHTML = `<option value="None">Web Preview (Use Audition / Keymap)</option>`;
-    }
+  // MIDI inputs: { inputs: [{ name, id, role, connected, busy }], clock }; id 0 = the DAW
+  const MIDI_ROLES = [['Play', 'PLAY + CONTROL', 'Notes, wheels, pedals and learned controls'], ['Control', 'CONTROL ONLY', 'Only learned controls and the MIDI A-P macros: nothing plays by mistake'], ['Off', 'OFF', 'Not used']];
+  const LAUNCHKEY_STATES = { Active: 'IN USE', Ready: 'WHEN PERFORMANCE IS ON', Busy: 'USED BY ANOTHER PROGRAM' };
+  let midiPorts = { inputs: [], clock: null };
+  let midiPortsRev = null;
+
+  async function refreshMidiList(retry) {
+    if (IS_TAURI) midiPorts = await invoke(retry === true ? 'midi_refresh' : 'midi_list_devices');
+    renderMidiPorts();
+  }
+
+  /** Where a learned control comes from: '' when any input will do. */
+  const midiPortName = (id) => (!id ? '' : midiPorts.inputs.find((p) => p.id === id)?.name || 'an input not connected');
+
+  function renderMidiPorts() {
+    const box = document.getElementById('midi-inputs');
+    box.innerHTML = !IS_TAURI ? '<div class="off">Web preview: use AUDITION or the keymap</div>'
+      : !midiPorts.inputs.length ? '<div class="off">No MIDI device connected</div>'
+        : midiPorts.inputs.map((p, i) => `<div class="${p.role === 'Off' ? 'off' : ''}"><span>${escapeHtml(p.name)}${!p.connected ? '<small>NOT CONNECTED</small>' : p.busy ? '<small>USED BY ANOTHER PROGRAM</small>' : ''}</span>
+            ${p.id === 0 ? '<span class="off">The DAW gives the MIDI</span>' : `<span class="midi-roles" role="group" aria-label="${escapeHtml(p.name)}">${MIDI_ROLES.map(([r, t, info]) => `<button type="button" class="hw-btn${p.role === r ? ' active' : ''}" data-midi-role="${r}" data-i="${i}" aria-pressed="${p.role === r}" title="${info}">${t}</button>`).join('')}</span>`}</div>`).join('');
+    const lk = midiPorts.launchkey; // the app only, and only while it is connected
+    const lkBox = document.getElementById('midi-launchkey');
+    lkBox.style.display = lk ? '' : 'none';
+    lkBox.innerHTML = !lk ? '' : `<div><span>Launchkey MK4 · pads and PLAY for PERFORM<small>${LAUNCHKEY_STATES[lk.state] || ''}</small></span>
+      <button type="button" class="hw-btn${lk.on ? ' active' : ''}" data-launchkey aria-pressed="${lk.on}" title="While PERFORMANCE is on (●), its 16 pads are those of the page, with their colours">${lk.on ? 'ON' : 'OFF'}</button></div>`;
+    const clock = document.getElementById('sel-midi-clock');
+    clock.innerHTML = `<option value="">No MIDI clock</option>${midiPorts.inputs.filter((p) => p.role !== 'Off').map((p) => `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}</option>`).join('')}`;
+    clock.value = midiPorts.clock || '';
+    clock.disabled = midiPorts.inputs.some((p) => p.id === 0);
   }
 
   function formatMidiMonTime(d) {
@@ -9332,6 +10797,12 @@ select:focus, input:focus { border-color: var(--amber); }
     }
 
     // Main OLED Meter (tracks Bus 0 MAIN 1/2 OR selected channel peak)
+    if (activePage === 'fx' && f.comp_gr_db) {
+      f.comp_gr_db[selectedCh].forEach((gr, k) => {
+        document.getElementById(`bar-ifx-gr-${k}`).style.width = `${Math.min(100, Math.round((gr / 24) * 100))}%`;
+        document.getElementById(`val-ifx-gr-${k}`).textContent = `${gr > 0.05 ? '-' : ''}${gr.toFixed(1)} dB`;
+      });
+    }
     if (activePage === 'fx' && f.channel_gr_db) {
       const gr = f.channel_gr_db[selectedCh] || 0;
       const grBar = document.getElementById('bar-fx-gr');
@@ -9365,6 +10836,9 @@ select:focus, input:focus { border-color: var(--amber); }
 
     splitTelemetry(f);
     dmTelemetry(f.dm);
+    perfTelemetry(f.perf);
+    perfMeters(f);
+    if (f.midi_rev !== midiPortsRev) { midiPortsRev = f.midi_rev; refreshMidiList().catch(() => {}); }
     if (f.learn_armed_macro !== learnArmed) {
       learnArmed = f.learn_armed_macro;
       refreshAllKnobs();
@@ -9388,6 +10862,7 @@ select:focus, input:focus { border-color: var(--amber); }
       btn.addEventListener('click', () => switchPage(btn.dataset.page));
     });
 
+    bindPerf();
     document.querySelectorAll('[data-open-manual]').forEach((btn) => {
       btn.addEventListener('click', () => {
         btn.blur(); // ENTER on the splash stays POWER ON
@@ -9438,6 +10913,7 @@ select:focus, input:focus { border-color: var(--amber); }
           rackState = loaded;
           document.getElementById('inp-bpm').value = String(Math.round(rackState.bpm));
           syncAllViewsFromChannel();
+          perfLoad();
           showToast('Multi-Setup loaded across all 16 channels');
         }
       } catch (err) { showToast(String(err), true); }
@@ -9598,6 +11074,9 @@ select:focus, input:focus { border-color: var(--amber); }
 
     // Bottom Rail Controls (Waveform, Filter, 24dB/12dB, Poly/Drone)
     window.addEventListener('resize', layoutKnobBank);
+    window.addEventListener('resize', () => {
+      if (activePage === 'keymap') drawZoneWaveCanvas((rackState?.channels[selectedCh]?.program.zones || [])[selectedZoneIdx]);
+    });
 
     const cycleWave = (dir) => {
       const s = rackState.channels[selectedCh].program.synth;
@@ -9710,6 +11189,12 @@ select:focus, input:focus { border-color: var(--amber); }
     ampEl.addEventListener('dblclick', () => {
       ensureProgramFx(rackState.channels[selectedCh].program).amp_gain_db = 0;
       pushChannelFx();
+    });
+    [['', 'comp_amount'], ['-atk', 'comp_attack'], ['-rel', 'comp_release']].forEach(([k, field]) => {
+      document.getElementById(`rng-fx-comp${k}`).addEventListener('input', (e) => {
+        ensureProgramFx(rackState.channels[selectedCh].program)[field] = parseFloat(e.target.value);
+        pushChannelFx();
+      });
     });
     document.getElementById('rng-fx-ceiling').addEventListener('input', (e) => {
       ensureProgramFx(rackState.channels[selectedCh].program).limiter_ceiling_db = parseFloat(e.target.value);
@@ -10018,12 +11503,27 @@ select:focus, input:focus { border-color: var(--amber); }
     );
 
     // MIDI & Audio Settings
-    document.getElementById('btn-midi-refresh').addEventListener('click', refreshMidiList);
+    document.getElementById('btn-midi-refresh').addEventListener('click', () => refreshMidiList(true));
     document.getElementById('btn-midi-cc-export').addEventListener('click', exportMidiCcJson);
-    document.getElementById('sel-midi-in').addEventListener('change', async (e) => {
+    document.getElementById('midi-inputs').addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-midi-role]');
+      if (!b || !IS_TAURI) return;
+      const input = midiPorts.inputs[Number(b.dataset.i)];
+      try {
+        midiPorts = await invoke('midi_set_input', { name: input.name, role: b.dataset.midiRole });
+        renderMidiPorts();
+        const now = midiPorts.inputs.find((x) => x.id === input.id);
+        if (now?.busy) showToast(`${input.name} is used by another program`, true);
+        else showToast(`${input.name}: ${(MIDI_ROLES.find(([r]) => r === b.dataset.midiRole) || [])[1]}`);
+      } catch (err) { showToast(String(err), true); }
+    });
+    document.getElementById('midi-launchkey').addEventListener('click', async (e) => {
+      if (!e.target.closest('[data-launchkey]') || !IS_TAURI) return;
+      try { midiPorts = await invoke('midi_set_launchkey', { on: !midiPorts.launchkey.on }); renderMidiPorts(); } catch (err) { showToast(String(err), true); }
+    });
+    document.getElementById('sel-midi-clock').addEventListener('change', async (e) => {
       if (!IS_TAURI) return;
-      try { const res = await invoke('midi_connect_in', { portName: e.target.value }); showToast(`MIDI IN: ${res}`); }
-      catch (err) { showToast(String(err), true); }
+      try { midiPorts = await invoke('midi_set_clock', { name: e.target.value || null }); renderMidiPorts(); } catch (err) { showToast(String(err), true); }
     });
     document.getElementById('inp-bpm').addEventListener('change', (e) => {
       const bpm = Math.max(30, Math.min(300, parseFloat(e.target.value) || 120));
@@ -10883,7 +12383,11 @@ select:focus, input:focus { border-color: var(--amber); }
   function seqOf(chIdx = selectedCh) {
     const prog = rackState.channels[chIdx].program;
     if (!prog.sequence || typeof prog.sequence !== 'object') prog.sequence = {};
-    const q = prog.sequence;
+    return seqComplete(prog.sequence);
+  }
+
+  /** Fills what an older or shortened sequence lacks, in place. */
+  function seqComplete(q) {
     if (!Number.isInteger(q.length) || q.length < 1) q.length = 16;
     q.length = Math.min(SEQ_MAX, q.length);
     if (!q.rate) q.rate = 'Div1_16';
@@ -11677,23 +13181,31 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('btn-seq-generate').addEventListener('click', () => {
       const q = seqOf();
       const g = q.gen;
-      const steps = seqGeneratePattern({
-        style: g.style, key: g.key, scale: g.scale, octave: g.octave, octaveRange: g.octaveRange,
-        numSteps: q.length, density: g.density, melodyMode: g.melodyMode, rhythmMode: g.rhythmMode,
-        syncopation: g.syncopation, euclidRotation: g.euclidRotation,
-        chordsEnabled: g.chords !== 'off', chordAlt: g.chords === 'alt', maxPolyphony: g.voices,
-        arpMode: g.arpMode, arpNotes: g.arpNotes,
-      });
-      if (!steps) { showToast('Nothing to generate with these settings', true); return; }
-      steps.forEach((st, i) => { st.params = q.steps[i].params.slice(); q.steps[i] = st; });
-      seqApplyParamGen(q, q.steps);
-      seqApplyVelGen(q);
-      q.root_note = (g.octave + 1) * 12 + Math.max(0, SEQ_NOTE_NAMES.indexOf(g.key));
+      const name = seqGenerateInto(q);
+      if (!name) { showToast('Nothing to generate with these settings', true); return; }
       pushSeq();
       renderSeqView();
-      seqSessionAdd(`${g.style} · ${g.key} ${g.scale}${g.chords !== 'off' ? ' · chords' : ''}`, q);
+      seqSessionAdd(name, q);
       showToast(`Generated ${q.length} steps · ${g.style} · ${g.key} ${g.scale} (kept in the session)`);
     });
+  }
+
+  /** GENERATE: new steps in `q` with its own settings (`q.gen`). Returns a name, or '' when nothing comes out. */
+  function seqGenerateInto(q) {
+    const g = q.gen;
+    const steps = seqGeneratePattern({
+      style: g.style, key: g.key, scale: g.scale, octave: g.octave, octaveRange: g.octaveRange,
+      numSteps: q.length, density: g.density, melodyMode: g.melodyMode, rhythmMode: g.rhythmMode,
+      syncopation: g.syncopation, euclidRotation: g.euclidRotation,
+      chordsEnabled: g.chords !== 'off', chordAlt: g.chords === 'alt', maxPolyphony: g.voices,
+      arpMode: g.arpMode, arpNotes: g.arpNotes,
+    });
+    if (!steps) return '';
+    steps.forEach((st, i) => { st.params = q.steps[i].params.slice(); q.steps[i] = st; });
+    seqApplyParamGen(q, q.steps);
+    seqApplyVelGen(q);
+    q.root_note = (g.octave + 1) * 12 + Math.max(0, SEQ_NOTE_NAMES.indexOf(g.key));
+    return `${g.style} · ${g.key} ${g.scale}${g.chords !== 'off' ? ' · chords' : ''}`;
   }
 
   // ---------- Step parameters P1..P8 ----------
@@ -13362,7 +14874,7 @@ select:focus, input:focus { border-color: var(--amber); }
   const SPLASH_STAGES = [
     '128-Voice Polyphonic Core',
     '12-Pole Morph Filter Bank',
-    '16-Slot Cord Mod Matrix',
+    '24-Slot Cord Mod Matrix',
     '8-Bus Multi-Out Mixer',
     'Bank & E4B / MIDI Router Ready',
   ];

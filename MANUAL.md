@@ -48,7 +48,7 @@ Conceived and developed by **Antonio Nardone** · Copyright (C) 2026 · GNU GPL 
 
 ## 1. Instrument Overview & Signal Flow
 
-**SY.CORE Z-16** is a standalone 16-channel multitimbral polyphonic sampler and synthesizer built on a zero-allocation, lock-free native Rust audio engine (`cpal`, `midir`, `crossbeam-channel`, `hound`) inside a Tauri v2 desktop chassis. Inspired by the hardware rack samplers of the 1990s, it combines real-time 6-to-12-pole morph filter spectral morphing filters, dual per-preset insert effects, a 16-slot Cord-to-Cord modulation matrix, multi-out studio bus routing, and native `.E4B`, `.SFZ`, and `.WAV` multisample playback.
+**SY.CORE Z-16** is a standalone 16-channel multitimbral polyphonic sampler and synthesizer built on a zero-allocation, lock-free native Rust audio engine (`cpal`, `midir`, `crossbeam-channel`, `hound`) inside a Tauri v2 desktop chassis. Inspired by the hardware rack samplers of the 1990s, it combines real-time 6-to-12-pole morph filter spectral morphing filters, dual per-preset insert effects, a 24-slot Cord-to-Cord modulation matrix, multi-out studio bus routing, and native `.E4B`, `.SFZ`, and `.WAV` multisample playback.
 
 ### Core Specifications
 
@@ -90,7 +90,8 @@ Conceived and developed by **Antonio Nardone** · Copyright (C) 2026 · GNU GPL 
                     ▼
 [ Per-Preset Insert FX Chain ]
   Insert FX Slot 1  ──►  Insert FX Slot 2
-  (Chorus / Phaser / Flanger / Delay / Drive / Tilt EQ / Tremolo / Bitcrush)
+  (Chorus / Phaser / Flanger / Delay / Drive / Compressor / Tilt EQ /
+   Tremolo / Bitcrush)
                     │
                     ├──► Dry Channel Mix (Volume / Pan / Mute / Solo)
                     │        └──► Assigned Output Bus (OUT 1/2..15/16 or MONO 1..8)
@@ -153,7 +154,7 @@ The top rack strip stays visible across all pages:
 | **MAIN PANEL** | Rack faceplate: OLED display, live filter curve, VOL strip, meters, parameter knobs + `MIDI A–P` knobs, bottom control rail |
 | **VOICE & FILTER** | Oscillator / sample mode, Morph Filter (Frame A/B), 3 DADSR envelopes, 2 LFOs (KNOBS or SLIDERS) |
 | **PRESET FX** | Per-preset Master FX 1/2 sends with `MIDI A–P` control + 2 serial insert FX slots (KNOBS or SLIDERS) |
-| **MODULATION MATRIX** | 16-slot bipolar matrix with Cord-to-Cord routing and macro mapping |
+| **MODULATION MATRIX** | 24-slot bipolar matrix with Cord-to-Cord routing and macro mapping |
 | **PRESET GEN** | Parametric Preset Generator |
 | **BANKS & PRESETS** | Opens the Bank & Preset Manager for the current part |
 | **MIXER** | 16-part mixer: MIDI IN / layers, mute, solo, Program Change, volume, pan, aux |
@@ -399,7 +400,7 @@ Encoders: drag vertically (`Shift` = fine), mouse wheel = step, double-click = r
 
 ## 8. Preset FX & Master FX Sends
 
-Open the **PRESET FX** page to configure each preset's own Master FX send routing and up to two dedicated serial insert effects. All Preset FX settings are stored directly inside the preset when saved to a bank or JSON file. Like VOICE & FILTER, the page has a **KNOBS / SLIDERS** switch.
+Open the **PRESET FX** page to configure each preset's own Master FX send routing and up to two dedicated serial insert effects. All Preset FX settings are stored directly inside the preset when saved to a bank or JSON file. Like VOICE & FILTER, the page has a **KNOBS / SLIDERS** switch. From left to right, one column each: **INSERT FX 1**, **INSERT FX 2**, **MASTER FX 1 SEND**, **MASTER FX 2 SEND** and, last, **PRESET AMP** with the limiter.
 
 ### Per-Preset Master FX Sends (Aux A & Aux B) with MIDI A–P Control
 
@@ -423,7 +424,7 @@ Both sends—and the DRY / WET MIX of the two insert slots—have a **Controller
 So the **BASE** is the level you get with the controller fully up, and turning the controller down really removes the effect for that preset. Several controllers on the same FX multiply. LFOs act over their full swing (0 at their lowest point).
 
 - Example: assign **`MIDI K`** at **`+100%`** to Master FX 1 with BASE `40%` — knob K at 0 = dry, K at max = 40% send.
-- **LIVE EFFECTIVE SEND** shows the result with the current knob positions.
+- **EFFECTIVE SEND** shows the result with the current knob positions.
 - These are Modulation Matrix cords with the destinations `Master FX 1/2 Send × (0..base)` and `Preset FX 1/2 Mix × (0..base)`. The additive destinations (`Master FX 1 Send`, …: BASE + controller × AMOUNT) remain available in the matrix; a preset that still uses one shows `ADD (old)` on the row, and editing the row turns it into a scale cord.
 
 ### PRESET FX Templates
@@ -436,13 +437,14 @@ So the **BASE** is the level you get with the controller fully up, and turning t
 - **SET DEFAULT** marks the selected template (★ DEFAULT, one at a time): the **PRESET GENERATOR** applies it to every preset it creates, in place of its own FX and FX controllers. **UNSET DEFAULT** lets the generator pick FX again.
 - Templates are kept in `templates.json` in the data folder and are available to every preset and bank.
 
-### Preset AMP & Limiter
+### Preset AMP: Compressor, Gain & Limiter
 
-Each preset has its own output stage after the insert FX, saved with the preset (independent of the Mixer volume and MIDI CC #7):
+Each preset has its own output stage after the insert FX, saved with the preset (independent of the Mixer volume and MIDI CC #7), in this order:
 
+- **COMP AMOUNT / ATTACK / RELEASE** — The same compressor as the insert effect, on the whole sound of the preset after both inserts, without taking a slot. AMOUNT at 0 is **OFF** (the default). **COMP REDUCTION** shows how much it works.
 - **AMP GAIN** (`-24` to `+12 dB`, double-click = `0 dB`) — Balances presets against each other.
-- **LIMITER** (on by default) — Look-ahead peak limiter (≈1.3 ms) that keeps the preset under the **CEILING** (`-24` to `0 dBFS`, default `-1 dBFS`); a final safety clamp means the ceiling is never exceeded. It protects ears and speakers from loud imported samples or extreme resonance / drive settings. **GAIN REDUCTION** shows how hard it works: if it is always busy, lower AMP GAIN instead.
-- The FX chain banner shows `AMP … · LIM …` between FX 2 and the Master FX sends.
+- **LIMITER** (on by default) — Look-ahead peak limiter (≈1.3 ms) that keeps the preset under the **CEILING** (`-24` to `0 dBFS`, default `-1 dBFS`); a final safety clamp means the ceiling is never exceeded. It protects ears and speakers from loud imported samples or extreme resonance / drive settings. **LIMITER REDUCTION** shows how hard it works: if it is always busy, lower AMP GAIN instead.
+- The FX chain banner shows `COMP … · AMP … · LIM …` between FX 2 and the Master FX sends.
 
 ### Dual Per-Preset Insert FX Slots (Slot 1 → Slot 2)
 
@@ -456,9 +458,12 @@ Each preset can load up to **2 independent stereo insert processors** wired in s
 | **Jet Stereo Flanger** | Rate (`0.08–3.28 Hz`) | Depth (`0–100%`) | Feedback (`0–82%`) |
 | **Ping-Pong Tape Delay** | Time (`35–795 ms`) | Feedback (`0–88%`) | Damp / Tone (`0–100%`) |
 | **Tube / Tape Overdrive** | Drive (`0–100%`) | Tone (`0–100%`) | Output Trim (`35–150%`) |
+| **Compressor** | Amount (`0–100%`) | Attack (`0.1–50 ms`) | Release (`40–800 ms`) |
 | **3-Band Tilt EQ** | Low Shelf (`±9.0 dB`) | High Shelf (`±9.0 dB`) | Mid Body (`±7.0 dB`) |
 | **Stereo Tremolo / Auto-Pan** | Rate (`0.25–12.00 Hz`) | Depth (`0–100%`) | Stereo Spread (`0–100%`) |
 | **Vintage 12-Bit / Lo-Fi Crush** | Bit Depth (`16 → 2 bit`) | Downsample (`1x–20x`) | LPF Tone (`0–100%`) |
+
+**Compressor** — 4:1 with a soft knee, both sides together (the stereo image stays still). **AMOUNT** lowers the threshold (0 to −36 dBFS) and makes up the level by itself: at 0 nothing changes. A slow **ATTACK** lets the hit through, a fast one flattens it; a short **RELEASE** pumps, a long one is smoother. **DRY / WET MIX** below 100 % is parallel compression, good on drums. **GAIN REDUCTION** shows how much it is working. It acts on the whole part: on the drum part, on the whole kit. AMOUNT can be moved from the Modulation Matrix (`Preset FX 1 / 2 Param 1`).
 
 ---
 
@@ -567,6 +572,7 @@ Click **BANKS & PRESETS** (or the OLED preset title) to open the page. It has tw
 - Search, filters, multi-selection, **ASSIGN CAT**, **MOVE** / **COPY**: see below.
 - The list has a column each for Program Change number, name, category, type (Synth, E4B, SF2, SFZ, WAV) and number of zones.
 - **LOAD**, or double-click a row, loads the preset.
+- **✎** renames the preset: type the name, **Enter** or **OK** (**Esc** cancels). Favorites and the parts it is loaded on follow the new name. Two presets of a bank cannot have the same name.
 
 ### BANKS tab
 - **YOUR BANKS**: click a bank to use it. It becomes the active bank, and the operations beside the list act on it. **+ NEW EMPTY BANK** adds one.
@@ -669,17 +675,150 @@ The **DRUMS** page is a step-sequenced drum section: **11 tracks × 16 steps** (
 
 Full reference: [`docs/DRUM_MACHINE.md`](docs/DRUM_MACHINE.md).
 
+---
+
+## 13c. Performance
+
+The **PERFORM** page is made for playing live, also on a touch screen: a general **PLAY** and 16 pads. The upper row (**1–8**) selects a part, the lower one (**9–16**) brings it in and out with one of its sequences, always in time.
+
+### Controls (left)
+- **▶ / ■** starts and stops together, on the same first beat, the Drum Machine (if it has a pad and it is on) and the armed sequencers. **●** turns the performance on and off: off, the whole app works as without this page.
+- **< >** select a pad. **CHANGE** (*Next bar*, *Next beat*, *Every 2 / 4 bars*, *At once*): when what you touch while playing takes effect. **BAR** and the four dots show where you are. **EDIT** assigns the pads. **⇧** (SHIFT) generates, see below.
+
+### Upper row: parts
+Touch = the part enters or leaves (and is selected). Each pad shows the part, the preset and its category.
+
+| Colour | Meaning |
+|---|---|
+| Dark | Free pad |
+| Sky | Assigned, off |
+| Amber | Ready: on, starts with PLAY. Blinking: enters or leaves at the next change, with the beats left; touch the blinking pad of the lower row to call it off |
+| Green | Playing |
+| Red | The part selected (not in EDIT), dark when it is off. Its state is written on it |
+
+- **At the beginning nothing is armed**: when a performance is loaded, or the app starts, the parts with sequences and the drums are off. Touch pads **9–16** to arm them, before PLAY or while it runs. In a DAW project the pads are as they were saved.
+- A touch **only selects** the part: whatever plays goes on. To bring it in or out use its sequences, in the lower row.
+- The part on **MIDI channel 1** (P01, unless MIDI IN says otherwise) is the one **played from the keyboard**: its pads 9–16 are **presets**, see below. Any part with nothing on the lower row is switched by its own pad: a touch selects it, another one is on / off.
+- **SEQ** parts (SEQ armed) enter from step 1 and follow the general PLAY **whatever their TRIGGER is**; the preset is not changed. **LIVE** parts (the others): off = they ignore the keyboard; notes already held go on until released.
+
+### Lower row: sequences of the selected part
+- **One touch**: **LOOP** on, from the next change; it brings the part in if it was off. **One more touch**: **OFF**, the part leaves at the next change. A pad that blinks is called off.
+- **Two quick touches**: **1×**, the sequence plays a single time, then all is as it was: the sequence before, or the part off.
+- Light orange = in use. On the **DRUMS** pad the lower row has the patterns **A–H** (1× = one bar).
+- A single time shorter than a bar, or not a whole number of bars, is followed by silence up to the next bar, so everything stays together.
+
+### Stages
+A **stage** keeps a combination: which of the pads 1–8 are on, and with which sequence or drum pattern. Eight of them, in the row under the pads.
+
+- **STORE**, then a stage: writes it, over what was there. STORE again calls it off. While something waits for the change, what is coming is stored.
+- **A touch** on a stage recalls it: all the parts change together, at the next change. What is already so goes on undisturbed. With the transport stopped it arms the pads for PLAY.
+- Violet = stored, bright = the pads are like that now, blinking = from the next change.
+- Right-click: MIDI Learn (STORE too) and **Empty the stage**.
+- A stage remembers the **places** of the sequences (pads 9–16), not the notes: if you put another sequence there, the stage plays that one.
+- It keeps the **controllers** too: the three encoders and the volume of each pad, and the preset of the played part. They change with the sequences, at the next change; touch the active stage again to put them back after moving them. The master volume is not in it.
+- Stages stored before this version have no controllers: store them again.
+- Stages are saved with the performance: use SAVE to keep them.
+
+### Presets of the played part
+On the part played from the keyboard (MIDI channel 1) the pads **9–16** change its sound. In EDIT, touch one and choose a preset of the active bank (list with names and categories, *Find by name* and a menu to see one category), or the sound the part has now, with your changes.
+
+- A touch puts the preset on **at once**, without waiting for the bar; the active one, touched again, switches the part off or on.
+- Only the sound changes: the part keeps its own sequence and SEQ.
+- The preset is copied in the performance: changing it in the bank, or another bank, doesn't touch it. Samples stay where they are.
+- If the part already has sequences on its pads, those stay: free them to use presets.
+
+### SHIFT: generate
+- Tap **⇧** (it stays on until tapped again), or hold it with a finger, and touch a pad **9–16**: a new sequence is written on it, with the sequencer's GENERATE; on **DRUMS**, a new pattern, with the Drum Machine's GENERATE. **Shift + click** on a pad does the same.
+- Meanwhile the bar at the bottom has the settings: **STYLE**, **KEY** and scale, **NOTES** (how many) and **STEPS** for a part; **STYLE** and SIMPLE / COMPLEX for the drums. **UNDO** brings back what the last GENERATE replaced.
+- On a pad that is playing in loop, the new sequence takes over at the next change; a drum pattern at once. On the others it is only written: touch the pad, without SHIFT, to play it. Generated sequences are kept in the Sequence Session too.
+- **SHIFT + pad 1–8** only selects, also a part without sequences. With MIDI Learn, SHIFT is on while its note or button is held.
+
+### Encoders and faders (under the pads, not in EDIT)
+- Under each upper pad: three encoders and the **volume** of its part, with its level beside the fader. Encoders: **CUTOFF**, **RESONANCE** and, for a part with a sequence and for the drums, **DENSITY**; the parts played live have **REVERB** there. DENSITY thins that part's sequence only (on top of the general SEQ DENSITY); on the drums each track loses its weakest hits first, the pattern is not changed.
+- **Right-click** an encoder to choose what it moves: filter, amp envelope, oscillators, sends, inserts, compressor, pan, density. The choice is kept with the pad.
+- Drag up or down (**Shift** = fine), wheel or arrow keys. Double-click a fader: 100 %. Several fingers move several controls.
+- On the **DRUMS** pad they act on the part the drums play (10). Moving cutoff or resonance switches the filter on if it was off, as in the drum kit.
+- On the left: the filter of the selected part, the **MASTER** volume and its meter.
+- These controls change the part's sound as on its own pages: the preset is marked as modified, and nothing is saved in the bank until you do it.
+
+### EDIT
+- Touch an upper pad to assign it a part, or to select it; below appears the display of the MAIN PANEL for that part. **CHANGE PART**, **FREE THE PAD**.
+- On **DRUMS**, touch a lower pad to see its pattern below: a click on a step switches it, **OPEN IN DRUMS** goes to the full page. Which pattern plays doesn't change.
+- On a part, touch a lower pad to give it a sequence: its own as it is now, or one of the **Sequence Session** or of the pads of any **saved performance** (the demo too), from a list with names, a small drawing of the notes, steps, rate and date (a click shows it larger, a double click chooses it). **▶** lets you hear it with the sound of the part, in loop at the current tempo, until you stop it, choose another or close the list; not while the part's own sequence is playing. The menu beside *Find by name* shows only the Session or only one performance; under the name are the performance and the sound the sequence was made for. The sequence is copied: changing or deleting that performance doesn't touch it. The part's own sequence is put on pad 9 when the part is assigned.
+
+### MIDI Learn
+Right-click (or a long touch) on a pad, a button, an encoder or a fader opens a menu: **MIDI Learn**, then play a note or move a controller (encoders and faders: a controller only, and they follow its value); **Remove MIDI**. *MIDI* on a pad says that it has a control. Two quick notes are two touches.
+
+### Launchkey MK4
+In the app (not in the plugin) the 16 pads of a Novation Launchkey MK4 are those of this page while **PERFORMANCE** is on (●), without any MIDI Learn: the upper row for the parts, the lower one for the sequences of the selected part, or the drum patterns. Same gestures: two quick touches of a lower pad play it a single time.
+
+- **Upper row**: blue = off, yellow = ready, green = on. The selected part is red, dark if it is off.
+- **Lower row**: dark blue = a sequence not in use, orange = in loop, white = a single time.
+- A pad that waits for the change blinks. A free pad is unlit.
+- **Play** starts and stops the general transport, **Stop** stops it, **Track ◂ ▸** select the pad before or after.
+- **Buttons under the faders**: stages 1–8, and the ninth is STORE (it blinks red until you choose the stage). Dark violet = stored, bright = the pads are like that.
+- **Faders** (49 and 61): volumes of pads 1–8, the ninth is the master. A fader moves the volume only after reaching it, so the sound never jumps.
+- **Encoders**, no MIDI Learn: in *Plugin* mode they are the selected part, first its three encoders of the page, then the most useful of cutoff, resonance, reverb, delay, release, attack, drive, morph and pan. In *Mixer* they are the pan of pads 1–8, in *Sends* their reverb. Change part and they are already where the sound is. In the *Custom* modes they send their CCs as always.
+- **Display**: the performance, the selected part and its sequence or pattern; while an encoder or a fader moves, its name and value.
+- Keys and wheels work as always, with the controls already learned. With *Shift* + a pad the keyboard goes to its other pad modes, and back with *DAW*.
+- With PERFORMANCE off, or when the app closes, the keyboard has its own pads again.
+
+The switch is in **MIDI > MIDI SETTINGS**, and shows whether the keyboard is **IN USE**. Turn it OFF to leave the pads to another program, such as a DAW open at the same time; **USED BY ANOTHER PROGRAM** means that it got there first.
+
+### SAVE / LOAD…
+The list has the **category**, the **tempo**, the **key** and scale and a **description** of each performance, with *Find* and a menu for the category. You write them when you save (the tempo is the current one), and they are all optional.
+
+**SAVE SOUNDS IN THE BANK** adds to the active bank, as presets, the sounds of the parts on the pads as they are now and the presets of the played part. A name that the bank has already is left as it is; the drum kit and the sequences are not included.
+
+Saves the performance with a name, and loads it back: the 16 parts with their sounds and mix, the pads with their sequences, Drum Machine, keyboard split, buses and tempo. **LOAD** replaces everything there is, and asks for a second click. The files are in `performances/` in the data folder, shared with the plugin. The samples stay where they are.
+
+**Berlin Night Train** is the demo, on when the app starts for the first time and in the list for everybody else (in the plugin too, to be loaded): press **PLAY**, then select a part (pads **1–4**: strings, bass, arpeggio, drums) and touch a pad **9–16** to bring it in. Six sequences each and eight drum patterns, all in C minor over the same bass note: any of them goes with any other. The fifth pad is a lead to play on the keyboard (MIDI channel 1). It is made of oscillators and of the Z16 Synth Kit only. If you delete it, it doesn't come back.
+
+**Still Water Hours** is a second demo, slow and suspended (56 BPM, D): clouds of chords, a drone, a distant piano, glass bells and hardly any drums. The loops have different lengths, so they never line up the same way twice. The quickest way in is a **stage**: press **PLAY** and then STAGE 1, and go on to 8 taking your time. The part to play is on pad 6, with six sounds on pads 9–16.
+
+The others are made the same way: chords, bass, a line, an extra, drums and the part to play on pads 1–6, eight **stages** that go from the first bars to the full arrangement and out again.
+
+| Performance | Style | |
+|---|---|---|
+| **Cloud Harbour** | Ambient | 72 BPM, E♭ major |
+| **Concrete Rain** | Drum & Bass | 174 BPM, F minor, changes every 2 bars |
+| **Rust Cathedral** | Industrial | 118 BPM, E phrygian |
+| **Skyline Lift** | EDM | 128 BPM, A minor |
+| **Soft Circuits** | Electronic | 112 BPM, C♯ minor |
+| **Radio Telescope** | Berlin School | 100 BPM, D minor |
+| **Autumn Motorway** | Berlin School | 124 BPM, A minor |
+| **Crystal Observatory** | Berlin School | 92 BPM, F♯ dorian, all in triplets |
+| **Phase Garden** | Berlin School | 116 BPM, E minor, loops of 5, 7, 9 and 11 steps |
+| **Glass Elevator** | Drum & Bass | 172 BPM, A minor, liquid |
+| **Iron Swarm** | Drum & Bass | 176 BPM, E minor, hard |
+| **Jungle Paper** | Drum & Bass | 166 BPM, G minor, chopped breaks |
+| **Midnight Ferry** | Drum & Bass | 170 BPM, C minor, half-time |
+| **Neon Parade** | EDM | 126 BPM, F minor |
+| **Afterglow Avenue** | EDM | 122 BPM, D minor |
+| **Snow on Antennas** | Ambient | 60 BPM, E major |
+| **Deep Greenhouse** | Ambient | 66 BPM, G dorian |
+
+The performance in use is also kept with the session, in the Multi-Setups and in the DAW project. In the plugin the DAW's PLAY starts it too, and bars are counted from where it starts: begin on a bar.
+
+---
+
 ## 14. MIDI Settings, MIDI Learn & Default CC Chart
 
 Open **MIDI** to connect hardware MIDI keyboards, sequencers, or virtual MIDI ports (such as loopMIDI or IAC Driver). The page has three tabs (the last one used is remembered):
 
-- **MIDI SETTINGS** — input port, clock, 16-channel activity and the Live MIDI Monitor.
+- **MIDI SETTINGS** — input devices, clock, 16-channel activity and the Live MIDI Monitor.
 - **MIDI CC** — CC mapping and MIDI Learn of `MIDI A–P`, **SEQ ARM** and **DRUM PLAY**.
 - **KEYBOARD SPLIT** — see [Keyboard Split](#keyboard-split).
 
 Controls:
 
-- **MIDI Input Device**: Select an input and click **REFRESH PORTS** if you connect a device after startup. The port is saved (`device_config.json`) and reconnected by name at the next launch.
+- **MIDI Inputs**: the list of the connected devices; any number can be used together. For each:
+  - **PLAY + CONTROL** — notes, wheels, pedals, Program Change, and all the learned controls.
+  - **CONTROL ONLY** — only learned controls and the `MIDI A–P` macros: a pad or key that isn't learned plays nothing.
+  - **OFF**.
+  - The choice is saved. A device unplugged and plugged back in works again by itself within a couple of seconds; **REFRESH PORTS** tries again those **USED BY ANOTHER PROGRAM**. Two devices of the same model are told apart as `#2` by their order.
+- **CLOCK AND START / STOP FROM**: the one input whose MIDI Clock and transport are followed, or none.
+- **MIDI Learn and devices**: controls learned in PERFORM, on the DRUMS page and SEQ ARM remember their device, so the same CC of two controllers can do two things. Controls learned in earlier versions answer to any input until learned again. The `MIDI A–P` macros, SEQ DENSITY, the split LATCH and the sequencers' triggers go by CC or note on any input. In the plugin the DAW joins all the devices: tell them apart by MIDI channel.
 - **16-Channel Multitimbral Receive**: By default MIDI channels 1–16 drive `CH 01` – `CH 16`. Use the **IN** column of the [Mixer](#5-16-channel-part-mixer) to move a part to another MIDI channel or to [layer](#layers-several-parts-on-one-midi-in) several parts on one.
 - **Live MIDI Monitor**: Off at every launch (**MONITOR: ON / OFF**, cyan **MON** LED in the top bar while on). Shows every incoming message; **NOTES** filter and **PAUSE**. Keep it off while playing: when off, the MIDI thread formats and queues nothing.
 - **INTERNAL / CLOCK BPM**: internal tempo, followed automatically from incoming MIDI clock. **MIDI PANIC** silences everything.
@@ -787,7 +926,7 @@ SY.CORE Z-16 stores user banks, individual presets, Multi-Setups, and custom cat
 ├── last_bank.json                      # Last active bank, restored at startup
 ├── last_session.x3multi.json           # The 16 parts, saved every 5 s when changed and on exit
 ├── seq_session.json                    # Sequence session (generated / stored sequences)
-├── device_config.json                  # MIDI input, audio device, SEQ CLOCK / DENSITY settings
+├── device_config.json                  # MIDI inputs, audio device, SEQ CLOCK / DENSITY settings
 └── audio_config.json                   # Audio CPU / threading settings
 ```
 

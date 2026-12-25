@@ -1,5 +1,6 @@
 //! The part of [`crate::commands`] that writes the banks, opens file dialogs or imports files.
 
+use crate::performance_store;
 use crate::audio_engine::AudioCommand;
 use crate::bank_manager::BankManager;
 use crate::commands::{arg, channel, ok};
@@ -144,6 +145,11 @@ fn run(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> Result<Opt
             bank().remove_preset_from_bank(&arg::<String>(a, "bankId")?, arg(a, "presetIndex")?)?;
             rack()?
         }
+        "bank_rename_preset" => {
+            let (id, name, chs): (String, String, Vec<usize>) = (arg(a, "bankId")?, arg(a, "name")?, arg(a, "channels")?);
+            session::rename_bank_preset(core, &inst.bank, &id, arg(a, "presetIndex")?, &name, &chs)?;
+            rack()?
+        }
         "bank_toggle_favorite" => {
             bank().toggle_favorite(&arg::<String>(a, "bankId")?, arg(a, "presetIndex")?)?;
             rack()?
@@ -249,7 +255,7 @@ fn run(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> Result<Opt
             let m = session::current_setup(core, name);
             let chs = lock_unpoisoned(&core.shadow_channels).clone();
             let (ccs, values) = (std::array::from_fn(|i| m.macros[i].cc), std::array::from_fn(|i| m.macros[i].value));
-            ok(bank().save_multi_setup(&path, m.name, m.bpm, &chs, &m.bus_config, &ccs, &values, arg(a, "collectSamples")?)?)?
+            ok(bank().save_multi_setup(&path, m.name, m.bpm, &chs, &m.bus_config, &ccs, &values, m.performance, m.perf_presets, arg(a, "collectSamples")?)?)?
         }
         "multi_load_dialog" => {
             let dir = Some(bank().multis_dir.clone());
@@ -321,6 +327,7 @@ fn run(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> Result<Opt
                 Ok(())
             })?
         }
+        "zone_waveform" => ok(session::zone_waveform(core, channel(a)?, arg(a, "zoneIndex")?, arg(a, "bins")?))?,
         "channel_remove_zone" => {
             let i: usize = arg(a, "zoneIndex")?;
             edit_zones(channel(a)?, &mut |p| {
@@ -409,6 +416,30 @@ fn run(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> Result<Opt
         "sf2_import_files" => import_sf2(inst, ui, arg(a, "paths")?, arg(a, "singleBank")?)?,
 
         // ---- drum machine files
+        "performances_list" => ok(performance_store::summaries(&inst.app_dir))?,
+        "performance_sequences" => ok(performance_store::sequences(&inst.app_dir))?,
+        "performance_save" => {
+            let name = performance_store::clean_name(&arg::<String>(a, "name")?)?;
+            session::name_performance(core, &name, arg(a, "info")?);
+            let split = session::live_split(core, *lock_unpoisoned(&inst.split));
+            let drum = lock_unpoisoned(&inst.drum).clone();
+            performance_store::save(&inst.app_dir, &name, session::current_setup(core, &name), split, drum)?;
+            ok(name)?
+        }
+        "performance_sounds_to_bank" => ok(session::performance_sounds_to_bank(core, &inst.bank)?)?,
+        "performance_load" => {
+            let name: String = arg(a, "name")?;
+            let file = performance_store::load(&inst.app_dir, &name, &bank())?;
+            session::load_performance_multi(core, &name, file.multi);
+            inst.set_split(file.split);
+            session::cue_drums(core, &file.drum);
+            inst.set_drum(file.drum);
+            rack()?
+        }
+        "performance_delete" => {
+            performance_store::delete(&inst.app_dir, &arg::<String>(a, "name")?)?;
+            Value::Null
+        }
         "drum_presets_list" => {
             let mut names: Vec<String> = std::fs::read_dir(inst.app_dir.join("drum_presets"))
                 .map(|d| {

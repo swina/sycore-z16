@@ -2,6 +2,152 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-25 · launchkey — Twelve more demo performances
+
+- Berlin School: **Radio Telescope**, **Autumn Motorway**, **Crystal Observatory**, **Phase Garden**. Drum & bass:
+  **Glass Elevator**, **Iron Swarm**, **Jungle Paper**, **Midnight Ferry**. EDM: **Neon Parade**, **Afterglow Avenue**.
+  Ambient: **Snow on Antennas**, **Deep Greenhouse**. Nineteen in all at the first start.
+- They are in one file, `packs/Demo_Performances.zip` (176 KB in place of 1.8 MB for seven). `core/examples/more_demos.rs`.
+- In the demos plucks and bells of the played part no longer jump out: their level follows the peak.
+
+## 2026-12-25 · launchkey — Launchkey MK4: encoders and display
+
+- The eight encoders move the selected part (*Plugin*), or the pan (*Mixer*) or reverb (*Sends*) of the eight pads,
+  from where the sound is; *Custom* modes are left alone. The display has names and values.
+
+## 2026-12-24 · launchkey — What a performance is, in the list
+
+- *SAVE / LOAD…*: category, tempo, key and scale, and a description for each performance, written when saving; find and
+  category menu. **SAVE SOUNDS IN THE BANK** adds the sounds of the performance to the active bank.
+- PERFORM: name, category and key of the performance are in a thin row at the top, with *SAVE / LOAD…*; the text at the bottom is
+  gone, and the pads get lower in windows that are not tall.
+
+## 2026-12-24 · launchkey — Five demo performances, one per style
+
+- **Cloud Harbour** (ambient), **Concrete Rain** (drum & bass), **Rust Cathedral** (industrial), **Skyline Lift**
+  (EDM), **Soft Circuits** (electronic): each with 24 sequences, eight drum patterns, six sounds for the played part
+  and eight stages. Original notes, oscillators and the synthesized kit only.
+- `core/examples/style_demos.rs`; the gains are set by measuring every part (`examples/common`).
+
+## 2026-12-24 · launchkey — A second demo performance
+
+- **Still Water Hours**, slow ambient: 24 sequences of different lengths, eight drum patterns hardly there, six
+  sounds for the played part and eight stages ready. Installed with the first one, at the first start.
+- `core/examples/still_demo.rs`; what the demos share is in `core/examples/common`.
+
+## 2026-12-24 · launchkey — Controllers in the stages, presets for the played part
+
+- A stage keeps the encoders and the volume of every pad too, and brings them back at the change.
+- The part on MIDI channel 1 is the one played from the keyboard: its pads 9-16 are presets, changed at once,
+  chosen from a list with the category and a filter for it. They
+  are saved in the performance (`MultiSetup::perf_presets`) and kept in the stages.
+
+## 2026-12-24 · launchkey — Stages
+
+- PERFORM: eight **stages** keep which parts are on and with which sequences or patterns; one touch brings them
+  all back at the next change. STORE + a stage writes it. Saved with the performance; MIDI Learn on each.
+- Launchkey MK4: the buttons under the faders are the stages and STORE, with lights; the faders are the volumes of
+  the pads and the master, without jumps.
+- The selected part's pad is red, on the page and on the keyboard.
+- The drum pattern chosen with the transport stopped is shown at once on pads 9-16.
+
+## 2026-12-24 · launchkey — Pads 1-8 only select
+
+- In PERFORM a pad of the upper row selects the part and no longer switches it off: that is done with its
+  sequence, on pads 9-16. A part without sequences is still switched by its pad, touched when already selected.
+  The same on the screen, from MIDI and on the Launchkey.
+- A performance begins with no sequence armed, when it is loaded and when the app starts: they come in from
+  pads 9-16. A part put on a pad with a sequence starts off too. DAW projects keep the pads as saved.
+
+## 2026-12-24 · launchkey — Launchkey MK4: the pads of the performance
+
+- App only: while PERFORMANCE is on, the 16 pads of a Launchkey MK4 are those of the page, with their colours,
+  and its Play, Stop and Track buttons work the transport and the selection. Nothing to learn; ON / OFF in
+  *MIDI SETTINGS*. Knobs and faders are not changed. `src-tauri/src/launchkey.rs`, `core/src/perf_view.rs`.
+- Its control port is no longer among the MIDI inputs.
+
+## 2026-12-24 · performance — Sequences of the saved performances
+
+- The list to choose a pad's sequence also has those on the pads of every saved performance, with the
+  performance and the sound they were made for, and a menu to see one source only. The same sequence in
+  several places is one row. `performance_store::sequences`.
+
+## 2026-12-24 · performance — Demo performance
+
+- **Berlin Night Train**, in the style of the Berlin School: chords, bass, arpeggio (six sequences each), eight
+  drum patterns and a lead for the keyboard. Original notes, no samples but the synthesized kit.
+- The app starts with it the first time; who has a session already, and the plugin, find it in
+  *SAVE / LOAD…*. Deleted, it doesn't come back. `core/src/factory.rs`.
+- `core/examples/berlin_demo.rs` composes and measures it, and with `--pack` makes the file in `packs/` from a
+  performance saved in the app.
+
+## 2026-12-24 · performance — Several MIDI inputs
+
+- *MIDI SETTINGS* lists the devices: each one can play and control, only control, or be off. Any number
+  together; a device unplugged and plugged back in works again by itself, and no note is left hanging.
+- MIDI Learn (performance, Drum Machine, SEQ ARM) remembers the device: the same CC of two controllers can
+  move two things. Controls learned before answer to any input until they are learned again.
+- MIDI Clock and Start / Stop come from one input, chosen there.
+
+## 2026-12-24 · performance — Performance page
+
+- **PERFORM** (`docs/performance_panel.md`): general PLAY, 8 pads for the parts and 8 for the sequences of
+  the selected part (patterns for the drums), changes on the next bar, beat, 2 / 4 bars or at once.
+- A sequence pad: one touch = in loop, or off; two = a single time, then as it was. Sequences are chosen from a list
+  with full names, a drawing of the notes and **▶** to hear them with the part's sound; the Sequence Session window shows the names in full too.
+- Under the pads, three encoders for each part (cutoff, resonance, density of its sequence or of the drums, or any of 20
+  parameters) and its volume; filter of the selected part, master volume and meter.
+- MIDI Learn on pads, buttons, encoders and faders with a right-click menu, also to remove it.
+- **SAVE / LOAD…**: performances with a name, with parts, sounds, pads, drums, split and tempo.
+- The pads look like those of a hardware controller: rubber lit from below, that goes down when pressed.
+- **SHIFT** + pad 9-16 generates a sequence for the part, or a drum pattern, with style, key and length at
+  hand and UNDO. In EDIT, a pad of the DRUMS shows its pattern, to look at and correct.
+- In EDIT the page shows the MAIN PANEL display of the pad's part.
+- The performance's parts follow the transport whatever the TRIGGER of their sequence; presets are not
+  changed. A live part whose pad is off ignores the keyboard. `core/src/performance.rs`.
+- The general PLAY and MIDI Start begin from the drum pattern selected, also after a restart (it was A).
+- MANUAL ↗ is a **?** in windows up to 1340 px wide.
+
+## 2026-12-24 · screenshots-fixes — Plugin: no clock pulse is lost
+
+- With some block sizes a rounding error in the DAW's position could skip clock pulses, and sequencers and
+  drums fell behind.
+
+## 2026-12-24 · screenshots-fixes — Plan: Performance view
+
+- `docs/PERFORMANCE_VIEW_PLAN.md`: proposal for a page with a general PLAY and touch pads that bring parts
+  in and out in time. Nothing implemented.
+
+## 2026-12-24 · screenshots-fixes — Compressor in PRESET AMP
+
+- A compressor on the whole preset, after the inserts and before gain and limiter: no slot used, off by
+  default, saved with the preset. An older version opens these presets and ignores it.
+
+## 2026-12-24 · screenshots-fixes — PRESET FX in columns
+
+- One vertical column per stage, left to right: insert 1, insert 2, master sends 1 and 2, amp and limiter
+  last. Everything is visible without scrolling at the default size.
+
+## 2026-12-24 · screenshots-fixes — Compressor
+
+- New insert effect: 4:1, soft knee, stereo-linked, automatic make-up, AMOUNT / ATTACK / RELEASE and a
+  gain reduction meter. Existing presets don't change. Presets that use it need this version or later.
+
+## 2026-12-24 · screenshots-fixes — Rename a preset
+
+- **✎** in the preset list. Before, the only way was to save under a new name and delete the old preset.
+
+## 2026-12-24 · screenshots-fixes — Release workflow: Intel Mac
+
+- The macOS app (still universal) is built on GitHub's Intel machines: no Apple Silicon one was free.
+
+## 2026-12-24 · screenshots-fixes — Default window size, intro text
+
+- KEYMAP & ZONES: zone parameters on two lines and, under them, the waveform on the whole width. It is
+  drawn from the sample itself (`zone_waveform`, one column per pixel) instead of 128 bars.
+- DRUMS: tools and footer fit on one line at the default size.
+- Intro, README and manual: the matrix has 24 slots (they said 16); the intro names .SF2 too.
+
 ## 2026-12-23 · factory-sounds — Release workflow
 
 - Moving a tag before its release is published replaces the draft instead of adding a second one.

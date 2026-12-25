@@ -2,7 +2,7 @@
 
 <img src="web/z16-screenshot.png"/>
 
-**SY.CORE Z-16** is a standalone Tauri v2 desktop 16-channel multitimbral polyphonic synthesizer & sampler inspired by the hardware rack samplers of the 1990s. It combines a zero-allocation, lock-free native Rust DSP engine (`cpal`, `midir`, `crossbeam-channel`, `hound`) with **flexible multi-out audio bus routing**, a **6/12-pole morph filter morphable filter bank**, a **16-slot modulation matrix** with `MIDI A`–`MIDI P` macro controls, and native **`.e4b`**, **`.sfz`**, and **`.wav` multisample folder** importers.
+**SY.CORE Z-16** is a standalone Tauri v2 desktop 16-channel multitimbral polyphonic synthesizer & sampler inspired by the hardware rack samplers of the 1990s. It combines a zero-allocation, lock-free native Rust DSP engine (`cpal`, `midir`, `crossbeam-channel`, `hound`) with **flexible multi-out audio bus routing**, a **6/12-pole morphing filter bank**, a **24-slot modulation matrix** with `MIDI A`–`MIDI P` macro controls, and native **`.e4b`**, **`.sfz`**, and **`.wav` multisample folder** importers.
 
 ## Architecture
 
@@ -17,7 +17,7 @@ Main modules (in `core/src/`, unless noted):
 - **`zplane_filter.rs`** — 6-to-12-pole cascaded stereo biquad filter bank interpolating continuously between two spectral models (`Frame A` and `Frame B`, e.g., *LP 24dB Resonant* -> *Vocal Formant Ah/Ee/Oo*, *Phaser Notch*, *Metallic Comb*) via `MORPH` (-1.0..+1.0), logarithmic `CUTOFF` (20Hz–20kHz), `RESONANCE`, and inter-stage nonlinear `DRIVE`.
 - **`voice_engine.rs`** — 128-voice dynamic shared polyphony pool across 16 MIDI channels with smart voice stealing, 4-point cubic Hermite resampling, click-free crossfaded looping, key/velocity zone mapping, internal multi-waveform synth engine (Saw, Square, Sine, Sub, Noise, FM Bell), plus native **`.sfz`** and **`.wav` folder** auto-mapping importers.
 - **`e4b_importer.rs`** — Native binary **`.e4b` (FORM / E4B0 IFF)** bank parser extracting `TOC1` / `E4P1` presets, key/velocity zone mappings, loop markers, root keys, and `E4S1` / raw 16-bit PCM sample waveforms (supporting both big-endian EOS hardware banks and little-endian Emulator X conversions).
-- **`modulation_matrix.rs`** — Per-channel 3 × 5-stage DADSR envelopes, 2 × multi-waveform LFOs (free-running or MIDI Clock synced), 16-slot modulation matrix, and 16 global `MIDI A`–`MIDI P` macros with instant MIDI Learn.
+- **`modulation_matrix.rs`** — Per-channel 3 × 5-stage DADSR envelopes, 2 × multi-waveform LFOs (free-running or MIDI Clock synced), 24-slot modulation matrix, and 16 global `MIDI A`–`MIDI P` macros with instant MIDI Learn.
 - **`midi_parser.rs`** — 16-channel multitimbral MIDI input; the `midir` ports are in `src-tauri/src/midi_router.rs` (Notes, Velocity, Pitch Bend, ModWheel, Aftertouch, Sustain CC64, All Notes/Sound Off, per-channel Program Change, MIDI Clock BPM sync, MIDI Learn).
 - **`bank_manager.rs`** — JSON Channel Preset & Multi-Setup persistence (including multi-out bus routing, aux sends, and `MIDI A–P` CC maps) with 4 built-in factory presets (*Morph Acid Lead*, *Formant Choir Pad*, *Analog Sub Bass*, *Metallic FM Keys*).
 - **`session.rs`** — Puts presets, Multi-Setups, split and drum machine on the engine; Program Change worker.
