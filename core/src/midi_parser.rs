@@ -647,6 +647,12 @@ fn drum_learn_handle(
         Err(_) => None,
     };
     let Some(action) = action else { return false };
+    // a learned control is used here and goes no further: the monitor shows it from here, whatever it moves
+    if mon && (kind == 1 || press) {
+        let what = if action == DL_SEQ_ARM { "SEQ" } else if action >= DL_PERF { "PERF" } else { "DRUM" };
+        let value = if kind == 1 { format!("CC#{:02} = {} ", number, msg[2] & 0x7F) } else { String::new() };
+        telemetry.push_midi_log((channel + 1) as u8, what, raw_hex.to_string(), format!("{value}-> {}", drum_action_name(action)));
+    }
     if action >= DL_STAGE {
         if press {
             let _ = ctl_tx.try_send(Control::Perform(crate::performance::PA_STAGE + (action - DL_STAGE)));
@@ -675,9 +681,6 @@ fn drum_learn_handle(
             },
         };
         let _ = cmd_tx.try_send(cmd);
-        if mon {
-            telemetry.push_midi_log((channel + 1) as u8, if action == DL_SEQ_ARM { "SEQ" } else { "DRUM" }, raw_hex.to_string(), format!("-> {}", drum_action_name(action)));
-        }
     } else if release && action == DL_REPEAT {
         let _ = cmd_tx.try_send(AudioCommand::DrumRepeatHold(false));
     }
@@ -747,6 +750,22 @@ mod tests {
         }
         assert_eq!(ctl.try_iter().collect::<Vec<_>>(), [Control::PerformValue(5)]);
         assert_eq!(tel.perf_ctl[5].load(Ordering::Relaxed), 91);
+    }
+
+    #[test]
+    fn the_monitor_shows_a_learned_control_of_a_control_only_input() {
+        use crate::drum_machine::DL_CTL;
+        let (mut p, _rx, tel) = parser();
+        p.set_port(7, PortRole { plays: false, clock: false });
+        tel.dm_learn.lock().unwrap().push(DmLearn { kind: 1, number: 17, channel: 0, action: DL_CTL + 1, port: 7 });
+        tel.dm_learn_any.store(true, Ordering::Relaxed);
+        p.handle(&[0xB0, 17, 30]);
+        assert!(tel.midi_log.lock().unwrap().is_empty(), "monitor off: nothing is written");
+        tel.midi_monitor_on.store(true, Ordering::Relaxed);
+        p.handle(&[0xB0, 17, 31]); // learned
+        p.handle(&[0xB0, 90, 5]); // not learned
+        let log: Vec<String> = tel.midi_log.lock().unwrap().iter().map(|e| e.detail.clone()).collect();
+        assert_eq!(log, ["CC#17 = 31 -> PERFORM PAD 1 ENCODER 2", "CC#90 = 5"]);
     }
 
     #[test]
