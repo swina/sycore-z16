@@ -2,6 +2,22 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-25 · setlist — Launchkey MK4: change performance
+
+- **▲ ▼** beside the pads go through the saved performances, with the name on the display; the one chosen is loaded
+  after a moment. Not while playing.
+
+## 2026-12-25 · setlist — Names for the stages
+
+- PERFORM: right-click on a stage gives it a **name**, shown on its button and saved with the performance.
+
+## 2026-12-25 · setlist — REC
+
+- PERFORM (app only): **● REC** records what is heard in a 24-bit stereo WAV; **WITH PLAY** waits for PLAY.
+  All the outputs are summed. `src-tauri/src/recorder.rs`.
+- The file is called after the performance: name, category, tempo, key and scale. **FOLDER…** opens or changes the
+  folder of the recordings (at first *SY.CORE Z-16* in the music folder).
+
 ## 2026-12-25 · launchkey — Twelve more demo performances
 
 - Berlin School: **Radio Telescope**, **Autumn Motorway**, **Crystal Observatory**, **Phase Garden**. Drum & bass:

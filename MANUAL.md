@@ -713,7 +713,7 @@ A **stage** keeps a combination: which of the pads 1–8 are on, and with which 
 - **STORE**, then a stage: writes it, over what was there. STORE again calls it off. While something waits for the change, what is coming is stored.
 - **A touch** on a stage recalls it: all the parts change together, at the next change. What is already so goes on undisturbed. With the transport stopped it arms the pads for PLAY.
 - Violet = stored, bright = the pads are like that now, blinking = from the next change.
-- Right-click: MIDI Learn (STORE too) and **Empty the stage**.
+- Right-click (or a long touch): MIDI Learn (STORE too), **Empty the stage** and its **Name** (*Intro*, *Drop*…), up to 24 characters: Enter keeps it, Esc calls it off. Writing the stage again with STORE leaves the name.
 - A stage remembers the **places** of the sequences (pads 9–16), not the notes: if you put another sequence there, the stage plays that one.
 - It keeps the **controllers** too: the three encoders and the volume of each pad, and the preset of the played part. They change with the sequences, at the next change; touch the active stage again to put them back after moving them. The master volume is not in it.
 - Stages stored before this version have no controllers: store them again.
@@ -756,6 +756,7 @@ In the app (not in the plugin) the 16 pads of a Novation Launchkey MK4 are those
 - **Lower row**: dark blue = a sequence not in use, orange = in loop, white = a single time.
 - A pad that waits for the change blinks. A free pad is unlit.
 - **Play** starts and stops the general transport, **Stop** stops it, **Track ◂ ▸** select the pad before or after.
+- **▲ ▼** beside the pads: the performance before or after, in the order of the list (demos included). The display shows its name while you go through them, and it is loaded when you stop for a moment. Only with the transport stopped: while it plays they do nothing. What you have not saved is lost, without a second question.
 - **Buttons under the faders**: stages 1–8, and the ninth is STORE (it blinks red until you choose the stage). Dark violet = stored, bright = the pads are like that.
 - **Faders** (49 and 61): volumes of pads 1–8, the ninth is the master. A fader moves the volume only after reaching it, so the sound never jumps.
 - **Encoders**, no MIDI Learn: in *Plugin* mode they are the selected part, first its three encoders of the page, then the most useful of cutoff, resonance, reverb, delay, release, attack, drive, morph and pan. In *Mixer* they are the pan of pads 1–8, in *Sends* their reverb. Change part and they are already where the sound is. In the *Custom* modes they send their CCs as always.
@@ -764,6 +765,15 @@ In the app (not in the plugin) the 16 pads of a Novation Launchkey MK4 are those
 - With PERFORMANCE off, or when the app closes, the keyboard has its own pads again.
 
 The switch is in **MIDI > MIDI SETTINGS**, and shows whether the keyboard is **IN USE**. Turn it OFF to leave the pads to another program, such as a DAW open at the same time; **USED BY ANOTHER PROGRAM** means that it got there first.
+
+### REC
+Only in the app. **● REC** records what you hear in a WAV file (24 bit, stereo, at the sample rate of the audio device); touch it again to end. The button shows the time. With **WITH PLAY** on, REC waits (*WAITS*) and the recording begins exactly with PLAY, from the page or from a controller; STOP doesn't end it, so the tails are not cut.
+
+- The name of the file has what is known of the performance: name, category, tempo, key and scale (*Neon Parade - EDM - 126 BPM - F minor.wav*). The tempo is the one when REC is touched. A recording never replaces another: the next ones are *(2)*, *(3)*…
+- **FOLDER…** shows where the files go, opens the folder and lets you choose another. At the beginning it is **SY.CORE Z-16** in your music folder.
+- With several outputs, all of them are in the file together, after faders and master.
+- The recording ends by itself if the sample rate of the device changes, or a DAW takes the audio through the Universal Bridge; the file is saved. While the bridge is in use, record in the DAW.
+- Over 4 hours (at 48 kHz) it goes on in a second file.
 
 ### SAVE / LOAD…
 The list has the **category**, the **tempo**, the **key** and scale and a **description** of each performance, with *Find* and a menu for the category. You write them when you save (the tempo is the current one), and they are all optional.
