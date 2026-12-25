@@ -6,6 +6,15 @@ Every change, newest first, with date and branch.
 
 - Performance page, Launchkey MK4, setlist, REC and all that is below, down to 0.9.0. Release notes updated.
 
+## 2026-12-25 · main — Launchkey MK4: Record
+
+- The **Record** button begins and ends REC, as the one on the PERFORMANCE page does; its light says it.
+
+## 2026-12-25 · main — Autofill of each drum pattern in the performance
+
+- PERFORMANCE, EDIT on DRUMS: every pattern on pads 9–16 has its own **AUTOFILL**, on or off and every how many bars, or the
+  one of the DRUMS page. Saved with the performance.
+
 ## 2026-12-25 · setlist — Silence outside the zones
 
 - A preset that plays samples is silent on the keys and velocities its zones don't cover; the oscillators were heard

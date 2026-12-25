@@ -751,6 +751,7 @@ On the part played from the keyboard (MIDI channel 1) the pads **9–16** change
 ### EDIT
 - Touch an upper pad to assign it a part, or to select it; below appears the display of the MAIN PANEL for that part. **CHANGE PART**, **FREE THE PAD**.
 - On **DRUMS**, touch a lower pad to see its pattern below: a click on a step switches it, **OPEN IN DRUMS** goes to the full page. Which pattern plays doesn't change.
+- **AUTOFILL** of the pattern, beside its name: a fill by itself on the last bar of every 1–32, counted from when the pattern comes in; *Off*; or *As in DRUMS*, the AUTOFILL of that page. Each of the pads 9–16 has its own, saved with the performance, and shows it (*FILL 4*). The fill is a new one each time, or the fill pattern, as **NEW** on the DRUMS page says.
 - On a part, touch a lower pad to give it a sequence: its own as it is now, or one of the **Sequence Session** or of the pads of any **saved performance** (the demo too), from a list with names, a small drawing of the notes, steps, rate and date (a click shows it larger, a double click chooses it). **▶** lets you hear it with the sound of the part, in loop at the current tempo, until you stop it, choose another or close the list; not while the part's own sequence is playing. The menu beside *Find by name* shows only the Session or only one performance; under the name are the performance and the sound the sequence was made for. The sequence is copied: changing or deleting that performance doesn't touch it. The part's own sequence is put on pad 9 when the part is assigned.
 
 ### MIDI Learn
@@ -763,6 +764,7 @@ In the app (not in the plugin) the 16 pads of a Novation Launchkey MK4 are those
 - **Lower row**: dark blue = a sequence not in use, orange = in loop, white = a single time.
 - A pad that waits for the change blinks. A free pad is unlit.
 - **Play** starts and stops the general transport, **Stop** stops it, **Track ◂ ▸** select the pad before or after.
+- **Record** is the **REC** of the page: once to begin, once more to end, with **WITH PLAY** as it is set there. Bright = recording, blinking = waits for PLAY.
 - **▲ ▼** beside the pads: the performance before or after, in the order of the list (demos included). The display shows its name while you go through them, and it is loaded when you stop for a moment. Only with the transport stopped: while it plays they do nothing. What you have not saved is lost, without a second question.
 - **Buttons under the faders**: stages 1–8, and the ninth is STORE (it blinks red until you choose the stage). Dark violet = stored, bright = the pads are like that.
 - **Faders** (49 and 61): volumes of pads 1–8, the ninth is the master. A fader moves the volume only after reaching it, so the sound never jumps.

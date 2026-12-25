@@ -2,8 +2,8 @@
 
 ## New in 0.10.0
 
-- **Performance**: a page to play live, with a general PLAY, 16 touch pads, sequences and presets on the pads, and eight stages with their names. 19 demo performances.
-- **Novation Launchkey MK4** without any MIDI Learn: pads, faders, encoders, display, and ▲ ▼ to change performance (app).
+- **Performance**: a page to play live, with a general PLAY, 16 touch pads, sequences and presets on the pads, eight stages with their names, and an autofill for each drum pattern. 19 demo performances.
+- **Novation Launchkey MK4** without any MIDI Learn: pads, faders, encoders, display, Record, and ▲ ▼ to change performance (app).
 - **Setlist**: MP3, WAV and FLAC tracks with a crossfade, each with its performance (app).
 - **REC**: what you hear in a 24-bit WAV (app).
 - Several MIDI inputs with a role each, a compressor, a key for each page (F1–F12).
