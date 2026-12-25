@@ -149,20 +149,25 @@ The top rack strip stays visible across all pages:
 
 ### Navigation Bar Pages
 
-| Page | Purpose |
-|---|---|
-| **MAIN PANEL** | Rack faceplate: OLED display, live filter curve, VOL strip, meters, parameter knobs + `MIDI A–P` knobs, bottom control rail |
-| **VOICE & FILTER** | Oscillator / sample mode, Morph Filter (Frame A/B), 3 DADSR envelopes, 2 LFOs (KNOBS or SLIDERS) |
-| **PRESET FX** | Per-preset Master FX 1/2 sends with `MIDI A–P` control + 2 serial insert FX slots (KNOBS or SLIDERS) |
-| **MODULATION MATRIX** | 24-slot bipolar matrix with Cord-to-Cord routing and macro mapping |
-| **PRESET GEN** | Parametric Preset Generator |
-| **BANKS & PRESETS** | Opens the Bank & Preset Manager for the current part |
-| **MIXER** | 16-part mixer: MIDI IN / layers, mute, solo, Program Change, volume, pan, aux |
-| **KEYMAP & ZONES** | Sample zone editor and `.E4B` / `.SFZ` / `.WAV` import |
-| **OUTPUT & BUS** | Multi-out bus routing per part, Master FX A / B parameters and returns, stereo downmix |
-| **MIDI** | Tabs: **MIDI SETTINGS** (input device, Live MIDI Monitor), **MIDI CC** (CC mapping & MIDI Learn), **KEYBOARD SPLIT** |
-| **MANUAL ↗** | Opens this manual in the browser (also from the intro screen) |
-| **AUDIO** | Audio driver, output device, sample rate, buffer size, CPU / multi-core settings |
+| Page | Key | Purpose |
+|---|---|---|
+| **MAIN** | `F1` | Rack faceplate: OLED display, live filter curve, VOL strip, meters, parameter knobs + `MIDI A–P` knobs, bottom control rail |
+| **PERFORMANCE** | `F2` | General PLAY, 16 touch pads, stages, REC ([13c](#13c-performance)) |
+| **SETLIST** | `F3` | Tracks with crossfade, each with its performance, app only ([13d](#13d-setlist)) |
+| **VOICE & FILTER** | `F4` | Oscillator / sample mode, Morph Filter (Frame A/B), 3 DADSR envelopes, 2 LFOs (KNOBS or SLIDERS) |
+| **FX** | `F5` | Per-preset Master FX 1/2 sends with `MIDI A–P` control + 2 serial insert FX slots (KNOBS or SLIDERS) |
+| **MOD MATRIX** | `F6` | 24-slot bipolar matrix with Cord-to-Cord routing and macro mapping |
+| **PRESET GEN** | `F7` | Parametric Preset Generator |
+| **DRUMS** | `F8` | Drum Machine: 11 tracks, 8 patterns, fill, chain |
+| **BANKS** | `F9` | Opens the Bank & Preset Manager for the current part |
+| **MIXER** | `F10` | 16-part mixer: MIDI IN / layers, mute, solo, Program Change, volume, pan, aux |
+| **KEYMAP & ZONES** | `F11` | Sample zone editor and `.E4B` / `.SFZ` / `.WAV` import |
+| **OUTPUT BUS** | `F12` | Multi-out bus routing per part, Master FX A / B parameters and returns, stereo downmix |
+| **MIDI** | `Shift+F1` | Tabs: **MIDI SETTINGS** (input device, Live MIDI Monitor), **MIDI CC** (CC mapping & MIDI Learn), **KEYBOARD SPLIT** |
+| **AUDIO** | `Shift+F2` | Audio driver, output device, sample rate, buffer size, CPU / multi-core settings |
+| **?** | `Shift+F3` | Opens this manual in the browser (also from the intro screen) |
+
+The keys do nothing while a window is open over the page. In the plugin some DAWs keep them for themselves.
 
 The **Step Sequencer** page has no button in the bar: open it with the **SEQ ▸** label on the Main Panel rail.
 
@@ -349,6 +354,7 @@ Each channel operates either in **Internal Synth Mode** or **Sample Mode** (auto
     | FX / risers / ambient | 1–5 s | Sirens, slow pitch movements on pads and drones |
   - **CURVE** (slide curve) — **EXP** (exponential): fast at first, slowing into the note (TB-303 / Minimoog, most natural). **LINEAR**: constant speed for the whole glide (808, modern FX).
   - **SLIDE MODE** — **ALWAYS**: every note slides from the previous one. **LEGATO**: only overlapping notes slide (and tied sequencer steps — MONO + SLIDE LEGATO + the Acid Slide style gives classic acid slides).
+  - In SAMPLE mode, with zones loaded, the oscillator controls (OSC A / B, SUB, NOISE, DRIFT, DETUNE, WIDTH, FM, PW, B LEVEL, B SEMI) have no effect on the samples and are disabled; their values are kept for SYNTH.
   - VOICE, SLIDE and SLIDE MODE work in SYNTH and SAMPLE mode and are saved with the preset. VOICE / SLIDE MODE / CURVE and the SLIDE control sit on one row under the filter graph.
 
 ### Morph Filter Models
@@ -400,7 +406,7 @@ Encoders: drag vertically (`Shift` = fine), mouse wheel = step, double-click = r
 
 ## 8. Preset FX & Master FX Sends
 
-Open the **PRESET FX** page to configure each preset's own Master FX send routing and up to two dedicated serial insert effects. All Preset FX settings are stored directly inside the preset when saved to a bank or JSON file. Like VOICE & FILTER, the page has a **KNOBS / SLIDERS** switch. From left to right, one column each: **INSERT FX 1**, **INSERT FX 2**, **MASTER FX 1 SEND**, **MASTER FX 2 SEND** and, last, **PRESET AMP** with the limiter.
+Open the **FX** page to configure each preset's own Master FX send routing and up to two dedicated serial insert effects. All Preset FX settings are stored directly inside the preset when saved to a bank or JSON file. Like VOICE & FILTER, the page has a **KNOBS / SLIDERS** switch. From left to right, one column each: **INSERT FX 1**, **INSERT FX 2**, **MASTER FX 1 SEND**, **MASTER FX 2 SEND** and, last, **PRESET AMP** with the limiter.
 
 ### Per-Preset Master FX Sends (Aux A & Aux B) with MIDI A–P Control
 
@@ -411,7 +417,7 @@ Every preset stores its own base send levels into the two global Master FX proce
   - The delay uses the same time on left and right (stereo width comes from the chorus modulation in opposite phase and the cross feedback), so a centered sound stays centered.
 - Banks and Multi-Setups saved when FX 1 was the Chorus / Delay and FX 2 the Reverb are converted on load: their sends and the cords aimed at them change place, so they sound the same.
 
-Master FX 1 and 2 are **global** processors shared by all parts (their parameters are on the OUTPUT & BUS page); each preset only stores how much of its sound it sends to them.
+Master FX 1 and 2 are **global** processors shared by all parts (their parameters are on the OUTPUT BUS page); each preset only stores how much of its sound it sends to them.
 
 Both sends—and the DRY / WET MIX of the two insert slots—have a **Controller Assignment** selector (`MIDI A` – `MIDI P`, `ModWheel`, `Aftertouch`, `Velocity`, `LFO 1`, `LFO 2`, `Env 3`, or `Off`) with an **AMOUNT** (`-100%` to `+100%`). The controller **scales** the preset's base level:
 
@@ -518,7 +524,7 @@ Now pushing the Mod Wheel smoothly scales the amount of LFO 1 vibrato without ne
 
 ## 10. Output & Multi-Out Bus Matrix
 
-The **OUTPUT & BUS** page controls studio multi-channel audio routing and the two global Master Aux FX engines:
+The **OUTPUT BUS** page controls studio multi-channel audio routing and the two global Master Aux FX engines:
 
 - **16-Channel Bus Assignment**: Route each of the 16 MIDI channels independently to:
   - **8 Stereo Buses**: `OUT 1/2`, `OUT 3/4`, `OUT 5/6`, `OUT 7/8`, `OUT 9/10`, `OUT 11/12`, `OUT 13/14`, `OUT 15/16`
@@ -542,7 +548,7 @@ The **KEYMAP & ZONES** page lets you inspect, edit, and build multisampled instr
    - Opens the native binary **`.E4B` (FORM/E4B0 IFF)** parser: banks made by E-mu hardware samplers (big-endian) and by Emulator X (little-endian).
    - Extracts preset tables (`TOC1` / `E4P1`), key/velocity splits, root keys, loop markers, and 16-bit PCM sample audio (`E4S1`).
    - Inside the `.E4B` Bank Browser, you can audition and load a single preset onto the selected channel **or** import the entire `.E4B` bank directly into a new or existing SY.CORE Z-16 bank.
-2. **SoundFont 2 (`IMPORT .SF2`)** — KEYMAP & ZONES and BANKS & PRESETS → BANKS:
+2. **SoundFont 2 (`IMPORT .SF2`)** — KEYMAP & ZONES and BANKS → BANKS:
    - Opens the same bank browser as `.E4B`: load one preset onto the part, or **MERGE TO BANK** (with sample extraction to WAV, so the bank doesn't need the `.sf2` any more).
    - Per zone: key / velocity ranges, root key, coarse / fine tune and sample pitch correction, attenuation, pan, sample start and loops. Linked stereo samples become one stereo zone.
    - Articulation (taken from the zone that plays middle C, since a SY.CORE program has one articulation and SF2 one per zone): volume envelope → ENV 1, modulation envelope → ENV 2 (filter) and ENV 3 (pitch), the 2-pole resonant filter → filter `LP12 CLSC`, modulation LFO → LFO 1, vibrato LFO → LFO 2, reverb / chorus sends → Master FX 1 / 2.
@@ -564,7 +570,7 @@ Select any zone in the keymap table or interactive keyboard split bar to edit:
 
 ## 12. Bank, Preset & Category Manager
 
-Click **BANKS & PRESETS** (or the OLED preset title) to open the page. It has two tabs: **PRESETS** to find and load sounds, **BANKS** for everything that acts on whole banks. The header shows the part the sounds are loaded onto.
+Click **BANKS** (or the OLED preset title) to open the page. It has two tabs: **PRESETS** to find and load sounds, **BANKS** for everything that acts on whole banks. The header shows the part the sounds are loaded onto.
 
 ### PRESETS tab
 - **BANK**: the active bank. Its presets are listed below and answer to MIDI Program Change.
@@ -679,7 +685,7 @@ Full reference: [`docs/DRUM_MACHINE.md`](docs/DRUM_MACHINE.md).
 
 ## 13c. Performance
 
-The **PERFORM** page is made for playing live, also on a touch screen: a general **PLAY** and 16 pads. The upper row (**1–8**) selects a part, the lower one (**9–16**) brings it in and out with one of its sequences, always in time.
+The **PERFORMANCE** page is made for playing live, also on a touch screen: a general **PLAY** and 16 pads. The upper row (**1–8**) selects a part, the lower one (**9–16**) brings it in and out with one of its sequences, always in time.
 
 ### Controls (left)
 - **▶ / ■** starts and stops together, on the same first beat, the Drum Machine (if it has a pad and it is on) and the armed sequencers. **●** turns the performance on and off: off, the whole app works as without this page.
@@ -847,7 +853,7 @@ Controls:
   - **OFF**.
   - The choice is saved. A device unplugged and plugged back in works again by itself within a couple of seconds; **REFRESH PORTS** tries again those **USED BY ANOTHER PROGRAM**. Two devices of the same model are told apart as `#2` by their order.
 - **CLOCK AND START / STOP FROM**: the one input whose MIDI Clock and transport are followed, or none.
-- **MIDI Learn and devices**: controls learned in PERFORM, on the DRUMS page and SEQ ARM remember their device, so the same CC of two controllers can do two things. Controls learned in earlier versions answer to any input until learned again. The `MIDI A–P` macros, SEQ DENSITY, the split LATCH and the sequencers' triggers go by CC or note on any input. In the plugin the DAW joins all the devices: tell them apart by MIDI channel.
+- **MIDI Learn and devices**: controls learned on the PERFORMANCE page, on the DRUMS page and SEQ ARM remember their device, so the same CC of two controllers can do two things. Controls learned in earlier versions answer to any input until learned again. The `MIDI A–P` macros, SEQ DENSITY, the split LATCH and the sequencers' triggers go by CC or note on any input. In the plugin the DAW joins all the devices: tell them apart by MIDI channel.
 - **16-Channel Multitimbral Receive**: By default MIDI channels 1–16 drive `CH 01` – `CH 16`. Use the **IN** column of the [Mixer](#5-16-channel-part-mixer) to move a part to another MIDI channel or to [layer](#layers-several-parts-on-one-midi-in) several parts on one.
 - **Live MIDI Monitor**: Off at every launch (**MONITOR: ON / OFF**, cyan **MON** LED in the top bar while on). Shows every incoming message; **NOTES** filter and **PAUSE**. Keep it off while playing: when off, the MIDI thread formats and queues nothing.
 - **INTERNAL / CLOCK BPM**: internal tempo, followed automatically from incoming MIDI clock. **MIDI PANIC** silences everything.
@@ -969,7 +975,7 @@ The last session (banks, the 16 parts with their mix, MIDI IN, LATCH and sequenc
   - Check **MIXER** to confirm the part is not muted (`M`) and no other part is soloed (`S`).
   - Check the part's **IN** column: it may listen to another MIDI channel.
   - If its sequencer uses TRIGGER **KEY** and SEQ is enabled, the part's notes start the sequence instead of sounding directly.
-  - Check **OUTPUT & BUS**: if the channel is routed to `OUT 3/4`–`15/16` on a 2-channel stereo interface, enable **Force Stereo Downmix (OUT 1/2)** or route the channel to `OUT 1/2`.
+  - Check **OUTPUT BUS**: if the channel is routed to `OUT 3/4`–`15/16` on a 2-channel stereo interface, enable **Force Stereo Downmix (OUT 1/2)** or route the channel to `OUT 1/2`.
 - **Audio crackles or dropouts**:
   - Increase **Buffer Size** in **AUDIO** (e.g., from `128` to `256` or `512` samples) and ensure your audio driver is set to `48000 Hz`.
   - Click **STATUS** in the top bar (MIDI PANIC) if long-release ambient pads accumulate near 128 simultaneous voices.

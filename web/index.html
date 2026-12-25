@@ -430,13 +430,11 @@ html, body {
   color: var(--amber-bright);
   box-shadow: inset 0 0 8px rgba(255, 159, 28, 0.2);
 }
-/* the 13 buttons side by side down to the smallest window (1180 px) */
+/* the 15 buttons side by side down to the smallest window (1180 px) */
 @media (max-width: 1340px) {
   .nav-btns, .nav-right { gap: 3px; }
   .nav-btn { padding: 5px 6px; }
-  .nav-wide { display: none; }
 }
-@media (min-width: 1341px) { .nav-narrow { display: none; } }
 #btn-nav-perform.live, #btn-nav-setlist.live { border-color: var(--phosphor); color: var(--phosphor); }
 
 /* PERFORMANCE: controls on the left, 8 + 8 touch pads, below the display of the part being edited */
@@ -1513,6 +1511,10 @@ select:focus, input:focus { border-color: var(--amber); }
   width: 19px;
   height: 19px;
 }
+.param-row.inactive .param-label span, .param-row.inactive .param-slider, .param-row.inactive .mini-knob { opacity: 0.3; }
+.param-row.inactive .param-label b { opacity: 0.3; }
+.param-row.inactive .mini-knob, .param-row.inactive .param-slider { pointer-events: none; }
+#sel-synth-wave:disabled, #sel-synth-oscb:disabled { opacity: 0.35; }
 .mini-knob-cap::before {
   content: '';
   position: absolute;
@@ -2912,23 +2914,23 @@ select:focus, input:focus { border-color: var(--amber); }
     <!-- HARDWARE PAGE NAVIGATION RAIL -->
     <nav id="nav-rail">
       <div class="nav-btns">
-        <button class="nav-btn active" data-page="main">MAIN PANEL</button>
-        <button id="btn-nav-perform" class="nav-btn" data-page="perform" title="Performance: general PLAY and one touch pad per part">PERFORM</button>
+        <button class="nav-btn active" data-page="main">MAIN</button>
+        <button id="btn-nav-perform" class="nav-btn" data-page="perform" title="Performance: general PLAY and one touch pad per part">PERFORMANCE</button>
         <button id="btn-nav-setlist" class="nav-btn" data-page="setlist" title="Setlist: tracks with crossfade, each with its performance">SETLIST</button>
         <button class="nav-btn" data-page="voice">VOICE &amp; FILTER</button>
-        <button class="nav-btn" data-page="fx">PRESET FX</button>
+        <button class="nav-btn" data-page="fx" title="Preset FX and Master FX sends">FX</button>
         <button class="nav-btn" data-page="matrix">MOD MATRIX</button>
         <button class="nav-btn" data-page="gen">PRESET GEN</button>
         <button class="nav-btn" data-page="drums" title="Drum Machine: 11 tracks x 16 steps, 8 patterns, fill, chain">DRUMS</button>
-        <button id="btn-nav-banks" class="nav-btn" data-page="banks" title="Banks &amp; Presets: load a preset into the current MIDI CH">BANKS &amp; PRESETS</button>
+        <button id="btn-nav-banks" class="nav-btn" data-page="banks" title="Banks &amp; Presets: load a preset into the current MIDI CH">BANKS</button>
         <button id="btn-part-mixer" class="nav-btn" data-page="mixer">MIXER</button>
         <button class="nav-btn" data-page="keymap">KEYMAP &amp; ZONES</button>
-        <button class="nav-btn" data-page="routing" title="Output &amp; Bus Matrix">OUTPUT &amp; BUS</button>
+        <button class="nav-btn" data-page="routing" title="Output &amp; Bus Matrix">OUTPUT BUS</button>
       </div>
       <div class="nav-right">
         <button class="nav-btn" data-page="midi" title="MIDI Settings &amp; CC Macro Mapping">MIDI</button>
         <button class="nav-btn" data-page="audio" title="Audio Interface &amp; Multi-Setup Settings">AUDIO</button>
-        <button class="nav-btn" type="button" data-open-manual title="Open the user manual in the browser" aria-label="Manual"><span class="nav-wide">MANUAL &#8599;</span><span class="nav-narrow">?</span></button>
+        <button class="nav-btn" type="button" data-open-manual title="Open the user manual in the browser" aria-label="Manual">?</button>
       </div>
     </nav>
 
@@ -8903,6 +8905,7 @@ select:focus, input:focus { border-color: var(--amber); }
       miniKnobRegistry.push(entry);
 
       const commitVal = (nextVal) => {
+        if (input.disabled) return;
         const clamped = Math.max(min, Math.min(max, nextVal));
         const snapped = Math.round((clamped - min) / step) * step + min;
         const decimals = (String(step).split('.')[1] || '').length;
@@ -9332,7 +9335,15 @@ select:focus, input:focus { border-color: var(--amber); }
     const oscB = p.synth.osc_b_waveform || 'Same';
     const oscBSel = document.getElementById('sel-synth-oscb');
     oscBSel.value = oscB;
-    oscBSel.disabled = !basicWave(p.synth.waveform);
+    // samples play instead of the oscillators: only VOICE and SLIDE still count
+    const sampled = p.synth.use_samples && p.zones.length > 0;
+    document.getElementById('sel-synth-wave').disabled = sampled;
+    oscBSel.disabled = sampled || !basicWave(p.synth.waveform);
+    document.querySelectorAll('.knob-zone.osc .param-row').forEach((row) => {
+      row.querySelector('input').disabled = sampled;
+      row.classList.toggle('inactive', sampled);
+      row.title = sampled ? 'Only for the oscillators: this preset plays samples' : '';
+    });
     const pw = Number.isFinite(Number(p.synth.pulse_width)) && p.synth.pulse_width != null ? Number(p.synth.pulse_width) : 0.5;
     const bLevel = p.synth.osc_b_level != null ? Number(p.synth.osc_b_level) : 1;
     const bSemi = Number(p.synth.osc_b_semi) || 0;
@@ -15490,6 +15501,30 @@ select:focus, input:focus { border-color: var(--amber); }
     }
   }
 
+  // ==================== KEYS OF THE PAGES ====================
+  /** F1-F12 the pages on the left of the bar, in their order; Shift + F1-F3 MIDI, AUDIO and the manual. */
+  function initPageKeys() {
+    const keys = new Map();
+    [['.nav-btns', ''], ['.nav-right', 'Shift+']].forEach(([box, mod]) => {
+      document.querySelectorAll(`${box} .nav-btn`).forEach((b, n) => {
+        const key = `${mod}F${n + 1}`;
+        keys.set(key, b);
+        b.title = `${b.title || b.textContent.trim()} (${key})`;
+        b.setAttribute('aria-keyshortcuts', key);
+      });
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.altKey || e.metaKey) return; // Alt+F4 stays what it is
+      const btn = keys.get(`${e.shiftKey ? 'Shift+' : ''}${e.key}`);
+      if (!btn) return;
+      e.preventDefault(); // F5 would reload the page, F3 and F7 are the browser's
+      if (e.repeat || splashOpen || document.querySelector('.modal-backdrop.open')) return;
+      if (getComputedStyle(btn).display === 'none') return; // not in the plugin
+      document.activeElement?.blur(); // a value being written is kept
+      btn.click();
+    });
+  }
+
   // ==================== BOOT ====================
   async function boot() {
     initSplashScreen();
@@ -15501,6 +15536,7 @@ select:focus, input:focus { border-color: var(--amber); }
     initSequencerView();
     initPatchBay();
     initPinMatrix();
+    initPageKeys();
     document.querySelectorAll('[data-matrix-mode]').forEach((b) =>
       b.addEventListener('click', () => setMatrixMode(b.dataset.matrixMode)));
     document.getElementById('visual-patch-bay').style.display = matrixMode === 'bay' ? '' : 'none';

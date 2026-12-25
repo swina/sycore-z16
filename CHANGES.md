@@ -2,6 +2,17 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-25 · setlist — Oscillator controls off with samples
+
+- VOICE & FILTER: when a preset plays samples, the oscillator controls, which do nothing there, are disabled. Their
+  values are kept.
+
+## 2026-12-25 · setlist — Shorter names in the top bar, a key for each page
+
+- MAIN, PERFORMANCE, FX, BANKS, OUTPUT BUS and **?** (the manual) in place of the longer names: the buttons no longer
+  overlap.
+- **F1–F12** open the pages in the order of the bar, **Shift+F1–F3** MIDI, AUDIO and the manual.
+
 ## 2026-12-25 · setlist — Setlist
 
 - New page **SETLIST** (app only): MP3, WAV and FLAC tracks one after the other with a crossfade (general and per
