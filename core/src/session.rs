@@ -213,7 +213,13 @@ fn put_channel_program(audio: &EngineCore, channel: usize, program: &ChannelProg
 
 /// A preset loaded from a bank / file / Program Change sets the channel's SEQ button as it
 /// was saved: armed only if the preset was saved armed, otherwise disarmed.
-pub fn apply_loaded_preset(audio: &EngineCore, channel: usize, program: ChannelProgram) -> ChannelProgram {
+/// In a PERFORMANCE that is on, a part with sequences on its pads keeps the one it has: the preset
+/// is only its sound.
+pub fn apply_loaded_preset(audio: &EngineCore, channel: usize, mut program: ChannelProgram) -> ChannelProgram {
+    if plays_from_pads(audio, channel) {
+        program.sequence = Default::default(); // none of its own: the channel's stays
+        program.seq_armed = lock_unpoisoned(&audio.shadow_channels)[channel].mix.seq_enabled;
+    }
     let program = apply_channel_program(audio, channel, program);
     if channel < NUM_CHANNELS {
         let mix = {
@@ -224,6 +230,11 @@ pub fn apply_loaded_preset(audio: &EngineCore, channel: usize, program: ChannelP
         audio.send(AudioCommand::SetChannelMix { channel, mix });
     }
     program
+}
+
+fn plays_from_pads(audio: &EngineCore, channel: usize) -> bool {
+    let cfg = lock_unpoisoned(&audio.shadow_perf);
+    cfg.enabled && channel < NUM_CHANNELS && cfg.pads.iter().flatten().any(|p| p.part as usize == channel && p.seqs.iter().any(Option::is_some))
 }
 
 /// Applies a loaded Multi-Setup (BPM, bus matrix, macros, 16 channels) to the engine.

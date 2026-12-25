@@ -693,6 +693,33 @@ mod tests {
     }
 
     #[test]
+    fn a_preset_loaded_on_a_part_leaves_the_sequence_of_its_pads() {
+        let dir = temp("perf_sound");
+        let mut rig = slot_rig(&dir, true);
+        let core = Arc::clone(&rig.inst.core);
+        session::perf_press(&core, SLOT_1);
+        rig.frames(500);
+        let now = |c: usize| {
+            let chs = lock_unpoisoned(&core.shadow_channels);
+            (chs[c].program.name.clone(), chs[c].program.sequence.clone(), chs[c].mix.seq_enabled)
+        };
+        let (_, playing, armed) = now(0);
+        let mut preset = crate::voice_engine::ChannelProgram { name: "Other".into(), seq_armed: !armed, ..Default::default() };
+        preset.sequence.normalize();
+        preset.sequence.steps[12].active = true;
+        session::apply_loaded_preset(&core, 0, preset.clone());
+        assert_eq!(now(0), ("Other".into(), playing, armed));
+        // a part without pads, and any part with the PERFORMANCE off: the preset's own
+        session::apply_loaded_preset(&core, 5, preset.clone());
+        assert_eq!(now(5), ("Other".into(), preset.sequence.clone(), !armed));
+        core.set_performance(PerfConfig { enabled: false, ..core.performance() }, false);
+        session::apply_loaded_preset(&core, 0, preset.clone());
+        assert_eq!(now(0), ("Other".into(), preset.sequence.clone(), !armed));
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_slot_can_be_called_off_and_a_silent_part_plays_it_once() {
         let dir = temp("perf_slots2");
         let mut rig = slot_rig(&dir, true);

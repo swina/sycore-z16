@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-25 · setlist — A preset doesn't take the sequence away
+
+- PERFORMANCE on: loading a preset (page or Program Change) on a part with sequences on its pads changes only the
+  sound; the sequence in use stays. Elsewhere the preset's sequence comes with it, as before.
+
 ## 2026-12-25 · setlist — Launchkey MK4: change performance
 
 - **▲ ▼** beside the pads go through the saved performances, with the name on the display; the one chosen is loaded
