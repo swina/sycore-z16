@@ -488,6 +488,7 @@ html, body {
 .pf-pad.red.dim { --hi: #a8463d; --mid: #7d241e; --lo: #4a1310; --edge: #6a100c; --glow: rgba(255,70,55,0.15); }
 .pf-stages { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; }
 .pf-stages .hw-btn, #pf-store { min-height: 32px; padding: 4px; font-family: var(--font-mono); font-size: 11px; }
+.pf-stages .hw-btn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pf-stages .empty { color: var(--text-2); }
 .pf-stages .stored { color: #d9c2ff; border-color: #7a5bb0; background: rgba(140,100,220,0.16); }
 .pf-stages .current { color: #1a0a24; border-color: #f0a6ff; background: #e08af5; font-weight: 700; }
@@ -525,12 +526,17 @@ html, body {
 .pf-meter { display: flex; gap: 4px; }
 .pf-meter span { position: relative; width: 14px; background: #1b1206; overflow: hidden; }
 .pf-meter i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(0deg, #ff9f1c 0 78%, #ff4d4d 92%); background-size: 100% 200px; background-position: bottom; }
-.pf-menu select { width: 100%; padding: 7px; font: inherit; }
+.pf-menu input, .pf-menu select { width: 100%; padding: 7px; font: inherit; }
 .pf-title { display: flex; align-items: center; gap: 12px; margin-bottom: -4px; font-family: var(--font-mono); font-size: 11px; line-height: 1.2; color: var(--text-0); }
 .pf-title b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--amber-bright); }
 .pf-title span { white-space: nowrap; }
 .pf-title span:empty { display: none; }
-.pf-title .hw-btn { margin-left: auto; flex-shrink: 0; min-height: 0; padding: 3px 10px; font-size: 10px; }
+.pf-title .pf-tools, .pf-title #pf-rec-box { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.pf-title .pf-tools { margin-left: auto; }
+#pf-rec { min-width: 74px; color: #ff6b6b; }
+#pf-rec.on { background: #b3261e; border-color: #ff6b6b; color: #fff; }
+#pf-rec.waits { border-color: #ff6b6b; }
+.pf-title .hw-btn { flex-shrink: 0; min-height: 0; padding: 3px 10px; font-size: 10px; }
 .pf-edit-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-family: var(--font-mono); font-size: 12px; color: var(--text-1); }
 .pf-edit-bar b { color: var(--amber-bright); margin-right: auto; }
 .pf-gen-bar { color: #ff9dbd; }
@@ -3649,7 +3655,14 @@ select:focus, input:focus { border-color: var(--amber); }
       <section id="view-perform" class="page-view">
         <div id="pf-file-bar" class="pf-title">
           <b id="pf-name">—</b><span id="pf-style"></span><span id="pf-key"></span>
+          <div class="pf-tools">
+          <div id="pf-rec-box">
+            <button type="button" id="pf-rec" class="hw-btn" title="Records what you hear in a WAV file (24 bit)">&#9679; REC</button>
+            <button type="button" id="pf-rec-play" class="hw-btn" aria-pressed="false" title="On: REC waits, and the recording begins together with PLAY">WITH PLAY</button>
+            <button type="button" id="pf-rec-dir" class="hw-btn" title="The folder of the recordings: open it, or choose another">FOLDER…</button>
+          </div>
           <button type="button" id="pf-files" class="hw-btn" title="Save this performance, or load another: parts and sounds, pads, drums, split and tempo">SAVE / LOAD…</button>
+          </div>
         </div>
         <div id="pf-panel" class="pf-panel">
           <div class="pf-side">
@@ -4294,6 +4307,21 @@ select:focus, input:focus { border-color: var(--amber); }
     </div>
     <div class="modal-foot">
       <button id="btn-sf2b-import" class="hw-btn active">IMPORT</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: folder of the recordings (app only) -->
+<div id="modal-rec-dir" class="modal-backdrop">
+  <div class="modal-card" style="width:620px;max-width:96vw;" role="dialog" aria-modal="true" aria-label="Folder of the recordings">
+    <div class="modal-head"><span class="modal-title">FOLDER OF THE RECORDINGS</span><button id="rec-dir-close" class="hw-btn" style="padding:6px 14px;">CLOSE</button></div>
+    <div class="modal-body">
+      <div id="rec-dir-path" class="mono" style="font-size:13px;color:var(--text-0);overflow-wrap:anywhere;"></div>
+    </div>
+    <div class="modal-foot">
+      <button id="rec-dir-reset" class="hw-btn" title="SY.CORE Z-16 in your music folder">USE THE MUSIC FOLDER</button>
+      <button id="rec-dir-open" class="hw-btn">OPEN</button>
+      <button id="rec-dir-pick" class="hw-btn phosphor">CHOOSE…</button>
     </div>
   </div>
 </div>
@@ -6460,10 +6488,11 @@ select:focus, input:focus { border-color: var(--amber); }
   function perfTelemetry(p) {
     if (!p) return;
     pfTel = p;
-    if (!pfRevs) pfRevs = { rev: p.rev, seq: p.seq_rev, edit: p.edit, gen: p.gen };
+    if (!pfRevs) pfRevs = { loads: p.loads, rev: p.rev, seq: p.seq_rev, edit: p.edit, gen: p.gen };
     if (p.shift !== pfShift) { pfShift = p.shift; renderPerfGen(); }
     if (p.gen !== pfRevs.gen) { pfRevs.gen = p.gen; perfGenerate(p.gen % 8); }
     if (p.edit !== pfRevs.edit) { pfRevs.edit = p.edit; if (activePage === 'perform') perfSetEdit(!pfEdit); }
+    if (p.loads !== pfRevs.loads) { pfRevs.loads = p.loads; pfRevs.rev = p.rev; perfLoadedElsewhere(); }
     if (p.rev !== pfRevs.rev) { pfRevs.rev = p.rev; perfLoad(); }
     if (p.seq_rev !== pfRevs.seq) { pfRevs.seq = p.seq_rev; perfReadParts(); }
     document.getElementById('btn-nav-perform').classList.toggle('live', pfCfg.enabled && pfCfg.pads.some(Boolean));
@@ -6654,10 +6683,13 @@ select:focus, input:focus { border-color: var(--amber); }
     document.querySelectorAll('.pf-stage-row').forEach((el) => { el.style.display = pfEdit ? 'none' : ''; });
     [...box.children].forEach((b, n) => {
       const look = perfStageLook(n);
+      const own = pfCfg.stages?.[n]?.name;
+      const label = own ? `${n + 1} · ${own}` : `STAGE ${n + 1}`;
+      if (b.textContent !== label) { b.textContent = label; b.className = ''; } // the title too
       const c = `hw-btn ${look}${dmLearnArmed === DL_STAGE + n ? ' pf-learning' : ''}`;
       if (b.className !== c) {
         b.className = c;
-        b.title = look === 'empty' ? `Stage ${n + 1} is free: STORE, then touch it` : `Stage ${n + 1}: touch to recall it. Right-click: MIDI Learn, empty it`;
+        b.title = look === 'empty' ? `Stage ${n + 1} is free: STORE, then touch it` : `Stage ${n + 1}${own ? `, ${own}` : ''}: touch to recall it. Right-click: name, MIDI Learn, empty it`;
       }
     });
     const store = document.getElementById('pf-store');
@@ -7237,25 +7269,113 @@ select:focus, input:focus { border-color: var(--amber); }
     } catch (e) { showToast(String(e), true); }
   }
 
+  /** The page after another performance was put on (`rackState` is already the new one). */
+  async function perfShowLoaded() {
+    document.getElementById('inp-bpm').value = String(Math.round(rackState.bpm));
+    await dmLoad();
+    await splitLoad();
+    pfCfg = await invoke('perf_get');
+    dirtyChannels.clear();
+    try { localStorage.setItem(DIRTY_STORAGE_KEY, '[]'); } catch (_) {}
+    syncAllViewsFromChannel();
+    renderPerf();
+    showToast(`Performance loaded: ${pfCfg.name}`);
+  }
+
+  /** From the Launchkey. */
+  async function perfLoadedElsewhere() {
+    try {
+      rackState = await invoke('get_full_state');
+      await perfShowLoaded();
+    } catch (e) { showToast(String(e), true); }
+  }
+
   async function perfLoadFile(name) {
     showToast(`Loading ${name}…`);
     try {
       rackState = await invoke('performance_load', { name });
       document.getElementById('modal-pf-files').classList.remove('open');
-      document.getElementById('inp-bpm').value = String(Math.round(rackState.bpm));
-      await dmLoad();
-      await splitLoad();
-      pfCfg = await invoke('perf_get');
-      dirtyChannels.clear();
-      try { localStorage.setItem(DIRTY_STORAGE_KEY, '[]'); } catch (_) {}
-      syncAllViewsFromChannel();
-      renderPerf();
-      showToast(`Performance loaded: ${name}`);
+      await perfShowLoaded();
     } catch (e) { showToast(String(e), true); }
   }
 
+  // ---------- REC (app only)
+  const REC_PLAY_KEY = 'sycore_z16_rec_with_play';
+  let recTimer = null;
+  let recBusy = false;
+
+  function recShow(s) {
+    const btn = document.getElementById('pf-rec');
+    const t = Math.floor(s.seconds || 0);
+    const mm = String(Math.floor(t / 60) % 60).padStart(2, '0');
+    const time = `${t >= 3600 ? `${Math.floor(t / 3600)}:` : ''}${mm}:${String(t % 60).padStart(2, '0')}`;
+    btn.textContent = !s.recording ? '● REC' : s.waiting ? '■ WAITS' : `■ ${time}`;
+    btn.classList.toggle('on', s.recording && !s.waiting);
+    btn.classList.toggle('waits', s.recording && s.waiting);
+    document.getElementById('pf-rec-play').disabled = s.recording;
+  }
+
+  async function recPoll() {
+    recTimer = null;
+    if (recBusy) return;
+    try {
+      const s = await invoke('rec_status');
+      if (recBusy) return;
+      if (s.error) { await recToggle(); return; }
+      recShow(s);
+      if (s.recording) recTimer = setTimeout(recPoll, 250);
+      else showToast('Recording ended: the audio device changed. The file is saved', true);
+    } catch (e) { showToast(String(e), true); }
+  }
+
+  async function recToggle() {
+    if (!IS_TAURI) { showToast('REC is in the desktop app'); return; }
+    if (recBusy) return;
+    recBusy = true;
+    const running = recTimer !== null || document.getElementById('pf-rec').matches('.on, .waits');
+    clearTimeout(recTimer);
+    recTimer = null;
+    try {
+      if (running) {
+        const done = await invoke('rec_stop');
+        recShow({ recording: false });
+        if (done?.error) showToast(done.error, true);
+        else if (done?.lost_frames) showToast(`Recorded, but the disk was late: ${done.lost_frames} samples are missing · ${done.path}`, true);
+        else if (done?.path) showToast(`Recorded: ${done.path}`);
+      } else {
+        const withPlay = document.getElementById('pf-rec-play').classList.contains('active');
+        recShow(await invoke('rec_start', { withPlay }));
+        recTimer = setTimeout(recPoll, 250);
+      }
+    } catch (e) { showToast(String(e), true); }
+    recBusy = false;
+  }
+
+  /** Runs a command of the folder and shows the path it gives back. */
+  async function recDir(cmd) {
+    if (!IS_TAURI) { showToast('REC is in the desktop app'); return; }
+    try {
+      const path = await invoke(cmd);
+      if (path) document.getElementById('rec-dir-path').textContent = path;
+      document.getElementById('modal-rec-dir').classList.add('open');
+    } catch (e) { showToast(String(e), true); }
+  }
+
+  function recWithPlay(on) {
+    const btn = document.getElementById('pf-rec-play');
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', String(on));
+    try { localStorage.setItem(REC_PLAY_KEY, on ? '1' : ''); } catch (_) {}
+  }
+
   // ---------- MIDI Learn: right-click (or long touch) on pads and buttons
-  function perfCloseMenu() { document.getElementById('pf-menu')?.remove(); }
+  function perfCloseMenu() {
+    const menu = document.getElementById('pf-menu');
+    if (!menu) return;
+    menu.removeAttribute('id');
+    menu.querySelector('input')?.blur(); // a name being written is kept
+    menu.remove();
+  }
   function perfMenu(x, y, action, name, enc, stage = null) {
     perfCloseMenu();
     const l = dmLearnOf(DL_PERF + action);
@@ -7265,7 +7385,7 @@ select:focus, input:focus { border-color: var(--amber); }
     menu.id = 'pf-menu';
     menu.className = 'pf-menu';
     menu.setAttribute('role', 'menu');
-    menu.innerHTML = `<div>${escapeHtml(name)}<br>${escapeHtml(src)}</div><button type="button" role="menuitem" data-m="learn">${armed ? 'Stop learning' : 'MIDI Learn'}</button><button type="button" role="menuitem" data-m="clear" ${l ? '' : 'disabled'}>Remove MIDI</button>${stage !== null ? '<button type="button" role="menuitem" data-m="empty">Empty the stage</button>' : ''}${enc
+    menu.innerHTML = `<div>${escapeHtml(name)}<br>${escapeHtml(src)}</div><button type="button" role="menuitem" data-m="learn">${armed ? 'Stop learning' : 'MIDI Learn'}</button><button type="button" role="menuitem" data-m="clear" ${l ? '' : 'disabled'}>Remove MIDI</button>${stage !== null ? `<button type="button" role="menuitem" data-m="empty">Empty the stage</button><div>Name</div><input type="text" maxlength="24" autocomplete="off" aria-label="Name of the stage" placeholder="Stage ${stage + 1}" value="${escapeHtml(pfCfg.stages[stage].name || '')}" />` : ''}${enc
       ? `<div>Moves</div><select aria-label="What the encoder moves">${PF_PARAMS.filter(([k]) => k !== 'Density' || pfCfg.pads[enc.pad].part === PF_DRUMS || perfIsSeq(pfCfg.pads[enc.pad].part)).map(([k, t]) => `<option value="${k}"${k === enc.param ? ' selected' : ''}>${t}</option>`).join('')}</select>` : ''}`;
     document.body.appendChild(menu);
     menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - menu.offsetWidth - 6))}px`;
@@ -7286,6 +7406,19 @@ select:focus, input:focus { border-color: var(--amber); }
       }
       updatePerf();
     });
+    const nameInp = menu.querySelector('input');
+    if (nameInp) {
+      const was = nameInp.value;
+      nameInp.addEventListener('blur', () => {
+        const now = nameInp.value.trim();
+        if (now !== was && pfCfg.stages[stage]) perfChange((c) => { c.stages[stage].name = now; });
+      });
+      nameInp.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape') nameInp.value = was;
+        if (e.key === 'Enter' || e.key === 'Escape') perfCloseMenu();
+      });
+    }
     menu.querySelector('select')?.addEventListener('change', (e) => {
       const param = e.target.value;
       perfCloseMenu();
@@ -7409,6 +7542,13 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('pf-quant').addEventListener('change', (e) => { const quant = e.target.value; perfChange((c) => { c.quant = quant; }); });
     bindPerfCtl();
     document.getElementById('pf-files').addEventListener('click', perfOpenFiles);
+    document.getElementById('pf-rec').addEventListener('click', recToggle);
+    for (const [id, cmd] of [['pf-rec-dir', 'rec_dir_get'], ['rec-dir-pick', 'rec_dir_dialog'], ['rec-dir-reset', 'rec_dir_reset'], ['rec-dir-open', 'rec_dir_open']]) {
+      document.getElementById(id).addEventListener('click', () => recDir(cmd));
+    }
+    document.getElementById('rec-dir-close').addEventListener('click', () => document.getElementById('modal-rec-dir').classList.remove('open'));
+    document.getElementById('pf-rec-play').addEventListener('click', (e) => recWithPlay(!e.currentTarget.classList.contains('active')));
+    try { recWithPlay(localStorage.getItem(REC_PLAY_KEY) === '1'); } catch (_) {}
     document.getElementById('pf-files-close').addEventListener('click', () => document.getElementById('modal-pf-files').classList.remove('open'));
     document.getElementById('pf-file-save').addEventListener('click', perfSaveFile);
     document.getElementById('pf-file-sounds').addEventListener('click', perfSoundsToBank);

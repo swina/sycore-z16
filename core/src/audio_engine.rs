@@ -147,6 +147,8 @@ pub struct SharedTelemetry {
     pub perf_rev: AtomicU32,
     pub perf_seq_rev: AtomicU32,
     pub perf_edit: AtomicU32,
+    /// Performances loaded from a controller: the page reads everything again
+    pub perf_loads: AtomicU32,
     /// SHIFT of the page; a sequence pad pressed with it: presses counted * 8 + pad (0..=7)
     pub perf_shift: AtomicBool,
     /// STORE pressed: the next stage pressed is written
@@ -220,6 +222,7 @@ impl SharedTelemetry {
             perf_rev: AtomicU32::new(0),
             perf_seq_rev: AtomicU32::new(0),
             perf_edit: AtomicU32::new(0),
+            perf_loads: AtomicU32::new(0),
             perf_shift: AtomicBool::new(false),
             perf_store: AtomicBool::new(false),
             perf_stage_next: AtomicU8::new(255),
@@ -340,6 +343,7 @@ impl SharedTelemetry {
                 rev: self.perf_rev.load(Ordering::Relaxed),
                 seq_rev: self.perf_seq_rev.load(Ordering::Relaxed),
                 edit: self.perf_edit.load(Ordering::Relaxed),
+                loads: self.perf_loads.load(Ordering::Relaxed),
                 ctl_rev: self.perf_ctl_rev.load(Ordering::Relaxed),
                 shift: self.perf_shift.load(Ordering::Relaxed),
                 store: self.perf_store.load(Ordering::Relaxed),
@@ -414,6 +418,7 @@ impl SharedTelemetry {
 /// PERFORMANCE state for the UI (see `SharedTelemetry::perf_on`).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct PerfTelemetry {
+    pub loads: u32,
     pub on: u32,
     pub pending: u32,
     pub playing: bool,

@@ -21,6 +21,8 @@ serde_json = "1"
 cpal = "0.15"
 midir = "0.10"
 crossbeam-channel = "0.5"
+# WAV files of REC
+hound = "3.5"
 # The engine: DSP, MIDI parser, presets / banks, importers
 z16-core = { path = "../core" }
 # Universal Bridge (DAW plugin <-> standalone), shared-memory protocol

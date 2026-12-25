@@ -3044,6 +3044,7 @@ version = "0.9.0"
 dependencies = [
  "cpal",
  "crossbeam-channel",
+ "hound",
  "midir",
  "serde",
  "serde_json",
