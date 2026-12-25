@@ -175,6 +175,8 @@ The top rack strip stays visible across all pages:
 
 **`B`** writes the tempo in the top bar.
 
+**`Ctrl+S`**, or **SAVE** beside the preset name in the top bar, saves the preset of the current part from every page. SAVE is lit when there are changes not saved. In the window `Enter` confirms with the name, bank and category shown, `Esc` closes it.
+
 While you write in a field, or a drop-down list has the focus, these keys do nothing.
 
 The keys do nothing while a window is open over the page. In the plugin some DAWs keep them for themselves.

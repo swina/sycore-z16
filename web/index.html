@@ -219,7 +219,12 @@ html, body {
 }
 
 .ch-oled-name {
-  width:250px;
+  width: 200px;
+  line-height: 1.1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   font-family: var(--font-mono);
   font-size: 16px;
   font-weight: 700;
@@ -252,6 +257,9 @@ html, body {
   text-shadow: 0 0 6px rgba(255, 159, 28, 0.6);
 }
 .oled-arrow:hover { color: #ffd98a; }
+.ch-oled-save { width: 42px; padding: 4px 0; background: transparent; border: 1px solid #3d4858; border-radius: 3px; color: #8b98a9; font-family: var(--font-mono); font-size: 10px; font-weight: 700; cursor: pointer; }
+.ch-oled-save:hover, .ch-oled-save:focus-visible { color: #ffd98a; border-color: var(--amber); }
+.ch-oled-save.dirty { color: #0a0d11; background: var(--amber); border-color: var(--amber); }
 
 /* Hardware Tactile Buttons */
 .hw-btn {
@@ -2870,6 +2878,7 @@ select:focus, input:focus { border-color: var(--amber); }
           <button id="btn-preset-next-top" class="oled-arrow" title="Next Preset (PageDown)" aria-keyshortcuts="PageDown">&#9660;</button>
         </div>
         <div id="oled-preset-title-top" class="ch-oled-name"></div>
+        <button id="btn-save-topbar" class="ch-oled-save" title="Save the preset of this part (Ctrl+S). Lit: it has changes not saved" aria-keyshortcuts="Control+S">SAVE</button>
         <span class="ch-oled-lbl">CH</span>
         <span id="top-ch-num" class="ch-oled-num">1</span>
         <div class="ch-oled-arrows">
@@ -4729,6 +4738,8 @@ select:focus, input:focus { border-color: var(--amber); }
       const title = document.getElementById('oled-preset-title');
       const pNum = String((activePresetIdx[selectedCh] || 0) + 1).padStart(2, '0');
       if (title) title.textContent = `${pNum} ${presetDisplayName(chIdx, name).toUpperCase()}`;
+      document.getElementById('oled-preset-title-top').textContent = `${pNum} ${presetDisplayName(chIdx, name).toUpperCase()}`;
+      document.getElementById('btn-save-topbar').classList.toggle('dirty', dirtyChannels.has(chIdx));
     }
     const mx = document.querySelector(`#ch-prog-${chIdx} .mx-preset-name`);
     if (mx) mx.textContent = presetDisplayName(chIdx, name);
@@ -8589,6 +8600,7 @@ select:focus, input:focus { border-color: var(--amber); }
     const pNum = String((activePresetIdx[selectedCh] || 0) + 1).padStart(2, '0');
     document.getElementById('oled-preset-title').textContent = `${pNum} ${presetDisplayName(selectedCh, p.name).toUpperCase()}`;
     document.getElementById('oled-preset-title-top').textContent = `${pNum} ${presetDisplayName(selectedCh, p.name).toUpperCase()}`;
+    document.getElementById('btn-save-topbar').classList.toggle('dirty', dirtyChannels.has(selectedCh));
     updateOledFavorite();
 
     updateOledLayer();
@@ -11025,6 +11037,13 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('modal-save').classList.add('open');
   }
 
+  /** The save window ready for Enter: Ctrl+S, Enter saves with the same name, bank and category. */
+  function openSaveFromKeys() {
+    if (!rackState) return;
+    openSaveModal('bank');
+    document.getElementById('btn-save-confirm').focus();
+  }
+
   // ==================== HARDWARE & TELEMETRY ====================
   function syncHardwareSelectors() {
     const drvSel = document.getElementById('sel-driver');
@@ -11395,6 +11414,11 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('btn-ch-up').addEventListener('click', () => selectChannel(selectedCh + 1));
     document.getElementById('btn-ch-dn').addEventListener('click', () => selectChannel(selectedCh - 1));
     document.getElementById('btn-top-save').addEventListener('click', () => openSaveModal('bank'));
+    document.getElementById('btn-save-topbar').addEventListener('click', openSaveFromKeys);
+    document.getElementById('modal-save').addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') document.getElementById('modal-save').classList.remove('open');
+      else if (e.key === 'Enter' && e.target.id === 'inp-save-name') document.getElementById('btn-save-confirm').click();
+    });
     document.getElementById('btn-top-save-display').addEventListener('click', () => openSaveModal('bank'));
     document.getElementById('btn-top-power').addEventListener('click', () => {
       droneActive = false;
@@ -15654,11 +15678,18 @@ select:focus, input:focus { border-color: var(--amber); }
     });
   }
 
-  /** From every page, on the current part. PageUp / PageDown: the preset before or after; held, one after the other. T: what starts its sequence. S: its Step Sequencer, and back. B: the tempo. */
+  /** From every page, on the current part. PageUp / PageDown: the preset before or after; held, one after the other. T: what starts its sequence. S: its Step Sequencer, and back. B: the tempo. Ctrl+S: save the preset, also while writing in a field. */
   function initPresetKeys() {
     let loading = false;
     let beforeSeq = 'main';
     window.addEventListener('keydown', async (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 's' || e.key === 'S')) {
+        e.preventDefault(); // the browser would save the page
+        if (e.repeat || splashOpen || busyDepth || document.querySelector('.modal-backdrop.open')) return;
+        document.activeElement?.blur(); // a value being written is kept
+        openSaveFromKeys();
+        return;
+      }
       const delta = { PageUp: -1, PageDown: 1 }[e.key];
       const mode = e.key === 't' || e.key === 'T';
       const seq = e.key === 's' || e.key === 'S';

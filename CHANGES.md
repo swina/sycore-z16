@@ -2,6 +2,12 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-25 · main — SAVE on every page
+
+- **SAVE** beside the preset name in the top bar, and **Ctrl+S**: no need to go back to MAIN from VOICE & FILTER, FX, MOD
+  MATRIX... It is lit when the preset has changes not saved. In the window Enter saves and Esc closes.
+- The `*` of a modified preset is now shown at once in the top bar too.
+
 ## 2026-12-25 · main — Version 0.10.1
 
 - All that is below, down to 0.9.0: 0.10.0 was never published. Release notes updated.
