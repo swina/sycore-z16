@@ -48,6 +48,8 @@ pub enum PerfParam {
     Insert1Param,
     Insert2Param,
     Compressor,
+    /// AMP of the preset, after its effects: louder than the volume can go
+    Gain,
     Pan,
     /// Of the part's sequence, on top of the general SEQ DENSITY, or of the drums, while in the performance
     Density,
@@ -74,12 +76,20 @@ impl PerfParam {
             PerfParam::Insert1Param => "FX 1 Param",
             PerfParam::Insert2Param => "FX 2 Param",
             PerfParam::Compressor => "Compressor",
+            PerfParam::Gain => "Gain",
             PerfParam::Pan => "Pan",
             PerfParam::Density => "Density",
         }
     }
 
     pub const DEFAULTS: [PerfParam; ENCODERS] = [PerfParam::Cutoff, PerfParam::Resonance, PerfParam::Density];
+}
+
+/// GAIN in dB, as AMP on the PRESET FX page
+const GAIN_MIN: f32 = -24.0;
+const GAIN_MAX: f32 = 12.0;
+fn db_of(v: f32) -> f32 {
+    GAIN_MIN + (GAIN_MAX - GAIN_MIN) * v
 }
 
 const ENV_MAX_MS: f32 = 8000.0;
@@ -111,6 +121,7 @@ fn read(ch: &ChannelRuntime, p: PerfParam) -> f32 {
         PerfParam::Insert1Param => prog.fx.slot1.param1,
         PerfParam::Insert2Param => prog.fx.slot2.param1,
         PerfParam::Compressor => prog.fx.comp_amount,
+        PerfParam::Gain => (prog.fx.amp_gain_db - GAIN_MIN) / (GAIN_MAX - GAIN_MIN),
         PerfParam::Pan => (mix.pan + 1.0) / 2.0,
         PerfParam::Density => mix.seq_density,
     };
@@ -124,6 +135,7 @@ fn text(p: PerfParam, v: f32) -> String {
             hz => format!("{hz:.0} Hz"),
         },
         PerfParam::Morph => format!("{:+.0}%", v * 200.0 - 100.0),
+        PerfParam::Gain => format!("{:+.1} dB", db_of(v)),
         PerfParam::Detune => format!("{:.0} ct", v * 50.0),
         PerfParam::Attack | PerfParam::Decay | PerfParam::Release => match ms_of(v) {
             ms if ms >= 1000.0 => format!("{:.1} s", ms / 1000.0),
@@ -172,14 +184,15 @@ fn write(audio: &EngineCore, channel: usize, ch: &mut ChannelRuntime, p: PerfPar
             }
             audio.send(AudioCommand::SetChannelSynth { channel, synth: prog.synth });
         }
-        PerfParam::Insert1Mix | PerfParam::Insert2Mix | PerfParam::Insert1Param | PerfParam::Insert2Param | PerfParam::Compressor => {
+        PerfParam::Insert1Mix | PerfParam::Insert2Mix | PerfParam::Insert1Param | PerfParam::Insert2Param | PerfParam::Compressor | PerfParam::Gain => {
             let fx = &mut prog.fx;
             match p {
                 PerfParam::Insert1Mix => fx.slot1.mix = v,
                 PerfParam::Insert2Mix => fx.slot2.mix = v,
                 PerfParam::Insert1Param => fx.slot1.param1 = v,
                 PerfParam::Insert2Param => fx.slot2.param1 = v,
-                _ => fx.comp_amount = v,
+                PerfParam::Compressor => fx.comp_amount = v,
+                _ => fx.amp_gain_db = db_of(v),
             }
             audio.send(AudioCommand::SetChannelFx { channel, fx: prog.fx });
         }

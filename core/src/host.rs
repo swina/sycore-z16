@@ -1049,7 +1049,7 @@ mod tests {
         // what is set is what is shown, for every parameter
         let mut cfg = core.performance();
         for p in ["Cutoff", "Resonance", "Morph", "Drive", "Attack", "Decay", "Release", "Sub", "Noise", "Detune", "Fm", "Reverb", "Delay",
-            "Insert1Mix", "Insert2Mix", "Insert1Param", "Insert2Param", "Compressor", "Pan", "Density"] {
+            "Insert1Mix", "Insert2Mix", "Insert1Param", "Insert2Param", "Compressor", "Gain", "Pan", "Density"] {
             let param: PerfParam = serde_json::from_value(serde_json::json!(p)).unwrap();
             cfg.pads[0].as_mut().unwrap().params[0] = param;
             core.set_performance(cfg.clone(), false);
