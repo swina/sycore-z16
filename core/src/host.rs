@@ -787,6 +787,29 @@ mod tests {
     }
 
     #[test]
+    fn the_drum_patterns_have_their_autofill_in_the_performance() {
+        let dir = temp("perf_fill");
+        let mut rig = slot_rig(&dir, true);
+        let core = Arc::clone(&rig.inst.core);
+        let mut cfg = core.performance();
+        cfg.drum_fills[0] = Some(2);
+        core.set_performance(cfg.clone(), false);
+        core.send(PLAY);
+        rig.frames(48_000);
+        let mut fills = |n: usize| (0..n).map(|_| { rig.frames(96_000); (core.telemetry.dm_fill.load(Ordering::Relaxed) == 2) as u8 }).collect::<Vec<_>>();
+        assert_eq!(fills(4), [1, 0, 1, 0]);
+        // changed while it plays; and with the PERFORMANCE off it is the DRUMS page that counts (none)
+        core.set_performance(PerfConfig { drum_fills: Default::default(), ..core.performance() }, false);
+        assert_eq!(fills(2), [0, 0]);
+        core.set_performance(PerfConfig { enabled: false, ..cfg.clone() }, false);
+        assert_eq!(fills(2), [0, 0]);
+        let read: PerfConfig = serde_json::from_str(&serde_json::to_string(&cfg).unwrap()).unwrap();
+        assert_eq!(read.drum_fills, cfg.drum_fills);
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn stages_bring_back_pads_and_sequences_together() {
         use crate::performance::{PA_STAGE, PA_STORE};
         use crate::perf_view::{view, StageLook};

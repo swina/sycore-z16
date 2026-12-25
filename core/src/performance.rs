@@ -202,6 +202,10 @@ pub struct PerfConfig {
     /// DENSITY of the Drum Machine while it is in the performance, 0..=1
     #[serde(default = "full")]
     pub drum_density: f32,
+    /// AUTOFILL of the drum patterns on pads 9-16: every so many bars, 0 = none; `None` = as on the
+    /// DRUMS page
+    #[serde(default)]
+    pub drum_fills: [Option<u8>; PERF_SLOTS],
     /// Pads 1-8; `None` = free
     #[serde(default)]
     pub pads: Vec<Option<PerfPad>>,
@@ -215,7 +219,7 @@ fn full() -> f32 {
 
 impl Default for PerfConfig {
     fn default() -> Self {
-        Self { name: String::new(), info: PerfInfo::default(), enabled: false, quant: PerfQuant::default(), selected: 0, drum_density: full(), pads: vec![None; PERF_PADS], stages: vec![None; PERF_STAGES] }
+        Self { name: String::new(), info: PerfInfo::default(), enabled: false, quant: PerfQuant::default(), selected: 0, drum_density: full(), drum_fills: [None; PERF_SLOTS], pads: vec![None; PERF_PADS], stages: vec![None; PERF_STAGES] }
     }
 }
 
@@ -232,6 +236,7 @@ impl PerfConfig {
             s.pads.iter_mut().flatten().for_each(|p| p.slot = p.slot.filter(|k| (*k as usize) < PERF_SLOTS));
         }
         self.selected = self.selected.min(PERF_PADS as u8 - 1);
+        self.drum_fills.iter_mut().flatten().for_each(|n| *n = (*n).min(128));
         self.drum_density = if self.drum_density.is_finite() { self.drum_density.clamp(0.0, 1.0) } else { 1.0 };
         for slot in &mut self.pads {
             let ok = slot.as_ref().is_some_and(|p| p.part <= PERF_DRUMS && seen & (1 << p.part) == 0);
@@ -255,7 +260,7 @@ impl PerfConfig {
 
     pub fn play(&self) -> PerfPlay {
         let mask = |on_only: bool| self.pads.iter().flatten().filter(|p| p.on || !on_only).fold(0, |m, p| m | 1u32 << p.part);
-        PerfPlay { enabled: self.enabled, quant: self.quant, members: mask(false), on: mask(true) }
+        PerfPlay { enabled: self.enabled, quant: self.quant, members: mask(false), on: mask(true), fills: self.drum_fills }
     }
 
     /// Takes the pads' state from the engine's mask.
@@ -291,6 +296,8 @@ pub struct PerfPlay {
     pub quant: PerfQuant,
     pub members: u32,
     pub on: u32,
+    /// `PerfConfig::drum_fills`
+    pub fills: [Option<u8>; PERF_SLOTS],
 }
 
 /// The transport's clock (always kept, so that the performance can be switched on while playing) and

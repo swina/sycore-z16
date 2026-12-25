@@ -149,6 +149,8 @@ pub struct SharedTelemetry {
     pub perf_edit: AtomicU32,
     /// Performances loaded from a controller: the page reads everything again
     pub perf_loads: AtomicU32,
+    /// REC pressed on a controller: the page does it, with its settings
+    pub perf_rec: AtomicU32,
     /// SHIFT of the page; a sequence pad pressed with it: presses counted * 8 + pad (0..=7)
     pub perf_shift: AtomicBool,
     /// STORE pressed: the next stage pressed is written
@@ -223,6 +225,7 @@ impl SharedTelemetry {
             perf_seq_rev: AtomicU32::new(0),
             perf_edit: AtomicU32::new(0),
             perf_loads: AtomicU32::new(0),
+            perf_rec: AtomicU32::new(0),
             perf_shift: AtomicBool::new(false),
             perf_store: AtomicBool::new(false),
             perf_stage_next: AtomicU8::new(255),
@@ -344,6 +347,7 @@ impl SharedTelemetry {
                 seq_rev: self.perf_seq_rev.load(Ordering::Relaxed),
                 edit: self.perf_edit.load(Ordering::Relaxed),
                 loads: self.perf_loads.load(Ordering::Relaxed),
+                rec: self.perf_rec.load(Ordering::Relaxed),
                 ctl_rev: self.perf_ctl_rev.load(Ordering::Relaxed),
                 shift: self.perf_shift.load(Ordering::Relaxed),
                 store: self.perf_store.load(Ordering::Relaxed),
@@ -419,6 +423,7 @@ impl SharedTelemetry {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct PerfTelemetry {
     pub loads: u32,
+    pub rec: u32,
     pub on: u32,
     pub pending: u32,
     pub playing: bool,
@@ -2197,6 +2202,7 @@ impl RtDspState {
         } else {
             1.0
         };
+        self.dm_rt.fills = if self.perf.has(PERF_DRUMS as usize) { self.perf.cfg.fills } else { Default::default() };
         let clk = self.dm_clock();
         let out = self.dm_rt.process_due(&self.dm, &clk);
         if !out.is_empty() {

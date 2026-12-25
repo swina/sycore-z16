@@ -557,6 +557,11 @@ pub struct DrumRuntime {
     pub repeat_held: bool,
     /// DENSITY of the PERFORMANCE, 0..=1: lower, and each track loses its weakest hits first
     pub density: f32,
+    /// AUTOFILL of each pattern in the PERFORMANCE: every so many bars, 0 = none; `None` = the one of
+    /// the configuration
+    pub fills: [Option<u8>; DM_PATTERNS],
+    /// Bar the pattern came in with, and which one it is
+    since: (u64, u8),
     queue: [(f64, DmEvent); QUEUE],
     qn: usize,
     rng: Rng,
@@ -579,6 +584,8 @@ impl Default for DrumRuntime {
             bars: 0,
             repeat_held: false,
             density: 1.0,
+            fills: [None; DM_PATTERNS],
+            since: (0, 0),
             queue: [(0.0, DmEvent::default()); QUEUE],
             qn: 0,
             rng: Rng(0x9E37_79B9),
@@ -613,6 +620,7 @@ impl DrumRuntime {
                 self.pattern = p;
             }
         }
+        self.since = (0, self.pattern);
     }
 
     /// Stops; the note offs still queued are returned (the note ons are dropped).
@@ -797,7 +805,15 @@ impl DrumRuntime {
         } else if let Some(p) = self.pending.take() {
             self.pattern = p;
         }
-        if cfg.autofill_on && self.fill == FillState::Off && (self.bars + 1) % cfg.autofill_bars.max(1) as u64 == 0 {
+        if self.since.1 != self.pattern {
+            self.since = (self.bars, self.pattern);
+        }
+        // a pattern with its own counts from when it came in: the fill is on the last bar of each turn
+        let (every, bar) = match self.fills[self.pattern as usize] {
+            Some(n) => (n as u64, self.bars.saturating_sub(self.since.0)),
+            None => (if cfg.autofill_on { cfg.autofill_bars.max(1) as u64 } else { 0 }, self.bars),
+        };
+        if every > 0 && self.fill == FillState::Off && (bar + 1) % every == 0 {
             if cfg.autofill_new {
                 self.fill_steps = gen_fill(usize::MAX, &mut self.rng);
             }
@@ -1061,6 +1077,29 @@ mod tests {
         }
         assert_eq!(seen, vec![0, 2, 1, 0, 2]);
         assert_eq!(fills, 2, "a fill every 2nd bar");
+    }
+
+    #[test]
+    fn a_pattern_may_have_its_own_autofill() {
+        let mut c = DrumConfig::default();
+        c.autofill_on = true;
+        c.autofill_bars = 2;
+        let cfg = c.to_play();
+        let mut rt = DrumRuntime::default();
+        rt.fills = [None, Some(3), Some(0), None, None, None, None, None];
+        rt.start(&cfg, 1);
+        run(&mut rt, &cfg, 3000);
+        // which of the next `n` bars are fills
+        let fills = |rt: &mut DrumRuntime, n: usize| {
+            (0..n).map(|_| { run(rt, &cfg, 96000); (rt.fill == FillState::Active) as u8 }).collect::<Vec<_>>()
+        };
+        assert_eq!(fills(&mut rt, 6), [0, 1, 0, 0, 1, 0], "bars 3 and 6");
+        rt.select(2, true);
+        assert_eq!(fills(&mut rt, 4), [0; 4], "off for this one");
+        rt.select(1, true);
+        assert_eq!(fills(&mut rt, 4), [0, 0, 1, 0], "from when it comes in");
+        rt.select(0, true); // bars 16-19 of the whole
+        assert_eq!(fills(&mut rt, 4), [1, 0, 1, 0], "as in the configuration");
     }
 
     #[test]
