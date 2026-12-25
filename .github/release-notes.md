@@ -1,5 +1,16 @@
 **Public beta.** 16-channel multitimbral sampler and synthesizer with morphing filters, step sequencers and drum machine. As a standalone app, and on Windows also as a VST3 / CLAP plugin.
 
+## New in 0.10.0
+
+- **Performance**: a page to play live, with a general PLAY, 16 touch pads, sequences and presets on the pads, and eight stages with their names. 19 demo performances.
+- **Novation Launchkey MK4** without any MIDI Learn: pads, faders, encoders, display, and ▲ ▼ to change performance (app).
+- **Setlist**: MP3, WAV and FLAC tracks with a crossfade, each with its performance (app).
+- **REC**: what you hear in a 24-bit WAV (app).
+- Several MIDI inputs with a role each, a compressor, a key for each page (F1–F12).
+- **Changed**: a preset that plays samples is now silent on the keys its zones don't cover; the oscillators were heard there.
+
+Everything is in `CHANGES.md` and in the manual.
+
 ## Download
 
 | System | File |
@@ -8,7 +19,7 @@
 | Windows, plugins only | `…-windows-x64-plugins.zip`: copy by hand to `C:\Program Files\Common Files\VST3` and `…\CLAP` |
 | **macOS** (Apple Silicon and Intel), *experimental* | `…-macos-universal.dmg`: app |
 | **Linux** (64-bit), *experimental* | `…-linux-x64.AppImage` or `….deb`: app |
-| Sounds | `Z-16_Factory_2026.z16`: already inside the program; only needed to import it again from *Banks & Presets* |
+| Sounds | `Z-16_Factory_2026.z16`: already inside the program; only needed to import it again from *BANKS* |
 
 The macOS and Linux versions are built and pass the engine tests, but nobody has tried them on a real computer yet: reports are welcome in *Issues*.
 

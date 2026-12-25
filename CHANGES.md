@@ -2,6 +2,10 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-25 · main — Version 0.10.0
+
+- Performance page, Launchkey MK4, setlist, REC and all that is below, down to 0.9.0. Release notes updated.
+
 ## 2026-12-25 · setlist — Silence outside the zones
 
 - A preset that plays samples is silent on the keys and velocities its zones don't cover; the oscillators were heard
