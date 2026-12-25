@@ -837,6 +837,8 @@ html, body {
 .oled-seq b { color: var(--amber); font-weight: 700; }
 .oled-seq-arm { display: none; padding: 0 4px; border: 1px solid #38bdf8; border-radius: 3px; color: #7dd3fc; font-size: 8px; text-shadow: none; }
 .oled-seq-arm.on { display: inline-block; }
+.oled-seq-mode { padding: 1px 6px; border: 1px solid var(--phosphor); border-radius: 3px; background: transparent; color: var(--phosphor); font: inherit; font-size: 8px; cursor: pointer; }
+.oled-seq-mode:hover, .oled-seq-mode:focus-visible { background: rgba(20, 241, 178, 0.16); }
 .oled-layer .ly-cur { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
 .oled-layer .ly-in { color: var(--text-2); font-weight: 600; margin-left: 6px; }
 .oled-divider {
@@ -1382,6 +1384,10 @@ html, body {
 .bpm-ext { color: #38bdf8; font-weight: 700; margin-left: 3px; }
 .bpm-ext[hidden] { display: none; }
 .top-bpm b { font-family: var(--font-mono); font-size: 18px; font-weight: 700; line-height: 1; color: var(--amber-bright); text-shadow: 0 0 8px rgba(255,159,28,0.55); }
+.top-bpm { cursor: pointer; }
+.top-bpm:hover, .top-bpm:focus-within { border-color: var(--amber); }
+.top-bpm input { width: 62px; height: 18px; padding: 0; border: 0; outline: 0; background: transparent; text-align: center; font-family: var(--font-mono); font-size: 18px; font-weight: 700; line-height: 1; color: var(--amber-bright); }
+.top-bpm [hidden] { display: none; }
 .latch-unit { display: flex; align-items: flex-end; gap: 8px; }
 .latch-unit .push-unit { gap: 6px; }
 .rail-sel { font-family: var(--font-mono); font-size: 10px; padding: 2px 3px; background: #0b0f14; color: var(--amber-bright); border: 1px solid #2c3746; border-radius: 3px; }
@@ -2860,8 +2866,8 @@ select:focus, input:focus { border-color: var(--amber); }
 
       <div class="ch-oled" title="Active MIDI Channel (1–16)">
         <div class="ch-oled-arrows">
-          <button id="btn-preset-prev-top" class="oled-arrow" title="Next Preset">&#9650;</button>
-          <button id="btn-preset-next-top" class="oled-arrow" title="Previous Preset">&#9660;</button>
+          <button id="btn-preset-prev-top" class="oled-arrow" title="Previous Preset (PageUp)" aria-keyshortcuts="PageUp">&#9650;</button>
+          <button id="btn-preset-next-top" class="oled-arrow" title="Next Preset (PageDown)" aria-keyshortcuts="PageDown">&#9660;</button>
         </div>
         <div id="oled-preset-title-top" class="ch-oled-name"></div>
         <span class="ch-oled-lbl">CH</span>
@@ -2892,9 +2898,10 @@ select:focus, input:focus { border-color: var(--amber); }
         <button id="btn-top-midilearn" class="hw-btn" title="Arm MIDI Learn, then click or turn any Knob A–P">LEARN</button>
       </div>
 
-      <div class="top-bpm" title="Current tempo (internal BPM or MIDI clock)">
+      <div id="top-bpm-box" class="top-bpm" title="Tempo: click (or B) to write it, wheel ±1, Shift + wheel ±0.1. With EXT it comes from the MIDI clock">
         <span class="silk-lbl">BPM <span id="top-bpm-ext" class="bpm-ext" hidden>EXT</span></span>
         <b id="top-bpm">120.0</b>
+        <input id="inp-top-bpm" type="text" inputmode="decimal" maxlength="6" aria-label="Tempo in BPM" hidden />
       </div>
 
       <div class="master-fader-wrap">
@@ -2978,6 +2985,7 @@ select:focus, input:focus { border-color: var(--amber); }
             <div id="oled-seq" class="oled-seq" title="This preset has a step sequence">
               <svg viewBox="0 0 16 10" width="16" height="10" aria-hidden="true"><rect x="0" y="5" width="2" height="5"/><rect x="3.5" y="2" width="2" height="8"/><rect x="7" y="6" width="2" height="4"/><rect x="10.5" y="0" width="2" height="10"/><rect x="14" y="4" width="2" height="6"/></svg>
               <span>SEQ</span><b id="oled-seq-len"></b><span id="oled-seq-arm" class="oled-seq-arm">ARM</span>
+              <button id="oled-seq-mode" type="button" class="oled-seq-mode" aria-keyshortcuts="T" title="What starts the sequence: MANUAL (SEQ button) · TRANSPORT (PLAY) · KEY (a held note). Click or T for the next one">MANUAL</button>
             </div>
             <div id="oled-layer" class="oled-layer" style="display:none"></div>
 
@@ -3041,7 +3049,7 @@ select:focus, input:focus { border-color: var(--amber); }
             </div>
             <div class="push-unit">
               <button id="btn-rail-seq" class="hw-push" title="SEQ: enable / disable this channel's sequencer (MANUAL: plays · TRANSPORT / KEY: armed). Lit while playing, outlined while armed."></button>
-              <span class="rail-lbl lit rail-lbl-link" data-page="seq" title="Open the Step Sequencer">SEQ &#9656;<span id="rail-seq-preset-arm" class="seq-preset-arm" title="This preset was saved with SEQ armed: loading it arms the sequencer">ARM</span></span>
+              <span class="rail-lbl lit rail-lbl-link" data-page="seq" title="Open the Step Sequencer (S)" aria-keyshortcuts="S">SEQ &#9656;<span id="rail-seq-preset-arm" class="seq-preset-arm" title="This preset was saved with SEQ armed: loading it arms the sequencer">ARM</span></span>
             </div>
           </div>
 
@@ -5862,7 +5870,7 @@ select:focus, input:focus { border-color: var(--amber); }
     const target = pos >= 0
       ? list[(pos + delta + list.length) % list.length]
       : (delta >= 0 ? list[0] : list[list.length - 1]);
-    loadPresetIndexToChannel(selectedCh, target.index);
+    return loadPresetIndexToChannel(selectedCh, target.index);
   }
 
   // ==================== SYNC MAIN PANEL ====================
@@ -7253,7 +7261,7 @@ select:focus, input:focus { border-color: var(--amber); }
     });
     live.addEventListener('keydown', (e) => {
       const el = e.target.closest('[data-pf-ctl]');
-      const step = { ArrowUp: 0.02, ArrowRight: 0.02, ArrowDown: -0.02, ArrowLeft: -0.02, PageUp: 0.1, PageDown: -0.1 }[e.key];
+      const step = { ArrowUp: 0.02, ArrowRight: 0.02, ArrowDown: -0.02, ArrowLeft: -0.02 }[e.key]; // PageUp / PageDown: the presets
       const c = el && pfCtlOf(Number(el.dataset.pfCtl));
       if (!c || !step) return;
       e.preventDefault();
@@ -8596,8 +8604,8 @@ select:focus, input:focus { border-color: var(--amber); }
       oledCatBadge.style.display = 'none';
       oledCatBtn.classList.remove('filtered');
       oledCatBtn.title = 'Click to filter presets by category (All Categories active)';
-      prevBtn.title = 'Previous Preset';
-      nextBtn.title = 'Next Preset';
+      prevBtn.title = 'Previous Preset (PageUp)';
+      nextBtn.title = 'Next Preset (PageDown)';
     } else {
       const pos = filteredList.findIndex((pr) => pr.index === (activePresetIdx[selectedCh] || 0));
       oledCatLbl.textContent = pos >= 0 ? mainCategoryFilter : (p.category || 'SYNTH');
@@ -8607,8 +8615,8 @@ select:focus, input:focus { border-color: var(--amber); }
       oledCatBadge.style.display = 'inline-block';
       oledCatBtn.classList.add('filtered');
       oledCatBtn.title = `Category filter: ${mainCategoryFilter} (${filteredList.length} presets) — click to change or reset to All`;
-      prevBtn.title = `Previous ${mainCategoryFilter} Preset`;
-      nextBtn.title = `Next ${mainCategoryFilter} Preset`;
+      prevBtn.title = `Previous ${mainCategoryFilter} Preset (PageUp)`;
+      nextBtn.title = `Next ${mainCategoryFilter} Preset (PageDown)`;
     }
     const activeBank = (rackState.banks || []).find((b) => b.id === rackState.active_bank_id);
     const oledBank = document.getElementById('oled-bank');
@@ -11209,6 +11217,64 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('top-bpm').textContent = txt;
   }
 
+  /** Tempo from the page: 30-300, to a tenth. */
+  function setTempo(v) {
+    const bpm = Math.round(Math.max(30, Math.min(300, v)) * 10) / 10;
+    rackState.bpm = bpm;
+    setTopBpm(bpm);
+    document.getElementById('inp-bpm').value = String(Math.round(bpm));
+    if (IS_TAURI) invoke('set_bpm', { bpm });
+  }
+
+  /** False, and why, when the tempo is somebody else's. */
+  function tempoIsOurs() {
+    const daw = document.documentElement.dataset.host === 'daw';
+    const ext = !document.getElementById('top-bpm-ext').hidden;
+    if (daw || ext) showToast(daw ? 'The tempo is the one of the DAW' : 'EXT: the tempo comes from the MIDI clock');
+    return !daw && !ext;
+  }
+
+  function editTempo() {
+    const inp = document.getElementById('inp-top-bpm');
+    if (!rackState || !inp.hidden || !tempoIsOurs()) return;
+    document.getElementById('top-bpm').hidden = true;
+    inp.hidden = false;
+    inp.value = topBpmShown;
+    inp.focus();
+    inp.select();
+  }
+
+  function initTopTempo() {
+    const inp = document.getElementById('inp-top-bpm');
+    const close = (keep) => {
+      if (inp.hidden) return;
+      const v = parseFloat(inp.value.replace(',', '.'));
+      const changed = inp.value !== topBpmShown;
+      inp.hidden = true; // first: hiding it takes the focus away, which comes here again
+      document.getElementById('top-bpm').hidden = false;
+      if (keep && changed && Number.isFinite(v)) setTempo(v);
+    };
+    inp.addEventListener('blur', () => close(true));
+    inp.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') close(true);
+      else if (e.key === 'Escape') close(false);
+      else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        const v = parseFloat(inp.value.replace(',', '.'));
+        if (Number.isFinite(v)) inp.value = Math.max(30, Math.min(300, v + (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 0.1 : 1))).toFixed(1);
+      }
+    });
+    const box = document.getElementById('top-bpm-box');
+    box.addEventListener('click', editTempo);
+    box.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const d = e.deltaY || e.deltaX; // Shift turns the wheel sideways
+      if (!rackState || !inp.hidden || !d || !tempoIsOurs()) return;
+      setTempo(parseFloat(topBpmShown || '120') + (d < 0 ? 1 : -1) * (e.shiftKey ? 0.1 : 1));
+    }, { passive: false });
+  }
+
   function applyTelemetryFrame(f) {
     const cpuStr = `${f.cpu_percent.toFixed(1)}%`;
     const voxStr = `${f.active_voices}/${f.max_voices}`;
@@ -13059,6 +13125,7 @@ select:focus, input:focus { border-color: var(--amber); }
     if (!has) return;
     document.getElementById('oled-seq-len').textContent = `${p.sequence.length || p.sequence.steps.length}`;
     document.getElementById('oled-seq-arm').classList.toggle('on', Boolean(p.seq_armed));
+    document.getElementById('oled-seq-mode').textContent = (p.sequence.trigger_mode || 'Manual').toUpperCase();
     box.title = `This preset has a ${p.sequence.length || p.sequence.steps.length}-step sequence${p.seq_armed ? ' · saved with SEQ armed' : ''}`;
   }
 
@@ -13067,6 +13134,47 @@ select:focus, input:focus { border-color: var(--amber); }
     ch.mix = { ...ch.mix, seq_enabled: enabled };
     if (IS_TAURI) invoke('channel_set_mix', { channel: chIdx, mix: ch.mix });
     updateRailSeq();
+  }
+
+  const SEQ_MODES = ['Manual', 'Transport', 'Key'];
+  const seqArmKept = new WeakSet(); // programs that were armed before MANUAL: armed again after it
+  let seqModeBusy = false;
+  /** MANUAL -> TRANSPORT -> KEY on the current part. What plays stops; in MANUAL, where armed means playing, SEQ goes off. */
+  async function cycleSeqMode() {
+    if (!rackState || seqModeBusy) return;
+    const chIdx = selectedCh;
+    const ch = rackState.channels[chIdx];
+    const prog = ch.program;
+    if (!presetHasSequence(prog)) { showToast(`CH ${chIdx + 1}: this preset has no sequence`); return; }
+    if (pfCfg && pfCfg.enabled && pfCfg.pads.some((p) => p && p.part === chIdx)) {
+      showToast('PERFORMANCE is on: its parts always follow PLAY');
+      return;
+    }
+    seqModeBusy = true;
+    try {
+      const q = seqOf(chIdx);
+      const next = SEQ_MODES[(SEQ_MODES.indexOf(q.trigger_mode || 'Manual') + 1) % SEQ_MODES.length];
+      const armed = Boolean(ch.mix.seq_enabled) || seqArmKept.has(prog);
+      if (IS_TAURI && seqPlayheads[chIdx] !== SEQ_STOPPED) await invoke('seq_play', { channel: chIdx, play: false });
+      if (next === 'Manual') {
+        if (armed) seqArmKept.add(prog);
+        if (ch.mix.seq_enabled) setSeqEnabled(chIdx, false); // before the mode: enabled in MANUAL would start it
+      }
+      q.trigger_mode = next;
+      clearTimeout(seqPushTimers[chIdx]);
+      if (IS_TAURI) await invoke('channel_set_sequence', { channel: chIdx, sequence: q });
+      if (next !== 'Manual') {
+        seqArmKept.delete(prog);
+        if (armed && !ch.mix.seq_enabled) setSeqEnabled(chIdx, true);
+      }
+      if (chIdx === selectedCh) {
+        updateOledSeq();
+        updateRailSeq();
+        if (activePage === 'seq') renderSeqView();
+      }
+      const how = { Manual: 'the SEQ button starts it', Transport: 'waits for PLAY', Key: 'plays while a note is held' }[next];
+      showToast(`SEQ CH ${chIdx + 1}: ${next.toUpperCase()} · ${next === 'Manual' || armed ? how : 'not armed, press SEQ'}`);
+    } catch (e) { showToast(String(e), true); } finally { seqModeBusy = false; }
   }
 
   function updateSeqTransport() {
@@ -13184,6 +13292,7 @@ select:focus, input:focus { border-color: var(--amber); }
     fillSelect('gen-seq-velshape', SEQ_PARAM_SHAPES);
 
     // transport & trigger
+    document.getElementById('oled-seq-mode').addEventListener('click', (e) => { e.stopPropagation(); cycleSeqMode(); });
     document.getElementById('btn-rail-seq').addEventListener('click', () => {
       const ch = rackState.channels[selectedCh];
       const on = !ch.mix.seq_enabled;
@@ -15545,6 +15654,35 @@ select:focus, input:focus { border-color: var(--amber); }
     });
   }
 
+  /** From every page, on the current part. PageUp / PageDown: the preset before or after; held, one after the other. T: what starts its sequence. S: its Step Sequencer, and back. B: the tempo. */
+  function initPresetKeys() {
+    let loading = false;
+    let beforeSeq = 'main';
+    window.addEventListener('keydown', async (e) => {
+      const delta = { PageUp: -1, PageDown: 1 }[e.key];
+      const mode = e.key === 't' || e.key === 'T';
+      const seq = e.key === 's' || e.key === 'S';
+      const tempo = e.key === 'b' || e.key === 'B';
+      if (!(delta || mode || seq || tempo) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
+      if (splashOpen || document.querySelector('.modal-backdrop.open')) return;
+      // where a text is written, or in an open list, they keep their own meaning; not on a slider or a button
+      if (e.target.closest?.('textarea, select, [contenteditable="true"], input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="button"])')) return;
+      e.preventDefault();
+      if (mode) { if (!e.repeat) cycleSeqMode(); return; }
+      if (tempo) { if (!e.repeat) editTempo(); return; }
+      if (seq) {
+        if (e.repeat) return;
+        if (activePage === 'seq') { switchPage(beforeSeq); return; }
+        beforeSeq = activePage;
+        switchPage('seq');
+        return;
+      }
+      if (loading) return; // never two loads at once
+      loading = true;
+      try { await stepMainPreset(delta); } finally { loading = false; }
+    });
+  }
+
   // ==================== BOOT ====================
   async function boot() {
     initSplashScreen();
@@ -15557,6 +15695,8 @@ select:focus, input:focus { border-color: var(--amber); }
     initPatchBay();
     initPinMatrix();
     initPageKeys();
+    initPresetKeys();
+    initTopTempo();
     document.querySelectorAll('[data-matrix-mode]').forEach((b) =>
       b.addEventListener('click', () => setMatrixMode(b.dataset.matrixMode)));
     document.getElementById('visual-patch-bay').style.display = matrixMode === 'bay' ? '' : 'none';

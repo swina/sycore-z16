@@ -48,5 +48,6 @@
     const s = document.createElement('style');
     s.textContent = '.nav-btn[data-page="audio"], #btn-midi-refresh, #pf-rec-box, .nav-btn[data-page="setlist"] { display: none !important; }';
     document.head.append(s);
+    document.documentElement.dataset.host = 'daw'; // the tempo is the DAW's too
   });
 })();
