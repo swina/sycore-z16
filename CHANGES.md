@@ -2,6 +2,47 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-25 · main — The tempo from the top bar
+
+- **BPM** in the top bar can be changed there: a click or the **B** key to write it, the wheel for ±1 (with Shift ±0.1).
+  Not with an external clock, nor in the plugin: there it says whose the tempo is.
+
+## 2026-12-25 · main — A key for the Step Sequencer
+
+- **S** opens the Step Sequencer of the current part from every page; once more, it goes back.
+
+## 2026-12-25 · main — The MIDI monitor shows the learned controls
+
+- A CC or note learned for the PERFORMANCE page worked but was not written in the Live MIDI Monitor, as if nothing arrived.
+  Now it is, with its value and what it moves.
+
+## 2026-12-25 · main — What starts a sequence, from the MAIN page
+
+- Beside **SEQ** on the display, a button (and the **T** key, from every page) goes through MANUAL, TRANSPORT and KEY for the
+  current part. It stops what plays, and keeps the part armed.
+
+## 2026-12-25 · main — Keys for the presets
+
+- **PageUp / PageDown**: previous / next preset of the current part, from every page, within the chosen category. They no
+  longer move an encoder of the PERFORMANCE page that has the focus: the arrows do.
+- The hints of the two arrows in the top bar were exchanged.
+
+## 2026-12-25 · main — GAIN on the encoders of the performance
+
+- An encoder under the pads can move **GAIN**: the AMP of the part's preset, from -24 to +12 dB, for a part that stays low
+  with its volume at the top. As the other encoders, it is kept by the stages and followed by the Launchkey MK4.
+
+## 2026-12-25 · main — Thirty different keys, bells and plucks in the demos
+
+- The keys, the pluck and the bell of the played part were the same three sounds, with other names, in ten demos. Now each
+  demo has its own (`core/examples/common/sounds.rs`), and its played part is 3 dB louder. Sequences, stages and drums are
+  the same. Performances already saved are not touched: the demos are written only by a new installation.
+- `core/examples/sound_banks.rs` makes banks of the thirty sounds and measures how far they are from each other.
+
+## 2026-12-25 · main — Manual: Launchkey with the plugin
+
+- How to use the pads of a Launchkey MK4 on the PERFORMANCE page of the plugin in Ableton Live: a Custom mode and MIDI Learn.
+
 ## 2026-12-25 · main — Version 0.10.0
 
 - Performance page, Launchkey MK4, setlist, REC and all that is below, down to 0.9.0. Release notes updated.

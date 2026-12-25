@@ -143,7 +143,7 @@ The top rack strip stays visible across all pages:
 - **MON** — Cyan LED, lit while the Live MIDI Monitor is on (see [MIDI Settings](#14-midi-settings-midi-learn--default-cc-chart)).
 - **MIDI STATUS** — Flashes on incoming MIDI.
 - **MIDI LEARN** — Arm it, then click or turn any knob `MIDI A`–`MIDI P` to bind your controller's CC.
-- **BPM** — Current tempo (internal or followed from MIDI clock). **EXT** appears beside it while an external MIDI clock drives the sequencers.
+- **BPM** — Current tempo (internal or followed from MIDI clock). **Click it, or press `B`**, to write another one (30–300, also with a decimal): `Enter` confirms, `Esc` leaves it as it was, the up / down arrows change it by 1, with `Shift` by 0.1. The mouse wheel over it does the same at once. It can't be changed here with an external clock, or in the plugin, where the tempo is the one of the DAW. **EXT** appears beside it while an external MIDI clock drives the sequencers.
 - **MASTER** — Global master output level before the bus soft-limiter.
 - **OUT / VOX / CPU** — Active hardware outputs, active voices (`/ 128`) and DSP CPU load.
 
@@ -167,9 +167,19 @@ The top rack strip stays visible across all pages:
 | **AUDIO** | `Shift+F2` | Audio driver, output device, sample rate, buffer size, CPU / multi-core settings |
 | **?** | `Shift+F3` | Opens this manual in the browser (also from the intro screen) |
 
+**`PageUp` / `PageDown`** load the preset before / after on the current part, from every page, as ▲ ▼ beside its name do: within the category, if one is chosen on the MAIN page. Hold the key to go through them.
+
+**`T`** changes what starts the sequence of the current part: MANUAL → TRANSPORT → KEY, as the button beside **SEQ** on the display of the MAIN page.
+
+**`S`** opens the **Step Sequencer** of the current part; once more, it goes back to the page you were on.
+
+**`B`** writes the tempo in the top bar.
+
+While you write in a field, or a drop-down list has the focus, these keys do nothing.
+
 The keys do nothing while a window is open over the page. In the plugin some DAWs keep them for themselves.
 
-The **Step Sequencer** page has no button in the bar: open it with the **SEQ ▸** label on the Main Panel rail.
+The **Step Sequencer** page has no button in the bar: open it with the `S` key, or the **SEQ ▸** label on the Main Panel rail.
 
 ---
 
@@ -183,6 +193,7 @@ The left side of the OLED shows the active part's preset number, preset name (`*
 
 - **LAYER line** — When the selected part shares its MIDI IN with other parts (see [Layers](#layers-several-parts-on-one-midi-in)), a line under the category shows the layer, e.g. `LAYER > 1-2-3  MIDI IN 1`. The part you are viewing is underlined; hover for the full list.
 
+- **SEQ line** — When the preset has its own sequence: its steps, **ARM** if it was saved armed, and a button with what starts it. A click (or the `T` key) goes on: **MANUAL** → **TRANSPORT** → **KEY** (see [Transport, Trigger & Key](#transport-trigger--key)). A sequence that plays is stopped. An armed one stays armed in TRANSPORT and KEY; in MANUAL the **SEQ** button goes off, press it to play. If the transport is already running, TRANSPORT waits for the next PLAY. SAVE keeps the choice in the preset. The parts on the pads of a PERFORMANCE that is on always follow PLAY.
 - **Preset Prev (`▲`) / Next (`▼`)** — Steps through presets in the active bank and loads them onto the currently selected MIDI channel.
 - **Click Preset Title** — Opens the **Bank & Preset Manager** modal for the current channel.
 - **Favorite star (`☆` / `★`)** — Left of the preset name: a lit `★` means the part's preset is a favorite in the active bank; click to add / remove it (same favorites as the Bank & Preset Manager and its FAVORITES filter). Dimmed when the preset isn't in the active bank (e.g. just generated): SAVE it to a bank first.
@@ -742,7 +753,7 @@ On the part played from the keyboard (MIDI channel 1) the pads **9–16** change
 
 ### Encoders and faders (under the pads, not in EDIT)
 - Under each upper pad: three encoders and the **volume** of its part, with its level beside the fader. Encoders: **CUTOFF**, **RESONANCE** and, for a part with a sequence and for the drums, **DENSITY**; the parts played live have **REVERB** there. DENSITY thins that part's sequence only (on top of the general SEQ DENSITY); on the drums each track loses its weakest hits first, the pattern is not changed.
-- **Right-click** an encoder to choose what it moves: filter, amp envelope, oscillators, sends, inserts, compressor, pan, density. The choice is kept with the pad.
+- **Right-click** an encoder to choose what it moves: filter, amp envelope, oscillators, sends, inserts, compressor, gain, pan, density. **GAIN** is the AMP of the preset (−24…+12 dB): for a part that stays low with its volume at the top, such as the played one. The choice is kept with the pad.
 - Drag up or down (**Shift** = fine), wheel or arrow keys. Double-click a fader: 100 %. Several fingers move several controls.
 - On the **DRUMS** pad they act on the part the drums play (10). Moving cutoff or resonance switches the filter on if it was off, as in the drum kit.
 - On the left: the filter of the selected part, the **MASTER** volume and its meter.
@@ -774,6 +785,15 @@ In the app (not in the plugin) the 16 pads of a Novation Launchkey MK4 are those
 - With PERFORMANCE off, or when the app closes, the keyboard has its own pads again.
 
 The switch is in **MIDI > MIDI SETTINGS**, and shows whether the keyboard is **IN USE**. Turn it OFF to leave the pads to another program, such as a DAW open at the same time; **USED BY ANOTHER PROGRAM** means that it got there first.
+
+**With the plugin, in Ableton Live**: in *DAW* mode the pads launch Live's clips and the plugin doesn't receive them. Use a *Custom* mode and MIDI Learn:
+
+1. In **Novation Components** make a Custom mode whose 16 pads send a different **CC** each, momentary, and send it to the keyboard. CCs are better than notes, which could also play the part on the keyboard.
+2. On the Launchkey, *Shift* + the pad of that Custom mode.
+3. In Live, arm the plugin's track or set its Monitor to **In**, with the Launchkey's *MIDI* port as input, not the *DAW* one.
+4. On the PERFORMANCE page, right-click a pad, **MIDI Learn**, press the pad of the Launchkey; the same for the others.
+
+*Shift* + *DAW* goes back to the clips. The colours and the display don't show the state of the parts: that is only in the app.
 
 ### REC
 Only in the app. **● REC** records what you hear in a WAV file (24 bit, stereo, at the sample rate of the audio device); touch it again to end. The button shows the time. With **WITH PLAY** on, REC waits (*WAITS*) and the recording begins exactly with PLAY, from the page or from a controller; STOP doesn't end it, so the tails are not cut.
