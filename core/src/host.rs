@@ -810,7 +810,11 @@ mod tests {
         rig.frames(60_000); // 90500 of 96000
         assert!(!core.telemetry.dm_playing.load(Ordering::Relaxed), "the drums didn't wait");
         rig.frames(10_000);
-        std::thread::sleep(Duration::from_millis(60)); // the instance's thread completes it
+        // the instance's thread completes it, later on a busy computer
+        let asked = std::time::Instant::now();
+        while view(&core).stages[0] == StageLook::Coming && asked.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
         assert_eq!((state(), first_step(), view(&core).stages[0]), ((true, Some(0), true, 2), Some(4), StageLook::Current));
         assert!(core.telemetry.dm_playing.load(Ordering::Relaxed));
         // the same stage again changes nothing
@@ -820,6 +824,13 @@ mod tests {
         rig.frames(96_000);
         assert_eq!((state(), first_step()), ((true, Some(1), false, 2), Some(8)));
         assert!(!core.telemetry.dm_playing.load(Ordering::Relaxed));
+        // a name stays when the stage is written again
+        let mut cfg = core.performance();
+        cfg.stages[1].as_mut().unwrap().name = "  Big   drop ".into();
+        core.set_performance(cfg, false);
+        press(&mut rig, PA_STORE);
+        press(&mut rig, PA_STAGE + 1);
+        assert_eq!(core.performance().stages[1].as_ref().unwrap().name, "Big drop");
         // they are saved with the performance
         let saved = serde_json::to_string(&core.performance()).unwrap();
         let read: PerfConfig = serde_json::from_str(&saved).unwrap();

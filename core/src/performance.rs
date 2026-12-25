@@ -138,6 +138,9 @@ pub struct StagePad {
 /// A combination of pads 1-8 with their sequences, recalled with one press.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct PerfStage {
+    /// Empty: only its number
+    #[serde(default)]
+    pub name: String,
     pub pads: Vec<Option<StagePad>>,
     /// Encoders and volume of each pad
     #[serde(default)]
@@ -223,6 +226,7 @@ impl PerfConfig {
         self.pads.resize(PERF_PADS, None);
         self.stages.resize(PERF_STAGES, None);
         for s in self.stages.iter_mut().flatten() {
+            s.name = s.name.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(24).collect();
             s.pads.resize(PERF_PADS, None);
             s.values.resize(PERF_PADS, Vec::new());
             s.pads.iter_mut().flatten().for_each(|p| p.slot = p.slot.filter(|k| (*k as usize) < PERF_SLOTS));

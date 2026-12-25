@@ -579,7 +579,10 @@ pub fn perf_press(audio: &EngineCore, action: u8) {
             let n = (a - PA_STAGE) as usize;
             if t.perf_store.swap(false, Ordering::Relaxed) {
                 let stage = stage_now(audio, &cfg);
-                audio.edit_performance(|c| c.stages[n] = Some(stage));
+                audio.edit_performance(|c| {
+                    let name = c.stages[n].take().map(|old| old.name).unwrap_or_default();
+                    c.stages[n] = Some(crate::performance::PerfStage { name, ..stage });
+                });
             } else if let (true, Some(stage)) = (cfg.enabled, &cfg.stages[n]) {
                 perf_stage(audio, &cfg, stage, n as u8);
             }
@@ -797,7 +800,7 @@ fn launch(audio: &EngineCore, i: usize, pad: &crate::performance::PerfPad, slot:
 /// The pads as they are, or will be at the next change.
 fn stage_now(audio: &EngineCore, cfg: &PerfConfig) -> crate::performance::PerfStage {
     let pads = cfg.pads.iter().map(|p| p.as_ref().map(|p| crate::perf_view::pad_now(&audio.telemetry, p))).collect();
-    crate::performance::PerfStage { pads, values: crate::perf_controls::snapshot(audio) }
+    crate::performance::PerfStage { name: String::new(), pads, values: crate::perf_controls::snapshot(audio) }
 }
 
 /// Brings the pads to a stage, all at the next change. What is already so goes on undisturbed.
