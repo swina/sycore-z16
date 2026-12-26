@@ -1,16 +1,21 @@
-**Public beta.** 16-channel multitimbral sampler and synthesizer with morphing filters, step sequencers and drum machine. As a standalone app, and on Windows also as a VST3 / CLAP plugin.
+16-channel multitimbral sampler and synthesizer with morphing filters, step sequencers and drum machine. As a standalone app, and on Windows also as a VST3 / CLAP plugin. **The first complete version**: from the sound to the finished track, without leaving the program.
 
-## New in 0.10.1
+## New since 0.9.0
 
-- **Performance**: a page to play live, with a general PLAY, 16 touch pads, sequences and presets on the pads, eight stages with their names, and an autofill for each drum pattern. The encoders can move the GAIN of a part too. 19 demo performances, with thirty new keys, bells and plucks to play.
-- **Novation Launchkey MK4** without any MIDI Learn: pads, faders, encoders, display, Record, and ▲ ▼ to change performance (app).
-- **Setlist**: MP3, WAV and FLAC tracks with a crossfade, each with its performance (app).
-- **REC**: what you hear in a 24-bit WAV (app).
+- **Performance**: a page to play live, with a general PLAY, 16 touch pads, sequences and presets on the pads, eight stages with their names, fade in, fade out and stop at the end of the measure. 19 demo performances, with thirty new keys, bells and plucks to play.
+- **Master** (app): from a recording to a file to publish. Loudness for streaming, clubs or CD, true-peak limiter, equalizer on the spectrum with a live view, compressor in three bands, and A / B against the original at the same loudness.
+- **REC** (app): what you hear in a 24-bit WAV, or in 32-bit float before the limiter, for a master.
+- **Sequence Library**: yours and 450 of the factory, with search, categories, listening, MIDI files in and out. A new Step Sequencer panel, with **recording from the keyboard**.
+- **Pattern Library** for the drums: yours and about 150 of the factory, MIDI in and out, and **VARIATION**, which makes new patterns from any of them.
+- **Two new drum kits**, acoustic and percussion, beside the electronic one.
+- **Setlist** (app): MP3, WAV and FLAC tracks with a crossfade, each with its performance.
+- **Novation Launchkey MK4** (app) without any MIDI Learn: pads, faders, encoders, display, Record, presets and performances.
 - Several MIDI inputs with a role each, a compressor.
-- **Without the mouse**: a key for each page (F1–F12), PageUp / PageDown for the presets, **S** for the sequencer, **T** for what starts it, **B** for the tempo, which is now written in the top bar.
+- **Without the mouse**: a key for each page (F1–F12), **Q** / **W** for the presets, **A** arms the sequencer, **T** what starts it, **K** STAY / FOLLOW, **S** opens it, **B** the tempo, **Ctrl+S** saves.
+- **New guides**: [Performance](https://github.com/swina/sycore-z16/blob/v1.0.0/docs/manual/PERFORMANCE.md), [Launchkey](https://github.com/swina/sycore-z16/blob/v1.0.0/docs/manual/LAUNCHKEY.md), [Master](https://github.com/swina/sycore-z16/blob/v1.0.0/docs/manual/MASTER.md).
 - **Changed**: a preset that plays samples is now silent on the keys its zones don't cover; the oscillators were heard there.
 
-Everything is in `CHANGES.md` and in the manual.
+Everything is in `CHANGES.md` and in the [manual](https://github.com/swina/sycore-z16/blob/v1.0.0/docs/manual/MANUAL.md).
 
 ## Download
 

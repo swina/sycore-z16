@@ -2,6 +2,10 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-27 · release-1.0.0 — Version 1.0.0
+
+- The first complete version. What is new since 0.9.0 is in the release notes (`.github/release-notes.md`).
+
 ## 2026-12-27 · seq-arm-badge — ARM says how the sequencer is
 
 - The **ARM** badges (display, SEQ button, Step Sequencer) show if the sequencer is armed now, and no longer if the preset was saved
