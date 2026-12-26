@@ -172,6 +172,8 @@ The top rack strip stays visible across all pages:
 
 **`T`** changes what starts the sequence of the current part: MANUAL → TRANSPORT → KEY, as the button beside **SEQ** on the display of the MAIN page.
 
+**`K`** changes the **KEY** of the sequence of the current part: STAY (fixed) ↔ FOLLOW (the note played transposes it).
+
 **`S`** opens the **Step Sequencer** of the current part; once more, it goes back to the page you were on.
 
 **`B`** writes the tempo in the top bar.

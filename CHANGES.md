@@ -2,6 +2,10 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-27 · key-follow-hotkey — K: STAY / FOLLOW
+
+- **K** changes the KEY of the sequence of the current part, STAY or FOLLOW, from every page.
+
 ## 2026-12-26 · mastering — Guides, and the documents in order
 
 - New guides: **Performance**, **Performance with a Launchkey MK4** (with a drawing of the controls) and **Master**.

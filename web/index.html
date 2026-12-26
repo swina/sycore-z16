@@ -3595,7 +3595,7 @@ select:focus, input:focus { border-color: var(--amber); }
             <label>SWING <input id="rng-seq-swing" type="range" min="0" max="50" step="1" /> <b id="val-seq-swing">0%</b></label>
             <label>TRANSPOSE <input id="inp-seq-transpose" type="number" min="-48" max="48" /></label>
             <label title="MANUAL: PLAY / learned trigger · TRANSPORT: MIDI Start/Stop · KEY: plays while a note is held">TRIGGER <select id="sel-seq-trigmode"><option value="Manual">MANUAL</option><option value="Transport">TRANSPORT</option><option value="Key">KEY</option></select></label>
-            <label title="STAY: fixed key · FOLLOW: the note received transposes the sequence from ROOT">KEY <select id="sel-seq-keymode"><option value="Stay">STAY</option><option value="Follow">FOLLOW</option></select></label>
+            <label title="STAY: fixed key · FOLLOW: the note received transposes the sequence from ROOT (K)">KEY <select id="sel-seq-keymode" aria-keyshortcuts="K"><option value="Stay">STAY</option><option value="Follow">FOLLOW</option></select></label>
             <label>ROOT <select id="sel-seq-root"></select></label>
             <label title="AUTO: the sequencers lock to incoming MIDI clock (24 PPQN) and run on the internal clock without it · INTERNAL: always the internal clock">SEQ CLOCK <select id="sel-seq-clock"><option value="Auto">AUTO (MIDI CLOCK)</option><option value="Internal">INTERNAL</option></select></label>
             <label title="SEQ DENSITY (all sequencers, live): lower thins the weakest steps of the bar out; the pattern is not changed">SEQ DENSITY <input id="rng-seq-density" type="range" min="0" max="100" step="1" /> <b id="val-seq-density">100%</b></label>
@@ -14109,6 +14109,18 @@ select:focus, input:focus { border-color: var(--amber); }
 
   const SEQ_MODES = ['Manual', 'Transport', 'Key'];
   const seqArmKept = new WeakSet(); // programs that were armed before MANUAL: armed again after it
+  /** STAY <-> FOLLOW on the current part. */
+  function toggleSeqKeyMode() {
+    if (!rackState) return;
+    const prog = rackState.channels[selectedCh].program;
+    if (!presetHasSequence(prog)) { showToast(`CH ${selectedCh + 1}: this preset has no sequence`); return; }
+    const q = seqOf();
+    q.key_mode = q.key_mode === 'Follow' ? 'Stay' : 'Follow';
+    pushSeq();
+    document.getElementById('sel-seq-keymode').value = q.key_mode;
+    showToast(`SEQ CH ${selectedCh + 1} KEY: ${q.key_mode === 'Follow' ? 'FOLLOW · the note played transposes the sequence' : 'STAY · fixed key'}`);
+  }
+
   let seqModeBusy = false;
   /** MANUAL -> TRANSPORT -> KEY on the current part. What plays stops; in MANUAL, where armed means playing, SEQ goes off. */
   async function cycleSeqMode() {
@@ -16908,7 +16920,7 @@ select:focus, input:focus { border-color: var(--amber); }
     });
   }
 
-  /** From every page, on the current part. Q / W, or PageUp / PageDown: the preset before or after; held, one after the other. T: what starts its sequence. S: its Step Sequencer, and back. B: the tempo. Ctrl+S: save the preset, also while writing in a field. */
+  /** From every page, on the current part. Q / W, or PageUp / PageDown: the preset before or after; held, one after the other. T: what starts its sequence. K: its key, STAY or FOLLOW. S: its Step Sequencer, and back. B: the tempo. Ctrl+S: save the preset, also while writing in a field. */
   function initPresetKeys() {
     let loading = false;
     let beforeSeq = 'main';
@@ -16924,12 +16936,14 @@ select:focus, input:focus { border-color: var(--amber); }
       const mode = e.key === 't' || e.key === 'T';
       const seq = e.key === 's' || e.key === 'S';
       const tempo = e.key === 'b' || e.key === 'B';
-      if (!(delta || mode || seq || tempo) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
+      const key = e.key === 'k' || e.key === 'K';
+      if (!(delta || mode || key || seq || tempo) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
       if (splashOpen || document.querySelector('.modal-backdrop.open')) return;
       // where a text is written, or in an open list, they keep their own meaning; not on a slider or a button
       if (e.target.closest?.('textarea, select, [contenteditable="true"], input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="button"])')) return;
       e.preventDefault();
       if (mode) { if (!e.repeat) cycleSeqMode(); return; }
+      if (key) { if (!e.repeat) toggleSeqKeyMode(); return; }
       if (tempo) { if (!e.repeat) editTempo(); return; }
       if (seq) {
         if (e.repeat) return;
