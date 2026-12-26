@@ -833,7 +833,9 @@ Only in the app. Makes a finished file of a recording. The window opens on the l
 
 - **LOUDNESS** is the one of the whole piece (LUFS, EBU R 128), **TRUE PEAK** the highest point of the wave, also between the samples, **RANGE** the distance between quiet and loud parts. You see them before and after.
 - **FOR** sets everything: **Streaming** (-14 LUFS), **Club** (-8), **CD** (-11, 16 bit, 44.1 kHz), all with the peaks under -1 dBTP. Change any value and it becomes *Custom*.
-- The line below says how much the limiter will have to do. Up to about 6 dB is normal; more is heard, and a lower loudness is the better choice.
+- The line below says how much the limiter will have to do, and afterwards how much it did. Up to about 6 dB is normal; more is heard, and a lower loudness is the better choice: a piece with strong peaks may not be made for -8.
+- **▶** plays it through the output of the app, and **A · ORIGINAL** / **B · MASTER** changes which one you hear without losing the point. **SAME LOUDNESS** (on) lowers the louder one: otherwise it would always seem the better. It is not taken by REC; stop the performance, or you hear that too.
+- **SPECTRUM**: how much there is of each frequency, original and master one over the other at the same loudness, and under them the difference. Where that line is flat at 0 only the level has changed. Point at it to read the values; *Table* has them by octaves.
 - It works on the level only: balance and tone are those of the recording. You can go on playing in the meantime; **STOP** leaves no file.
 
 ### SAVE / LOAD…

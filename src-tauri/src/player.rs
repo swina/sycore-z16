@@ -278,9 +278,18 @@ impl Deck {
         self.fade = Some(Fade { from: self.level, to, at: 0, len: len.max(1) });
     }
 
-    fn frame(&mut self) -> (f32, f32) {
+    pub fn over(&self) -> bool {
+        self.over
+    }
+
+    pub fn pos(&self) -> u64 {
+        self.pos
+    }
+
+    /// Whether [`Self::frame`] can go on: there is a frame, or the track is over.
+    pub fn ready(&mut self) -> bool {
         if self.over {
-            return (0.0, 0.0);
+            return true;
         }
         if self.block.as_ref().is_none_or(|b| self.at + 1 >= b.len()) {
             if let Some(mut b) = self.block.take() {
@@ -290,12 +299,18 @@ impl Deck {
             self.at = 0;
             match self.full.try_recv() {
                 Ok(b) => self.block = Some(b),
-                Err(TryRecvError::Empty) => return (0.0, 0.0), // the disk is late: waits for it
+                Err(TryRecvError::Empty) => return false, // the disk is late: waits for it
                 Err(TryRecvError::Disconnected) => {
                     self.over = true;
-                    return (0.0, 0.0);
                 }
             }
+        }
+        true
+    }
+
+    pub fn frame(&mut self) -> (f32, f32) {
+        if !self.ready() || self.over {
+            return (0.0, 0.0);
         }
         let Some(b) = self.block.as_ref().filter(|b| b.len() >= 2) else { return (0.0, 0.0) };
         let (l, r) = (b[self.at], b[self.at + 1]);

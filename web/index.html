@@ -553,6 +553,17 @@ html, body {
 .ms-table th { font-size: 10px; font-weight: 400; color: var(--text-1); }
 .ms-table tr > :first-child { text-align: left; }
 #ms-after td { color: var(--phosphor); }
+.ms-listen { display: flex; align-items: center; gap: 8px; }
+.ms-listen #ms-seek { flex: 1; min-width: 80px; }
+.ms-listen #ms-time { min-width: 84px; text-align: right; }
+.ms-listen label { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 11px; cursor: pointer; }
+.ms-chart { flex-shrink: 0; border: 1px solid #18202a; background: #05070a; padding: 8px 10px; }
+.ms-chart svg { display: block; width: 100%; height: auto; touch-action: none; }
+.ms-chart text { font: 10px var(--font-mono); fill: var(--text-1); }
+.ms-chart summary { cursor: pointer; font-size: 11px; color: var(--text-1); }
+.ms-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-bottom: 4px; font-size: 11px; color: var(--text-1); }
+.ms-legend i { display: inline-block; width: 16px; height: 2px; margin-right: 6px; vertical-align: middle; }
+.ms-legend output { margin-left: auto; min-height: 15px; color: var(--text-0); }
 .ms-set { display: grid; grid-template-columns: 1.5fr repeat(4, 1fr); gap: 10px; }
 .ms-set label { display: flex; flex-direction: column; gap: 4px; font-size: 10px; color: var(--text-1); }
 .ms-set input, .ms-set select { width: 100%; font-size: 13px; padding: 7px 9px; }
@@ -4460,7 +4471,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
 <!-- MODAL: MASTER of a recording (app only) -->
 <div id="modal-master" class="modal-backdrop">
-  <div class="modal-card" style="width:720px;max-width:96vw;" role="dialog" aria-modal="true" aria-label="Master of a recording">
+  <div class="modal-card" style="width:920px;max-width:96vw;max-height:96vh;" role="dialog" aria-modal="true" aria-label="Master of a recording">
     <div class="modal-head"><span class="modal-title">MASTER</span><button id="ms-close" class="hw-btn" style="padding:6px 14px;">CLOSE</button></div>
     <div class="modal-body mono" style="font-size:12px;">
       <div style="display:flex;align-items:center;gap:10px;">
@@ -4471,6 +4482,19 @@ select:focus, input:focus { border-color: var(--amber); }
         <thead><tr><th></th><th title="Of the whole piece, as EBU R 128 measures it">LOUDNESS</th><th title="The highest point of the wave, also between the samples">TRUE PEAK</th><th title="Between the quiet parts and the loud ones">RANGE</th></tr></thead>
         <tbody><tr id="ms-before"><th>NOW</th><td></td><td></td><td></td></tr><tr id="ms-after"><th>MASTER</th><td></td><td></td><td></td></tr></tbody>
       </table>
+      <div class="ms-listen">
+        <button id="ms-play" class="hw-btn" disabled aria-label="Play or stop">&#9654;</button>
+        <input id="ms-seek" type="range" min="0" max="1" step="0.1" value="0" disabled aria-label="Position" />
+        <span id="ms-time">0:00</span>
+        <button id="ms-a" class="hw-btn active" disabled title="Hear the recording as it was. Both go on together: the change is at once">A · ORIGINAL</button>
+        <button id="ms-b" class="hw-btn" disabled title="Hear the master">B · MASTER</button>
+        <label title="The louder one always seems the better: with this on they are equally loud, and what you hear is only the difference in sound"><input id="ms-equal" type="checkbox" checked /> SAME LOUDNESS</label>
+      </div>
+      <div id="ms-chart" class="ms-chart" hidden>
+        <div class="ms-legend"><b>SPECTRUM</b><span><i style="background:#d98a1a"></i>Original</span><span id="ms-leg-b"><i style="background:#12b886"></i>Master, at the loudness of the original</span><output id="ms-read"></output></div>
+        <svg id="ms-svg" viewBox="0 0 880 300" role="img" aria-label="Spectrum of the original and of the master"></svg>
+        <details><summary>Table</summary><table class="ms-table"><thead><tr><th>BAND</th><th>ORIGINAL, dB</th><th>MASTER, dB</th><th>DIFFERENCE, dB</th></tr></thead><tbody id="ms-bands"></tbody></table></details>
+      </div>
       <div class="ms-set">
         <label>FOR<select id="ms-for"></select></label>
         <label>LOUDNESS, LUFS<input id="ms-loudness" type="number" min="-40" max="-5" step="0.5" /></label>
@@ -7850,6 +7874,160 @@ select:focus, input:focus { border-color: var(--amber); }
     return { loudness: Number(msEl('loudness').value), ceiling: Number(msEl('ceiling').value), bits: Number(msEl('bits').value), rate: Number(msEl('rate').value) || null };
   }
 
+  // the two listened to one against the other
+  const msTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  let msDone = null; // the master made of the file chosen
+  let msHearB = false;
+  let msAt = 0; // seconds
+  let msTimer = null; // while it plays
+  let msSeeking = false;
+
+  /** dB of original and master: as loud as each other if wanted, and with room for the peaks of both. */
+  function msLevels() {
+    const a = msFile.measures;
+    const b = msDone?.after;
+    const equal = b && msEl('equal').checked ? a.loudness - b.loudness : 0;
+    const top = Math.max(a.true_peak, b ? b.true_peak + equal : -200);
+    const room = Math.min(0, -0.1 - top);
+    return [room, room + equal].map((v) => Math.min(0, v));
+  }
+
+  function msListenShow() {
+    const can = msFile !== null && msFile.measures.loudness !== null;
+    for (const k of ['play', 'seek', 'a']) msEl(k).disabled = !can;
+    msEl('b').disabled = !can || !msDone;
+    msEl('a').classList.toggle('active', !msHearB);
+    msEl('b').classList.toggle('active', msHearB);
+    msEl('play').innerHTML = msTimer ? '&#9632;' : '&#9654;';
+    msEl('seek').max = can ? msFile.seconds : 1;
+    if (!msSeeking) msEl('seek').value = msAt;
+    msEl('time').textContent = can ? `${msTime(msSeeking ? Number(msEl('seek').value) : msAt)} / ${msTime(msFile.seconds)}` : '0:00';
+  }
+
+  function msListenEnd() {
+    clearInterval(msTimer);
+    msTimer = null;
+    msListenShow();
+  }
+
+  function msListenStop() {
+    if (msTimer) invoke('master_listen_stop').catch(() => {});
+    msListenEnd();
+  }
+
+  async function msListen(from) {
+    const file = msFile;
+    try {
+      await invoke('master_listen', { listen: { original: file.path, made: msDone?.path ?? null, seconds: file.seconds, from, master: msHearB, levels: msLevels() } });
+    } catch (e) { showToast(String(e), true); msListenStop(); return; }
+    // closed, or another file, while this one was being opened
+    if (msFile !== file || !document.getElementById('modal-master').classList.contains('open')) { invoke('master_listen_stop').catch(() => {}); return; }
+    msAt = from;
+    clearInterval(msTimer);
+    let gone = 0;
+    msTimer = setInterval(async () => {
+      try {
+        const at = await invoke('master_listen_at');
+        if (!msTimer) return;
+        gone = at === null ? gone + 1 : 0;
+        if (gone > 1) { msAt = 0; msListenEnd(); return; }
+        if (at !== null) msAt = at;
+        msListenShow();
+      } catch (_) {}
+    }, 150);
+    msListenShow();
+  }
+
+  function msHear(b) {
+    msHearB = b;
+    if (msTimer) invoke('master_listen_set', { master: b, levels: msLevels() }).catch(() => {});
+    msListenShow();
+  }
+
+  // the spectra: 121 points, twelve to the octave from 20 Hz
+  const MS_PLOT = { x0: 44, x1: 870, top: 8, bottom: 190, dTop: 212, dBottom: 280 };
+  const msHz = (i) => 20 * 2 ** (i / 12);
+  const msHzText = (f) => (f < 1000 ? `${Math.round(f)} Hz` : `${(f / 1000).toFixed(f < 9950 ? 1 : 0)} kHz`);
+  const msSigned = (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`;
+
+  /** What is drawn: the master moved to the loudness of the original, and what is left between them. */
+  function msCurves(a, b, shift) {
+    const known = (v) => (v > -120 ? v : null);
+    const orig = a.map(known);
+    const made = b ? b.map((v) => (known(v) === null ? null : v - shift)) : null;
+    const top = Math.ceil(Math.max(-60, ...orig.filter((v) => v !== null), ...(made || []).filter((v) => v !== null)) / 10) * 10;
+    const least = Math.min(top, ...orig.concat(made || []).filter((v) => v !== null));
+    const low = Math.max(top - 70, Math.min(top - 30, Math.floor(least / 10) * 10));
+    // under the picture there is only noise: a difference there says nothing
+    const diff = made ? made.map((v, i) => (v === null || orig[i] === null || Math.max(v, orig[i]) < low ? null : v - orig[i])) : null;
+    const most = Math.max(0, ...(diff || []).map((v) => Math.abs(v ?? 0)));
+    return { orig, made, diff, top, low, span: [3, 6, 12].find((s) => most <= s) || 24 };
+  }
+
+  function msPath(values, y) {
+    const { x0, x1 } = MS_PLOT;
+    let pen = false;
+    return values.map((v, i) => {
+      if (v === null) { pen = false; return ''; }
+      const p = `${pen ? 'L' : 'M'}${(x0 + ((x1 - x0) * i) / (values.length - 1)).toFixed(1)} ${y(v).toFixed(1)}`;
+      pen = true;
+      return p;
+    }).join('');
+  }
+
+  let msDrawn = null;
+  function msChart() {
+    const box = msEl('chart');
+    box.hidden = !msFile || msFile.measures.loudness === null;
+    msEl('read').textContent = '';
+    msDrawn = null;
+    if (box.hidden) return;
+    const c = msCurves(msFile.spectrum, msDone?.spectrum, msDone ? msDone.after.loudness - msFile.measures.loudness : 0);
+    msDrawn = c;
+    const P = MS_PLOT;
+    const y = (v) => P.top + ((P.bottom - P.top) * (c.top - Math.max(v, c.low))) / (c.top - c.low);
+    const mid = (P.dTop + P.dBottom) / 2;
+    const dy = (v) => mid - (((P.dBottom - P.dTop) / 2) * v) / c.span;
+    const height = c.diff ? 300 : 210;
+    const base = c.diff ? P.dBottom : P.bottom;
+    let s = '';
+    const row = (at, text) => { s += `<line x1="${P.x0}" x2="${P.x1}" y1="${at}" y2="${at}" stroke="#18202a"/><text x="${P.x0 - 6}" y="${at + 3}" text-anchor="end">${text}</text>`; };
+    for (let v = c.top; v >= c.low; v -= c.top - c.low > 40 ? 20 : 10) row(y(v), v);
+    for (const f of [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]) {
+      const x = P.x0 + ((P.x1 - P.x0) * Math.log2(f / 20)) / 10;
+      s += `<line x1="${x}" x2="${x}" y1="${P.top}" y2="${base}" stroke="#121922"/><text x="${x}" y="${base + 16}" text-anchor="middle">${f < 1000 ? f : `${f / 1000}k`}</text>`;
+    }
+    const line = (d, color) => `<path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>`;
+    s += line(msPath(c.orig, y), '#d98a1a');
+    if (c.made) s += line(msPath(c.made, y), '#12b886');
+    if (c.diff) {
+      for (const v of [c.span, 0, -c.span]) row(dy(v), v > 0 ? `+${v}` : v);
+      s += `<text x="${P.x0 + 6}" y="${P.dTop + 12}">Master minus original, dB</text>${line(msPath(c.diff, dy), '#e7eef4')}`;
+    }
+    s += `<line id="ms-cross" y1="${P.top}" y2="${base}" stroke="#9aa7b6" visibility="hidden"/>`;
+    msEl('svg').setAttribute('viewBox', `0 0 880 ${height}`);
+    msEl('svg').innerHTML = s;
+    document.getElementById('ms-leg-b').hidden = !c.made;
+    // an octave to a row, as the mean of its points
+    const mean = (v, i) => { const p = v ? v.slice(i, i + 12).filter((x) => x !== null) : []; return p.length ? p.reduce((a, b) => a + b, 0) / p.length : null; };
+    const cell = (v, sign) => `<td>${v === null ? '—' : sign ? msSigned(v) : v.toFixed(1)}</td>`;
+    msEl('bands').innerHTML = Array.from({ length: 10 }, (_, o) => `<tr><th>${msHzText(msHz(o * 12))} – ${msHzText(msHz(o * 12 + 12))}</th>${cell(mean(c.orig, o * 12))}${cell(mean(c.made, o * 12))}${cell(mean(c.diff, o * 12), true)}</tr>`).join('');
+  }
+
+  function msPoint(e) {
+    const cross = document.getElementById('ms-cross');
+    if (!msDrawn || !cross) return;
+    const r = msEl('svg').getBoundingClientRect();
+    const n = msDrawn.orig.length - 1;
+    const i = Math.round(Math.max(0, Math.min(1, (((e.clientX - r.left) / r.width) * 880 - MS_PLOT.x0) / (MS_PLOT.x1 - MS_PLOT.x0))) * n);
+    const x = MS_PLOT.x0 + ((MS_PLOT.x1 - MS_PLOT.x0) * i) / n;
+    cross.setAttribute('x1', x);
+    cross.setAttribute('x2', x);
+    cross.setAttribute('visibility', 'visible');
+    const v = (l) => (l && l[i] !== null ? l[i].toFixed(1) : '—');
+    msEl('read').textContent = `${msHzText(msHz(i))} · original ${v(msDrawn.orig)}${msDrawn.made ? ` · master ${v(msDrawn.made)} · ${msDrawn.diff[i] === null ? '—' : msSigned(msDrawn.diff[i])}` : ''} dB`;
+  }
+
   /** What the settings ask of this file. */
   function msAdvice() {
     const m = msFile?.measures;
@@ -7860,8 +8038,8 @@ select:focus, input:focus { border-color: var(--amber); }
     const cut = m.true_peak + gain - s.ceiling;
     const gives = `${gain >= 0 ? '+' : ''}${gain.toFixed(1)} dB`;
     msEl('note').textContent = cut <= 0 ? `${gives}, the limiter has nothing to do.`
-      : cut <= 6 ? `${gives}, the limiter takes about ${cut.toFixed(1)} dB from the highest peaks.`
-        : `${gives}: the limiter has to take about ${cut.toFixed(1)} dB from the peaks, and it will be heard. A lower loudness keeps more of the punch.`;
+      : cut <= 6 ? `${gives}, the limiter takes at least ${cut.toFixed(1)} dB from the highest peaks.`
+        : `${gives}: the limiter has to take ${cut.toFixed(1)} dB or more from the peaks, and it will be heard. A lower loudness keeps more of the punch.`;
   }
 
   function msFor(key) {
@@ -7903,8 +8081,14 @@ select:focus, input:focus { border-color: var(--amber); }
   }
 
   async function msOpen(path) {
+    msListenStop();
     msFile = null;
+    msDone = null;
     msOut = null;
+    msHearB = false;
+    msAt = 0;
+    msListenShow();
+    msChart();
     msEl('show').disabled = true;
     msMeasures('before', null);
     msMeasures('after', null);
@@ -7918,6 +8102,8 @@ select:focus, input:focus { border-color: var(--amber); }
       msEl('file').textContent = `${msFile.name} · ${Math.floor(msFile.seconds / 60)}:${String(Math.floor(msFile.seconds % 60)).padStart(2, '0')} · ${msFile.rate / 1000} kHz`;
       msMeasures('before', msFile.measures);
       msAdvice();
+      msListenShow();
+      msChart();
     } catch (e) { msEl('note').textContent = String(e); }
   }
 
@@ -7930,10 +8116,15 @@ select:focus, input:focus { border-color: var(--amber); }
     try {
       const d = await msWork('master_run', { path: msFile.path, settings });
       msOut = d.path;
+      msDone = d;
+      msHearB = true;
+      msChart();
+      if (msTimer) msListen(msAt); // goes on from there, with the new master
+      else msListenShow();
       msEl('show').disabled = false;
       msMeasures('after', d.after);
       const short = settings.loudness - d.after.loudness;
-      msEl('note').textContent = `${d.gain >= 0 ? '+' : ''}${d.gain.toFixed(1)} dB, limiter up to ${Math.abs(d.reduction).toFixed(1)} dB${short > 0.3 ? `. It can't be louder than this: ${short.toFixed(1)} LU are missing` : ''} · ${d.path}`;
+      msEl('note').textContent = `${d.gain >= 0 ? '+' : ''}${d.gain.toFixed(1)} dB, limiter up to ${Math.abs(d.reduction).toFixed(1)} dB${short > 0.3 ? `. It can't be louder than this: ${short.toFixed(1)} LU are missing` : ''}${d.reduction > 8 ? '. Pushed hard: compare it with a master 2 or 3 LU lower' : ''} · ${d.path}`;
     } catch (e) { msEl('note').textContent = String(e); }
   }
 
@@ -7952,7 +8143,19 @@ select:focus, input:focus { border-color: var(--amber); }
       if (!msBusy && (!msFile || (msLast && msFile.path !== msLast))) msOpen(msLast);
       if (!msBusy || msFile) msLast = null; // seen: the next time the window is as it was left
     });
-    msEl('close').addEventListener('click', () => document.getElementById('modal-master').classList.remove('open'));
+    msEl('close').addEventListener('click', () => { msListenStop(); document.getElementById('modal-master').classList.remove('open'); });
+    msEl('play').addEventListener('click', () => (msTimer ? msListenStop() : msListen(msAt)));
+    msEl('a').addEventListener('click', () => msHear(false));
+    msEl('b').addEventListener('click', () => msHear(true));
+    msEl('equal').addEventListener('change', () => msHear(msHearB));
+    msEl('seek').addEventListener('input', () => { msSeeking = true; msListenShow(); });
+    msEl('seek').addEventListener('change', (e) => {
+      msSeeking = false;
+      msAt = Math.min(Number(e.target.value), Math.max(0, msFile.seconds - 0.2));
+      if (msTimer) msListen(msAt); else msListenShow();
+    });
+    msEl('svg').addEventListener('pointermove', msPoint);
+    msEl('svg').addEventListener('pointerleave', () => { document.getElementById('ms-cross')?.setAttribute('visibility', 'hidden'); msEl('read').textContent = ''; });
     msEl('pick').addEventListener('click', async () => {
       try {
         const path = await invoke('master_pick');

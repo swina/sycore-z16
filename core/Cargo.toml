@@ -15,3 +15,7 @@ crossbeam-channel = "0.5"
 hound = "3.5"
 claxon = "0.4"
 flate2 = "1"
+
+# minutes of sound are measured in them
+[profile.test]
+opt-level = 1

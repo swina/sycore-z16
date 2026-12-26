@@ -2,6 +2,7 @@
 //! the handover to the Universal Bridge.
 
 use crate::player::{mixer, Mixer, Remote};
+use crate::compare;
 use crate::recorder::Recorder;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, HostId, SampleFormat, SampleRate, Stream, StreamConfig};
@@ -238,6 +239,8 @@ struct AppRenderer {
     tracks: Arc<Mutex<Mixer>>,
     /// What the soft limiters take away, for a recording to be mastered
     over: Vec<f32>,
+    /// Original and master, listened to
+    compare: Arc<Mutex<compare::Player>>,
 }
 
 impl AppRenderer {
@@ -272,6 +275,10 @@ impl AppRenderer {
         if with_tracks {
             self.recorder.tap(out, over, n, playing);
         }
+        // after REC, and after every limiter: it has to be heard as it is
+        if let Ok(mut c) = self.compare.try_lock() {
+            c.mix(out, n, self.rate);
+        }
     }
 }
 
@@ -285,6 +292,8 @@ pub struct AudioEngine {
     rec_tracks: Arc<AtomicBool>,
     tracks: Arc<Mutex<Mixer>>,
     remote: Remote,
+    compare: Arc<Mutex<compare::Player>>,
+    pub listening: compare::Remote,
     /// Sample rate of the open device, 0 = none
     out_rate: AtomicU32,
 }
@@ -316,6 +325,7 @@ impl AudioEngine {
         ) as u32;
 
         let (tracks, remote) = mixer();
+        let (compare, listening) = compare::player();
         let engine = Self {
             core: EngineCore::new(initial_channels, clamped_cpu.idle_sleep),
             stream_holder: Mutex::new(ActiveStreamHolder {
@@ -335,6 +345,8 @@ impl AudioEngine {
             rec_tracks: Arc::new(AtomicBool::new(true)),
             tracks: Arc::new(Mutex::new(tracks)),
             remote,
+            compare: Arc::new(Mutex::new(compare)),
+            listening,
             out_rate: AtomicU32::new(0),
         };
 
@@ -382,6 +394,7 @@ impl AudioEngine {
             telemetry: Arc::clone(&self.telemetry),
             recorder: Arc::clone(&self.recorder),
             over: vec![0.0; 2 * 8192],
+            compare: Arc::clone(&self.compare),
         }
     }
 

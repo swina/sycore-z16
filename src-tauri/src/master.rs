@@ -7,11 +7,13 @@ use crate::recorder::{self, WavFormat, MAX_FILE_BYTES};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use z16_core::mastering::{Dither, Frame, Limiter, Measures, Meter};
+use z16_core::mastering::{Dither, Frame, Limiter, Measures, Meter, Spectrum};
 
 const CANCELLED: &str = "Cancelled";
 /// Times the limiter is tried before the file is written
 const TRIES: usize = 6;
+/// Left under the ceiling, dB: the peaks are not measured better than this
+const MARGIN: f64 = 0.2;
 /// Gain, dB, that may be added to make up for what the limiter takes away
 const MAKE_UP: f64 = 12.0;
 
@@ -35,6 +37,7 @@ pub struct Analysis {
     pub seconds: f64,
     pub rate: u32,
     pub measures: Measures,
+    pub spectrum: Vec<f64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -42,6 +45,7 @@ pub struct Done {
     pub path: String,
     pub before: Measures,
     pub after: Measures,
+    pub spectrum: Vec<f64>,
     /// dB
     pub gain: f64,
     /// The most that the limiter took away, dB
@@ -100,13 +104,15 @@ impl Job {
     pub fn analyze(&self, path: &Path) -> Result<Analysis, String> {
         let _busy = self.begin()?;
         let rate = Source::open(path)?.rate;
-        let (measures, frames) = self.measure(path, rate)?;
+        let mut spectrum = Spectrum::new(rate);
+        let (measures, frames) = self.measure(path, rate, |f| spectrum.push(f))?;
         Ok(Analysis {
             path: path.to_string_lossy().into_owned(),
             name: path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
             seconds: frames as f64 / rate as f64,
             rate,
             measures,
+            spectrum: spectrum.end(),
         })
     }
 
@@ -124,21 +130,22 @@ impl Job {
         if !(8000..=192_000).contains(&rate) {
             return Err(format!("{rate} Hz: this sample rate can't be written"));
         }
-        let (before, frames) = self.measure(path, rate)?;
+        let (before, frames) = self.measure(path, rate, |_| ())?;
         let loudness = before.loudness.ok_or("There is only silence in this file")?;
         if frames > MAX_FILE_BYTES / format.frame_bytes() {
             return Err("Too long for a WAV file (4 GB): choose 16 bit, or a lower sample rate".to_string());
         }
 
         let first = s.loudness - loudness;
-        let (mut gain, mut ceiling) = (first, s.ceiling);
-        if before.true_peak + gain > s.ceiling {
+        let (mut gain, mut ceiling) = (first, s.ceiling - MARGIN);
+        if before.true_peak + gain > ceiling {
+            let highest = ceiling;
             // what the limiter takes away is given back, until the loudness is the one wanted
             let mut last: Option<(f64, f64)> = None;
             for n in 1..=TRIES {
                 let (got, _) = self.limit(path, rate, gain, ceiling, |_| Ok(()))?;
                 let Some(l) = got.loudness else { break };
-                let (missing, over) = (s.loudness - l, got.true_peak - s.ceiling);
+                let (missing, over) = (s.loudness - l, got.true_peak - highest - 0.02);
                 let next = (gain + missing / slope(last, (gain, l))).clamp(first - 1.0, first + MAKE_UP);
                 let there = missing.abs() < 0.1 || (next - gain).abs() < 0.05;
                 if n == TRIES || (there && over <= 0.0) {
@@ -157,14 +164,15 @@ impl Job {
         let dir = path.parent().unwrap_or(Path::new("."));
         let name = format!("{} - Master", path.file_stem().unwrap_or_default().to_string_lossy());
         let (out, mut wav) = recorder::create(dir, &name, rate, format)?;
-        let mut dither = Dither::default();
+        let (mut dither, mut spectrum) = (Dither::default(), Spectrum::new(rate));
         let written = self
             .limit(path, rate, gain, ceiling, |f| {
+                spectrum.push(f);
                 f.into_iter().try_for_each(|x| recorder::write_sample(&mut wav, format, if s.bits == 16 { dither.add(x) } else { x }))
             })
             .and_then(|r| wav.finalize().map(|_| r).map_err(|e| format!("Can't write {}: {e}", out.display())));
         match written {
-            Ok((after, reduction)) => Ok(Done { path: out.to_string_lossy().into_owned(), before, after, gain, reduction }),
+            Ok((after, reduction)) => Ok(Done { path: out.to_string_lossy().into_owned(), before, after, spectrum: spectrum.end(), gain, reduction }),
             Err(e) => {
                 let _ = std::fs::remove_file(&out); // made above, and not complete
                 Err(e)
@@ -172,11 +180,12 @@ impl Job {
         }
     }
 
-    /// The measures of the file at `rate`, and its frames.
-    fn measure(&self, path: &Path, rate: u32) -> Result<(Measures, u64), String> {
+    /// The measures of the file at `rate`, and how many frames it has; each goes to `to` too.
+    fn measure(&self, path: &Path, rate: u32, mut to: impl FnMut(Frame)) -> Result<(Measures, u64), String> {
         let (mut meter, mut n) = (Meter::new(rate), 0);
         self.read(path, rate, |f| {
             meter.push(f);
+            to(f);
             n += 1;
             Ok(())
         })?;
@@ -298,6 +307,8 @@ mod tests {
         let d = Job::default().run(&path, Settings { loudness: -25.0, ceiling: -1.0, bits: 24, rate: None }).unwrap();
         assert!((d.after.loudness.unwrap() + 25.0).abs() < 0.05 && d.reduction < 1e-6, "{d:?}");
         assert!((d.after.range - d.before.range).abs() < 0.05);
+        let before = Job::default().analyze(&path).unwrap().spectrum;
+        assert!(before.iter().zip(&d.spectrum).all(|(b, a)| *b < -90.0 || (a - b - d.gain).abs() < 0.05));
         end(&path);
     }
 

@@ -1,0 +1,246 @@
+//! A recording and its master listened to one against the other: both play, frame by frame at the
+//! same point, and only one is heard. The audio callback ([`Player`]) never waits, allocates or frees.
+
+use crate::player::{Cue, Deck};
+use crossbeam_channel::{bounded, Receiver, Sender};
+use serde::Deserialize;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::Arc;
+
+/// From one to the other, and to begin and end without a click
+const FADE_S: f32 = 0.01;
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Listen {
+    pub original: PathBuf,
+    /// `None`: not made yet
+    pub made: Option<PathBuf>,
+    pub seconds: f64,
+    pub from: f64,
+    /// The master is the one heard
+    pub master: bool,
+    /// dB, of the original and of the master
+    pub levels: [f32; 2],
+}
+
+fn gains(levels: [f32; 2]) -> [f32; 2] {
+    levels.map(|db| 10f32.powf(db.clamp(-90.0, 0.0) / 20.0))
+}
+
+struct Pair {
+    original: Deck,
+    master: Option<Deck>,
+    rate: u32,
+}
+
+impl Pair {
+    /// Both at the same frame: if the disk is late with one, the other waits.
+    fn frame(&mut self) -> [(f32, f32); 2] {
+        if !self.original.ready() || !self.master.as_mut().is_none_or(|m| m.ready()) {
+            return [(0.0, 0.0); 2];
+        }
+        [self.original.frame(), self.master.as_mut().map_or((0.0, 0.0), |m| m.frame())]
+    }
+
+    fn over(&self) -> bool {
+        self.original.over() && self.master.as_ref().is_none_or(|m| m.over())
+    }
+}
+
+enum Cmd {
+    Play(Box<Pair>),
+    Set(bool, [f32; 2]),
+    Stop,
+}
+
+#[derive(Default)]
+struct Meter {
+    on: AtomicBool,
+    millis: AtomicU32,
+}
+
+/// Lives in the audio callback.
+pub struct Player {
+    cmds: Receiver<Cmd>,
+    trash: Sender<Box<Pair>>,
+    meter: Arc<Meter>,
+    pair: Option<Box<Pair>>,
+    /// Waits for the silence of the one that plays
+    next: Option<Box<Pair>>,
+    stopping: bool,
+    /// 0 silent, 1 playing
+    run: f32,
+    master: bool,
+    levels: [f32; 2],
+    /// Gain of each now: moves to its level, or to zero
+    now: [f32; 2],
+}
+
+#[derive(Clone)]
+pub struct Remote {
+    cmds: Sender<Cmd>,
+    trash: Receiver<Box<Pair>>,
+    meter: Arc<Meter>,
+}
+
+pub fn player() -> (Player, Remote) {
+    let (tx, cmds) = bounded(64);
+    let (trash, bin) = bounded(128);
+    let meter = Arc::new(Meter::default());
+    let p = Player { cmds, trash, meter: Arc::clone(&meter), pair: None, next: None, stopping: false, run: 0.0, master: false, levels: [1.0; 2], now: [0.0; 2] };
+    (p, Remote { cmds: tx, trash: bin, meter })
+}
+
+impl Remote {
+    fn send(&self, c: Cmd) {
+        // the ones that ended are freed here
+        while self.trash.try_recv().is_ok() {}
+        let _ = self.cmds.try_send(c);
+    }
+
+    /// Opens the files and waits for their first blocks.
+    pub fn play(&self, l: &Listen, rate: u32) -> Result<(), String> {
+        if rate == 0 {
+            return Err("No audio device is open".to_string());
+        }
+        let cue = Cue { id: 0, seconds: l.seconds, from: l.from.max(0.0), volume: 1.0, play_after: None };
+        let original = Deck::open(&l.original, rate, &cue)?;
+        let master = l.made.as_ref().map(|p| Deck::open(p, rate, &cue)).transpose()?;
+        self.set(l.master, l.levels);
+        self.send(Cmd::Play(Box::new(Pair { original, master, rate })));
+        self.meter.on.store(true, Ordering::Release);
+        Ok(())
+    }
+
+    pub fn set(&self, master: bool, levels: [f32; 2]) {
+        self.send(Cmd::Set(master, gains(levels)));
+    }
+
+    pub fn stop(&self) {
+        self.send(Cmd::Stop);
+    }
+
+    pub fn at(&self) -> Option<f64> {
+        while self.trash.try_recv().is_ok() {}
+        self.meter.on.load(Ordering::Acquire).then(|| self.meter.millis.load(Ordering::Relaxed) as f64 / 1000.0)
+    }
+}
+
+impl Player {
+    fn throw(&self, p: Option<Box<Pair>>) {
+        if let Some(p) = p {
+            let _ = self.trash.try_send(p);
+        }
+    }
+
+    /// Adds it to the first two outputs.
+    pub fn mix(&mut self, out: &mut [f32], channels: usize, rate: f32) {
+        while let Ok(c) = self.cmds.try_recv() {
+            match c {
+                Cmd::Play(p) => {
+                    let old = self.next.replace(p);
+                    self.throw(old);
+                    self.stopping = false;
+                }
+                Cmd::Set(master, levels) => (self.master, self.levels) = (master, levels),
+                Cmd::Stop => {
+                    let old = self.next.take();
+                    self.throw(old);
+                    self.stopping = true;
+                }
+            }
+        }
+        // the device changed: these are at another sample rate
+        if self.pair.as_ref().is_some_and(|p| p.rate as f32 != rate) {
+            let old = self.pair.take();
+            self.throw(old);
+        }
+        if self.pair.is_some() || self.next.is_some() {
+            let step = 1.0 / (FADE_S * rate);
+            for f in out.chunks_exact_mut(channels.max(1)) {
+                let leaves = self.stopping || self.next.is_some();
+                self.run = if leaves { (self.run - step).max(0.0) } else { (self.run + step).min(1.0) };
+                let wanted: [f32; 2] = std::array::from_fn(|i| if (i == 1) == self.master { self.levels[i] } else { 0.0 });
+                if self.pair.is_none() || (leaves && self.run == 0.0) || self.pair.as_ref().is_some_and(|p| p.over()) {
+                    let old = std::mem::replace(&mut self.pair, self.next.take());
+                    self.throw(old);
+                    (self.run, self.now, self.stopping) = (0.0, wanted, false);
+                }
+                let Some(pair) = &mut self.pair else { break };
+                for (now, to) in self.now.iter_mut().zip(wanted) {
+                    *now = if to > *now { (*now + step).min(to) } else { (*now - step).max(to) };
+                }
+                let [o, m] = pair.frame();
+                let [a, b] = self.now.map(|g| g * self.run);
+                let (l, r) = (o.0 * a + m.0 * b, o.1 * a + m.1 * b);
+                if let [x, y, ..] = f {
+                    *x = (*x + l).clamp(-1.0, 1.0);
+                    *y = (*y + r).clamp(-1.0, 1.0);
+                } else {
+                    f[0] = (f[0] + (l + r) * 0.5).clamp(-1.0, 1.0);
+                }
+            }
+        }
+        if self.pair.is_none() {
+            self.stopping = false;
+        }
+        let at = self.pair.as_ref().map_or(0, |p| p.original.pos() * 1000 / p.rate.max(1) as u64);
+        self.meter.millis.store(at as u32, Ordering::Relaxed);
+        self.meter.on.store(self.pair.is_some() || self.next.is_some(), Ordering::Release);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::player::tests::{temp, wav};
+
+    fn run(p: &mut Player, frames: usize) -> Vec<f32> {
+        let mut all = Vec::new();
+        for _ in 0..frames / 480 {
+            let mut out = [0.0; 960];
+            p.mix(&mut out, 2, 48_000.0);
+            all.extend(out.chunks(2).map(|f| f[0]));
+            std::thread::sleep(std::time::Duration::from_micros(200));
+        }
+        all
+    }
+
+    /// Two ramps, one three times the other: what is heard says which one plays, and where.
+    #[test]
+    fn original_and_master_go_together_and_only_one_is_heard() {
+        let dir = temp("compare");
+        let (a, b) = (dir.join("a.wav"), dir.join("b.wav"));
+        wav(&a, 48_000, 2.0, |t| t * 0.1);
+        wav(&b, 48_000, 2.0, |t| t * 0.3);
+        let (mut p, r) = player();
+        let l = Listen { original: a, made: Some(b), seconds: 2.0, from: 0.5, master: false, levels: [0.0, 0.0] };
+        assert!(r.play(&l, 0).is_err());
+        assert_eq!(r.at(), None);
+        r.play(&l, 48_000).unwrap();
+        let near = |x: f32, y: f32| (x - y).abs() < 5e-4;
+        let out = run(&mut p, 9600);
+        assert!(near(out[9599], 0.07) && near(out[4800], 0.06), "{} {}", out[4800], out[9599]);
+        assert!((r.at().unwrap() - 0.7).abs() < 0.002);
+        // the other one goes on from there
+        r.set(true, [0.0, 0.0]);
+        let out = run(&mut p, 9600);
+        assert!(near(out[9599], 0.27), "{}", out[9599]);
+        // at the same loudness there is no difference left
+        r.set(true, [0.0, -9.5424]);
+        let out = run(&mut p, 4800);
+        assert!(near(out[4799], 0.1), "{}", out[4799]);
+        // another point, then the end by itself
+        r.play(&Listen { from: 1.9, ..l.clone() }, 48_000).unwrap();
+        let out = run(&mut p, 9600);
+        assert!(out.iter().all(|x| *x < 0.21) && out[9599] == 0.0 && r.at().is_none());
+        // without a master yet, and STOP
+        r.play(&Listen { made: None, ..l }, 48_000).unwrap();
+        assert!(run(&mut p, 960)[959] > 0.04);
+        r.stop();
+        let out = run(&mut p, 1440);
+        assert!(out[1439] == 0.0 && r.at().is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

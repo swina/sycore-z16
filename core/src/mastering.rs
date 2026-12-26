@@ -14,14 +14,48 @@ fn db(x: f64) -> f64 {
 // ==================== TRUE PEAK ====================
 
 /// Samples around a point of the wave between two of them
-const TAPS: usize = 32;
+const TAPS: usize = 128;
+/// Those of the quick look
+const FEW: usize = 32;
 /// Frames that come in before the peak of one is known
 const AHEAD: usize = TAPS / 2;
 
-/// The level of the wave between a sample and the next, at four times the sample rate.
+fn bessel_i0(x: f64) -> f64 {
+    let (mut sum, mut term) = (1.0, 1.0);
+    for k in 1..20 {
+        term *= (x / 2.0 / k as f64).powi(2);
+        sum += term;
+    }
+    sum
+}
+
+/// The wave `p` of the way (0..1) from the middle sample to the next, out of `N` of them.
+fn between<const N: usize>(p: f64) -> [f32; N] {
+    let half = N as f64 / 2.0;
+    let h: [f64; N] = std::array::from_fn(|i| {
+        let x = i as f64 - (half - 1.0) - p;
+        let a = std::f64::consts::PI * x;
+        a.sin() / a * bessel_i0(3.0 * (1.0 - (x / half).powi(2)).max(0.0).sqrt())
+    });
+    let sum: f64 = h.iter().sum();
+    h.map(|v| (v / sum) as f32)
+}
+
+fn dot(x: &[f32], h: &[f32]) -> f32 {
+    let mut sum = [0.0f32; 8];
+    for (x, h) in x.chunks_exact(8).zip(h.chunks_exact(8)) {
+        for i in 0..8 {
+            sum[i] += x[i] * h[i];
+        }
+    }
+    sum.iter().sum()
+}
+
+/// The level of the wave between a sample and the next: a quick look at four times the sample rate,
+/// and where it matters a good one at eight, that sees also the peaks made by the highest notes.
 struct TruePeak {
-    /// 1/4, 1/2 and 3/4 of the way
-    kernel: [[f32; TAPS]; 3],
+    quick: [[f32; FEW]; 3],
+    good: [[f32; TAPS]; 7],
     /// Each channel written twice, so that the last `TAPS` are always in a row
     ring: [[f32; TAPS * 2]; 2],
     at: usize,
@@ -29,35 +63,33 @@ struct TruePeak {
 
 impl TruePeak {
     fn new() -> Self {
-        let kernel = [0.25, 0.5, 0.75].map(|p: f64| {
-            let h: [f64; TAPS] = std::array::from_fn(|i| {
-                let x = i as f64 - (AHEAD as f64 - 1.0) - p;
-                let a = std::f64::consts::PI * x;
-                a.sin() / a * (0.5 + 0.5 * (a / (AHEAD as f64 + 0.5)).cos())
-            });
-            let sum: f64 = h.iter().sum();
-            h.map(|v| (v / sum) as f32)
-        });
-        Self { kernel, ring: [[0.0; TAPS * 2]; 2], at: 0 }
+        Self {
+            quick: std::array::from_fn(|i| between((i + 1) as f64 / 4.0)),
+            good: std::array::from_fn(|i| between((i + 1) as f64 / 8.0)),
+            ring: [[0.0; TAPS * 2]; 2],
+            at: 0,
+        }
     }
 
-    /// The peak from the frame that came in `AHEAD` frames ago to the one after it.
-    fn push(&mut self, f: Frame) -> f32 {
+    /// The peak from the frame that came in `AHEAD` frames ago to the one after it; well measured
+    /// if it may be over `level`, otherwise only about right.
+    fn push(&mut self, f: Frame, level: f32) -> f32 {
         let mut peak = 0.0f32;
         for (ring, x) in self.ring.iter_mut().zip(f) {
             ring[self.at] = x;
             ring[self.at + TAPS] = x;
             let last = &ring[self.at + 1..self.at + 1 + TAPS];
-            peak = peak.max(last[AHEAD - 1].abs()).max(last[AHEAD].abs());
-            for k in &self.kernel {
-                let mut sum = [0.0f32; 8];
-                for (x, h) in last.chunks_exact(8).zip(k.chunks_exact(8)) {
-                    for i in 0..8 {
-                        sum[i] += x[i] * h[i];
-                    }
-                }
-                peak = peak.max(sum.iter().sum::<f32>().abs());
+            let middle = &last[AHEAD - FEW / 2..AHEAD + FEW / 2];
+            let mut p = last[AHEAD - 1].abs().max(last[AHEAD].abs());
+            for h in &self.quick {
+                p = p.max(dot(middle, h).abs());
             }
+            if p > level * 0.7 {
+                for h in &self.good {
+                    p = p.max(dot(last, h).abs());
+                }
+            }
+            peak = peak.max(p);
         }
         self.at = (self.at + 1) % TAPS;
         peak
@@ -128,7 +160,7 @@ impl Meter {
     }
 
     pub fn push(&mut self, f: Frame) {
-        self.top = self.top.max(self.peak.push(f));
+        self.top = self.top.max(self.peak.push(f, self.top));
         for (ch, x) in f.into_iter().enumerate() {
             let [shelf, high] = &mut self.filters;
             let y = high.run(ch, shelf.run(ch, x as f64));
@@ -143,7 +175,7 @@ impl Meter {
 
     pub fn end(mut self) -> Measures {
         for _ in 0..AHEAD {
-            self.top = self.top.max(self.peak.push([0.0; 2]));
+            self.top = self.top.max(self.peak.push([0.0; 2], self.top));
         }
         let lufs = |e: f64| -0.691 + 10.0 * e.max(1e-12).log10();
         // the blocks of so many hops over -70 LUFS, and then over their mean less `under` LU
@@ -186,10 +218,14 @@ impl Mean {
 }
 
 const LOOK_S: f64 = 0.005;
-const RELEASE_S: f64 = 0.15;
+/// After a peak on its own
+const QUICK_S: f64 = 0.03;
+/// While it is loud all the time: quicker, it would follow the wave of the bass and distort it
+const SLOW_S: f64 = 0.2;
 
 /// Gain, then a limiter on the true peak: the gain goes down in the 5 ms before a peak, in a smooth
-/// curve that has arrived when the peak does, and comes back slowly. Both channels together.
+/// curve that has arrived when the peak does. It comes back quickly to the gain of the last moments,
+/// and slowly from there: a drum doesn't pull down what follows. Both channels together.
 pub struct Limiter {
     gain: f32,
     ceiling: f32,
@@ -199,7 +235,10 @@ pub struct Limiter {
     /// The lowest gain wanted in the last `look` + 1 frames is the first: (frame, gain), rising
     lows: VecDeque<(u64, f64)>,
     held: f64,
-    release: f64,
+    /// The gain wanted in the last moments
+    usual: f64,
+    quick: f64,
+    slow: f64,
     smooth: [Mean; 2],
     delay: VecDeque<Frame>,
     lowest: f64,
@@ -216,7 +255,9 @@ impl Limiter {
             n: 0,
             lows: VecDeque::new(),
             held: 1.0,
-            release: 1.0 - (-1.0 / (RELEASE_S * rate as f64)).exp(),
+            usual: 1.0,
+            quick: 1.0 - (-1.0 / (QUICK_S * rate as f64)).exp(),
+            slow: 1.0 - (-1.0 / (SLOW_S * rate as f64)).exp(),
             smooth: [Mean::new(look / 2), Mean::new(look - look / 2 + 1)],
             delay: VecDeque::new(),
             lowest: 1.0,
@@ -230,7 +271,7 @@ impl Limiter {
     /// A frame in, and out the one of some milliseconds ago (`None`: not there yet).
     pub fn push(&mut self, f: Frame) -> Option<Frame> {
         let f = f.map(|s| if s.is_finite() { s * self.gain } else { 0.0 });
-        let peak = self.peak.push(f);
+        let peak = self.peak.push(f, self.ceiling);
         let want = if peak > self.ceiling { (self.ceiling / peak) as f64 } else { 1.0 };
         while self.lows.back().is_some_and(|l| l.1 >= want) {
             self.lows.pop_back();
@@ -241,7 +282,9 @@ impl Limiter {
         }
         self.n += 1;
         let low = self.lows.front().map_or(1.0, |l| l.1);
-        self.held = low.min(self.held + (1.0 - self.held) * self.release);
+        self.usual += (low - self.usual) * self.slow;
+        let back = if self.held < self.usual { self.quick } else { self.slow };
+        self.held = low.min(self.held + (1.0 - self.held) * back);
         let [a, b] = &mut self.smooth;
         let g = b.push(a.push(self.held));
         self.lowest = self.lowest.min(g);
@@ -266,6 +309,97 @@ impl Limiter {
     /// The most that it took away, dB (>= 0).
     pub fn reduction(&self) -> f64 {
         -db(self.lowest)
+    }
+}
+
+// ==================== SPECTRUM ====================
+
+const FFT: usize = 16_384;
+/// Points of a spectrum: twelve to the octave, from 20 Hz to 20.5 kHz
+const POINTS: usize = 121;
+/// What there is not, dB
+const NOTHING: f64 = -150.0;
+
+/// The mean spectrum of a piece, both channels together.
+pub struct Spectrum {
+    rate: f64,
+    window: Vec<f64>,
+    turns: Vec<[f64; 2]>,
+    last: Vec<Frame>,
+    z: Vec<[f64; 2]>,
+    power: Vec<f64>,
+    blocks: u64,
+}
+
+impl Spectrum {
+    pub fn new(rate: u32) -> Self {
+        let turn = |i: usize| std::f64::consts::TAU * i as f64 / FFT as f64;
+        Self {
+            rate: rate as f64,
+            window: (0..FFT).map(|i| 0.5 - 0.5 * turn(i).cos()).collect(),
+            turns: (0..FFT / 2).map(|i| [turn(i).cos(), -turn(i).sin()]).collect(),
+            last: Vec::with_capacity(FFT),
+            z: vec![[0.0; 2]; FFT],
+            power: vec![0.0; FFT / 2 + 1],
+            blocks: 0,
+        }
+    }
+
+    pub fn push(&mut self, f: Frame) {
+        self.last.push(f);
+        if self.last.len() == FFT {
+            self.block();
+            self.last.drain(..FFT / 2);
+        }
+    }
+
+    /// Left and right as real and imaginary part: a single FFT has both.
+    fn block(&mut self) {
+        let bits = FFT.trailing_zeros();
+        for (i, (f, w)) in self.last.iter().zip(&self.window).enumerate() {
+            self.z[(i as u32).reverse_bits() as usize >> (32 - bits)] = [f[0] as f64 * w, f[1] as f64 * w];
+        }
+        let mut half = 1;
+        while half < FFT {
+            for pair in self.z.chunks_exact_mut(half * 2) {
+                let (a, b) = pair.split_at_mut(half);
+                for ((a, b), [c, s]) in a.iter_mut().zip(b).zip(self.turns.iter().step_by(FFT / 2 / half)) {
+                    let t = [b[0] * c - b[1] * s, b[0] * s + b[1] * c];
+                    *b = [a[0] - t[0], a[1] - t[1]];
+                    *a = [a[0] + t[0], a[1] + t[1]];
+                }
+            }
+            half *= 2;
+        }
+        let of = |z: [f64; 2]| z[0] * z[0] + z[1] * z[1];
+        for (k, p) in self.power.iter_mut().enumerate() {
+            *p += of(self.z[k]) + of(self.z[(FFT - k) % FFT]);
+        }
+        self.blocks += 1;
+    }
+
+    /// Level of a sixth of an octave around each of the points, dB: point `i` is at 20 * 2^(i/12) Hz.
+    pub fn end(mut self) -> Vec<f64> {
+        if self.blocks == 0 {
+            self.last.resize(FFT, [0.0; 2]);
+            self.block();
+        }
+        let scale = 1.0 / (self.blocks as f64 * FFT as f64 * self.window.iter().map(|w| w * w).sum::<f64>());
+        let bin = self.rate / FFT as f64;
+        (0..POINTS)
+            .map(|i| {
+                let f = 20.0 * 2f64.powf(i as f64 / 12.0);
+                let (from, to) = (f * 2f64.powf(-1.0 / 12.0) / bin, f * 2f64.powf(1.0 / 12.0) / bin);
+                if to > (FFT / 2) as f64 {
+                    return NOTHING;
+                }
+                // each bin goes half a bin to the sides: of the first and the last, the part inside
+                let sum: f64 = (from.round() as usize..=to.round() as usize)
+                    .filter_map(|k| Some(self.power.get(k)? * ((k as f64 + 0.5).min(to) - (k as f64 - 0.5).max(from)).max(0.0)))
+                    .sum();
+                (10.0 * (sum * scale).max(1e-30).log10()).max(NOTHING)
+            })
+            .collect()
     }
 }
 
@@ -334,6 +468,28 @@ mod tests {
     fn true_peak_is_seen_between_the_samples() {
         let m = measure(48_000, (0..48_000).map(|i| [(0.5 * (TAU * (i as f64 / 4.0 + 0.125)).sin()) as f32, 0.0]));
         assert!((m.true_peak + 6.02).abs() < 0.2, "{m:?}");
+    }
+
+    /// The case that a short filter reads 0.6 dB low: loud notes close to half the sample rate.
+    #[test]
+    fn true_peak_is_right_also_for_the_highest_notes() {
+        for hz in [15_100.0, 19_000.0, 20_500.0] {
+            let m = measure(48_000, sine(48_000, hz, 0.0, 0.5).enumerate().map(|(i, f)| f.map(|x| x * 0.5 * (i.min(24_000 - i) as f32 / 4000.0).min(1.0))));
+            assert!((m.true_peak + 6.02).abs() < 0.15, "{hz} {m:?}");
+        }
+    }
+
+    #[test]
+    fn spectrum_has_the_notes_where_and_as_loud_as_they_are() {
+        for rate in [44_100, 48_000] {
+            let mut s = Spectrum::new(rate);
+            // 40 Hz at -6 dB, 1280 Hz at -20 dB, on both sides
+            sine(rate, 40.0, -6.0, 2.0).zip(sine(rate, 1280.0, -20.0, 2.0)).for_each(|(a, b)| s.push([a[0] + b[0], a[1] + b[1]]));
+            let v = s.end();
+            assert_eq!(v.len(), POINTS);
+            assert!((v[12] + 6.0).abs() < 1.5 && (v[72] + 20.0).abs() < 0.2, "{} {}", v[12], v[72]);
+            assert!(v[42] < -60.0 && v[110] < -80.0, "{} {}", v[42], v[110]);
+        }
     }
 
     #[test]

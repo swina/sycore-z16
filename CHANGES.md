@@ -2,6 +2,15 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-26 · mastering — MASTER: A/B, spectrum, exact peaks
+
+- **A/B**: original and master play together, in step, through the output of the app; the change from one to the other is at
+  once, and with **SAME LOUDNESS** they are equally loud. REC doesn't take it (`src-tauri/src/compare.rs`).
+- **Spectrum** of both, one over the other at the same loudness, with the difference under it and a table by octaves.
+- Fixed: the limiter read the true peak up to 0.6 dB low with loud high notes, so a master pushed hard went over its ceiling.
+  Now the peaks are measured at eight times the sample rate with a longer filter, and 0.2 dB are left under the ceiling. After a
+  peak on its own the gain comes back quicker, so less of it is needed for the same loudness. Masters made before are better made again.
+
 ## 2026-12-26 · mastering — MASTER of a recording, and REC for a master
 
 - **MASTER…** beside REC (app only): a recording, or any WAV, FLAC or MP3, brought to a loudness (LUFS, EBU R 128) under a

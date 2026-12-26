@@ -3,6 +3,7 @@ mod daw_bridge;
 mod launchkey;
 mod midi_router;
 mod player;
+mod compare;
 mod master;
 mod recorder;
 mod setlist;
@@ -592,6 +593,30 @@ fn master_status() -> master::Status {
 #[tauri::command]
 fn master_cancel() {
     MASTER.cancel();
+}
+
+/// Plays original and master together, one of them heard, from so many seconds.
+#[tauri::command]
+async fn master_listen(app: AppHandle, listen: compare::Listen) -> Result<(), String> {
+    let audio = Arc::clone(&app.state::<AppState>().audio);
+    tauri::async_runtime::spawn_blocking(move || audio.listening.play(&listen, audio.out_rate())).await.map_err(|e| format!("Listening failed: {e}"))?
+}
+
+/// Which one is heard, and at what level (dB) each.
+#[tauri::command]
+fn master_listen_set(state: State<'_, AppState>, master: bool, levels: [f32; 2]) {
+    state.audio.listening.set(master, levels);
+}
+
+#[tauri::command]
+fn master_listen_stop(state: State<'_, AppState>) {
+    state.audio.listening.stop();
+}
+
+/// Seconds from the beginning; `None`: nothing plays.
+#[tauri::command]
+fn master_listen_at(state: State<'_, AppState>) -> Option<f64> {
+    state.audio.listening.at()
 }
 
 /// Shows the folder of a file in the file manager.
@@ -3078,6 +3103,10 @@ pub fn run() {
             master_status,
             master_cancel,
             master_show,
+            master_listen,
+            master_listen_set,
+            master_listen_stop,
+            master_listen_at,
             setlist_get,
             setlist_set,
             setlists_list,
