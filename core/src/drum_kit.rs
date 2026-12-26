@@ -1,7 +1,7 @@
 //! DRUM MACHINE sounds and files: the procedural kits (one-shot samples rendered here and in
 //! `drum_voices`, written as WAV files, played as key zones of the drum part) and the MIDI file import.
 
-use crate::drum_machine::{DmStep, DmSteps, DM_STEPS, DM_TRACKS, DM_TRACK_NOTES, DM_TRACK_NAMES};
+use crate::drum_machine::{DmStep, DmSteps, DM_STEPS, DM_TRACKS, T_CYM, DM_TRACK_NOTES, DM_TRACK_NAMES};
 use crate::modulation_matrix::EnvParams;
 use crate::drum_voices;
 use crate::shared_file::write_atomic;
@@ -66,9 +66,9 @@ impl Kit {
     /// The sound of a track as a mono one-shot.
     fn render(self, role: usize) -> Vec<f32> {
         let (mut out, level) = match self {
-            Kit::Synth => (finish(synth_voice(role)), 1.0),
+            Kit::Synth => (finish(synth_voice(role)), if role == T_CYM { 0.56 } else { 1.0 }),
             // as loud in a pattern as the ones of the Synth Kit
-            Kit::Studio => (finish(drum_voices::studio(role)), [0.94, 0.74, 1.0, 1.0, 1.0, 0.74, 0.71, 1.0, 1.0, 1.0, 1.0][role.min(10)]),
+            Kit::Studio => (finish(drum_voices::studio(role)), [0.94, 0.74, 1.0, 1.0, 1.0, 0.74, 0.71, 0.42, 1.0, 1.0, 1.0][role.min(10)]),
             Kit::Percussion => (finish(drum_voices::percussion(role)), [0.74, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.45, 0.72, 0.9, 1.0][role.min(10)]),
         };
         out.iter_mut().for_each(|v| *v *= level);
@@ -147,7 +147,7 @@ fn metal(t: f32, base: f32) -> f32 {
 /// Track `role` (0..10, `DM_TRACK_NAMES` order) of the Synth Kit.
 fn synth_voice(role: usize) -> Vec<f32> {
     let sr = KIT_SR as f32;
-    let secs = [0.7, 0.45, 0.5, 0.12, 0.6, 0.6, 0.5, 2.2, 0.12, 0.45, 0.4][role.min(10)];
+    let secs = [0.7, 0.45, 0.5, 0.12, 0.6, 0.6, 0.5, 1.2, 0.12, 0.45, 0.4][role.min(10)];
     let n = (secs * sr) as usize;
     let mut out = vec![0.0f32; n];
     let mut rng = Noise(0x1234_5678 ^ (role as u32 + 1).wrapping_mul(0x9E37_79B9));
@@ -205,8 +205,8 @@ fn synth_voice(role: usize) -> Vec<f32> {
                 ((phase * TAU).sin() * env(t, d) + rng.next() * env(t, 0.006) * 0.2) * 0.9
             }
             7 => {
-                // cymbal: metal + noise, long
-                hp.hp(metal(t, 540.0) * 0.7 + rng.next() * 0.6) * (0.25 * env(t, 0.02) + 0.75 * env(t, 0.75)) * 0.7
+                // cymbal: metal + noise, longer than the open hat but out of the way of the next bar
+                hp.hp(metal(t, 540.0) * 0.7 + rng.next() * 0.6) * (0.45 * env(t, 0.03) + 0.55 * env(t, 0.27)) * 0.7
             }
             8 => {
                 // rim shot: high click + short tone

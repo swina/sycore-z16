@@ -4,6 +4,7 @@ Every change, newest first, with date and branch.
 
 ## 2026-12-27 · drum-tabs — DRUMS: larger patterns, with a menu
 
+- The **cymbal** of the Synth Kit is much shorter and about 9 dB lower: it was the loudest sound of the kit. That of the Studio Kit even more.
 - The patterns A–H have a row of their own, larger, with their names. **Right-click**: a menu as the one of the stages, with name,
   library, copy, empty and MIDI Learn. Fixed: a double click didn't rename them any more.
 
