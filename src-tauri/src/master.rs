@@ -1,11 +1,12 @@
 //! MASTER: a recording (or any WAV, FLAC, MP3) brought to a loudness, under a true-peak ceiling, in
-//! a new WAV beside it. The file is gone through more than once and never held in memory, so that
+//! a new WAV: a temporary one, to be listened to, that [`save`] puts beside the recording. The file is gone through more than once and never held in memory, so that
 //! a concert of hours is no problem.
 
 use crate::player::{Resampler, Source};
 use crate::recorder::{self, WavFormat, MAX_FILE_BYTES};
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use z16_core::master_tone::{Chain, LevelMeter, Levels, Shape, Tone};
 use z16_core::mastering::{Dither, Frame, Limiter, Measures, Meter, Spectrum, Speed};
@@ -129,7 +130,8 @@ impl Job {
         })
     }
 
-    pub fn run(&self, path: &Path, s: Settings) -> Result<Done, String> {
+    /// The master goes in `dir`.
+    pub fn run(&self, path: &Path, s: Settings, dir: &Path) -> Result<Done, String> {
         let _busy = self.begin()?;
         if !(-40.0..=-5.0).contains(&s.loudness) || !(-12.0..=0.0).contains(&s.ceiling) {
             return Err("Loudness goes from -40 to -5 LUFS, the ceiling from -12 to 0 dBTP".to_string());
@@ -186,7 +188,7 @@ impl Job {
             }
         }
 
-        let dir = path.parent().unwrap_or(Path::new("."));
+        std::fs::create_dir_all(dir).map_err(|e| format!("Can't make the folder {}: {e}", dir.display()))?;
         let name = format!("{} - Master", path.file_stem().unwrap_or_default().to_string_lossy());
         let (out, mut wav) = recorder::create(dir, &name, rate, format)?;
         let (mut dither, mut spectrum) = (Dither::default(), Spectrum::new(rate));
@@ -271,6 +273,51 @@ impl Job {
     }
 }
 
+const TEMPORARY: &str = "sycore-z16-master-";
+
+/// Where this app keeps the masters not saved.
+pub fn temporary() -> PathBuf {
+    std::env::temp_dir().join(format!("{TEMPORARY}{}", std::process::id()))
+}
+
+/// Takes away the masters not saved but `keep`; one that is playing goes when it ends.
+pub fn forget(keep: Option<&Path>) {
+    for f in std::fs::read_dir(temporary()).into_iter().flatten().flatten().map(|f| f.path()) {
+        if Some(f.as_path()) != keep {
+            let _ = std::fs::remove_file(f);
+        }
+    }
+    let _ = std::fs::remove_dir(temporary()); // only if it is empty
+}
+
+/// Those of an app that didn't close as it should. Of a day ago: another one may be open.
+pub fn forget_old() {
+    for d in std::fs::read_dir(std::env::temp_dir()).into_iter().flatten().flatten() {
+        let old = d.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|e| e > Duration::from_secs(24 * 3600)));
+        if old && d.file_name().to_string_lossy().starts_with(TEMPORARY) && d.path() != temporary() {
+            let _ = std::fs::remove_dir_all(d.path());
+        }
+    }
+}
+
+/// Puts a master beside its recording, `Name - Master CD.wav`: never over a file that exists.
+pub fn save(made: &Path, original: &Path, kind: &str) -> Result<PathBuf, String> {
+    let kind: String = kind.chars().filter(|c| c.is_alphanumeric() || *c == ' ').take(20).collect();
+    let name = format!("{} - Master {}", original.file_stem().unwrap_or_default().to_string_lossy(), kind);
+    let name = name.trim_end();
+    let mut from = std::fs::File::open(made).map_err(|_| "The master is not there any more: make it again".to_string())?;
+    let dir = original.parent().unwrap_or(Path::new("."));
+    let (out, mut to) = recorder::new_file(dir, name)?;
+    match std::io::copy(&mut from, &mut to).and_then(|_| to.sync_all()) {
+        Ok(()) => Ok(out),
+        Err(e) => {
+            drop(to);
+            let _ = std::fs::remove_file(&out); // made above, and not complete
+            Err(format!("Can't write {}: {e}", out.display()))
+        }
+    }
+}
+
 /// How much the loudness goes up for a dB of gain: less than one, with the limiter at work.
 fn slope(last: Option<(f64, f64)>, now: (f64, f64)) -> f64 {
     match last {
@@ -314,7 +361,7 @@ mod tests {
         let a = job.analyze(&path).unwrap();
         assert!((a.seconds, a.rate) == (3.0, 48_000) && a.measures.true_peak > 2.0, "{a:?}");
         for (loudness, ceiling, bits, rate) in [(-14.0, -1.0, 24, None), (-10.0, -1.0, 16, Some(44_100))] {
-            let d = job.run(&path, Settings { loudness, ceiling, bits, rate, tone: Tone::default(), limiter: Speed::Clean }).unwrap();
+            let d = job.run(&path, Settings { loudness, ceiling, bits, rate, tone: Tone::default(), limiter: Speed::Clean }, path.parent().unwrap()).unwrap();
             assert!((d.after.loudness.unwrap() - loudness).abs() < 0.2 && d.after.true_peak <= ceiling + 0.02, "{d:?}");
             // the file is what was said, read again
             let again = job.analyze(Path::new(&d.path)).unwrap();
@@ -324,6 +371,15 @@ mod tests {
             assert_eq!(hound::WavReader::open(&d.path).unwrap().spec().bits_per_sample, bits as u16);
         }
         assert!(std::fs::read(&path).unwrap() == original);
+        // saved with what it is for, and once more without touching the first
+        let made = path.with_file_name("Take - Master.wav");
+        for name in ["Take - Master CD.wav", "Take - Master CD (2).wav"] {
+            let saved = save(&made, &path, "CD").unwrap();
+            assert_eq!(saved, path.with_file_name(name));
+            assert!(std::fs::read(&saved).unwrap() == std::fs::read(&made).unwrap());
+        }
+        assert_eq!(save(&made, &path, "../:x").unwrap(), path.with_file_name("Take - Master x.wav"));
+        assert!(save(&path.with_file_name("gone.wav"), &path, "CD").is_err());
         assert!(path.with_file_name("Take - Master (2).wav").exists());
         end(&path);
     }
@@ -334,7 +390,7 @@ mod tests {
         let mut tone = Tone { comp: [0.6; 3], ..Default::default() };
         tone.eq[1].gain = -6.0;
         let job = Job::default();
-        let d = job.run(&path, Settings { loudness: -16.0, ceiling: -1.0, bits: 24, rate: None, tone, limiter: Speed::Loud }).unwrap();
+        let d = job.run(&path, Settings { loudness: -16.0, ceiling: -1.0, bits: 24, rate: None, tone, limiter: Speed::Loud }, path.parent().unwrap()).unwrap();
         assert!((d.after.loudness.unwrap() + 16.0).abs() < 0.2 && d.after.true_peak <= -1.0, "{d:?}");
         let a = job.analyze(&path).unwrap();
         // the 55 Hz against the 880 Hz
@@ -346,7 +402,7 @@ mod tests {
     #[test]
     fn with_room_enough_it_is_only_gain() {
         let path = take("quiet", WavFormat::Int24, 0.05);
-        let d = Job::default().run(&path, Settings { loudness: -25.0, ceiling: -1.0, bits: 24, rate: None, tone: Tone::default(), limiter: Speed::Clean }).unwrap();
+        let d = Job::default().run(&path, Settings { loudness: -25.0, ceiling: -1.0, bits: 24, rate: None, tone: Tone::default(), limiter: Speed::Clean }, path.parent().unwrap()).unwrap();
         assert!((d.after.loudness.unwrap() + 25.0).abs() < 0.05 && d.reduction < 1e-6, "{d:?}");
         assert!((d.after.range - d.before.range).abs() < 0.05);
         let before = Job::default().analyze(&path).unwrap().spectrum;
@@ -359,11 +415,11 @@ mod tests {
         let path = take("none", WavFormat::Int16, 0.0);
         let s = Settings { loudness: -14.0, ceiling: -1.0, bits: 24, rate: None, tone: Tone::default(), limiter: Speed::Clean };
         let job = Job::default();
-        assert!(job.run(&path, s).unwrap_err().contains("silence"));
-        assert!(job.run(&path, Settings { loudness: 3.0, ..s }).is_err());
+        assert!(job.run(&path, s, path.parent().unwrap()).unwrap_err().contains("silence"));
+        assert!(job.run(&path, Settings { loudness: 3.0, ..s }, path.parent().unwrap()).is_err());
         assert!(!job.status().busy);
         let busy = job.begin().unwrap();
-        assert!(job.run(&path, s).is_err());
+        assert!(job.run(&path, s, path.parent().unwrap()).is_err());
         drop(busy);
         assert_eq!(std::fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
         end(&path);

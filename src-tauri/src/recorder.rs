@@ -252,7 +252,20 @@ impl WavFormat {
     }
 }
 
-/// A new file: never over one that exists (`name (2).wav`...).
+/// A new WAV file: never over one that exists (`name (2).wav`...).
+pub fn new_file(dir: &Path, name: &str) -> Result<(PathBuf, File), String> {
+    for n in 1..10_000 {
+        let file = if n == 1 { format!("{name}.wav") } else { format!("{name} ({n}).wav") };
+        let path = dir.join(file);
+        match OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(f) => return Ok((path, f)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(format!("Can't write {}: {e}", path.display())),
+        }
+    }
+    Err(format!("Too many recordings called {name}"))
+}
+
 pub fn create(dir: &Path, name: &str, sample_rate: u32, format: WavFormat) -> Result<(PathBuf, Wav), String> {
     let (bits_per_sample, sample_format) = match format {
         WavFormat::Int16 => (16, SampleFormat::Int),
@@ -260,19 +273,9 @@ pub fn create(dir: &Path, name: &str, sample_rate: u32, format: WavFormat) -> Re
         WavFormat::Float32 => (32, SampleFormat::Float),
     };
     let spec = WavSpec { channels: 2, sample_rate, bits_per_sample, sample_format };
-    for n in 1..10_000 {
-        let file = if n == 1 { format!("{name}.wav") } else { format!("{name} ({n}).wav") };
-        let path = dir.join(file);
-        match OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(f) => {
-                let wav = WavWriter::new(BufWriter::new(f), spec).map_err(|e| format!("Can't write {}: {e}", path.display()))?;
-                return Ok((path, wav));
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(format!("Can't write {}: {e}", path.display())),
-        }
-    }
-    Err(format!("Too many recordings called {name}"))
+    let (path, f) = new_file(dir, name)?;
+    let wav = WavWriter::new(BufWriter::new(f), spec).map_err(|e| format!("Can't write {}: {e}", path.display()))?;
+    Ok((path, wav))
 }
 
 pub fn write_sample(wav: &mut Wav, format: WavFormat, s: f32) -> hound::Result<()> {

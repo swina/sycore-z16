@@ -579,10 +579,24 @@ async fn master_analyze(path: PathBuf) -> Result<master::Analysis, String> {
     tauri::async_runtime::spawn_blocking(move || MASTER.analyze(&path)).await.map_err(|e| format!("Master task failed: {e}"))?
 }
 
-/// Writes the master beside the file, which is not touched.
+/// Makes the master in a temporary file, to be listened to; the one before goes.
 #[tauri::command]
 async fn master_run(path: PathBuf, settings: master::Settings) -> Result<master::Done, String> {
-    tauri::async_runtime::spawn_blocking(move || MASTER.run(&path, settings)).await.map_err(|e| format!("Master task failed: {e}"))?
+    tauri::async_runtime::spawn_blocking(move || {
+        let done = MASTER.run(&path, settings, &master::temporary())?;
+        master::forget(Some(Path::new(&done.path)));
+        Ok(done)
+    })
+    .await.map_err(|e| format!("Master task failed: {e}"))?
+}
+
+/// Puts it beside the recording, with what it is for (`CD`...) in its name.
+#[tauri::command]
+async fn master_save(made: PathBuf, original: PathBuf, kind: String) -> Result<String, String> {
+    if made.parent() != Some(master::temporary().as_path()) {
+        return Err("This is not a master made here".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || Ok(master::save(&made, &original, &kind)?.to_string_lossy().into_owned())).await.map_err(|e| format!("Master task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -3035,6 +3049,7 @@ pub fn run() {
 
             let templates = session::shared_templates(&default_data_dir);
             let seq_session = session::shared_seq_session(&default_data_dir);
+            thread::spawn(master::forget_old);
             audio.set_rec_tracks(!load_device_config(&default_data_dir).rec_no_tracks);
             let current = setlist::load_current(&default_data_dir);
             let host = SetlistApp { app: app.handle().clone(), audio: Arc::clone(&audio) };
@@ -3118,6 +3133,7 @@ pub fn run() {
             master_pick,
             master_analyze,
             master_run,
+            master_save,
             master_status,
             master_cancel,
             master_show,
@@ -3220,6 +3236,7 @@ pub fn run() {
                 let state = app.state::<AppState>();
                 state.midi.stop_launchkey();
                 state.audio.recorder().stop();
+                master::forget(None);
                 let mut last = String::new();
                 save_session_if_changed(&state.audio, &state.default_data_dir, &mut last);
             }

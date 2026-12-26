@@ -3848,6 +3848,7 @@ select:focus, input:focus { border-color: var(--amber); }
         <label title="Clean: the bass stays pure. Loud: only the peaks go down, for a high loudness; a strong bass is a little distorted">LIMITER<select id="ms-limiter"><option>Clean</option><option>Loud</option></select></label>
       </div>
             <button id="ms-go" class="hw-btn phosphor" disabled>MAKE THE MASTER</button>
+            <button id="ms-save" class="hw-btn active" disabled title="Writes the master beside the recording, with what it is for in its name">SAVE MASTER</button>
             <button id="ms-show" class="hw-btn" disabled>OPEN THE FOLDER</button>
             <progress id="ms-progress" max="1" value="0"></progress>
             <div id="ms-note" aria-live="polite"></div>
@@ -7941,6 +7942,7 @@ select:focus, input:focus { border-color: var(--amber); }
   let msFile = null; // what is known of the file chosen
   let msOut = null;
   let msBusy = false;
+  let msSaving = false;
   const msEl = (id) => document.getElementById(`ms-${id}`);
 
   function msMeasures(row, m) {
@@ -8281,6 +8283,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
   /** What the settings ask of this file. */
   function msAdvice() {
+    msSaveShow();
     const m = msFile?.measures;
     if (!m) return;
     if (m.loudness === null) { msEl('note').textContent = 'There is only silence in this file.'; return; }
@@ -8291,6 +8294,33 @@ select:focus, input:focus { border-color: var(--amber); }
     msEl('note').textContent = cut <= 0 ? `${gives}, the limiter has nothing to do.`
       : cut <= 6 ? `${gives}, the limiter takes at least ${cut.toFixed(1)} dB from the highest peaks.`
         : `${gives}: the limiter has to take ${cut.toFixed(1)} dB or more from the peaks, and it will be heard. A lower loudness keeps more of the punch.`;
+  }
+
+  /** The master heard is the one of these settings, and it is not saved yet. */
+  const msCanSave = () => msMade() && !msDone.saved && msDone.settings === JSON.stringify(msSettings());
+
+  function msSaveShow() {
+    msEl('save').disabled = msBusy || msSaving || !msCanSave();
+    msEl('save').textContent = msDone?.saved && msMade() ? 'SAVED' : 'SAVE MASTER';
+  }
+
+  async function msSaveMaster() {
+    const [file, done] = [msFile, msDone];
+    if (msBusy || msSaving || !msCanSave()) return;
+    msSaving = true;
+    msSaveShow();
+    try {
+      const path = await invoke('master_save', { made: done.path, original: file.path, kind: done.kind });
+      done.saved = true;
+      showToast(`Saved: ${path}`);
+      if (msFile === file) {
+        msOut = path;
+        msEl('show').disabled = false;
+        msEl('note').textContent = `Saved: ${path}`;
+      }
+    } catch (e) { showToast(String(e), true); }
+    msSaving = false;
+    msSaveShow();
   }
 
   function msFor(key) {
@@ -8307,6 +8337,7 @@ select:focus, input:focus { border-color: var(--amber); }
   /** Runs a command that goes through the file, showing how far it is. */
   async function msWork(cmd, args) {
     msBusy = true;
+    msSaveShow();
     msEl('go').textContent = 'STOP';
     msEl('go').disabled = false;
     msEl('pick').disabled = true;
@@ -8328,6 +8359,7 @@ select:focus, input:focus { border-color: var(--amber); }
       msEl('pick').disabled = false;
       msEl('progress').style.visibility = 'hidden';
       msEl('go').disabled = !msFile;
+      msSaveShow();
     }
   }
 
@@ -8368,19 +8400,19 @@ select:focus, input:focus { border-color: var(--amber); }
     msSave();
     msMeasures('after', null);
     const settings = { ...msSettings(), tone: JSON.parse(JSON.stringify(msTone)) };
+    const [asked, kind] = [JSON.stringify(msSettings()), MS_FOR[msEl('for').value].name];
     try {
       const d = await msWork('master_run', { path: msFile.path, settings });
-      msOut = d.path;
-      msDone = { ...d, tone: JSON.stringify(settings.tone) };
+      msDone = { ...d, tone: JSON.stringify(settings.tone), settings: asked, kind, saved: false };
+      msSaveShow();
       msWasMade = msMade();
       msHearB = true;
       msChart();
       if (msTimer) msListen(msAt); // goes on from there, with the new master
       else msListenShow();
-      msEl('show').disabled = false;
       msMeasures('after', d.after);
       const short = settings.loudness - d.after.loudness;
-      msEl('note').textContent = `${d.gain >= 0 ? '+' : ''}${d.gain.toFixed(1)} dB, limiter up to ${Math.abs(d.reduction).toFixed(1)} dB${settings.tone.comp.some((c) => c > 0) ? `, compressor up to ${d.compressed.map((c) => c.toFixed(1)).join(' / ')} dB (low / mid / high)` : ''}${short > 0.3 ? `. It can't be louder than this: ${short.toFixed(1)} LU are missing` : ''}${d.reduction > 8 ? '. Pushed hard: compare it with a master 2 or 3 LU lower' : ''} · ${d.path}`;
+      msEl('note').textContent = `${d.gain >= 0 ? '+' : ''}${d.gain.toFixed(1)} dB, limiter up to ${Math.abs(d.reduction).toFixed(1)} dB${settings.tone.comp.some((c) => c > 0) ? `, compressor up to ${d.compressed.map((c) => c.toFixed(1)).join(' / ')} dB (low / mid / high)` : ''}${short > 0.3 ? `. It can't be louder than this: ${short.toFixed(1)} LU are missing` : ''}${d.reduction > 8 ? '. Pushed hard: compare it with a master 2 or 3 LU lower' : ''}. Listen to it, then SAVE MASTER`;
     } catch (e) { msEl('note').textContent = String(e); }
   }
 
@@ -8481,6 +8513,7 @@ select:focus, input:focus { border-color: var(--amber); }
     msEl('for').addEventListener('change', (e) => msFor(e.target.value));
     for (const k of MS_FIELDS) msEl(k).addEventListener('change', () => msFor('custom'));
     msEl('go').addEventListener('click', msRun);
+    msEl('save').addEventListener('click', msSaveMaster);
     msEl('show').addEventListener('click', async () => {
       try { await invoke('master_show', { path: msOut }); } catch (e) { showToast(String(e), true); }
     });

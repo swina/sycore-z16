@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-26 · mastering — SAVE MASTER
+
+- **MAKE THE MASTER** no longer leaves a file at every try: the master is temporary until **SAVE MASTER**, and the name says
+  what it is for (*Name - Master Streaming.wav*, *Club*, *CD*, *Custom*).
+
 ## 2026-12-26 · mastering — MASTER is a page
 
 - A page and no longer a window: listening and settings of the master on the left, the spectrum as large as there is room for,

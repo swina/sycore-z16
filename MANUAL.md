@@ -830,7 +830,7 @@ Only in the app. **● REC** records what you hear in a WAV file (24 bit, stereo
 - Over 4 hours (at 48 kHz; 3 for a master) it goes on in a second file.
 
 ### MASTER…
-Only in the app. Makes a finished file of a recording. The button on the PERFORMANCE page opens it on the last one, and **CLOSE** goes back; with **CHOOSE…** you take any WAV, FLAC or MP3. The new file is written beside it (*Neon Parade - Master.wav*) and the original is not touched.
+Only in the app. Makes a finished file of a recording. The button on the PERFORMANCE page opens it on the last one, and **CLOSE** goes back; with **CHOOSE…** you take any WAV, FLAC or MP3. **MAKE THE MASTER** makes it, to be measured and listened to; **SAVE MASTER** writes the file, beside the recording and with what it is **FOR** in its name (*Neon Parade - Master CD.wav*). Until then it is only temporary: choosing another file, making another master or closing the app throws it away. The original is not touched, and no file is written over.
 
 - **LOUDNESS** is the one of the whole piece (LUFS, EBU R 128), **TRUE PEAK** the highest point of the wave, also between the samples, **RANGE** the distance between quiet and loud parts. You see them before and after.
 - **FOR** sets everything: **Streaming** (-14 LUFS), **Club** (-8), **CD** (-11, 16 bit, 44.1 kHz), all with the peaks under -1 dBTP. Change any value and it becomes *Custom*.
