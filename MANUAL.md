@@ -753,7 +753,7 @@ A **stage** keeps a combination: which of the pads 1–8 are on, and with which 
 
 - **STORE**, then a stage: writes it, over what was there. STORE again calls it off. While something waits for the change, what is coming is stored.
 - **A touch** on a stage recalls it: all the parts change together, at the next change. What is already so goes on undisturbed. With the transport stopped it arms the pads for PLAY.
-- Violet = stored, bright = the pads are like that now, blinking = from the next change.
+- Violet = stored, bright = the pads are like that now, blinking = from the next change. Blinking slowly between bright and violet = the last one recalled, with a pad changed since: touch it to go back to it, or **STORE** and touch it to keep the changes.
 - Right-click (or a long touch): MIDI Learn (STORE too), **Empty the stage** and its **Name** (*Intro*, *Drop*…), up to 24 characters: Enter keeps it, Esc calls it off. Writing the stage again with STORE leaves the name.
 - A stage remembers the **places** of the sequences (pads 9–16), not the notes: if you put another sequence there, the stage plays that one.
 - It keeps the **controllers** too: the three encoders and the volume of each pad, and the preset of the played part. They change with the sequences, at the next change; touch the active stage again to put them back after moving them. The master volume is not in it.
@@ -800,7 +800,7 @@ In the app (not in the plugin) the 16 pads of a Novation Launchkey MK4 are those
 - **Play** starts and stops the general transport, **Stop** stops it, **Track ◂ ▸** select the pad before or after.
 - **Record** is the **REC** of the page: once to begin, once more to end, with **WITH PLAY** as it is set there. Bright = recording, blinking = waits for PLAY.
 - **▲ ▼** beside the pads: the performance before or after, in the order of the list (demos included). The display shows its name while you go through them, and it is loaded when you stop for a moment. Only with the transport stopped: while it plays they do nothing. What you have not saved is lost, without a second question.
-- **Buttons under the faders**: stages 1–8, and the ninth is STORE (it blinks red until you choose the stage). Dark violet = stored, bright = the pads are like that.
+- **Buttons under the faders**: stages 1–8, and the ninth is STORE (it blinks red until you choose the stage). Dark violet = stored, bright = the pads are like that, slowly blinking between the two = the last one recalled, changed since.
 - **Faders** (49 and 61): volumes of pads 1–8, the ninth is the master. A fader moves the volume only after reaching it, so the sound never jumps.
 - **Encoders**, no MIDI Learn: in *Plugin* mode they are the selected part, first its three encoders of the page, then the most useful of cutoff, resonance, reverb, delay, release, attack, drive, morph and pan. In *Mixer* they are the pan of pads 1–8, in *Sends* their reverb. Change part and they are already where the sound is. In the *Custom* modes they send their CCs as always.
 - **Display**: the performance, the selected part and its sequence or pattern; while an encoder or a fader moves, its name and value.

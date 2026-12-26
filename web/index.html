@@ -499,6 +499,12 @@ html, body {
 .pf-stages .stored { color: #d9c2ff; border-color: #7a5bb0; background: rgba(140,100,220,0.16); }
 .pf-stages .current { color: #1a0a24; border-color: #f0a6ff; background: #e08af5; font-weight: 700; }
 .pf-stages .coming { color: #1a0a24; border-color: #f0a6ff; background: #e08af5; animation: pf-blink 0.5s steps(2, jump-none) infinite; }
+/* recalled, then a pad was changed: slowly, between active and stored */
+.pf-stages .edited { font-weight: 700; animation: pf-edited 1.2s steps(1, end) infinite; }
+@keyframes pf-edited {
+  0% { color: #1a0a24; border-color: #f0a6ff; background: #e08af5; }
+  50% { color: #d9c2ff; border-color: #f0a6ff; background: rgba(140,100,220,0.16); }
+}
 #pf-store.on { color: #fff; border-color: #ff6f66; background: #c22f26; animation: pf-blink 0.5s steps(2, jump-none) infinite; }
 /* holds a sequence that is not in use: unlit, with a blue rim */
 .pf-pad.filled { color: var(--text-0); --hi: #3d4b59; --mid: #28323d; --lo: #171d24; --edge: #4d7f9d; }
@@ -6871,15 +6877,18 @@ select:focus, input:focus { border-color: var(--amber); }
     const box = document.getElementById('pf-stages');
     if (!box.children.length) box.innerHTML = Array.from({ length: 8 }, (_, n) => `<button type="button" class="hw-btn" data-pf-stage="${n}">STAGE ${n + 1}</button>`).join('');
     document.querySelectorAll('.pf-stage-row').forEach((el) => { el.style.display = pfEdit ? 'none' : ''; });
+    const looks = Array.from({ length: 8 }, (_, n) => perfStageLook(n));
+    // the last one recalled, if the pads were changed since and aren't like another one
+    if (looks[pfTel.stage] === 'stored' && !looks.some((l) => l === 'coming' || l === 'current')) looks[pfTel.stage] = 'edited';
     [...box.children].forEach((b, n) => {
-      const look = perfStageLook(n);
+      const look = looks[n];
       const own = pfCfg.stages?.[n]?.name;
       const label = own ? `${n + 1} · ${own}` : `STAGE ${n + 1}`;
       if (b.textContent !== label) { b.textContent = label; b.className = ''; } // the title too
       const c = `hw-btn ${look}${dmLearnArmed === DL_STAGE + n ? ' pf-learning' : ''}`;
       if (b.className !== c) {
         b.className = c;
-        b.title = look === 'empty' ? `Stage ${n + 1} is free: STORE, then touch it` : `Stage ${n + 1}${own ? `, ${own}` : ''}: touch to recall it. Right-click: name, MIDI Learn, empty it`;
+        b.title = look === 'empty' ? `Stage ${n + 1} is free: STORE, then touch it` : look === 'edited' ? `Stage ${n + 1}${own ? `, ${own}` : ''}, changed since it was recalled: touch to go back to it, or STORE and touch to keep the changes` : `Stage ${n + 1}${own ? `, ${own}` : ''}: touch to recall it. Right-click: name, MIDI Learn, empty it`;
       }
     });
     const store = document.getElementById('pf-store');

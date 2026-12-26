@@ -541,7 +541,8 @@ fn lights(view: &PerfView, rec: RecLook, flash: bool) -> [u8; LIGHTS] {
             Some(StageLook::Empty) => 0,
             Some(StageLook::Stored) => 51,
             Some(StageLook::Coming) if dark => 0,
-            Some(StageLook::Coming | StageLook::Current) => 53,
+            Some(StageLook::Edited) if flash => 51,
+            Some(StageLook::Coming | StageLook::Current | StageLook::Edited) => 53,
         },
     })
 }
@@ -596,6 +597,9 @@ mod tests {
         // under the faders: stages 1-8, then STORE
         v.stages[7] = StageLook::Current;
         assert_eq!((on(&v, 17), on(&v, 24), on(&v, 25)), (0, 53, 1));
+        // changed since: between bright and stored, also when stopped
+        v.stages[7] = StageLook::Edited;
+        assert_eq!([false, true].map(|flash| lights(&v, RecLook::Off, flash)[24]), [53, 51]);
         v.storing = true;
         assert_eq!((on(&v, 17), on(&v, 25)), (1, 5));
         assert_eq!((light(17, 9), light(25, 9)), ([0xB0, 37, 9], [0xB0, 45, 9]));

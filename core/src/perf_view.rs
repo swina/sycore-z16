@@ -53,6 +53,8 @@ pub enum StageLook {
     Coming,
     /// The pads are like this
     Current,
+    /// The last one recalled or stored, with a pad changed since
+    Edited,
 }
 
 /// For a small display: the performance, the selected part, and its sequence or preset (or pattern).
@@ -133,6 +135,12 @@ pub fn view(core: &EngineCore) -> PerfView {
             (true, false) => StageLook::Current,
         };
     }
+    // unless the pads are now, or are about to be, like another one
+    if !v.stages.iter().any(|s| matches!(s, StageLook::Coming | StageLook::Current)) {
+        if let Some(s @ StageLook::Stored) = v.stages.get_mut(t.perf_stage.load(Ordering::Relaxed) as usize) {
+            *s = StageLook::Edited;
+        }
+    }
 
     let Some(pad) = cfg.pads.get(cfg.selected as usize).and_then(|p| p.as_ref()) else { return v };
     let once = t.perf_once[pad.part as usize].load(Ordering::Relaxed);
@@ -207,6 +215,25 @@ mod tests {
         t.perf_on.fetch_and(!(1 << 1), Ordering::Relaxed);
         let v = view(&core);
         assert_eq!((v.pads[1].look, v.pads[8].look), (Off, Filled));
+
+        // stages 1 and 2 stored, the second with a part more
+        use crate::performance::{PA_STAGE, PA_STORE};
+        t.perf_playing.store(false, Ordering::Relaxed);
+        let store = |n: u8| [PA_STORE, PA_STAGE + n].map(|a| session::perf_press(&core, a));
+        let stages = || view(&core).stages[..3].to_vec();
+        store(0);
+        assert_eq!(stages(), [StageLook::Current, StageLook::Empty, StageLook::Empty]);
+        t.perf_on.fetch_xor(1 << 1, Ordering::Relaxed);
+        assert_eq!(stages(), [StageLook::Edited, StageLook::Empty, StageLook::Empty]);
+        store(1);
+        assert_eq!(stages(), [StageLook::Stored, StageLook::Current, StageLook::Empty]);
+        // a sequence changed: it is still seen where one was; back by hand to the first
+        t.perf_on.fetch_xor(1 << 2, Ordering::Relaxed);
+        assert_eq!(stages(), [StageLook::Stored, StageLook::Edited, StageLook::Empty]);
+        t.perf_on.fetch_xor(1 << 1 | 1 << 2, Ordering::Relaxed);
+        assert_eq!(stages(), [StageLook::Current, StageLook::Stored, StageLook::Empty]);
+        factory::load_demo(&core, &dir, &bank).unwrap();
+        assert_eq!(t.perf_stage.load(Ordering::Relaxed), 255, "of the performance before");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-26 · main — PERFORMANCE: the stage you are in
+
+- A pad changed after recalling a stage no longer makes the stage look inactive: it blinks slowly, on the page and on the
+  Launchkey, until it is recalled again, stored, or the pads are like another stage.
+
 ## 2026-12-26 · main — PERFORMANCE: how PLAY and STOP begin and end
 
 - **FADE IN** (0-5 s) for PLAY; **AT MEASURE END** (after 1-8 measures) or **FADE OUT** (0-5 s) for STOP, saved with the performance. STOP pressed again
