@@ -48,9 +48,8 @@ fn install_pack(bank: &mut BankManager) -> Result<(), String> {
 
 /// Puts the Z16 Synth Kit on the default drum part. For parts nothing was restored on.
 pub fn load_default_kit(core: &EngineCore, app_dir: &Path) {
-    match drum_kit::build_synth_kit(&drum_kit::synth_kit_dir(app_dir), &DM_TRACK_NOTES) {
-        Ok(zones) => {
-            let kit = drum_kit::drum_program(drum_kit::SYNTH_KIT_NAME, zones);
+    match drum_kit::build_kit(drum_kit::Kit::Synth, app_dir, &DM_TRACK_NOTES) {
+        Ok(kit) => {
             session::apply_channel_program(core, DM_DEFAULT_PART as usize, kit);
         }
         Err(e) => eprintln!("Default drum kit not loaded: {e}"),
@@ -68,7 +67,7 @@ pub fn install_demo(app_dir: &Path) -> bool {
 }
 
 fn write_demos(app_dir: &Path) -> Result<(), String> {
-    drum_kit::build_synth_kit(&drum_kit::synth_kit_dir(app_dir), &DM_TRACK_NOTES)?;
+    drum_kit::build_kit(drum_kit::Kit::Synth, app_dir, &DM_TRACK_NOTES)?;
     // in the packs the kit's paths start from the app's folder. As text: read as performances they
     // would take most of a first start
     let here = serde_json::to_string(&app_dir.to_string_lossy()).map_err(|e| e.to_string())?;

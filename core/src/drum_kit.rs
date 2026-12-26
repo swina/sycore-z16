@@ -1,20 +1,84 @@
-//! DRUM MACHINE sounds and files: the procedural "Z16 Synth Kit" (one-shot samples rendered
-//! here, written as WAV files, played as key zones of the drum part) and the MIDI file import.
+//! DRUM MACHINE sounds and files: the procedural kits (one-shot samples rendered here and in
+//! `drum_voices`, written as WAV files, played as key zones of the drum part) and the MIDI file import.
 
 use crate::drum_machine::{DmStep, DmSteps, DM_STEPS, DM_TRACKS, DM_TRACK_NOTES, DM_TRACK_NAMES};
 use crate::modulation_matrix::EnvParams;
+use crate::drum_voices;
 use crate::shared_file::write_atomic;
 use crate::voice_engine::{ChannelProgram, KeyZone, SampleBuffer};
+use serde::{Deserialize, Serialize};
 use std::f32::consts::TAU;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub const KIT_SR: u32 = 48000;
-pub const SYNTH_KIT_NAME: &str = "Z16 Synth Kit";
 
-struct Noise(u32);
+/// The kits that the program makes by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Kit {
+    /// Electronic, as the classic drum machines
+    #[default]
+    Synth,
+    /// Acoustic
+    Studio,
+    /// Hand drums, shakers, wood and metal
+    Percussion,
+}
+
+const PERCUSSION_NAMES: [&str; DM_TRACKS] = ["Surdo", "Cajon", "Conga Slap", "Shaker", "Cabasa", "Conga Low", "Conga High", "Triangle", "Claves", "Agogo", "Tambourine"];
+
+/// What the page shows of a kit.
+#[derive(Debug, Clone, Serialize)]
+pub struct KitInfo {
+    pub id: Kit,
+    pub name: &'static str,
+    pub tracks: [&'static str; DM_TRACKS],
+}
+
+impl Kit {
+    pub const ALL: [Kit; 3] = [Kit::Synth, Kit::Studio, Kit::Percussion];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Kit::Synth => "Z16 Synth Kit",
+            Kit::Studio => "Z16 Studio Kit",
+            Kit::Percussion => "Z16 Percussion Kit",
+        }
+    }
+
+    /// The sounds, in the order of the tracks.
+    pub fn tracks(self) -> [&'static str; DM_TRACKS] {
+        match self {
+            Kit::Percussion => PERCUSSION_NAMES,
+            _ => DM_TRACK_NAMES,
+        }
+    }
+
+    pub fn info(self) -> KitInfo {
+        KitInfo { id: self, name: self.name(), tracks: self.tracks() }
+    }
+
+    /// Where its WAV files are, in the standalone app's folder.
+    pub fn dir(self, app_dir: &Path) -> PathBuf {
+        app_dir.join("kits").join(self.name())
+    }
+
+    /// The sound of a track as a mono one-shot.
+    fn render(self, role: usize) -> Vec<f32> {
+        let (mut out, level) = match self {
+            Kit::Synth => (finish(synth_voice(role)), 1.0),
+            // as loud in a pattern as the ones of the Synth Kit
+            Kit::Studio => (finish(drum_voices::studio(role)), [0.94, 0.74, 1.0, 1.0, 1.0, 0.74, 0.71, 1.0, 1.0, 1.0, 1.0][role.min(10)]),
+            Kit::Percussion => (finish(drum_voices::percussion(role)), [0.74, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.45, 0.72, 0.9, 1.0][role.min(10)]),
+        };
+        out.iter_mut().for_each(|v| *v *= level);
+        out
+    }
+}
+
+pub(crate) struct Noise(pub(crate) u32);
 impl Noise {
-    fn next(&mut self) -> f32 {
+    pub(crate) fn next(&mut self) -> f32 {
         let mut x = self.0;
         x ^= x << 13;
         x ^= x >> 17;
@@ -25,25 +89,25 @@ impl Noise {
 }
 
 /// One-pole high-pass / low-pass helpers.
-struct OnePole {
+pub(crate) struct OnePole {
     a: f32,
     z: f32,
 }
 impl OnePole {
-    fn new(hz: f32) -> Self {
+    pub(crate) fn new(hz: f32) -> Self {
         Self { a: (-TAU * hz / KIT_SR as f32).exp(), z: 0.0 }
     }
     fn lp(&mut self, x: f32) -> f32 {
         self.z = x + self.a * (self.z - x);
         self.z
     }
-    fn hp(&mut self, x: f32) -> f32 {
+    pub(crate) fn hp(&mut self, x: f32) -> f32 {
         x - self.lp(x)
     }
 }
 
 /// A 2-pole band-pass (RBJ), for clap / cowbell / snare colour.
-struct Bp {
+pub(crate) struct Bp {
     b0: f32,
     b2: f32,
     a1: f32,
@@ -54,13 +118,13 @@ struct Bp {
     y2: f32,
 }
 impl Bp {
-    fn new(hz: f32, q: f32) -> Self {
+    pub(crate) fn new(hz: f32, q: f32) -> Self {
         let w = TAU * hz / KIT_SR as f32;
         let alpha = w.sin() / (2.0 * q);
         let a0 = 1.0 + alpha;
         Self { b0: alpha / a0, b2: -alpha / a0, a1: -2.0 * w.cos() / a0, a2: (1.0 - alpha) / a0, x1: 0.0, x2: 0.0, y1: 0.0, y2: 0.0 }
     }
-    fn run(&mut self, x: f32) -> f32 {
+    pub(crate) fn run(&mut self, x: f32) -> f32 {
         let y = self.b0 * x + self.b2 * self.x2 - self.a1 * self.y1 - self.a2 * self.y2;
         self.x2 = self.x1;
         self.x1 = x;
@@ -80,8 +144,8 @@ fn metal(t: f32, base: f32) -> f32 {
     R.iter().map(|r| if (t * base * r).fract() < 0.5 { 1.0 } else { -1.0 }).sum::<f32>() / 6.0
 }
 
-/// Renders track `role` (0..10, `DM_TRACK_NAMES` order) as a mono one-shot.
-pub fn render_voice(role: usize) -> Vec<f32> {
+/// Track `role` (0..10, `DM_TRACK_NAMES` order) of the Synth Kit.
+fn synth_voice(role: usize) -> Vec<f32> {
     let sr = KIT_SR as f32;
     let secs = [0.7, 0.45, 0.5, 0.12, 0.6, 0.6, 0.5, 2.2, 0.12, 0.45, 0.4][role.min(10)];
     let n = (secs * sr) as usize;
@@ -161,8 +225,13 @@ pub fn render_voice(role: usize) -> Vec<f32> {
             }
         };
     }
-    // short fade-out, peak normalize to -1 dBFS
-    let fade = (0.01 * sr) as usize;
+    out
+}
+
+/// Short fade-out, peak normalize to -1 dBFS.
+fn finish(mut out: Vec<f32>) -> Vec<f32> {
+    let n = out.len();
+    let fade = KIT_SR as usize / 100;
     for k in 0..fade.min(n) {
         out[n - 1 - k] *= k as f32 / fade as f32;
     }
@@ -172,11 +241,6 @@ pub fn render_voice(role: usize) -> Vec<f32> {
         out.iter_mut().for_each(|v| *v *= g);
     }
     out
-}
-
-/// Where the kit's WAV files are, in the standalone app's folder.
-pub fn synth_kit_dir(app_dir: &Path) -> PathBuf {
-    app_dir.join("kits").join(SYNTH_KIT_NAME)
 }
 
 /// Writes the file only if it changes: other instances may be reading it.
@@ -210,19 +274,19 @@ pub fn drum_program(name: &str, zones: Vec<KeyZone>) -> ChannelProgram {
     p
 }
 
-/// Renders the Z16 Synth Kit into `dir` (WAV files) and returns its zones, one per track
-/// note in `notes`.
-pub fn build_synth_kit(dir: &Path, notes: &[u8; DM_TRACKS]) -> Result<Vec<KeyZone>, String> {
-    std::fs::create_dir_all(dir).map_err(|e| format!("Kit folder: {}", e))?;
+/// Renders a kit into its folder (WAV files) and gives it as a preset, a zone per track note in `notes`.
+pub fn build_kit(kit: Kit, app_dir: &Path, notes: &[u8; DM_TRACKS]) -> Result<ChannelProgram, String> {
+    let dir = kit.dir(app_dir);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Kit folder: {}", e))?;
     let mut zones = Vec::with_capacity(DM_TRACKS);
-    for role in 0..DM_TRACKS {
-        let pcm: Vec<i16> = render_voice(role).iter().map(|v| (v.clamp(-1.0, 1.0) * 32767.0) as i16).collect();
-        let file = dir.join(format!("{:02}_{}.wav", role + 1, DM_TRACK_NAMES[role].replace(' ', "_")));
+    for (role, name) in kit.tracks().into_iter().enumerate() {
+        let pcm: Vec<i16> = kit.render(role).iter().map(|v| (v.clamp(-1.0, 1.0) * 32767.0) as i16).collect();
+        let file = dir.join(format!("{:02}_{}.wav", role + 1, name.replace(' ', "_")));
         write_wav(&file, &pcm)?;
         // exactly what a saved session reads back from the file
         let data = pcm.iter().map(|&v| v as f32 / 32768.0).collect();
         let buf = Arc::new(SampleBuffer::from_pcm(
-            DM_TRACK_NAMES[role].to_string(),
+            name.to_string(),
             file.to_string_lossy().to_string(),
             KIT_SR as f32,
             data,
@@ -231,7 +295,7 @@ pub fn build_synth_kit(dir: &Path, notes: &[u8; DM_TRACKS]) -> Result<Vec<KeyZon
         let n = notes[role].min(127);
         zones.push(KeyZone::from_sample(role as u32 + 1, buf, n, n, n));
     }
-    Ok(zones)
+    Ok(drum_program(kit.name(), zones))
 }
 
 /// Puts `sample` on `note` in `program`: zones covering only that note are replaced.
@@ -301,10 +365,35 @@ mod tests {
 
     #[test]
     fn every_voice_renders_and_is_normalized() {
-        for r in 0..DM_TRACKS {
-            let v = render_voice(r);
-            let peak = v.iter().fold(0.0f32, |m, x| m.max(x.abs()));
-            assert!(v.len() > 1000 && peak > 0.8 && peak < 0.9 && v.iter().all(|x| x.is_finite()), "voice {r}");
+        for kit in Kit::ALL {
+            for r in 0..DM_TRACKS {
+                let v = kit.render(r);
+                let peak = v.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+                assert!(v.len() > 1000 && peak > 0.35 && peak < 0.9 && v.iter().all(|x| x.is_finite()), "{kit:?} {r}");
+                // it begins at once, and has ended when the file does
+                let loud = |s: &[f32]| s.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+                assert!(loud(&v[..KIT_SR as usize / 40]) > 0.4 * peak && loud(&v[v.len() - 1200..]) < 0.12 * peak, "{kit:?} {r}: {} {}", loud(&v[..1200]), loud(&v[v.len() - 1200..]));
+            }
+        }
+    }
+
+    /// Each sound where its instrument is: the low ones low, the metal high.
+    #[test]
+    fn the_kits_have_their_registers() {
+        let middle = |v: &[f32]| {
+            let mut s = crate::mastering::Spectrum::new(KIT_SR);
+            v.iter().for_each(|x| s.push([*x; 2]));
+            let e: Vec<f64> = s.end().iter().map(|d| 10f64.powf(d / 10.0)).collect();
+            let half = e.iter().sum::<f64>() / 2.0;
+            let mut sum = 0.0;
+            let i = e.iter().position(|x| (sum += x, sum >= half).1).unwrap();
+            20.0 * 2f64.powf(i as f64 / 12.0)
+        };
+        for kit in Kit::ALL {
+            let hz: Vec<f64> = (0..DM_TRACKS).map(|r| middle(&kit.render(r))).collect();
+            println!("{kit:?} {:?}", hz.iter().map(|h| h.round()).collect::<Vec<_>>());
+            assert!(hz[0] < 90.0 && hz[5] < hz[6] && hz[6] < 300.0, "{kit:?} {hz:?}");
+            assert!([3, 4, 7, 10].iter().all(|&r| hz[r] > 3000.0), "{kit:?} {hz:?}");
         }
     }
 

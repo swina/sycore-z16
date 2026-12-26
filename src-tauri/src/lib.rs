@@ -764,19 +764,24 @@ fn drum_preset_delete(state: State<'_, AppState>, name: String) -> Result<(), St
     std::fs::remove_file(&path).map_err(|e| format!("Failed to delete: {}", e))
 }
 
-/// Builds the Z16 Synth Kit on `part`: one key zone per Drum Machine track playing that part.
+/// The kits that can be built, with the sounds of their tracks.
 #[tauri::command]
-async fn drum_synth_kit(state: State<'_, AppState>, part: usize) -> Result<ChannelSnapshot, String> {
+fn drum_kits() -> [drum_kit::KitInfo; 3] {
+    drum_kit::Kit::ALL.map(drum_kit::Kit::info)
+}
+
+/// Builds a kit (the Synth Kit if it isn't said which) on `part`: one key zone per Drum Machine track.
+#[tauri::command]
+async fn drum_synth_kit(state: State<'_, AppState>, part: usize, kit: Option<drum_kit::Kit>) -> Result<ChannelSnapshot, String> {
     if part >= NUM_CHANNELS {
         return Err("Invalid part".to_string());
     }
     let cfg = lock_unpoisoned(&state.drum).clone();
     let notes: [u8; drum_machine::DM_TRACKS] = std::array::from_fn(|i| cfg.tracks[i].note);
-    let dir = drum_kit::synth_kit_dir(&state.default_data_dir);
-    let zones = tauri::async_runtime::spawn_blocking(move || drum_kit::build_synth_kit(&dir, &notes))
+    let app_dir = state.default_data_dir.clone();
+    let program = tauri::async_runtime::spawn_blocking(move || drum_kit::build_kit(kit.unwrap_or_default(), &app_dir, &notes))
         .await
         .map_err(|e| format!("Kit task failed: {}", e))??;
-    let program = drum_kit::drum_program(drum_kit::SYNTH_KIT_NAME, zones);
     let _ = apply_channel_program(&state.audio, part, program);
     let chs = lock_unpoisoned(&state.audio.shadow_channels);
     Ok(ChannelSnapshot { index: part, program: chs[part].program.clone(), mix: chs[part].mix })
@@ -3248,6 +3253,7 @@ pub fn run() {
             drum_preset_load,
             drum_preset_delete,
             drum_synth_kit,
+            drum_kits,
             drum_load_sample,
             drum_import_midi,
             drum_learn_arm,

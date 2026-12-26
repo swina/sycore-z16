@@ -185,7 +185,7 @@ pub fn pack(saved: &Path, out: &Path) {
     let mut file: performance_store::PerformanceFile = serde_json::from_str(&std::fs::read_to_string(saved).expect("read")).expect("a performance");
     for z in file.multi.channels.iter_mut().flat_map(|c| &mut c.program.zones) {
         let path = z.sample_path.replace('\\', "/");
-        let at = path.find(&format!("kits/{}/", drum_kit::SYNTH_KIT_NAME)).unwrap_or_else(|| panic!("not a sample of the synth kit: {path}"));
+        let at = path.find(&format!("kits/{}/", drum_kit::Kit::Synth.name())).unwrap_or_else(|| panic!("not a sample of the synth kit: {path}"));
         z.sample_path = path[at..].to_string();
         z.preview_peaks.clear();
     }
@@ -431,7 +431,7 @@ pub fn pack_all(app_dir: &Path) {
 /// Makes several demos together and prints their reports.
 pub fn make_all(app_dir: &Path, wav: Option<&Path>, demos: &[fn() -> Demo]) {
     // the kit's files first
-    drum_kit::build_synth_kit(&drum_kit::synth_kit_dir(app_dir), &DM_TRACK_NOTES).expect("kit");
+    drum_kit::build_kit(drum_kit::Kit::Synth, app_dir, &DM_TRACK_NOTES).expect("kit");
     std::thread::scope(|s| {
         let jobs: Vec<_> = demos.iter().map(|d| s.spawn(move || make(app_dir, wav, d()))).collect();
         jobs.into_iter().for_each(|j| println!("{}", j.join().unwrap()));
@@ -447,8 +447,7 @@ pub fn make(app_dir: &Path, wav: Option<&Path>, demo: Demo) -> String {
     let beat = 60_000.0 / demo.bpm;
     let dotted = if beat * 0.75 < 260.0 { beat * 1.5 } else { beat * 0.75 };
     m.bus_config = BusMatrixConfig { dly_time_ms: dotted, dly_feedback: demo.feedback, rev_size: demo.reverb.0, rev_damp: demo.reverb.1, ..BusMatrixConfig::default() };
-    let zones = drum_kit::build_synth_kit(&drum_kit::synth_kit_dir(app_dir), &DM_TRACK_NOTES).expect("kit");
-    let mut kit = drum_kit::drum_program(drum_kit::SYNTH_KIT_NAME, zones);
+    let mut kit = drum_kit::build_kit(drum_kit::Kit::Synth, app_dir, &DM_TRACK_NOTES).expect("kit");
     (demo.kit)(&mut kit);
 
     let gen = serde_json::json!({ "style": demo.style, "key": demo.key, "scale": demo.scale, "octave": 3, "octaveRange": 1, "density": 70 });

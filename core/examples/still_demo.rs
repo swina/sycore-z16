@@ -247,8 +247,7 @@ fn compose(app_dir: &Path, inst: &HostInstance) -> (MultiSetup, DrumConfig) {
     let mut m = session::current_setup(core, NAME);
     (m.name, m.bpm) = (NAME.into(), BPM);
     m.bus_config = BusMatrixConfig { dly_time_ms: 60_000.0 / BPM * 0.75, dly_feedback: 0.55, rev_size: 0.95, rev_damp: 0.55, rev_level: 0.95, ..BusMatrixConfig::default() };
-    let zones = drum_kit::build_synth_kit(&drum_kit::synth_kit_dir(app_dir), &DM_TRACK_NOTES).expect("kit");
-    let mut kit = drum_kit::drum_program(drum_kit::SYNTH_KIT_NAME, zones);
+    let mut kit = drum_kit::build_kit(drum_kit::Kit::Synth, app_dir, &DM_TRACK_NOTES).expect("kit");
     (kit.fx.master_fx1_send, kit.fx.master_fx2_send, kit.filter.enabled, kit.filter.cutoff_hz) = (0.55, 0.12, true, 2600.0);
 
     let gen = json!({ "style": "Ambient", "key": "D", "scale": "Major", "octave": 4, "octaveRange": 1, "density": 25 });

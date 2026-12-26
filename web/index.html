@@ -703,6 +703,10 @@ html, body {
 .slib-row svg { width: 150px; }
 .slib-row.dlib-row, .dlib-row { grid-template-columns: 38px minmax(0, 1fr) 92px 112px 170px 44px 76px; user-select: none; }
 .dlib-row svg { width: 170px; height: 44px; background: #0a0d11; }
+.dm-kit { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: 12px 4px; border-bottom: 1px solid #18202a; font-family: var(--font-mono); }
+.dm-kit b { font-size: 14px; font-weight: 400; color: var(--amber-bright); }
+.dm-kit small { grid-column: 1; font-size: 11px; line-height: 1.5; color: var(--text-1); }
+.dm-kit .hw-btn { grid-column: 2; grid-row: 1 / span 2; min-height: 34px; padding: 6px 16px; }
 .dm-lib-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; }
 .dm-lib-bar .hw-btn { padding: 4px 10px; }
 .dm-lib-bar select { padding: 4px 6px; font-size: 11px; }
@@ -3966,7 +3970,7 @@ select:focus, input:focus { border-color: var(--amber); }
               <button id="dm-import" class="hw-btn" title="Import a MIDI file: up to 8 bars, from the selected pattern on">IMPORT MIDI</button>
               <span class="dm-sep"></span>
               <button id="dm-presets" class="hw-btn" title="Save / load Drum Machine presets (all 8 patterns, tracks and settings)">PRESETS</button>
-              <button id="dm-kit" class="hw-btn" title="Build the Z16 Synth Kit (11 synthesized one-shots) on the drum part">SYNTH KIT</button>
+              <button id="dm-kit" class="hw-btn" title="The kits of the Z-16: electronic, acoustic, percussion. Puts one on the drum part, or on another">KITS&hellip;</button>
               <button id="dm-copy" class="hw-btn" title="Copy the selected pattern to another slot">COPY</button>
               <button id="dm-clear" class="hw-btn" title="Clear every step of the selected pattern">CLEAR</button>
               <button id="dm-init" class="hw-btn danger" title="Clear all 8 patterns, the fill and the chain">INIT</button>
@@ -4679,6 +4683,18 @@ select:focus, input:focus { border-color: var(--amber); }
     <div class="modal-foot">
       <button id="btn-pack-create-cancel" class="hw-btn">CANCEL</button>
       <button id="btn-pack-create-ok" class="hw-btn phosphor">CHOOSE WHERE TO SAVE…</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: KITS of the Drum Machine -->
+<div id="modal-dm-kits" class="modal-backdrop">
+  <div class="modal-card" style="width:640px;max-width:96vw;" role="dialog" aria-modal="true" aria-label="Drum kits">
+    <div class="modal-head"><span class="modal-title">DRUM KITS</span><button id="dm-kits-close" class="hw-btn" style="padding:6px 14px;">CLOSE</button></div>
+    <div class="modal-body">
+      <label class="mono" style="display:flex;align-items:center;gap:10px;font-size:12px;">ON PART <select id="dm-kits-part" style="flex:1;padding:7px 9px;font-size:13px;"></select></label>
+      <div id="dm-kits-list"></div>
+      <div class="mono" style="font-size:11px;line-height:1.5;color:var(--text-1);">The sound of the part is replaced; patterns and mixer stay. To play two kits together put the second on a free part, then choose that part (<b>P</b>) on the tracks that should play it.</div>
     </div>
   </div>
 </div>
@@ -9377,6 +9393,65 @@ select:focus, input:focus { border-color: var(--amber); }
     });
   }
 
+  // ---------- KITS made by the program
+  const DM_KIT_TEXT = {
+    Synth: 'Electronic, as the classic drum machines. The one there is at the beginning.',
+    Studio: 'Acoustic: skins, snare wires, cymbals. For rock, jazz, funk, drum & bass.',
+    Percussion: 'Hand drums, shakers, wood and metal, each on the track with the same part in a rhythm: every pattern works.',
+  };
+  let dmKits = [];
+
+  /** The part that most tracks play. */
+  function dmMainPart() {
+    const counts = {};
+    dmCfg.tracks.forEach((t) => { counts[t.part] = (counts[t.part] || 0) + 1; });
+    return Number(Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0]);
+  }
+
+  /** The tracks that play `part` take the names of its new sounds, unless the user gave them others. */
+  function dmNameTracks(part, kit) {
+    dmCfg.tracks.forEach((t, i) => {
+      if (t.part === part && dmKits.some((k) => k.tracks[i] === t.name)) t.name = kit.tracks[i];
+    });
+  }
+
+  async function dmOpenKits() {
+    if (!IS_TAURI) { showToast('The kits are built in the desktop build'); return; }
+    try { if (!dmKits.length) dmKits = await invoke('drum_kits'); } catch (e) { showToast(String(e), true); return; }
+    const main = dmMainPart();
+    document.getElementById('dm-kits-part').innerHTML = rackState.channels.map((c, i) => `<option value="${i}"${i === main ? ' selected' : ''}>P${i + 1} · ${escapeHtml(c.program.name)}${i === main ? ' (the drums)' : ''}</option>`).join('');
+    dmShowKits();
+    document.getElementById('modal-dm-kits').classList.add('open');
+  }
+
+  function dmShowKits() {
+    const now = rackState.channels[Number(document.getElementById('dm-kits-part').value)]?.program.name;
+    document.getElementById('dm-kits-list').innerHTML = dmKits.map((k) => `<div class="dm-kit"><b>${escapeHtml(k.name)}${k.name === now ? ' · there now' : ''}</b><small>${DM_KIT_TEXT[k.id] || ''}<br/>${k.tracks.map(escapeHtml).join(' · ')}</small><button type="button" class="hw-btn phosphor" data-kit="${k.id}">LOAD</button></div>`).join('');
+  }
+
+  function initDrumKits() {
+    const el = (id) => document.getElementById(id);
+    const close = () => el('modal-dm-kits').classList.remove('open');
+    el('dm-kit').addEventListener('click', dmOpenKits);
+    el('dm-kits-close').addEventListener('click', close);
+    el('modal-dm-kits').addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+    el('dm-kits-part').addEventListener('change', dmShowKits);
+    el('dm-kits-list').addEventListener('click', async (e) => {
+      const kit = dmKits.find((k) => k.id === e.target.closest('[data-kit]')?.dataset.kit);
+      if (!kit) return;
+      const part = Number(el('dm-kits-part').value);
+      try {
+        rackState.channels[part] = await invoke('drum_synth_kit', { part, kit: kit.id });
+        dmNameTracks(part, kit);
+        dmPush();
+        syncAllViewsFromChannel();
+        renderDrums();
+        dmShowKits(); // the window stays: with the drums playing the kits can be compared
+        showToast(`${kit.name} on part ${part + 1}`);
+      } catch (err) { showToast(String(err), true); }
+    });
+  }
+
   async function initDrums() {
     if (!document.getElementById('view-drums')) return;
     await dmLoad();
@@ -9414,19 +9489,7 @@ select:focus, input:focus { border-color: var(--amber); }
     });
     $('dm-presets').addEventListener('click', dmOpenPresets);
     initDrumLibrary();
-    $('dm-kit').addEventListener('click', async () => {
-      if (!IS_TAURI) { showToast('The synth kit is built in the desktop build'); return; }
-      // the part most tracks play
-      const counts = {};
-      dmCfg.tracks.forEach((t) => { counts[t.part] = (counts[t.part] || 0) + 1; });
-      const part = Number(Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0]);
-      try {
-        const snap = await invoke('drum_synth_kit', { part });
-        rackState.channels[part] = snap;
-        syncAllViewsFromChannel();
-        showToast(`Z16 Synth Kit built on part ${part + 1}`);
-      } catch (e) { showToast(String(e), true); }
-    });
+    initDrumKits();
     $('dm-copy').addEventListener('click', () => { dmCopyArmed = !dmCopyArmed; renderDrums(); if (dmCopyArmed) showToast(`Copy ${DM_LETTERS[dmCfg.active]}: click the target tab`); });
     $('dm-clear').addEventListener('click', () => {
       if (dmEditFill) dmCfg.fill = dmEmptySteps();

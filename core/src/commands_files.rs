@@ -515,14 +515,15 @@ fn run(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> Result<Opt
             std::fs::remove_file(drum_preset_path(inst, &arg::<String>(a, "name")?)?).map_err(|e| format!("Failed to delete: {e}"))?;
             Value::Null
         }
+        "drum_kits" => ok(drum_kit::Kit::ALL.map(drum_kit::Kit::info))?,
         "drum_synth_kit" => {
             let part = arg::<usize>(a, "part")?;
             if part >= NUM_CHANNELS {
                 return Err("Invalid part".to_string());
             }
             let notes = drum_notes(inst);
-            let zones = drum_kit::build_synth_kit(&drum_kit::synth_kit_dir(&inst.app_dir), &notes)?;
-            session::apply_channel_program(core, part, drum_kit::drum_program(drum_kit::SYNTH_KIT_NAME, zones));
+            let kit = arg::<Option<drum_kit::Kit>>(a, "kit")?.unwrap_or_default();
+            session::apply_channel_program(core, part, drum_kit::build_kit(kit, &inst.app_dir, &notes)?);
             snapshot(part)?
         }
         "drum_load_sample" => {

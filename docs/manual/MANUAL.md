@@ -710,7 +710,7 @@ The generator favours an analog character: saw / square / sub oscillators with l
 
 The **DRUMS** page is a step-sequenced drum section: **11 tracks × 16 steps** (velocity, accent, ratchet, per-track length), **8 patterns A–H** with quantized switching, **Chain**, **Fill / Autofill**, **Stop@end**, **Repeater**, **Swing**, a **style generator** (20 styles, Simple / Complex), a **Euclidean** generator, **MIDI file import**, **presets** and **MIDI Learn**.
 
-- Each track plays a MIDI note on a part (default part 10, GM drum map), so the drums use the Z-16's parts, mixer, FX and outputs. The synthesized **Z16 Synth Kit** is on part 10 at the first start (and in every new plugin instance); **SYNTH KIT** builds it again on the drum part; **⤓** loads your own sample per track.
+- Each track plays a MIDI note on a part (default part 10, GM drum map), so the drums use the Z-16's parts, mixer, FX and outputs. The synthesized **Z16 Synth Kit** is on part 10 at the first start (and in every new plugin instance); **KITS…** has an acoustic and a percussion one too; **⤓** loads your own sample per track.
 - **Pattern Library**: yours, those of the factory, of the saved performances and presets, with search, listening, JSON and MIDI; **VARIATION** makes new ones from any of them.
 - It runs sample-accurate in the audio engine on the internal BPM or the external MIDI clock, and follows MIDI Start / Stop and the DAW transport.
 - The state is saved automatically; presets go in `drum_presets/`.

@@ -2,6 +2,12 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-27 · drum-kits — Two new drum kits
+
+- **Z16 Studio Kit** (acoustic) and **Z16 Percussion Kit** (surdo, cajon, congas, shaker, cabasa, triangle, claves, agogo…), synthesized
+  by modes as the real instruments vibrate (`core/src/drum_voices.rs`), as loud in a pattern as the Synth Kit.
+- **KITS…** on the DRUMS page, in the place of SYNTH KIT: which kit, and on which part. The tracks take the names of the sounds.
+
 ## 2026-12-27 · drum-library — Pattern Library of the Drum Machine
 
 - Drum patterns are managed as the sequences are: a **library** with yours (`drum_patterns.json`), about 150 of the factory (those of

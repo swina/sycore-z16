@@ -35,7 +35,12 @@ Each track plays **one MIDI note on one part**. By default every track plays **p
 | Open HH | 46 | Tambourine | 54 |
 | Low Tom | 45 | | |
 
-- **SYNTH KIT** (header) builds the **Z16 Synth Kit** on the drum part: 11 synthesized one-shots (kick sweep, snare, 3-burst clap, metallic hats and cymbal, toms, rim, cowbell, tambourine). They are written as WAV files in `kits/Z16 Synth Kit/` in the data folder and played as one key zone per track. A new installation and every new plugin instance have it on part 10 already; the button puts it back. No recordings are used, so there are no sample licenses to respect. You can save it as a normal preset in a bank.
+- **KITS…** (header) puts one of the kits of the Z-16 on the drum part, or on another. The window stays open: with the drums playing you can compare them.
+  - **Z16 Synth Kit** — electronic, as the classic drum machines: kick sweep, snare, 3-burst clap, metallic hats and cymbal, toms, rim, cowbell, tambourine. A new installation and every new plugin instance have it on part 10 already.
+  - **Z16 Studio Kit** — acoustic: skins, snare wires, hats, crash, side stick, cowbell, tambourine.
+  - **Z16 Percussion Kit** — Surdo, Cajon, Conga Slap, Shaker, Cabasa, Conga Low, Conga High, Triangle, Claves, Agogo, Tambourine. Each is on the track that has the same part in a rhythm (the surdo for the kick, the cajon for the snare, the shaker for the hats…), so every pattern of the library plays with it.
+  - They are synthesized, 11 one-shots each, written as WAV files in `kits/` in the data folder and played as one key zone per track. No recordings are used, so there are no sample licenses to respect. You can save them as normal presets in a bank, with your changes.
+  - **Two kits together**: put the Percussion Kit on a free part, then choose that part (**P**) on the tracks that should play it, for example the closed hat for a shaker and the toms for the congas.
 - **⤓ (load)** on a track loads a WAV / FLAC as a key zone on that track's note in its part (a zone covering only that note is replaced). If the part held a synth preset, a drum kit preset is started there.
 - Each track's **part** (P1–P16) and **note** can be changed: put the kick on a part with a Drum/Perc synth preset, layer a track with a pad, and so on. Mixer level, pan, insert FX, aux sends and output buses of the parts all apply.
 - **TRANSP** (footer, −24…+48) is added to every track's note, to match how a kit is mapped.
@@ -48,7 +53,7 @@ Each track plays **one MIDI note on one part**. By default every track plays **p
 
 | Area | Content |
 |------|---------|
-| **Header** | Title · preset name · Style · Simple/Complex · **GENERATE** · →FILL · **GROOVE** · **HUMANIZE** · **EUCLIDEAN** · REGEN · **IMPORT MIDI** · **PRESETS** · **SYNTH KIT** · COPY · CLEAR · INIT |
+| **Header** | Title · preset name · Style · Simple/Complex · **GENERATE** · →FILL · **GROOVE** · **HUMANIZE** · **EUCLIDEAN** · REGEN · **IMPORT MIDI** · **PRESETS** · **KITS…** · COPY · CLEAR · INIT |
 | **Transport bar** | Pattern tabs A–H · ▶ PLAY / ■ STOP · STOP@END (+FILL) · **FILL** · NOW/BAR · SYNC RETRIG · CHAIN · AUTOFILL (bars, NEW) · TRANSPORT (+SEQ) · position |
 | **Chain row** | 8 chain slots (shown when CHAIN is on) |
 | **Step ruler** | Steps 1–16 in four beats of four; the playing step turns white |
@@ -279,7 +284,7 @@ Each selected track gets **its own** pattern: pulses (±2) and rotation vary, so
 
 A preset holds all 8 patterns (steps, lengths, names), the fill, the 11 tracks (name, part, note, volume, mute / solo), chain, autofill, swing, master, repeat, transpose and the transport options. Presets are files in `drum_presets/` in the data folder. The current state is also **saved automatically** (`drum_machine.json`) and restored at the next launch.
 
-The samples are not in the preset: they belong to the drum part's preset (save it in a bank, or use SYNTH KIT).
+The samples are not in the preset: they belong to the drum part's preset (save it in a bank, or use KITS…).
 
 ---
 
