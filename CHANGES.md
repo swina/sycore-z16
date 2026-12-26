@@ -2,6 +2,12 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-26 · mastering — MASTER is a page
+
+- A page and no longer a window: listening and settings of the master on the left, the spectrum as large as there is room for,
+  equalizer and compressor under it. Leaving it stops the listening; a master being made goes on.
+- Pointing at the spectrum no longer moves it: its values have a line of their own, always there.
+
 ## 2026-12-26 · mastering — PERFORMANCE panel in order, Q / W for the presets
 
 - How PLAY and STOP begin and end is under **< >**, beside the pads, and no longer in the line of the name, that was cut off by

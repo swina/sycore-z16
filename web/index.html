@@ -550,36 +550,60 @@ html, body {
 #pf-rec { min-width: 74px; color: #ff6b6b; }
 #pf-rec.on { background: #b3261e; border-color: #ff6b6b; color: #fff; }
 #pf-rec.waits { border-color: #ff6b6b; }
-.ms-table { width: 100%; margin: 14px 0; border-collapse: collapse; font-size: 13px; }
-.ms-table th, .ms-table td { padding: 6px 8px; border-bottom: 1px solid #18202a; text-align: right; }
+/* MASTER: what is heard and what is made on the left, the spectrum as large as the window allows */
+#view-master.active { display: flex; flex-direction: column; gap: 10px; font-family: var(--font-mono); font-size: 12px; }
+.ms-top { display: flex; align-items: center; gap: 10px; }
+.ms-top b { min-width: 0; font-size: 13px; font-weight: 400; color: var(--text-0); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-top #ms-pick { margin-right: auto; }
+.ms-top .hw-btn { flex-shrink: 0; padding: 6px 14px; }
+.ms-body { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 12px; flex: 1 0 auto; }
+.ms-side { display: flex; flex-direction: column; gap: 9px; min-width: 0; padding: 10px; background: #0a0e13; border: 1px solid #222c38; border-radius: 4px; }
+.ms-side > label { display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer; }
+.ms-side .hw-btn { min-height: 32px; padding: 4px 8px; }
+.ms-listen { display: flex; align-items: center; gap: 8px; }
+.ms-listen .hw-btn { min-width: 34px; }
+.ms-listen #ms-seek { flex: 1; min-width: 0; }
+#ms-time { font-size: 13px; color: var(--text-0); font-variant-numeric: tabular-nums; }
+.ms-ab { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ms-ab .hw-btn { min-width: 0; padding: 4px 2px; font-size: 10px; white-space: nowrap; }
+.ms-title { margin-top: 14px; color: var(--amber-bright); }
+.ms-set { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ms-set label { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; min-width: 0; font-size: 10px; color: var(--text-1); }
+.ms-set input, .ms-set select { width: 100%; min-width: 0; font-size: 12px; padding: 6px; }
+#ms-progress { width: 100%; visibility: hidden; }
+#ms-note { font-size: 11px; line-height: 1.45; color: var(--text-1); overflow-wrap: anywhere; }
+.ms-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ms-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ms-table th, .ms-table td { padding: 4px 8px; border-bottom: 1px solid #18202a; text-align: right; }
 .ms-table th { font-size: 10px; font-weight: 400; color: var(--text-1); }
 .ms-table tr > :first-child { text-align: left; }
 #ms-after td { color: var(--phosphor); }
-.ms-listen { display: flex; align-items: center; gap: 8px; }
-.ms-listen #ms-seek { flex: 1; min-width: 80px; }
-.ms-listen #ms-time { min-width: 84px; text-align: right; }
-.ms-listen label { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 11px; cursor: pointer; }
-.ms-chart { flex-shrink: 0; border: 1px solid #18202a; background: #05070a; padding: 8px 10px; }
-.ms-chart svg { display: block; width: 100%; height: auto; touch-action: none; }
-.ms-chart text { font: 10px var(--font-mono); fill: var(--text-1); }
+.ms-chart { display: flex; flex: 1 0 auto; flex-direction: column; border: 1px solid #18202a; background: #05070a; padding: 8px 10px; }
+.ms-chart[hidden] { display: none; }
+/* the picture takes the size of this box, and never the other way round */
+.ms-plot { position: relative; flex: 1 0 280px; }
+.ms-plot svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
+.ms-plot text { font: 10px var(--font-mono); fill: var(--text-1); }
 .ms-chart summary { cursor: pointer; font-size: 11px; color: var(--text-1); }
-.ms-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-bottom: 4px; font-size: 11px; color: var(--text-1); }
+.ms-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; font-size: 11px; color: var(--text-1); }
+.ms-legend b { color: var(--text-0); }
 .ms-legend i { display: inline-block; width: 16px; height: 2px; margin-right: 6px; vertical-align: middle; }
-.ms-legend output { margin-left: auto; min-height: 15px; color: var(--text-0); }
-.ms-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 11px; color: var(--text-1); }
+/* its line is always there: the picture doesn't move when the values come and go */
+#ms-read { display: block; flex-shrink: 0; height: 18px; line-height: 18px; font-size: 11px; color: var(--text-0); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ms-tone { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 16px; }
+.ms-head { display: flex; align-items: center; gap: 6px 12px; min-height: 30px; margin-bottom: 4px; font-size: 11px; color: var(--text-1); }
 .ms-head b { color: var(--text-0); }
-.ms-head > span { flex: 1; }
-.ms-head label { display: inline-flex; flex: 1; align-items: center; gap: 6px; min-width: 150px; }
-.ms-head label input { flex: 1; min-width: 60px; }
-.ms-head output { min-width: 34px; text-align: right; }
+.ms-head > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-head .hw-btn { padding: 5px 14px; }
+.ms-head select { flex: 1; min-width: 0; padding: 5px 6px; font-size: 12px; }
+.ms-comps > label { display: grid; grid-template-columns: 34px minmax(0, 1fr) 36px; align-items: center; gap: 6px; height: 34px; font-size: 11px; color: var(--text-1); }
+.ms-comps input { width: 100%; min-width: 0; }
+.ms-comps output { text-align: right; }
 .ms-eq { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 .ms-eq fieldset { min-width: 0; margin: 0; padding: 4px 8px 8px; border: 1px solid #18202a; }
 .ms-eq label { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 11px; color: var(--text-1); }
 .ms-eq legend label { margin: 0; cursor: pointer; }
 .ms-eq input[type="number"] { flex: 1; width: 0; min-width: 0; padding: 4px 6px; font-size: 12px; }
-.ms-set { display: grid; grid-template-columns: 1.3fr repeat(5, 1fr); gap: 10px; }
-.ms-set label { display: flex; flex-direction: column; gap: 4px; font-size: 10px; color: var(--text-1); }
-.ms-set input, .ms-set select { width: 100%; font-size: 13px; padding: 7px 9px; }
 .pf-transport { display: flex; flex-direction: column; gap: 3px; font-size: 10px; color: var(--text-1); }
 .pf-transport div { display: flex; align-items: center; gap: 3px; height: 20px; white-space: nowrap; }
 .pf-transport b { flex: 0 0 25px; color: var(--phosphor); }
@@ -3798,6 +3822,62 @@ select:focus, input:focus { border-color: var(--amber); }
         <div id="sl-table" class="sl-table"></div>
       </section>
 
+      <!-- ==================== VIEW: MASTER of a recording (app only; opened from PERFORMANCE) ==================== -->
+      <section id="view-master" class="page-view">
+        <div class="ms-top"><b id="ms-file"></b><button id="ms-pick" class="hw-btn">CHOOSE…</button><button id="ms-close" class="hw-btn">CLOSE</button></div>
+        <div class="ms-body">
+          <aside class="ms-side">
+            <div class="ms-listen">
+              <button id="ms-play" class="hw-btn" disabled aria-label="Play or stop">&#9654;</button>
+              <input id="ms-seek" type="range" min="0" max="1" step="0.1" value="0" disabled aria-label="Position" />
+            </div>
+            <span id="ms-time">0:00</span>
+            <div class="ms-ab">
+              <button id="ms-a" class="hw-btn active" disabled title="Hear the recording as it was. Both go on together: the change is at once">A · ORIGINAL</button>
+              <button id="ms-b" class="hw-btn" disabled title="Hear the master">B · MASTER</button>
+            </div>
+            <label title="The louder one always seems the better: with this on they are equally loud, and what you hear is only the difference in sound"><input id="ms-equal" type="checkbox" checked /> SAME LOUDNESS</label>
+            <b class="ms-title">MASTER</b>
+            <div class="ms-set">
+        <label>FOR<select id="ms-for"></select></label>
+        <label>LOUDNESS, LUFS<input id="ms-loudness" type="number" min="-40" max="-5" step="0.5" /></label>
+        <label>CEILING, dBTP<input id="ms-ceiling" type="number" min="-12" max="0" step="0.1" /></label>
+        <label>BITS<select id="ms-bits"><option>24</option><option>16</option></select></label>
+        <label>SAMPLE RATE<select id="ms-rate"><option value="">As it is</option><option value="44100">44.1 kHz</option><option value="48000">48 kHz</option></select></label>
+        <label title="Clean: the bass stays pure. Loud: only the peaks go down, for a high loudness; a strong bass is a little distorted">LIMITER<select id="ms-limiter"><option>Clean</option><option>Loud</option></select></label>
+      </div>
+            <button id="ms-go" class="hw-btn phosphor" disabled>MAKE THE MASTER</button>
+            <button id="ms-show" class="hw-btn" disabled>OPEN THE FOLDER</button>
+            <progress id="ms-progress" max="1" value="0"></progress>
+            <div id="ms-note" aria-live="polite"></div>
+          </aside>
+          <div class="ms-main">
+            <table class="ms-table">
+        <thead><tr><th></th><th title="Of the whole piece, as EBU R 128 measures it">LOUDNESS</th><th title="The highest point of the wave, also between the samples">TRUE PEAK</th><th title="Between the quiet parts and the loud ones">RANGE</th></tr></thead>
+        <tbody><tr id="ms-before"><th>NOW</th><td></td><td></td><td></td></tr><tr id="ms-after"><th>MASTER</th><td></td><td></td><td></td></tr></tbody>
+      </table>
+            <div id="ms-chart" class="ms-chart" hidden>
+              <div class="ms-legend"><b>SPECTRUM</b><span><i style="background:#d98a1a"></i>Original</span><span id="ms-leg-b"><i style="background:#12b886"></i><span id="ms-leg-b-text"></span></span><span><i style="background:#3987e5"></i>Equalizer</span><span id="ms-leg-d"><i style="background:#e7eef4"></i>Master minus original</span></div>
+              <output id="ms-read"></output>
+              <div id="ms-plot" class="ms-plot"><svg id="ms-svg" role="img" aria-label="Spectrum of the original and of the master"></svg></div>
+              <details><summary>Table</summary><table class="ms-table"><thead><tr><th>BAND</th><th>ORIGINAL, dB</th><th>MASTER, dB</th><th>DIFFERENCE, dB</th></tr></thead><tbody id="ms-bands"></tbody></table></details>
+            </div>
+            <div class="ms-tone">
+              <div>
+                <div class="ms-head"><b>EQUALIZER</b><span>drag the points · wheel: Q · double click: back to 0</span><button id="ms-auto" class="hw-btn" title="Proposes a light correction towards the balance of most finished music, never over 3 dB. Listen to it with A / B">AUTO</button><button id="ms-flat" class="hw-btn">FLAT</button></div>
+                <div id="ms-eq" class="ms-eq"></div>
+              </div>
+              <div class="ms-comps">
+                <div class="ms-head"><b>COMPRESSOR</b><select id="ms-comp" aria-label="Compressor"><option>Off</option><option>Gentle</option><option>Medium</option><option>Strong</option><option disabled>Custom</option></select></div>
+                <label title="Under 120 Hz">LOW<input id="ms-comp0" type="range" min="0" max="100" /><output id="ms-comp0-v"></output></label>
+                <label title="120 Hz to 2.5 kHz">MID<input id="ms-comp1" type="range" min="0" max="100" /><output id="ms-comp1-v"></output></label>
+                <label title="Over 2.5 kHz">HIGH<input id="ms-comp2" type="range" min="0" max="100" /><output id="ms-comp2-v"></output></label>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- ==================== VIEW: PERFORMANCE ==================== -->
       <section id="view-perform" class="page-view">
         <div id="pf-file-bar" class="pf-title">
@@ -4477,56 +4557,6 @@ select:focus, input:focus { border-color: var(--amber); }
       <button id="rec-dir-reset" class="hw-btn" title="SY.CORE Z-16 in your music folder">USE THE MUSIC FOLDER</button>
       <button id="rec-dir-open" class="hw-btn">OPEN</button>
       <button id="rec-dir-pick" class="hw-btn phosphor">CHOOSE…</button>
-    </div>
-  </div>
-</div>
-
-<!-- MODAL: MASTER of a recording (app only) -->
-<div id="modal-master" class="modal-backdrop">
-  <div class="modal-card" style="width:920px;max-width:96vw;max-height:96vh;" role="dialog" aria-modal="true" aria-label="Master of a recording">
-    <div class="modal-head"><span class="modal-title">MASTER</span><button id="ms-close" class="hw-btn" style="padding:6px 14px;">CLOSE</button></div>
-    <div class="modal-body mono" style="font-size:12px;">
-      <div style="display:flex;align-items:center;gap:10px;">
-        <div id="ms-file" style="flex:1;min-width:0;font-size:13px;color:var(--text-0);overflow-wrap:anywhere;"></div>
-        <button id="ms-pick" class="hw-btn">CHOOSE…</button>
-      </div>
-      <table class="ms-table">
-        <thead><tr><th></th><th title="Of the whole piece, as EBU R 128 measures it">LOUDNESS</th><th title="The highest point of the wave, also between the samples">TRUE PEAK</th><th title="Between the quiet parts and the loud ones">RANGE</th></tr></thead>
-        <tbody><tr id="ms-before"><th>NOW</th><td></td><td></td><td></td></tr><tr id="ms-after"><th>MASTER</th><td></td><td></td><td></td></tr></tbody>
-      </table>
-      <div class="ms-listen">
-        <button id="ms-play" class="hw-btn" disabled aria-label="Play or stop">&#9654;</button>
-        <input id="ms-seek" type="range" min="0" max="1" step="0.1" value="0" disabled aria-label="Position" />
-        <span id="ms-time">0:00</span>
-        <button id="ms-a" class="hw-btn active" disabled title="Hear the recording as it was. Both go on together: the change is at once">A · ORIGINAL</button>
-        <button id="ms-b" class="hw-btn" disabled title="Hear the master">B · MASTER</button>
-        <label title="The louder one always seems the better: with this on they are equally loud, and what you hear is only the difference in sound"><input id="ms-equal" type="checkbox" checked /> SAME LOUDNESS</label>
-      </div>
-      <div id="ms-chart" class="ms-chart" hidden>
-        <div class="ms-legend"><b>SPECTRUM</b><span><i style="background:#d98a1a"></i>Original</span><span id="ms-leg-b"><i style="background:#12b886"></i><span id="ms-leg-b-text"></span></span><span><i style="background:#3987e5"></i>Equalizer</span><span id="ms-leg-d"><i style="background:#e7eef4"></i>Master minus original</span><output id="ms-read"></output></div>
-        <svg id="ms-svg" viewBox="0 0 880 332" role="img" aria-label="Spectrum of the original and of the master"></svg>
-        <details><summary>Table</summary><table class="ms-table"><thead><tr><th>BAND</th><th>ORIGINAL, dB</th><th>MASTER, dB</th><th>DIFFERENCE, dB</th></tr></thead><tbody id="ms-bands"></tbody></table></details>
-      </div>
-      <div class="ms-head"><b>EQUALIZER</b><span>drag the points · wheel: Q · double click: back to 0</span><button id="ms-auto" class="hw-btn" title="Proposes a light correction towards the balance of most finished music, never over 3 dB. Listen to it with A / B">AUTO</button><button id="ms-flat" class="hw-btn">FLAT</button></div>
-      <div id="ms-eq" class="ms-eq"></div>
-      <div class="ms-head"><b>COMPRESSOR</b><select id="ms-comp" aria-label="Compressor"><option>Off</option><option>Gentle</option><option>Medium</option><option>Strong</option><option disabled>Custom</option></select>
-        <label title="Under 120 Hz">LOW<input id="ms-comp0" type="range" min="0" max="100" /><output id="ms-comp0-v"></output></label>
-        <label title="120 Hz to 2.5 kHz">MID<input id="ms-comp1" type="range" min="0" max="100" /><output id="ms-comp1-v"></output></label>
-        <label title="Over 2.5 kHz">HIGH<input id="ms-comp2" type="range" min="0" max="100" /><output id="ms-comp2-v"></output></label></div>
-      <div class="ms-set">
-        <label>FOR<select id="ms-for"></select></label>
-        <label>LOUDNESS, LUFS<input id="ms-loudness" type="number" min="-40" max="-5" step="0.5" /></label>
-        <label>CEILING, dBTP<input id="ms-ceiling" type="number" min="-12" max="0" step="0.1" /></label>
-        <label>BITS<select id="ms-bits"><option>24</option><option>16</option></select></label>
-        <label>SAMPLE RATE<select id="ms-rate"><option value="">As it is</option><option value="44100">44.1 kHz</option><option value="48000">48 kHz</option></select></label>
-        <label title="Clean: the bass stays pure. Loud: only the peaks go down, for a high loudness; a strong bass is a little distorted">LIMITER<select id="ms-limiter"><option>Clean</option><option>Loud</option></select></label>
-      </div>
-      <div id="ms-note" style="min-height:34px;margin-top:12px;color:var(--text-1);overflow-wrap:anywhere;" aria-live="polite"></div>
-      <progress id="ms-progress" max="1" value="0" style="width:100%;visibility:hidden;"></progress>
-    </div>
-    <div class="modal-foot">
-      <button id="ms-show" class="hw-btn" disabled>OPEN THE FOLDER</button>
-      <button id="ms-go" class="hw-btn phosphor" disabled>MAKE THE MASTER</button>
     </div>
   </div>
 </div>
@@ -5595,10 +5625,12 @@ select:focus, input:focus { border-color: var(--amber); }
   function switchPage(pageId, keepLoaderTarget) {
     if (pageId === 'banks' && activePage !== 'banks') loaderReturnPage = activePage;
     const leftPerform = activePage === 'perform' && pageId !== 'perform';
+    if (activePage === 'master' && pageId !== 'master') msListenStop();
     activePage = pageId;
     document.querySelectorAll('.page-view').forEach((v) => v.classList.toggle('active', v.id === `view-${pageId}`));
     document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.page === pageId));
     document.getElementById('btn-part-mixer').classList.toggle('active', pageId === 'mixer');
+    if (pageId === 'master') document.getElementById('btn-nav-perform').classList.add('active'); // it is opened from there
     if (pageId === 'mod') document.querySelector('.nav-btn[data-page="matrix"]').classList.add('active');
 
     if (pageId !== 'perform') perfPlaceOled(false);
@@ -7927,6 +7959,7 @@ select:focus, input:focus { border-color: var(--amber); }
   let msAt = 0; // seconds
   let msTimer = null; // while it plays
   let msSeeking = false;
+  let msBack = 'perform'; // the page that CLOSE goes back to
 
   /** dB of original and master: as loud as each other if wanted, and with room for the peaks of both. */
   function msLevels() {
@@ -7969,7 +8002,7 @@ select:focus, input:focus { border-color: var(--amber); }
       await invoke('master_listen', { listen: { original: file.path, made: msMade() ? msDone.path : null, seconds: file.seconds, from, master: msHearB, levels: msLevels(), tone: msTone, bands: file.levels } });
     } catch (e) { showToast(String(e), true); msListenStop(); return; }
     // closed, or another file, while this one was being opened
-    if (msFile !== file || !document.getElementById('modal-master').classList.contains('open')) { invoke('master_listen_stop').catch(() => {}); return; }
+    if (msFile !== file || activePage !== 'master') { invoke('master_listen_stop').catch(() => {}); return; }
     msAt = from;
     clearInterval(msTimer);
     let gone = 0;
@@ -7993,7 +8026,18 @@ select:focus, input:focus { border-color: var(--amber); }
   }
 
   // the spectra: 121 points, twelve to the octave from 20 Hz; under them, in dB, equalizer and difference
-  const MS_PLOT = { x0: 44, x1: 870, top: 8, bottom: 170, dTop: 192, dBottom: 312 };
+  const MS_PLOT = { w: 880, h: 332, x0: 44, x1: 870, top: 8, bottom: 170, dTop: 192, dBottom: 312 };
+
+  /** The picture as large as its box, a unit to a pixel; `false`: it was already. */
+  function msFit() {
+    const box = msEl('plot');
+    const [w, h] = [box.clientWidth, box.clientHeight];
+    const P = MS_PLOT;
+    if (!w || !h || (w === P.w && h === P.h)) return false;
+    const room = h - 50; // for the lines of the text, and between the two parts
+    Object.assign(P, { w, h, x1: w - 10, bottom: 8 + Math.round(room * 0.57), dTop: h - 20 - Math.round(room * 0.43), dBottom: h - 20 });
+    return true;
+  }
   const msHz = (i) => 20 * 2 ** (i / 12);
   const msHzText = (f) => (f < 1000 ? `${Math.round(f)} Hz` : `${(f / 1000).toFixed(f < 9950 ? 1 : 0)} kHz`);
   const msSigned = (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`;
@@ -8034,6 +8078,8 @@ select:focus, input:focus { border-color: var(--amber); }
     const held = msDrag !== null && msDrawn ? msDrawn.span : null;
     msDrawn = null;
     if (box.hidden) return;
+    msFit();
+    msEl('svg').setAttribute('viewBox', `0 0 ${MS_PLOT.w} ${MS_PLOT.h}`);
     const made = msMade();
     // without a master of these settings, what the equalizer will make of it
     const other = made ? msDone.spectrum : msActive() ? msFile.spectrum.map((v, i) => v + msCurve.eq[i]) : null;
@@ -8076,7 +8122,7 @@ select:focus, input:focus { border-color: var(--amber); }
   /** Where the pointer is, in the measures of the picture. */
   function msAtPointer(e) {
     const r = msEl('svg').getBoundingClientRect();
-    return [((e.clientX - r.left) / r.width) * 880, ((e.clientY - r.top) / r.width) * 880];
+    return [((e.clientX - r.left) / r.width) * MS_PLOT.w, ((e.clientY - r.top) / r.height) * MS_PLOT.h];
   }
 
   /** The band under the pointer, -1 if none. */
@@ -8293,11 +8339,12 @@ select:focus, input:focus { border-color: var(--amber); }
     }
     document.getElementById('pf-master').addEventListener('click', () => {
       if (!IS_TAURI) { showToast('MASTER is in the desktop app'); return; }
-      document.getElementById('modal-master').classList.add('open');
+      msBack = activePage;
+      switchPage('master');
       if (!msBusy && (!msFile || (msLast && msFile.path !== msLast))) msOpen(msLast);
       if (!msBusy || msFile) msLast = null; // seen: the next time the window is as it was left
     });
-    msEl('close').addEventListener('click', () => { msListenStop(); document.getElementById('modal-master').classList.remove('open'); });
+    msEl('close').addEventListener('click', () => switchPage(msBack));
     msEl('play').addEventListener('click', () => (msTimer ? msListenStop() : msListen(msAt)));
     msEl('a').addEventListener('click', () => msHear(false));
     msEl('b').addEventListener('click', () => msHear(true));
@@ -8308,6 +8355,7 @@ select:focus, input:focus { border-color: var(--amber); }
       msAt = Math.min(Number(e.target.value), Math.max(0, msFile.seconds - 0.2));
       if (msTimer) msListen(msAt); else msListenShow();
     });
+    new ResizeObserver(() => { if (msFit()) msChart(); }).observe(msEl('plot'));
     msEl('svg').addEventListener('pointermove', msPoint);
     msEl('svg').addEventListener('pointerdown', (e) => {
       const i = msBandAt(e);
