@@ -154,6 +154,7 @@ The top rack strip stays visible across all pages:
 | **MAIN** | `F1` | Rack faceplate: OLED display, live filter curve, VOL strip, meters, parameter knobs + `MIDI A–P` knobs, bottom control rail |
 | **PERFORMANCE** | `F2` | General PLAY, 16 touch pads, stages, REC ([13c](#13c-performance)) |
 | **SETLIST** | `F3` | Tracks with crossfade, each with its performance, app only ([13d](#13d-setlist)) |
+| **MASTER** | `Shift+F4` | Makes a finished file of a recording, app only ([MASTER](#master)) |
 | **VOICE & FILTER** | `F4` | Oscillator / sample mode, Morph Filter (Frame A/B), 3 DADSR envelopes, 2 LFOs (KNOBS or SLIDERS) |
 | **FX** | `F5` | Per-preset Master FX 1/2 sends with `MIDI A–P` control + 2 serial insert FX slots (KNOBS or SLIDERS) |
 | **MOD MATRIX** | `F6` | 24-slot bipolar matrix with Cord-to-Cord routing and macro mapping |
@@ -829,8 +830,8 @@ Only in the app. **● REC** records what you hear in a WAV file (24 bit, stereo
 - **For a master**, in *FOLDER…*: the file is 32 bit float and has the sound as it is before the limiter of the outputs, so no peak is cut however loud you play. It may go over 0 dB: it is made for **MASTER…** or for a DAW, not to be listened to as it is. Off, REC writes what you hear.
 - Over 4 hours (at 48 kHz; 3 for a master) it goes on in a second file.
 
-### MASTER…
-Only in the app. Makes a finished file of a recording. The button on the PERFORMANCE page opens it on the last one, and **CLOSE** goes back; with **CHOOSE…** you take any WAV, FLAC or MP3. **MAKE THE MASTER** makes it, to be measured and listened to; **SAVE MASTER** writes the file, beside the recording and with what it is **FOR** in its name (*Neon Parade - Master CD.wav*). Until then it is only temporary: choosing another file, making another master or closing the app throws it away. The original is not touched, and no file is written over.
+### MASTER
+Only in the app. Makes a finished file of a recording. **MASTER** in the top bar, or **MASTER…** on the PERFORMANCE page, opens it on the last one, and **CLOSE** goes back; with **CHOOSE…** you take any WAV, FLAC or MP3. **MAKE THE MASTER** makes it, to be measured and listened to; **SAVE MASTER** writes the file, beside the recording and with what it is **FOR** in its name (*Neon Parade - Master CD.wav*). Until then it is only temporary: choosing another file, making another master or closing the app throws it away. The original is not touched, and no file is written over.
 
 - **LOUDNESS** is the one of the whole piece (LUFS, EBU R 128), **TRUE PEAK** the highest point of the wave, also between the samples, **RANGE** the distance between quiet and loud parts. You see them before and after.
 - **FOR** sets everything: **Streaming** (-14 LUFS), **Club** (-8), **CD** (-11, 16 bit, 44.1 kHz), all with the peaks under -1 dBTP. Change any value and it becomes *Custom*.

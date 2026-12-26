@@ -438,7 +438,7 @@ html, body {
   color: var(--amber-bright);
   box-shadow: inset 0 0 8px rgba(255, 159, 28, 0.2);
 }
-/* the 15 buttons side by side down to the smallest window (1180 px) */
+/* the 16 buttons side by side down to the smallest window (1180 px) */
 @media (max-width: 1340px) {
   .nav-btns, .nav-right { gap: 3px; }
   .nav-btn { padding: 5px 6px; }
@@ -3036,6 +3036,7 @@ select:focus, input:focus { border-color: var(--amber); }
         <button class="nav-btn active" data-page="main">MAIN</button>
         <button id="btn-nav-perform" class="nav-btn" data-page="perform" title="Performance: general PLAY and one touch pad per part">PERFORMANCE</button>
         <button id="btn-nav-setlist" class="nav-btn" data-page="setlist" title="Setlist: tracks with crossfade, each with its performance">SETLIST</button>
+        <button class="nav-btn" data-page="master" data-key="Shift+F4" title="Master: loudness, equalizer and compressor for a recording, or any audio file">MASTER</button>
         <button class="nav-btn" data-page="voice">VOICE &amp; FILTER</button>
         <button class="nav-btn" data-page="fx" title="Preset FX and Master FX sends">FX</button>
         <button class="nav-btn" data-page="matrix">MOD MATRIX</button>
@@ -3823,7 +3824,7 @@ select:focus, input:focus { border-color: var(--amber); }
         <div id="sl-table" class="sl-table"></div>
       </section>
 
-      <!-- ==================== VIEW: MASTER of a recording (app only; opened from PERFORMANCE) ==================== -->
+      <!-- ==================== VIEW: MASTER of a recording (app only) ==================== -->
       <section id="view-master" class="page-view">
         <div class="ms-top"><b id="ms-file"></b><button id="ms-pick" class="hw-btn">CHOOSE…</button><button id="ms-close" class="hw-btn">CLOSE</button></div>
         <div class="ms-body">
@@ -5628,11 +5629,11 @@ select:focus, input:focus { border-color: var(--amber); }
     if (pageId === 'banks' && activePage !== 'banks') loaderReturnPage = activePage;
     const leftPerform = activePage === 'perform' && pageId !== 'perform';
     if (activePage === 'master' && pageId !== 'master') msListenStop();
+    if (activePage !== 'master') msBack = activePage;
     activePage = pageId;
     document.querySelectorAll('.page-view').forEach((v) => v.classList.toggle('active', v.id === `view-${pageId}`));
     document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.page === pageId));
     document.getElementById('btn-part-mixer').classList.toggle('active', pageId === 'mixer');
-    if (pageId === 'master') document.getElementById('btn-nav-perform').classList.add('active'); // it is opened from there
     if (pageId === 'mod') document.querySelector('.nav-btn[data-page="matrix"]').classList.add('active');
 
     if (pageId !== 'perform') perfPlaceOled(false);
@@ -5650,6 +5651,7 @@ select:focus, input:focus { border-color: var(--amber); }
     if (pageId === 'drums') renderDrums();
     if (pageId === 'perform') perfLoad();
     if (pageId === 'setlist') slOpen();
+    if (pageId === 'master') msEnter();
     if (pageId === 'seq') renderSeqView();
     if (pageId === 'matrix') syncPatchBay();
     if (pageId === 'banks' && !keepLoaderTarget) prepareLoaderView(selectedCh);
@@ -8416,6 +8418,14 @@ select:focus, input:focus { border-color: var(--amber); }
     } catch (e) { msEl('note').textContent = String(e); }
   }
 
+  /** The page opens on the last recording, or as it was left. */
+  function msEnter() {
+    if (!IS_TAURI) { showToast('MASTER is in the desktop app'); return; }
+    if (!msBusy && (!msFile || (msLast && msFile.path !== msLast))) msOpen(msLast);
+    if (!msBusy || msFile) msLast = null; // seen: the next time it is as it was left
+    msChart();
+  }
+
   function bindMaster() {
     msEl('for').innerHTML = Object.entries(MS_FOR).map(([k, f]) => `<option value="${k}">${f.name}</option>`).join('');
     let saved = null;
@@ -8426,13 +8436,7 @@ select:focus, input:focus { border-color: var(--amber); }
       msFor(saved.for);
       if (Array.isArray(saved.comp) && saved.comp.length === 3) msTone.comp = saved.comp.map((v) => Math.max(0, Math.min(1, Number(v) || 0)));
     }
-    document.getElementById('pf-master').addEventListener('click', () => {
-      if (!IS_TAURI) { showToast('MASTER is in the desktop app'); return; }
-      msBack = activePage;
-      switchPage('master');
-      if (!msBusy && (!msFile || (msLast && msFile.path !== msLast))) msOpen(msLast);
-      if (!msBusy || msFile) msLast = null; // seen: the next time the window is as it was left
-    });
+    document.getElementById('pf-master').addEventListener('click', () => switchPage('master'));
     msEl('close').addEventListener('click', () => switchPage(msBack));
     msEl('play').addEventListener('click', () => (msTimer ? msListenStop() : msListen(msAt)));
     msEl('a').addEventListener('click', () => msHear(false));
@@ -16882,13 +16886,15 @@ select:focus, input:focus { border-color: var(--amber); }
   /** F1-F12 the pages on the left of the bar, in their order; Shift + F1-F3 MIDI, AUDIO and the manual. */
   function initPageKeys() {
     const keys = new Map();
+    const set = (b, key) => {
+      keys.set(key, b);
+      b.title = `${b.title || b.textContent.trim()} (${key})`;
+      b.setAttribute('aria-keyshortcuts', key);
+    };
+    // one with a key of its own doesn't move those of the others
+    document.querySelectorAll('.nav-btn[data-key]').forEach((b) => set(b, b.dataset.key));
     [['.nav-btns', ''], ['.nav-right', 'Shift+']].forEach(([box, mod]) => {
-      document.querySelectorAll(`${box} .nav-btn`).forEach((b, n) => {
-        const key = `${mod}F${n + 1}`;
-        keys.set(key, b);
-        b.title = `${b.title || b.textContent.trim()} (${key})`;
-        b.setAttribute('aria-keyshortcuts', key);
-      });
+      document.querySelectorAll(`${box} .nav-btn:not([data-key])`).forEach((b, n) => set(b, `${mod}F${n + 1}`));
     });
     window.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.altKey || e.metaKey) return; // Alt+F4 stays what it is

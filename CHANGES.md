@@ -2,8 +2,10 @@
 
 Every change, newest first, with date and branch.
 
-## 2026-12-26 · mastering — SAVE MASTER
+## 2026-12-26 · mastering — MASTER in the top bar, SAVE MASTER
 
+- **MASTER** has its button in the top bar (only in the app) and its key, **Shift+F4**: it is of use without PERFORMANCE too. The
+  other keys are the same.
 - **MAKE THE MASTER** no longer leaves a file at every try: the master is temporary until **SAVE MASTER**, and the name says
   what it is for (*Name - Master Streaming.wav*, *Club*, *CD*, *Custom*).
 
