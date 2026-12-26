@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-27 · drum-tabs — DRUMS: larger patterns, with a menu
+
+- The patterns A–H have a row of their own, larger, with their names. **Right-click**: a menu as the one of the stages, with name,
+  library, copy, empty and MIDI Learn. Fixed: a double click didn't rename them any more.
+
 ## 2026-12-27 · drum-kits — Two new drum kits
 
 - **Z16 Studio Kit** (acoustic) and **Z16 Percussion Kit** (surdo, cajon, congas, shaker, cabasa, triangle, claves, agogo…), synthesized

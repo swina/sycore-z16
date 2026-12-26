@@ -54,7 +54,8 @@ Each track plays **one MIDI note on one part**. By default every track plays **p
 | Area | Content |
 |------|---------|
 | **Header** | Title · preset name · Style · Simple/Complex · **GENERATE** · →FILL · **GROOVE** · **HUMANIZE** · **EUCLIDEAN** · REGEN · **IMPORT MIDI** · **PRESETS** · **KITS…** · COPY · CLEAR · INIT |
-| **Transport bar** | Pattern tabs A–H · ▶ PLAY / ■ STOP · STOP@END (+FILL) · **FILL** · NOW/BAR · SYNC RETRIG · CHAIN · AUTOFILL (bars, NEW) · TRANSPORT (+SEQ) · position |
+| **Patterns** | The tabs A–H, with their names |
+| **Transport bar** | ▶ PLAY / ■ STOP · STOP@END (+FILL) · **FILL** · NOW/BAR · SYNC RETRIG · CHAIN · AUTOFILL (bars, NEW) · TRANSPORT (+SEQ) · position |
 | **Chain row** | 8 chain slots (shown when CHAIN is on) |
 | **Step ruler** | Steps 1–16 in four beats of four; the playing step turns white |
 | **Track grid** | 11 rows: name, part, note, load, preview, M, S, volume, randomize velocity, step count, 16 steps |
@@ -70,7 +71,8 @@ Eight patterns share the same 11 tracks (sounds, parts, notes) and hold their ow
 |--------|--------|
 | Click a tab while **stopped** | Selects it (PLAY starts from it) |
 | Click a tab while **playing** | With **SYNC RETRIG** on, the switch waits for the next bar and the tab pulses until then. With it off, it switches at once. The tab you click is the one shown in the grid |
-| Double-click a tab | Renames the slot (up to 16 characters, shown under the letter). GENERATE names an unnamed slot with its style; a name you write stays |
+| **Right-click** a tab (or a long touch) | Opens its menu: **name** (up to 16 characters: Enter keeps it, Esc calls it off), **From the library…**, **Store in the library**, **Copy to…**, **Empty the pattern**, **MIDI Learn** and **Remove MIDI** |
+| Double-click a tab | The same menu, ready to write the name. GENERATE names an unnamed slot with its style; a name you write stays |
 | **COPY**, then click a tab | Copies the selected pattern into that slot |
 | **CLEAR** | Erases every step of the selected pattern (or of the fill, while EDIT FILL is on) and resets the track lengths to 16 |
 | **INIT** (click twice) | Clears all 8 patterns, the fill and the chain |
@@ -290,7 +292,7 @@ The samples are not in the preset: they belong to the drum part's preset (save i
 
 ## MIDI Learn
 
-**Right-click** a learnable control: it turns amber; then play a note or move a controller (any MIDI channel). **Right-click** again while armed to cancel. On a learned control, right-click learns it again and **Alt + right-click** forgets it. The control's tooltip shows its assignment.
+**Right-click** a learnable control: it turns amber; then play a note or move a controller (any MIDI channel). **Right-click** again while armed to cancel. On a learned control, right-click learns it again and **Alt + right-click** forgets it. The control's tooltip shows its assignment. The patterns A–H have **MIDI Learn** and **Remove MIDI** in their right-click menu.
 
 | Control | MIDI action |
 |---------|-------------|

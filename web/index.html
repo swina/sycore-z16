@@ -2210,10 +2210,13 @@ select:focus, input:focus { border-color: var(--amber); }
 #view-drums .hw-btn.learning { border-color: var(--amber); color: var(--amber); background: rgba(255,159,28,0.12); }
 .dm-sep { width: 1px; height: 18px; background: #26303c; margin: 0 2px; }
 .dm-transport { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 5px 6px; background: #070a0e; border: 1px solid #1e2630; border-radius: 3px; }
-.dm-tabs { display: flex; gap: 3px; }
-.dm-tab { position: relative; min-width: 34px; padding: 3px 6px; font: 700 10px var(--font-mono); background: #0b1016; color: var(--text-1); border: 1px solid #26303c; border-radius: 2px; cursor: pointer; text-align: center; }
-.dm-tab small { display: block; font-size: 7px; font-weight: 500; color: var(--text-2); max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dm-tab.sel { border-color: var(--dm-on); color: #fff; }
+.dm-tabs { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
+.dm-tab { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; height: 42px; padding: 4px 8px; font-family: var(--font-mono); background: #0b1016; color: var(--text-1); border: 1px solid #26303c; border-radius: 4px; cursor: pointer; }
+.dm-tab b { font-size: 17px; font-weight: 700; }
+.dm-tab small { min-width: 0; font-size: 11px; color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-tab small:empty { display: none; }
+.dm-tab:focus-visible { outline: 2px solid var(--amber-bright); outline-offset: 1px; }
+.dm-tab.sel { border-color: var(--dm-on); background: #1a1410; color: #fff; }
 .dm-tab.playing { box-shadow: inset 0 -3px 0 var(--phosphor); }
 .dm-tab.pending { animation: dm-pulse 0.5s infinite alternate; }
 .dm-tab.learning { border-color: var(--amber); }
@@ -3977,8 +3980,8 @@ select:focus, input:focus { border-color: var(--amber); }
             </div>
           </div>
 
+          <div id="dm-tabs" class="dm-tabs" role="group" aria-label="Patterns"></div>
           <div class="dm-transport">
-            <div id="dm-tabs" class="dm-tabs"></div>
             <button id="dm-play" class="hw-btn dm-play" title="PLAY / STOP (right-click: MIDI Learn)">▶ PLAY</button>
             <label class="dm-chk" title="STOP@END: STOP waits for the end of the bar (press again: stops at once)"><input id="dm-stopend" type="checkbox" />STOP@END</label>
             <label class="dm-chk" id="dm-stopfill-wrap" title="+FILL: the ending is a fill"><input id="dm-stopfill" type="checkbox" />+FILL</label>
@@ -6380,7 +6383,7 @@ select:focus, input:focus { border-color: var(--amber); }
     // tabs
     document.getElementById('dm-tabs').innerHTML = c.patterns.map((p, i) => {
       const a = DL_PATTERN_A + i;
-      return `<div class="dm-tab${i === c.active ? ' sel' : ''}${dmLearnArmed === a ? ' learning' : ''}" data-tab="${i}" title="Pattern ${DM_LETTERS[i]}${p.name ? ` · ${escapeHtml(p.name)}` : ''} · double-click: rename${dmLearnTitle(a)}">${DM_LETTERS[i]}<small>${escapeHtml(p.name || '')}</small></div>`;
+      return `<button type="button" class="dm-tab${i === c.active ? ' sel' : ''}${dmLearnArmed === a ? ' learning' : ''}" data-tab="${i}" title="Pattern ${DM_LETTERS[i]}${p.name ? ` · ${escapeHtml(p.name)}` : ''} · right-click: name, library, copy, MIDI Learn${dmLearnOf(a) ? ` · MIDI: ${escapeHtml(dmLearnSrc(dmLearnOf(a)))}` : ''}"><b>${DM_LETTERS[i]}</b><small>${escapeHtml(p.name || '')}</small></button>`;
     }).join('');
     // transport
     document.getElementById('dm-play').title = `PLAY / STOP${dmLearnTitle(DL_PLAY)}`;
@@ -8854,16 +8857,77 @@ select:focus, input:focus { border-color: var(--amber); }
     renderDrums();
   }
 
-  function dmRenameTab(i) {
-    const tab = document.querySelector(`#dm-tabs [data-tab="${i}"]`);
-    if (!tab) return;
-    tab.innerHTML = `<input type="text" maxlength="16" value="${escapeHtml(dmCfg.patterns[i].name || '')}" style="width:70px;font-size:9px;" />`;
-    const inp = tab.querySelector('input');
-    inp.focus();
-    inp.select();
-    const done = () => { dmCfg.patterns[i].name = inp.value.trim().slice(0, 16); dmPush(); renderDrums(); };
-    inp.addEventListener('blur', done, { once: true });
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { inp.value = dmCfg.patterns[i].name || ''; inp.blur(); } e.stopPropagation(); });
+  /** Menu of a pattern, as the one of the stages: name, MIDI, library, copy, empty. `naming`: to write its name. */
+  function dmTabMenu(x, y, i, naming = false) {
+    perfCloseMenu();
+    const action = DL_PATTERN_A + i;
+    const l = dmLearnOf(action);
+    const armed = dmLearnArmed === action;
+    const p = dmCfg.patterns[i];
+    const empty = !p.steps.some((row) => row.some((st) => st.on));
+    const menu = document.createElement('div');
+    menu.id = 'pf-menu';
+    menu.className = 'pf-menu';
+    menu.setAttribute('role', 'menu');
+    menu.innerHTML = `<div>Pattern ${DM_LETTERS[i]}<br>${l ? escapeHtml(dmLearnSrc(l)) : 'No MIDI control'}</div>
+      <input type="text" maxlength="16" autocomplete="off" aria-label="Name of the pattern" placeholder="Name" value="${escapeHtml(p.name || '')}" />
+      <button type="button" role="menuitem" data-m="library">From the library…</button>
+      <button type="button" role="menuitem" data-m="store"${empty ? ' disabled' : ''}>Store in the library</button>
+      <select aria-label="Copy the pattern to"${empty ? ' disabled' : ''}><option value="">Copy to…</option>${dmCfg.patterns.map((q, k) => (k === i ? '' : `<option value="${k}">${DM_LETTERS[k]}${q.name ? ` · ${escapeHtml(q.name)}` : ''}</option>`)).join('')}</select>
+      <button type="button" role="menuitem" data-m="empty"${empty ? ' disabled' : ''}>Empty the pattern</button>
+      <button type="button" role="menuitem" data-m="learn">${armed ? 'Stop learning' : 'MIDI Learn'}</button>
+      <button type="button" role="menuitem" data-m="clear"${l ? '' : ' disabled'}>Remove MIDI</button>`;
+    document.body.appendChild(menu);
+    menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - menu.offsetWidth - 6))}px`;
+    menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - menu.offsetHeight - 6))}px`;
+    menu.addEventListener('click', async (e) => {
+      const what = e.target.closest('[data-m]')?.dataset.m;
+      if (!what) return;
+      perfCloseMenu(); // the name being written is kept
+      if (what === 'library') dlOpen(i);
+      if (what === 'store') dlStore(i);
+      if (what === 'empty') {
+        Object.assign(dmCfg.patterns[i], { steps: dmEmptySteps(), lengths: Array(DM_TRACKS).fill(16), name: '' });
+        dmPush();
+        renderDrums();
+      }
+      if (!IS_TAURI) return;
+      if (what === 'clear') {
+        dmLearn = await invoke('drum_learn_clear', { action });
+        renderDrums();
+        showToast(`Pattern ${DM_LETTERS[i]}: MIDI control removed`);
+      }
+      if (what === 'learn') {
+        dmLearnArmed = armed ? null : action;
+        invoke('drum_learn_arm', { action: dmLearnArmed });
+        renderDrums();
+        if (!armed) showToast(`Pattern ${DM_LETTERS[i]}: play a note or move a controller`);
+      }
+    });
+    const inp = menu.querySelector('input');
+    const was = inp.value;
+    inp.addEventListener('blur', () => {
+      const now = inp.value.trim();
+      if (now === was) return;
+      dmCfg.patterns[i].name = now;
+      dmPush();
+      renderDrums();
+    });
+    inp.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') inp.value = was;
+      if (e.key === 'Enter' || e.key === 'Escape') perfCloseMenu();
+    });
+    menu.querySelector('select').addEventListener('change', (e) => {
+      const k = Number(e.target.value);
+      perfCloseMenu();
+      dmCfg.patterns[k] = JSON.parse(JSON.stringify(dmCfg.patterns[i]));
+      dmPush();
+      renderDrums();
+      showToast(`Pattern ${DM_LETTERS[i]} copied to ${DM_LETTERS[k]}`);
+    });
+    if (naming) inp.select(); else menu.querySelector('button').focus();
+    if (naming) inp.focus();
   }
 
   // ---------- Pattern library: the user's (drum_patterns.json), the factory's, those of the saved performances and drum presets ----------
@@ -9226,6 +9290,16 @@ select:focus, input:focus { border-color: var(--amber); }
     showToast('The pattern before is back');
   }
 
+  async function dlStore(slot) {
+    const { name, pattern } = dlRead(slot);
+    if (!pattern.hits.length) { showToast('The pattern is empty'); return; }
+    const e = await dlKeep(name || `${dmCfg.style} ${dlSlotName(slot)}`, pattern, false, slot === 'fill' ? { category: 'Fill' } : {});
+    if (!e) return;
+    if (slot === dlSlotNow()) dlLoaded = e.id;
+    dlShow();
+    showToast(`"${e.name}" is in the library`);
+  }
+
   /** Opens the window; `slot`: the pattern it loads in, `null`: what the grid shows. */
   async function dlOpen(slot = null) {
     dlSlot = slot;
@@ -9259,13 +9333,7 @@ select:focus, input:focus { border-color: var(--amber); }
     const entries = () => selected().map(({ name, category, style, bpm, swing, pattern }) => ({ name, category, style, bpm, swing, pattern }));
 
     // the bar of the page
-    el('dm-lib-store').addEventListener('click', async () => {
-      const slot = dlSlotNow();
-      const { name, pattern } = dlRead(slot);
-      if (!pattern.hits.length) { showToast('The pattern is empty'); return; }
-      const e = await dlKeep(name || `${dmCfg.style} ${dlSlotName(slot)}`, pattern, false, slot === 'fill' ? { category: 'Fill' } : {});
-      if (e) { dlLoaded = e.id; dlShow(); showToast(`"${e.name}" is in the library`); }
-    });
+    el('dm-lib-store').addEventListener('click', () => dlStore(dlSlotNow()));
     el('dm-lib-open').addEventListener('click', () => dlOpen());
     el('dm-var').addEventListener('click', dmVariation);
     el('dm-var-undo').addEventListener('click', dmVariationUndo);
@@ -9508,9 +9576,18 @@ select:focus, input:focus { border-color: var(--amber); }
       dmPush(); renderDrums();
     });
     // transport
-    $('dm-tabs').addEventListener('click', (e) => { const t = e.target.closest('[data-tab]'); if (t && !e.target.matches('input')) dmSelectTab(Number(t.dataset.tab)); });
-    $('dm-tabs').addEventListener('dblclick', (e) => { const t = e.target.closest('[data-tab]'); if (t) dmRenameTab(Number(t.dataset.tab)); });
-    $('dm-tabs').addEventListener('contextmenu', (e) => { const t = e.target.closest('[data-tab]'); if (t) dmLearnClick(e, DL_PATTERN_A + Number(t.dataset.tab)); });
+    $('dm-tabs').addEventListener('click', (e) => {
+      const t = e.target.closest('[data-tab]');
+      if (!t) return;
+      // the first click draws the tabs again: a `dblclick` would not find the one it began on
+      if (e.detail === 2) dmTabMenu(e.clientX, e.clientY, Number(t.dataset.tab), true); else dmSelectTab(Number(t.dataset.tab));
+    });
+    $('dm-tabs').addEventListener('contextmenu', (e) => {
+      const t = e.target.closest('[data-tab]');
+      if (!t) return;
+      e.preventDefault();
+      dmTabMenu(e.clientX, e.clientY, Number(t.dataset.tab));
+    });
     $('dm-play').addEventListener('click', dmTransportPlay);
     $('dm-play').addEventListener('contextmenu', (e) => dmLearnClick(e, DL_PLAY));
     $('dm-stopend').addEventListener('change', (e) => { dmCfg.stop_at_end = e.target.checked; dmPush(); renderDrums(); });
