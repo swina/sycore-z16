@@ -99,6 +99,9 @@ pub struct SavedSeq {
     /// The part it was made for, and its sound
     pub part: u8,
     pub sound: String,
+    /// Categories of the sound and of the performance
+    pub category: String,
+    pub style: String,
     #[serde(flatten)]
     pub seq: PerfSeq,
 }
@@ -106,6 +109,16 @@ pub struct SavedSeq {
 /// The sequences of every saved performance, to use them on any pad. A file that can't be read is
 /// skipped: `load` says what is wrong with it.
 pub fn sequences(app_dir: &Path) -> Vec<SavedSeq> {
+    let mut out = Vec::new();
+    for performance in list(app_dir) {
+        let text = path(app_dir, &performance).and_then(|p| std::fs::read_to_string(p).map_err(|e| e.to_string()));
+        out.extend(text.map(|t| sequences_in(&t, &performance).unwrap_or_default()).unwrap_or_default());
+    }
+    out
+}
+
+/// The sequences in the JSON of a performance; `None`: it can't be read.
+pub(crate) fn sequences_in(json: &str, performance: &str) -> Option<Vec<SavedSeq>> {
     // only what is needed of the file: no zones, no Drum Machine
     #[derive(Deserialize)]
     struct File {
@@ -123,17 +136,24 @@ pub fn sequences(app_dir: &Path) -> Vec<SavedSeq> {
     #[derive(Deserialize)]
     struct Program {
         name: String,
+        #[serde(default)]
+        category: String,
     }
+    let file: File = serde_json::from_str(json).ok()?;
+    let perf = file.multi.performance?;
     let mut out = Vec::new();
-    for performance in list(app_dir) {
-        let text = path(app_dir, &performance).and_then(|p| std::fs::read_to_string(p).map_err(|e| e.to_string()));
-        let Some(file) = text.ok().and_then(|t| serde_json::from_str::<File>(&t).ok()) else { continue };
-        for pad in file.multi.performance.into_iter().flat_map(|p| p.pads).flatten() {
-            let sound = file.multi.channels.get(pad.part as usize).map(|c| c.program.name.clone()).unwrap_or_default();
-            out.extend(pad.seqs.into_iter().flatten().map(|seq| SavedSeq { performance: performance.clone(), part: pad.part, sound: sound.clone(), seq }));
-        }
+    for pad in perf.pads.into_iter().flatten() {
+        let (sound, category) = file.multi.channels.get(pad.part as usize).map(|c| (c.program.name.clone(), c.program.category.clone())).unwrap_or_default();
+        out.extend(pad.seqs.into_iter().flatten().map(|seq| SavedSeq {
+            performance: performance.to_string(),
+            part: pad.part,
+            sound: sound.clone(),
+            category: category.clone(),
+            style: perf.info.category.clone(),
+            seq,
+        }));
     }
-    out
+    Some(out)
 }
 
 /// Reads a performance and its samples from the disk.

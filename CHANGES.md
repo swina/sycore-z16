@@ -2,6 +2,28 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-26 · main — New Step Sequencer panel, recording from the keyboard
+
+- One top bar: play, EDIT, duplicate, clear, record, trigger, previous / next of the library, STORE, LIBRARY. The library no
+  longer has its own panel; MIDI LEARN of the trigger is a click on what is written beside TRIGGER.
+- The steps are numbered and can be changed only with **EDIT** on.
+- The notes of a step are shown like a VU meter: a segment for each note of the range, lit those that play, only outlined
+  those of a muted step.
+- The page fits in one screen: tighter panels, and the steps take the height that is left. It scrolls only with the parameter shown.
+- STEP panel: the selected step (open by default) and the parameter P1-P8 chosen, each with its icon.
+- **RECORD**: play the note or chord of each step, **N** goes to the next. The notes of MIDI CH 1 (or another) sound on the part
+  recorded whatever its MIDI IN (`seq_record`, `midi_parser.rs`); if the window is closed meanwhile, the keyboard comes back.
+
+## 2026-12-26 · main — Sequence Library
+
+- The Sequence Session is now a **library**: search, categories, styles, sorting, selection of many, listening, names and
+  categories that can be changed. The list for the pads of the PERFORMANCE page has the same sequences, and a category menu.
+- **450 factory sequences**: those of the demos, read from the pack inside the program (`factory::sequences`), so also
+  installations that exist have them, and nothing made by the user gets among them.
+- **MIDI**: export (one file, or a folder with a file each) and import of `.mid` files, with rate, swing and ties found from the
+  notes (`midi_file.rs`, `seq_library.rs`). JSON export of what is selected; import of more files at once.
+- With 500 sequences only the oldest generated ones make room for new ones; before, the oldest of all were lost.
+
 ## 2026-12-25 · main — SAVE on every page
 
 - **SAVE** beside the preset name in the top bar, and **Ctrl+S**: no need to go back to MAIN from VOICE & FILTER, FX, MOD

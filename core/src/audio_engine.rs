@@ -106,6 +106,11 @@ pub struct SharedTelemetry {
     pub seq_learn_armed: AtomicI32,
     /// SEQ ARM switched by MIDI CC: change counter (high 16 bits), armed parts (low 16 bits)
     pub seq_arm: AtomicU32,
+    /// Step recording: 0 = off, else part + 1 | MIDI channel << 8 (16 = any). The notes of that
+    /// channel sound on the part and go to the page, which writes them in the steps
+    pub seq_rec: AtomicU32,
+    /// What was played: (note, velocity), velocity 0 = released
+    pub seq_rec_notes: (Sender<(u8, u8)>, Receiver<(u8, u8)>),
     /// SEQ DENSITY (global, live), 0..=1000 = 0..100 %
     pub seq_density: AtomicU32,
     /// MIDI CC controlling SEQ DENSITY (255 = none) and its MIDI Learn
@@ -206,6 +211,8 @@ impl SharedTelemetry {
             macro_activity: std::array::from_fn(|_| AtomicU32::new(0)),
             macro_ccs: std::array::from_fn(|i| AtomicU8::new(20 + (i as u8))),
             learn_armed_macro: AtomicI32::new(-1),
+            seq_rec: AtomicU32::new(0),
+            seq_rec_notes: crossbeam_channel::bounded(64),
             midi_monitor_on: AtomicBool::new(false),
             midi_in_parts: std::array::from_fn(|i| AtomicU16::new(1 << i)),
             split_in_ch: AtomicU8::new(0),
@@ -272,6 +279,13 @@ impl SharedTelemetry {
         }
     }
 
+    /// Step recording on `part` from a MIDI channel (0..=15, 16 = any); `None` stops it.
+    pub fn set_seq_record(&self, part: Option<usize>, midi_channel: u8) {
+        let v = part.filter(|&p| p < NUM_CHANNELS).map_or(0, |p| p as u32 + 1 | (midi_channel.min(16) as u32) << 8);
+        self.seq_rec_notes.1.try_iter().for_each(drop);
+        self.seq_rec.store(v, Ordering::Relaxed);
+    }
+
     pub fn push_midi_log(&self, channel: u8, msg_type: &str, raw_hex: String, detail: String) {
         let seq = self.midi_seq.fetch_add(1, Ordering::Relaxed) + 1;
         if let Ok(mut q) = self.midi_log.lock() {
@@ -329,6 +343,7 @@ impl SharedTelemetry {
             cpu_percent: (self.cpu_tenths.load(Ordering::Relaxed) as f32) / 10.0,
             active_voices: self.active_voices.load(Ordering::Relaxed),
             max_voices: MAX_VOICES as u32,
+            seq_rec_notes: self.seq_rec_notes.1.try_iter().collect(),
             awake_channels: self.awake_channels.load(Ordering::Relaxed),
             bpm: (self.bpm_hundredths.load(Ordering::Relaxed) as f32) / 100.0,
             active_channels: self.active_hw_channels.load(Ordering::Relaxed),
@@ -476,6 +491,7 @@ pub struct TelemetryFrame {
     pub split_ccs: [Option<u8>; MAX_SPLITS],
     pub split_learn_armed: Option<u8>,
     pub dm: DrumTelemetry,
+    pub seq_rec_notes: Vec<(u8, u8)>,
     pub seq_density: f32,
     pub seq_density_cc: Option<u8>,
     pub seq_density_learn: bool,

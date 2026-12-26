@@ -10,7 +10,7 @@ use z16_core::performance::{PerfConfig, PerfInfo};
 use z16_core::shared_file::SharedLists;
 use z16_core::{
     analyzer, bank_manager, drum_kit, drum_machine, e4b_importer, factory, keyboard_split, lock_unpoisoned,
-    modulation_matrix, performance_store, sequencer, session, sf2_importer, voice_engine, zplane_filter,
+    modulation_matrix, performance_store, seq_library, sequencer, session, sf2_importer, voice_engine, zplane_filter,
 };
 
 use audio_engine::{
@@ -1036,53 +1036,65 @@ fn seq_session_save(state: State<'_, AppState>, entries: serde_json::Value) -> R
     state.seq_session.save(entries)
 }
 
-/// Exports the whole sequence session to a .json file chosen by the user.
-/// Returns the path written, or None when the dialog is cancelled.
+/// The sequences that come with the installation.
 #[tauri::command]
-async fn seq_session_export(app: AppHandle, entries: serde_json::Value) -> Result<Option<String>, String> {
-    if !entries.is_array() {
-        return Err("Sequence session must be a list".to_string());
-    }
-    let picked = tauri::async_runtime::spawn_blocking(move || {
-        app.dialog()
-            .file()
-            .add_filter("SY.CORE sequence session (.json)", &["json"])
-            .set_file_name("sycore-z16-seq-session.json")
-            .blocking_save_file()
-    })
-    .await
-    .map_err(|e| format!("Dialog error: {}", e))?;
-    let Some(fp) = picked else { return Ok(None) };
-    let path = fp.into_path().map_err(|e| format!("Invalid path: {}", e))?;
-    let doc = serde_json::json!({ "format": "sycore-z16-seq-session", "version": 1, "entries": entries });
-    let json = serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?;
-    std::fs::write(&path, json).map_err(|e| format!("Failed to write '{}': {}", path.display(), e))?;
-    Ok(Some(path.to_string_lossy().to_string()))
+async fn seq_factory() -> Result<Vec<factory::FactorySeq>, String> {
+    tauri::async_runtime::spawn_blocking(factory::sequences).await.map_err(|e| format!("Factory sequences task failed: {e}"))?
 }
 
-/// Reads a sequence session .json (an exported file, or a plain list of entries).
-/// Returns the entries, or None when the dialog is cancelled.
+/// Exports sequences to a .json file chosen by the user.
+/// Returns the path written, or None when the dialog is cancelled.
 #[tauri::command]
-async fn seq_session_import(app: AppHandle) -> Result<Option<serde_json::Value>, String> {
-    let picked = tauri::async_runtime::spawn_blocking(move || {
-        app.dialog()
-            .file()
-            .add_filter("SY.CORE sequence session (.json)", &["json"])
-            .blocking_pick_file()
+async fn seq_session_export(app: AppHandle, entries: Vec<serde_json::Value>, name: String) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let file = format!("{}.json", seq_library::file_stem(&name));
+        let picked = app.dialog().file().add_filter("SY.CORE sequences (.json)", &["json"]).set_file_name(file).blocking_save_file();
+        let Some(fp) = picked else { return Ok(None) };
+        let path = fp.into_path().map_err(|e| format!("Invalid path: {e}"))?;
+        std::fs::write(&path, seq_library::to_json(&entries)?).map_err(|e| format!("Failed to write '{}': {e}", path.display()))?;
+        Ok(Some(path.to_string_lossy().to_string()))
     })
     .await
-    .map_err(|e| format!("Dialog error: {}", e))?;
-    let Some(fp) = picked else { return Ok(None) };
-    let path = fp.into_path().map_err(|e| format!("Invalid path: {}", e))?;
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("Failed to read '{}': {}", path.display(), e))?;
-    let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("Invalid JSON: {}", e))?;
-    let entries = match v {
-        serde_json::Value::Array(_) => v,
-        serde_json::Value::Object(mut o) => o.remove("entries").filter(|e| e.is_array())
-            .ok_or_else(|| "Not a sequence session file (no 'entries' list)".to_string())?,
-        _ => return Err("Not a sequence session file".to_string()),
-    };
-    Ok(Some(entries))
+    .map_err(|e| format!("Export task failed: {e}"))?
+}
+
+/// Exports sequences as MIDI: one to a file, more to a folder, a file each.
+/// Returns the path, or None when the dialog is cancelled.
+#[tauri::command]
+async fn seq_export_midi(app: AppHandle, entries: Vec<serde_json::Value>, bpm: f32) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = if let [one] = entries.as_slice() {
+            let (name, bytes) = seq_library::to_midi(one, bpm)?;
+            let file = format!("{}.mid", seq_library::file_stem(&name));
+            let picked = app.dialog().file().add_filter("MIDI file (.mid)", &["mid"]).set_file_name(file).blocking_save_file();
+            let Some(fp) = picked else { return Ok(None) };
+            let path = fp.into_path().map_err(|e| format!("Invalid path: {e}"))?;
+            std::fs::write(&path, bytes).map_err(|e| format!("Failed to write '{}': {e}", path.display()))?;
+            path
+        } else {
+            let Some(fp) = app.dialog().file().blocking_pick_folder() else { return Ok(None) };
+            let dir = fp.into_path().map_err(|e| format!("Invalid path: {e}"))?;
+            seq_library::midi_to_folder(&dir, &entries, bpm)?;
+            dir
+        };
+        Ok(Some(path.to_string_lossy().to_string()))
+    })
+    .await
+    .map_err(|e| format!("Export task failed: {e}"))?
+}
+
+/// Reads sequences from .json and MIDI files: `{ entries, errors }`, or None when the dialog is
+/// cancelled.
+#[tauri::command]
+async fn seq_session_import(app: AppHandle) -> Result<Option<serde_json::Value>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let picked = app.dialog().file().add_filter("Sequences (.mid, .json)", &["mid", "midi", "json"]).blocking_pick_files();
+        let Some(files) = picked else { return Ok(None) };
+        let paths = files.into_iter().map(|f| f.into_path()).collect::<Result<Vec<_>, _>>().map_err(|e| format!("Invalid path: {e}"))?;
+        Ok(Some(seq_library::read_files(&paths)))
+    })
+    .await
+    .map_err(|e| format!("Import task failed: {e}"))?
 }
 
 /// SEQ DENSITY (global, applied live): value 0.0..=1.0.
@@ -1132,6 +1144,12 @@ fn seq_arm_learn(state: State<'_, AppState>, channel: Option<usize>) {
         _ => -1,
     };
     state.audio.telemetry.seq_learn_armed.store(v, Ordering::Relaxed);
+}
+
+/// Step recording on a part (`None`: off) from a MIDI channel, 0..=15 or 16 = any.
+#[tauri::command]
+fn seq_record(state: State<'_, AppState>, channel: Option<usize>, midi_channel: u8) {
+    state.audio.telemetry.set_seq_record(channel, midi_channel);
 }
 
 #[tauri::command]
@@ -2947,6 +2965,7 @@ pub fn run() {
             midi_panic,
             open_manual,
             midi_set_monitor,
+            seq_record,
             channel_set_sequence,
             seq_play,
             seq_set_density,
@@ -3014,6 +3033,8 @@ pub fn run() {
             drum_learn_set_cc,
             seq_session_export,
             seq_session_import,
+            seq_export_midi,
+            seq_factory,
             seq_arm_learn,
             set_bpm,
             macro_set_value,

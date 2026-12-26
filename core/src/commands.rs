@@ -70,6 +70,7 @@ pub fn dispatch(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> R
         "audio_list_driver_devices" => return ok(json!([])),
         "midi_list_devices" | "midi_refresh" => return ok(json!({ "inputs": [{ "name": "DAW", "id": 0, "role": "Play", "connected": true, "busy": false }], "clock": "DAW" })),
         "midi_set_monitor" => tel.midi_monitor_on.store(arg(a, "enabled")?, Ordering::Relaxed),
+        "seq_record" => tel.set_seq_record(arg(a, "channel")?, arg(a, "midiChannel")?),
         "midi_panic" => core.send(AudioCommand::Panic),
         "open_manual" => crate::manual::open()?,
         // the tempo is the host's
@@ -397,6 +398,16 @@ mod tests {
         call(&a, "drum_preset_save", json!({ "name": "Beat", "config": drum })).unwrap();
         assert_eq!(call(&b, "drum_presets_list", json!({})).unwrap(), json!(["Beat"]));
         assert_eq!(call(&b, "drum_preset_load", json!({ "name": "Beat" })).unwrap()["preset_name"], "Beat");
+        // sequences: out of one instance and into the other, as MIDI and as JSON
+        let all = call(&a, "seq_factory", json!({})).unwrap();
+        let one = json!([all[0]]);
+        for cmd in ["seq_export_midi", "seq_session_export"] {
+            assert!(call(&a, cmd, json!({ "entries": one, "name": "One", "bpm": 120.0 })).unwrap().is_string());
+            let got = call(&b, "seq_session_import", json!({})).unwrap();
+            assert_eq!((&got["entries"][0]["name"], got["errors"].as_array().unwrap().len()), (&one[0]["name"], 0));
+            assert_eq!(dispatch(&b, &cancel, cmd, &json!({ "entries": one, "name": "", "bpm": 120.0 })), Ok(Value::Null));
+        }
+        assert_eq!(dispatch(&b, &cancel, "seq_session_import", &json!({})), Ok(Value::Null));
         drop((a, b));
         let _ = std::fs::remove_dir_all(&dir);
     }

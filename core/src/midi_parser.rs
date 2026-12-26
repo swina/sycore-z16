@@ -34,6 +34,9 @@ fn midi_note_label(note: u8) -> String {
     format!("{}{}", NAMES[(note % 12) as usize], oct)
 }
 
+/// Notes that a step recording can hold at once.
+const REC_HELD: usize = 32;
+
 /// Turns raw MIDI 1.0 messages into engine commands (notes, CCs, macros, learn, sequencer
 /// triggers, clock, program change). Shared by the hardware MIDI input and the DAW bridge.
 pub struct MidiParser {
@@ -57,6 +60,8 @@ pub struct MidiParser {
     role: PortRole,
     /// Notes held per MIDI channel, to release them if the input goes away
     held: [u128; 16],
+    /// Notes held that went to a step recording: MIDI channel, note, part
+    rec_held: Vec<(usize, u8, usize)>,
 }
 
 /// What an input is used for.
@@ -89,6 +94,7 @@ impl MidiParser {
             port: 0,
             role: PortRole { plays: true, clock: true },
             held: [0; 16],
+            rec_held: Vec::with_capacity(REC_HELD),
         }
     }
 
@@ -114,7 +120,7 @@ impl MidiParser {
     }
 
     pub fn handle(&mut self, msg: &[u8]) {
-        let Self { cmd_tx, pc_tx, telemetry, last_clock, smoothed_bpm, clock_ticks, bank_msb, bank_lsb, seq_cc_hi, split_cc_hi, learn_cc_hi, port, role, held } = self;
+        let Self { cmd_tx, pc_tx, telemetry, last_clock, smoothed_bpm, clock_ticks, bank_msb, bank_lsb, seq_cc_hi, split_cc_hi, learn_cc_hi, port, role, held, rec_held } = self;
         if msg.is_empty() {
             return;
         }
@@ -193,6 +199,14 @@ impl MidiParser {
             telemetry.midi_in_parts[channel].load(Ordering::Relaxed)
         };
         each_part(parts, |p| telemetry.ch_activity[p].store(10000, Ordering::Relaxed));
+
+        if role.plays && msg.len() >= 3 && matches!(msg_type, 0x80 | 0x90) {
+            let (note, vel) = (msg[1] & 0x7F, if msg_type == 0x90 { msg[2] & 0x7F } else { 0 });
+            if seq_record(telemetry, cmd_tx, rec_held, channel, note, vel) {
+                mlog!(mon, telemetry, ch_num, "SEQ REC", raw_hex, format!("{} (#{:03}) Vel {} -> step recording", midi_note_label(note), note, vel));
+                return;
+            }
+        }
 
         // DRUM MACHINE / SEQ ARM MIDI Learn and learned controls (consume the message)
         if drum_learn_handle(&telemetry, &cmd_tx, &pc_tx, msg_type, channel, parts, &mut learn_cc_hi[channel], msg, mon, &raw_hex, *port) {
@@ -550,6 +564,36 @@ fn each_part(mask: u16, mut f: impl FnMut(usize)) {
 }
 
 /// Sequencer MIDI Learn: while a part is armed, the first CC / note received becomes its trigger.
+/// Step recording: the note sounds on the part recorded, whatever its MIDI IN, and goes to the page.
+/// False: not a note of the recording.
+fn seq_record(telemetry: &SharedTelemetry, cmd_tx: &Sender<AudioCommand>, held: &mut Vec<(usize, u8, usize)>, midi_ch: usize, note: u8, vel: u8) -> bool {
+    // the end of a note that was recorded, also when the recording is over
+    let mut ours = false;
+    if let Some(i) = held.iter().position(|h| (h.0, h.1) == (midi_ch, note)) {
+        let (.., part) = held.swap_remove(i);
+        let _ = cmd_tx.try_send(AudioCommand::AuditionOff { channel: part, note });
+        let _ = telemetry.seq_rec_notes.0.try_send((note, 0));
+        ours = true;
+    }
+    if vel == 0 {
+        return ours;
+    }
+    let rec = telemetry.seq_rec.load(Ordering::Relaxed);
+    let ch = (rec >> 8) as usize;
+    if rec == 0 || (ch != 16 && ch != midi_ch) || held.len() >= REC_HELD {
+        return false;
+    }
+    if telemetry.seq_rec_notes.0.try_send((note, vel)).is_err() {
+        // nobody reads them: the window was closed while recording
+        telemetry.seq_rec.store(0, Ordering::Relaxed);
+        return false;
+    }
+    let part = (rec & 0xFF) as usize - 1;
+    held.push((midi_ch, note, part));
+    let _ = cmd_tx.try_send(AudioCommand::AuditionOn { channel: part, note, velocity: vel });
+    true
+}
+
 fn seq_try_learn(telemetry: &SharedTelemetry, kind: SeqTriggerKind, number: u8, midi_ch: usize) -> bool {
     let armed = telemetry.seq_learn_armed.load(Ordering::Relaxed);
     if !(0..16).contains(&armed) {
@@ -817,6 +861,37 @@ mod tests {
         let (pc_tx, _) = unbounded();
         let tel = Arc::new(SharedTelemetry::new(true));
         (MidiParser::new(tx, pc_tx, Arc::clone(&tel)), rx, tel)
+    }
+
+    #[test]
+    fn step_recording_takes_the_notes_of_its_channel() {
+        let (mut p, rx, tel) = parser();
+        p.handle(&[0x90, 50, 90]); // held from before: its end is not of the recording
+        tel.set_seq_record(Some(4), 0);
+        p.handle(&[0x90, 60, 100]);
+        p.handle(&[0x91, 62, 100]); // another channel plays as usual
+        p.handle(&[0x80, 50, 0]);
+        p.handle(&[0x90, 64, 80]);
+        tel.set_seq_record(None, 0);
+        p.handle(&[0x90, 60, 0]); // released when the recording is over: it doesn't hang
+        p.handle(&[0x90, 65, 70]);
+        let got: Vec<String> = rx.try_iter().map(|c| match c {
+            AudioCommand::NoteOn { channel, note, .. } => format!("+{channel}:{note}"),
+            AudioCommand::NoteOff { channel, note } => format!("-{channel}:{note}"),
+            AudioCommand::AuditionOn { channel, note, .. } => format!("rec+{channel}:{note}"),
+            AudioCommand::AuditionOff { channel, note } => format!("rec-{channel}:{note}"),
+            _ => "?".into(),
+        }).collect();
+        assert_eq!(got, ["+0:50", "rec+4:60", "+1:62", "-0:50", "rec+4:64", "rec-4:60", "+0:65"]);
+        // any channel; the page reads the notes; when nobody does, the keyboard plays again
+        tel.set_seq_record(Some(0), 16);
+        p.handle(&[0x9F, 40, 1]);
+        assert_eq!(tel.snapshot().seq_rec_notes, [(40, 1)]);
+        for i in 0..100 {
+            p.handle(&[0x90, 30, 100]);
+            p.handle(&[0x80, 30, 0]);
+            if i == 99 { assert_eq!(tel.seq_rec.load(Ordering::Relaxed), 0); }
+        }
     }
 
     #[test]

@@ -7,9 +7,11 @@ use crate::bank_manager::BankManager;
 use crate::drum_kit;
 use crate::drum_machine::{DM_DEFAULT_PART, DM_TRACK_NOTES};
 use crate::performance_store;
+use crate::sequencer::SeqPattern;
 use crate::session;
 use crate::shared_file::write_atomic;
 use crate::zip_reader::ZipArchive;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 const PACK: &[u8] = include_bytes!("../../packs/Z-16_Factory_2026.z16");
@@ -78,6 +80,55 @@ fn write_demos(app_dir: &Path) -> Result<(), String> {
         write_atomic(&performance_store::path(app_dir, name)?, json.replace("\"sample_path\":\"kits/", &here)).map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+/// A sequence that comes with the installation.
+#[derive(Debug, Clone, Serialize)]
+pub struct FactorySeq {
+    pub id: String,
+    pub name: String,
+    /// Of the sound it was made for
+    pub category: String,
+    pub style: String,
+    pub performance: String,
+    pub sound: String,
+    pub bpm: f32,
+    pub sequence: SeqPattern,
+}
+
+/// The factory sequences: those of the demos, read from the pack inside the program. So they are
+/// there also if the demos were changed or deleted, and nothing the user made gets among them.
+pub fn sequences() -> Result<Vec<FactorySeq>, String> {
+    #[derive(Deserialize)]
+    struct File {
+        multi: Multi,
+    }
+    #[derive(Deserialize)]
+    struct Multi {
+        bpm: f32,
+    }
+    let pack = ZipArchive::from_bytes(DEMOS.to_vec())?;
+    let mut out = Vec::new();
+    for entry in &pack.entries {
+        let performance = entry.name.trim_end_matches(".json");
+        let json = String::from_utf8(pack.read(entry)?).map_err(|e| e.to_string())?;
+        let bpm = serde_json::from_str::<File>(&json).map_err(|e| e.to_string())?.multi.bpm;
+        for (i, s) in performance_store::sequences_in(&json, performance).unwrap_or_default().into_iter().enumerate() {
+            let mut sequence = s.seq.sequence;
+            sequence.steps.truncate(sequence.length as usize); // the others are empty
+            out.push(FactorySeq {
+                id: format!("factory:{performance}:{i}"),
+                name: s.seq.name,
+                category: s.category,
+                style: s.style,
+                performance: s.performance,
+                sound: s.sound,
+                bpm,
+                sequence,
+            });
+        }
+    }
+    Ok(out)
 }
 
 /// Starts the app with the demo on, stopped: only for an installation without a session.
@@ -153,6 +204,17 @@ mod tests {
         assert!(!install_demo(&dir), "a deleted demo came back");
         assert_eq!(performance_store::list(&dir).len(), demos.len() - 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_factory_sequences_are_those_of_the_demos() {
+        let all = sequences().unwrap();
+        assert_eq!(all.len(), 450);
+        let ids: std::collections::HashSet<_> = all.iter().map(|s| &s.id).collect();
+        assert_eq!(ids.len(), all.len());
+        assert!(all.iter().all(|s| !s.name.is_empty() && !s.category.is_empty() && !s.style.is_empty() && s.bpm > 30.0));
+        assert!(all.iter().all(|s| s.sequence.steps.len() == s.sequence.length as usize && s.sequence.steps.iter().any(|x| x.active)));
+        assert!(serde_json::to_string(&all).unwrap().len() < 3_000_000);
     }
 
     #[test]

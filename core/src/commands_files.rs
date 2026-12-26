@@ -9,7 +9,7 @@ use crate::host::HostInstance;
 use crate::session::{self, ChannelSnapshot};
 use crate::shared_file::write_atomic;
 use crate::voice_engine::{self, ChannelProgram, KeyZone, NUM_CHANNELS};
-use crate::{drum_kit, e4b_importer, lock_unpoisoned, sf2_importer};
+use crate::{drum_kit, e4b_importer, lock_unpoisoned, seq_library, sf2_importer};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -40,7 +40,8 @@ pub fn is_slow(cmd: &str) -> bool {
         || matches!(
             cmd,
             "drum_load_sample" | "drum_import_midi" | "drum_synth_kit" | "sf2_pick_files" | "sf2_import_files"
-                | "seq_session_export" | "seq_session_import" | "e4b_merge_to_bank" | "bank_pack_import"
+                | "seq_session_export" | "seq_session_import" | "seq_export_midi" | "seq_factory" | "performance_sequences"
+                | "e4b_merge_to_bank" | "bank_pack_import"
         )
 }
 
@@ -277,20 +278,29 @@ fn run(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> Result<Opt
             inst.seq_session.save(arg(a, "entries")?)?;
             Value::Null
         }
+        "seq_factory" => ok(crate::factory::sequences()?)?,
         "seq_session_export" => {
-            let entries: Vec<Value> = arg(a, "entries")?;
-            let text = pretty(&json!({ "format": "sycore-z16-seq-session", "version": 1, "entries": entries }))?;
-            save_text(FileQuery { name: Some("sycore-z16-seq-session.json".into()), ..query("SY.CORE sequence session (.json)", JSON) }, text)?
+            let (entries, name): (Vec<Value>, String) = (arg(a, "entries")?, arg(a, "name")?);
+            let name = Some(format!("{}.json", seq_library::file_stem(&name)));
+            save_text(FileQuery { name, ..query("SY.CORE sequences (.json)", JSON) }, seq_library::to_json(&entries)?)?
+        }
+        "seq_export_midi" => {
+            let (entries, bpm): (Vec<Value>, f32) = (arg(a, "entries")?, arg(a, "bpm")?);
+            if let [one] = entries.as_slice() {
+                let (name, bytes) = seq_library::to_midi(one, bpm)?;
+                let name = Some(format!("{}.mid", seq_library::file_stem(&name)));
+                let path = picked!(ui.save_file(FileQuery { name, ..query("MIDI file (.mid)", &["mid"]) }));
+                std::fs::write(&path, bytes).map_err(|e| format!("Failed to write '{}': {e}", path.display()))?;
+                ok(path)?
+            } else {
+                let dir = picked!(ui.pick_folder(None));
+                seq_library::midi_to_folder(&dir, &entries, bpm)?;
+                ok(dir)?
+            }
         }
         "seq_session_import" => {
-            let path = picked!(pick(query("SY.CORE sequence session (.json)", JSON)));
-            let text = std::fs::read_to_string(&path).map_err(|e| format!("Failed to read '{}': {e}", path.display()))?;
-            let v: Value = serde_json::from_str(&text).map_err(|e| format!("Invalid JSON: {e}"))?;
-            let entries = if v.is_array() { v } else { v.get("entries").cloned().unwrap_or(Value::Null) };
-            if !entries.is_array() {
-                return Err("Not a sequence session file".to_string());
-            }
-            entries
+            let paths = ui.pick_files(query("Sequences (.mid, .json)", &["mid", "midi", "json"]), true);
+            if paths.is_empty() { Value::Null } else { seq_library::read_files(&paths) }
         }
         "split_export_dialog" => {
             let cfg = session::live_split(core, *lock_unpoisoned(&inst.split));

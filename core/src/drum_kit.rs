@@ -246,85 +246,10 @@ pub fn set_note_zone(program: &mut ChannelProgram, note: u8, sample: Arc<SampleB
 
 /// Notes of a Standard MIDI File: (tick, note, velocity) of every note on, and the PPQ.
 pub fn parse_smf(bytes: &[u8]) -> Result<(u16, Vec<(u64, u8, u8)>), String> {
-    let rd32 = |b: &[u8], i: usize| -> u32 { u32::from_be_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]) };
-    if bytes.len() < 14 || &bytes[0..4] != b"MThd" {
-        return Err("Not a MIDI file (no MThd)".to_string());
-    }
-    let hlen = rd32(bytes, 4) as usize;
-    let ntrk = u16::from_be_bytes([bytes[10], bytes[11]]);
-    let division = u16::from_be_bytes([bytes[12], bytes[13]]);
-    if division & 0x8000 != 0 {
-        return Err("SMPTE-timed MIDI files are not supported".to_string());
-    }
-    let ppq = division.max(1);
-    let mut pos = 8 + hlen;
-    let mut notes = Vec::new();
-    for _ in 0..ntrk {
-        if pos + 8 > bytes.len() {
-            break;
-        }
-        let len = rd32(bytes, pos + 4) as usize;
-        let is_trk = &bytes[pos..pos + 4] == b"MTrk";
-        let start = pos + 8;
-        let end = (start + len).min(bytes.len());
-        pos = end;
-        if !is_trk {
-            continue;
-        }
-        let mut i = start;
-        let mut tick = 0u64;
-        let mut running = 0u8;
-        let vlq = |i: &mut usize| -> u64 {
-            let mut v = 0u64;
-            while *i < end {
-                let b = bytes[*i];
-                *i += 1;
-                v = (v << 7) | (b & 0x7F) as u64;
-                if b & 0x80 == 0 {
-                    break;
-                }
-            }
-            v
-        };
-        while i < end {
-            tick += vlq(&mut i);
-            if i >= end {
-                break;
-            }
-            let mut status = bytes[i];
-            if status < 0x80 {
-                status = running; // running status: the byte is data
-            } else {
-                i += 1;
-            }
-            match status {
-                0xFF => {
-                    i += 1; // meta type
-                    let l = vlq(&mut i) as usize;
-                    i += l;
-                }
-                0xF0 | 0xF7 => {
-                    let l = vlq(&mut i) as usize;
-                    i += l;
-                }
-                s if s >= 0x80 => {
-                    running = s;
-                    let kind = s & 0xF0;
-                    let data_len = if kind == 0xC0 || kind == 0xD0 { 1 } else { 2 };
-                    if i + data_len > end {
-                        break;
-                    }
-                    if kind == 0x90 && bytes[i + 1] > 0 {
-                        notes.push((tick, bytes[i] & 0x7F, bytes[i + 1] & 0x7F));
-                    }
-                    i += data_len;
-                }
-                _ => break,
-            }
-        }
-    }
+    let song = crate::midi_file::read(bytes)?;
+    let mut notes: Vec<_> = song.tracks.iter().flat_map(|t| &t.notes).map(|n| (n.start, n.note, n.vel)).collect();
     notes.sort_by_key(|n| n.0);
-    Ok((ppq, notes))
+    Ok((song.ppq, notes))
 }
 
 /// The track a MIDI note plays: the track with that note, or the nearest drum family (GM).
