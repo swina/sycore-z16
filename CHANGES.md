@@ -5,8 +5,8 @@ Every change, newest first, with date and branch.
 ## 2026-12-26 · mastering — Guides, and the documents in order
 
 - New guides: **Performance**, **Performance with a Launchkey MK4** (with a drawing of the controls) and **Master**.
-- `docs/manual/`: the user manual, that was in the root, and the guides. `docs/dev/`: plans, specifications and mockups. Nothing is
-  deleted. The app (**?**) and the release files take the manual from its new place.
+- `docs/manual/`: the user manual, that was in the root, and the guides. `docs/dev/`: what is for developers. The
+  mockups and the plans of what is done are deleted (they are in the history). The app (**?**) and the release files take the manual from its new place.
 
 ## 2026-12-26 · mastering — MASTER in the top bar, SAVE MASTER
 
