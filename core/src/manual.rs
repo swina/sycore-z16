@@ -2,7 +2,7 @@
 
 use std::process::Command;
 
-pub const MANUAL_URL: &str = concat!("https://github.com/swina/sycore-z16/blob/v", env!("CARGO_PKG_VERSION"), "/MANUAL.md");
+pub const MANUAL_URL: &str = concat!("https://github.com/swina/sycore-z16/blob/v", env!("CARGO_PKG_VERSION"), "/docs/manual/MANUAL.md");
 
 pub fn open() -> Result<(), String> {
     let mut cmd = if cfg!(target_os = "windows") {

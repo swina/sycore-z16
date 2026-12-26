@@ -60,6 +60,12 @@ SY.CORE Z-16 is an independent product, not affiliated with, sponsored or endors
 
 The Steinberg ASIO SDK is not included in this repository. To build with ASIO, download it from [Steinberg](https://www.steinberg.net/asiosdk) (it is available under the GPL v3), and unpack it in `src-tauri/vendor/asio_sdk`.
 
+## Documentation
+
+[User manual](docs/manual/MANUAL.md) · Guides: [Performance](docs/manual/PERFORMANCE.md), [Performance with a Launchkey MK4](docs/manual/LAUNCHKEY.md), [Master](docs/manual/MASTER.md), [Drum Machine](docs/manual/DRUM_MACHINE.md)
+
+For developers, plans and specifications: [docs/dev](docs/dev).
+
 ## Build & Run
 
 ```bash
@@ -79,7 +85,7 @@ powershell -ExecutionPolicy Bypass -File installer\build-windows.ps1 -Asio
 npx @tauri-apps/cli@2 build --features jack
 ```
 
-The Windows setup (app, VST3, CLAP) and the release files for every system: see [docs/RELEASING.md](docs/RELEASING.md).
+The Windows setup (app, VST3, CLAP) and the release files for every system: see [docs/dev/RELEASING.md](docs/dev/RELEASING.md).
 
 ### Factory Sounds Pack
 

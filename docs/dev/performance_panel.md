@@ -1,6 +1,6 @@
 # Performance Panel
 
-<img src="perform-mockup.png"/>
+<img src="mockups/perform-mockup.png"/>
 
 ## Parte Superiore
 
@@ -38,7 +38,7 @@ Per adesso replicherei l'oled display quando il pad è in EDIT MODE, durante il 
 
 ### PLAY MODE
 
-<img src="perform-panel-mode-ON-playing.png"/>
+<img src="mockups/perform-panel-mode-ON-playing.png"/>
 
 - Filter Envelope Parte selezionata
 - Volume Master + vumeter

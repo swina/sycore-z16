@@ -12,7 +12,7 @@ The **Drum Machine** turns SY.CORE Z-16 into a workstation: a step-sequenced dru
 - **Presets**: save the whole Drum Machine and recall it (unlimited).
 - **MIDI Learn**: Play/Stop, Fill, Repeat (hold) and the 8 pattern tabs.
 
-The original feature brief is kept in [`DRUM_MACHINE_SPEC.md`](DRUM_MACHINE_SPEC.md).
+The original feature brief is kept in [`DRUM_MACHINE_SPEC.md`](../dev/DRUM_MACHINE_SPEC.md).
 
 ---
 

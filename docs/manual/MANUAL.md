@@ -72,7 +72,7 @@ Conceived and developed by **Antonio Nardone** · Copyright (C) 2026 · GNU GPL 
 
 ### Audio Signal Flow
 
-<img src="docs/audio_signal_flow.drawio.png"/>  
+<img src="images/audio_signal_flow.drawio.png"/>  
 
 ```text
 [ Per-Channel Sound Source (CH 01–16) ]
@@ -710,13 +710,15 @@ The **DRUMS** page is a step-sequenced drum section: **11 tracks × 16 steps** (
 - It runs sample-accurate in the audio engine on the internal BPM or the external MIDI clock, and follows MIDI Start / Stop and the DAW transport.
 - The state is saved automatically; presets go in `drum_presets/`.
 
-Full reference: [`docs/DRUM_MACHINE.md`](docs/DRUM_MACHINE.md).
+Full reference: [Drum Machine](DRUM_MACHINE.md).
 
 ---
 
 ## 13c. Performance
 
 The **PERFORMANCE** page is made for playing live, also on a touch screen: a general **PLAY** and 16 pads. The upper row (**1–8**) selects a part, the lower one (**9–16**) brings it in and out with one of its sequences, always in time.
+
+Step by step, from the first PLAY to a recording: [Performance: the guide](PERFORMANCE.md).
 
 ### Controls (left)
 - **▶ / ■** starts and stops together, on the same first beat, the Drum Machine (if it has a pad and it is on) and the armed sequencers. **●** turns the performance on and off: off, the whole app works as without this page.
@@ -793,6 +795,8 @@ On the part played from the keyboard (MIDI channel 1) the pads **9–16** change
 Right-click (or a long touch) on a pad, a button, an encoder or a fader opens a menu: **MIDI Learn**, then play a note or move a controller (encoders and faders: a controller only, and they follow its value); **Remove MIDI**. *MIDI* on a pad says that it has a control. Two quick notes are two touches.
 
 ### Launchkey MK4
+With a drawing of the controls: [Performance with a Launchkey MK4](LAUNCHKEY.md).
+
 In the app (not in the plugin) the 16 pads of a Novation Launchkey MK4 are those of this page while **PERFORMANCE** is on (●), without any MIDI Learn: the upper row for the parts, the lower one for the sequences of the selected part, or the drum patterns. Same gestures: two quick touches of a lower pad play it a single time.
 
 - **Upper row**: blue = off, yellow = ready, green = on. The selected part is red, dark if it is off.
@@ -831,6 +835,8 @@ Only in the app. **● REC** records what you hear in a WAV file (24 bit, stereo
 - Over 4 hours (at 48 kHz; 3 for a master) it goes on in a second file.
 
 ### MASTER
+Step by step, with recipes: [Master: the guide](MASTER.md).
+
 Only in the app. Makes a finished file of a recording. **MASTER** in the top bar, or **MASTER…** on the PERFORMANCE page, opens it on the last one, and **CLOSE** goes back; with **CHOOSE…** you take any WAV, FLAC or MP3. **MAKE THE MASTER** makes it, to be measured and listened to; **SAVE MASTER** writes the file, beside the recording and with what it is **FOR** in its name (*Neon Parade - Master CD.wav*). Until then it is only temporary: choosing another file, making another master or closing the app throws it away. The original is not touched, and no file is written over.
 
 - **LOUDNESS** is the one of the whole piece (LUFS, EBU R 128), **TRUE PEAK** the highest point of the wave, also between the samples, **RANGE** the distance between quiet and loud parts. You see them before and after.

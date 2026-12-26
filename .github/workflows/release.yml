@@ -1,7 +1,7 @@
 # Everything to distribute: Windows setup (app + VST3 + CLAP), macOS and Linux app.
 #   tag v1.2.3   -> builds, then a DRAFT release with all the files (published by hand)
 #   run by hand  -> builds only; the files are in the run's artifacts
-# See docs/RELEASING.md.
+# See docs/dev/RELEASING.md.
 name: Release
 
 on:
@@ -173,7 +173,7 @@ jobs:
           VERSION: ${{ needs.check.outputs.version }}
         run: |
           cp packs/*.z16 files/
-          cp MANUAL.md "files/SYCORE-Z16-$VERSION-manual.md"
+          cp docs/manual/MANUAL.md "files/SYCORE-Z16-$VERSION-manual.md"
           (cd files && sha256sum -- * > SHA256SUMS.txt)
           # tag moved before publishing: the new draft takes the old one's place (never a published release)
           if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then

@@ -12252,7 +12252,7 @@ select:focus, input:focus { border-color: var(--amber); }
       btn.addEventListener('click', () => {
         btn.blur(); // ENTER on the splash stays POWER ON
         if (IS_TAURI) invoke('open_manual').catch((e) => showToast(String(e), true));
-        else window.open('https://github.com/swina/sycore-z16/blob/main/MANUAL.md', '_blank', 'noopener');
+        else window.open('https://github.com/swina/sycore-z16/blob/main/docs/manual/MANUAL.md', '_blank', 'noopener');
       });
     });
 

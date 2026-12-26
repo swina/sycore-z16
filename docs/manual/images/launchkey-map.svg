@@ -1,0 +1,184 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 430" font-family="Segoe UI, Helvetica, Arial, sans-serif"><title>Launchkey MK4 (49, 61) in PERFORMANCE</title><rect width="1180" height="430" rx="10" fill="#0b0e13"/>
+<text x="20" y="28" text-anchor="start" fill="#ffbe4f" font-size="12" font-weight="700">Launchkey MK4 49 / 61 with PERFORMANCE on</text>
+<text x="180" y="62" text-anchor="middle" fill="#9aa7b6" font-size="12">Volumes of pads 1–8, master</text>
+<rect x="35" y="74" width="6" height="150" rx="3" fill="#1d232c"/>
+<rect x="26" y="118" width="24" height="14" rx="4" fill="#39424e" stroke="#3d4858"/>
+<rect x="24" y="240" width="28" height="24" rx="4" fill="#3a2a5c" stroke="#3d4858"/>
+<text x="38.0" y="256.0" text-anchor="middle" fill="#e7eef4" font-size="11">1</text>
+<rect x="70" y="74" width="6" height="150" rx="3" fill="#1d232c"/>
+<rect x="61" y="132" width="24" height="14" rx="4" fill="#39424e" stroke="#3d4858"/>
+<rect x="59" y="240" width="28" height="24" rx="4" fill="#3a2a5c" stroke="#3d4858"/>
+<text x="73.0" y="256.0" text-anchor="middle" fill="#e7eef4" font-size="11">2</text>
+<rect x="105" y="74" width="6" height="150" rx="3" fill="#1d232c"/>
+<rect x="96" y="146" width="24" height="14" rx="4" fill="#39424e" stroke="#3d4858"/>
+<rect x="94" y="240" width="28" height="24" rx="4" fill="#3a2a5c" stroke="#3d4858"/>
+<text x="108.0" y="256.0" text-anchor="middle" fill="#e7eef4" font-size="11">3</text>
+<rect x="140" y="74" width="6" height="150" rx="3" fill="#1d232c"/>
+<rect x="131" y="118" width="24" height="14" rx="4" fill="#39424e" stroke="#3d4858"/>
+<rect x="129" y="240" width="28" height="24" rx="4" fill="#3a2a5c" stroke="#3d4858"/>
+<text x="143.0" y="256.0" text-anchor="middle" fill="#e7eef4" font-size="11">4</text>
+<rect x="175" y="74" width="6" height="150" rx="3" fill="#1d232c"/>
+<rect x="166" y="132" width="24" height="14" rx="4" fill="#39424e" stroke="#3d4858"/>
+<rect x="164" y="240" width="28" height="24" rx="4" fill="#3a2a5c" stroke="#3d4858"/>
+<text x="178.0" y="256.0" text-anchor="middle" fill="#e7eef4" font-size="11">5</text>
+<rect x="210" y="74" width="6" height="150" rx="3" fill="#1d232c"/>
+<rect x="201" y="146" width="24" height="14" rx="4" fill="#39424e" stroke="#3d4858"/>
+<rect x="199" y="240" width="28" height="24" rx="4" fill="#3a2a5c" stroke="#3d4858"/>
+<text x="213.0" y="256.0" text-anchor="middle" fill="#e7eef4" font-size="11">6</text>
+<rect x="245" y="74" width="6" height="150" rx="3" fill="#1d232c"/>
+<rect x="236" y="118" width="24" height="14" rx="4" fill="#39424e" stroke="#3d4858"/>
+<rect x="234" y="240" width="28" height="24" rx="4" fill="#3a2a5c" stroke="#3d4858"/>
+<text x="248.0" y="256.0" text-anchor="middle" fill="#e7eef4" font-size="11">7</text>
+<rect x="280" y="74" width="6" height="150" rx="3" fill="#1d232c"/>
+<rect x="271" y="132" width="24" height="14" rx="4" fill="#39424e" stroke="#3d4858"/>
+<rect x="269" y="240" width="28" height="24" rx="4" fill="#3a2a5c" stroke="#3d4858"/>
+<text x="283.0" y="256.0" text-anchor="middle" fill="#e7eef4" font-size="11">8</text>
+<rect x="315" y="74" width="6" height="150" rx="3" fill="#1d232c"/>
+<rect x="306" y="146" width="24" height="14" rx="4" fill="#39424e" stroke="#3d4858"/>
+<rect x="304" y="240" width="28" height="24" rx="4" fill="#c22f26" stroke="#3d4858"/>
+<text x="318.0" y="256.0" text-anchor="middle" fill="#e7eef4" font-size="11">ST</text>
+<text x="162" y="286" text-anchor="middle" fill="#9aa7b6" font-size="12">Stages 1–8</text>
+<text x="318" y="286" text-anchor="middle" fill="#9aa7b6" font-size="12">STORE</text>
+<rect x="366" y="74" width="118" height="52" rx="4" fill="#05070a" stroke="#3d4858"/>
+<text x="425.0" y="97.5" text-anchor="middle" fill="#14f1b2" font-size="11">Performance</text>
+<text x="425.0" y="110.5" text-anchor="middle" fill="#14f1b2" font-size="11">part · sequence</text>
+<rect x="366" y="146" width="56" height="34" rx="4" fill="#1d232c" stroke="#3d4858"/>
+<text x="394.0" y="167.0" text-anchor="middle" fill="#e7eef4" font-size="11">◂</text>
+<rect x="428" y="146" width="56" height="34" rx="4" fill="#1d232c" stroke="#3d4858"/>
+<text x="456.0" y="167.0" text-anchor="middle" fill="#e7eef4" font-size="11">▸</text>
+<text x="425" y="200" text-anchor="middle" fill="#9aa7b6" font-size="12">Track: pad</text>
+<text x="425" y="216" text-anchor="middle" fill="#9aa7b6" font-size="12">before / after</text>
+<text x="746" y="62" text-anchor="middle" fill="#9aa7b6" font-size="12">Encoders: the selected part (Mixer: pan · Sends: reverb)</text>
+<circle cx="562" cy="100" r="17" fill="#1d232c" stroke="#5b6879"/><line x1="562" y1="100" x2="562" y2="87" stroke="#ff9f1c" stroke-width="2"/>
+<circle cx="615" cy="100" r="17" fill="#1d232c" stroke="#5b6879"/><line x1="615" y1="100" x2="615" y2="87" stroke="#ff9f1c" stroke-width="2"/>
+<circle cx="668" cy="100" r="17" fill="#1d232c" stroke="#5b6879"/><line x1="668" y1="100" x2="668" y2="87" stroke="#ff9f1c" stroke-width="2"/>
+<circle cx="721" cy="100" r="17" fill="#1d232c" stroke="#5b6879"/><line x1="721" y1="100" x2="721" y2="87" stroke="#ff9f1c" stroke-width="2"/>
+<circle cx="774" cy="100" r="17" fill="#1d232c" stroke="#5b6879"/><line x1="774" y1="100" x2="774" y2="87" stroke="#ff9f1c" stroke-width="2"/>
+<circle cx="827" cy="100" r="17" fill="#1d232c" stroke="#5b6879"/><line x1="827" y1="100" x2="827" y2="87" stroke="#ff9f1c" stroke-width="2"/>
+<circle cx="880" cy="100" r="17" fill="#1d232c" stroke="#5b6879"/><line x1="880" y1="100" x2="880" y2="87" stroke="#ff9f1c" stroke-width="2"/>
+<circle cx="933" cy="100" r="17" fill="#1d232c" stroke="#5b6879"/><line x1="933" y1="100" x2="933" y2="87" stroke="#ff9f1c" stroke-width="2"/>
+<rect x="968" y="78" width="26" height="22" rx="4" fill="#ff9f1c" stroke="#3d4858"/>
+<text x="981.0" y="93.0" text-anchor="middle" fill="#0a1017" font-size="11">▲</text>
+<rect x="968" y="102" width="26" height="22" rx="4" fill="#ff9f1c" stroke="#3d4858"/>
+<text x="981.0" y="117.0" text-anchor="middle" fill="#0a1017" font-size="11">▼</text>
+<text x="1002" y="106" text-anchor="start" fill="#ffbe4f" font-size="12" font-weight="700">Preset</text>
+<rect x="540" y="146" width="46" height="46" rx="4" fill="#8fd0f0" stroke="#3d4858"/>
+<text x="563.0" y="173.0" text-anchor="middle" fill="#0a1017" font-size="13">1</text>
+<rect x="540" y="200" width="46" height="46" rx="4" fill="#1f3f78" stroke="#3d4858"/>
+<text x="563.0" y="227.0" text-anchor="middle" fill="#e7eef4" font-size="13">9</text>
+<rect x="593" y="146" width="46" height="46" rx="4" fill="#8fd0f0" stroke="#3d4858"/>
+<text x="616.0" y="173.0" text-anchor="middle" fill="#0a1017" font-size="13">2</text>
+<rect x="593" y="200" width="46" height="46" rx="4" fill="#d98f3a" stroke="#3d4858"/>
+<text x="616.0" y="227.0" text-anchor="middle" fill="#0a1017" font-size="13">10</text>
+<rect x="646" y="146" width="46" height="46" rx="4" fill="#c22f26" stroke="#3d4858"/>
+<text x="669.0" y="173.0" text-anchor="middle" fill="#fff" font-size="13">3</text>
+<rect x="646" y="200" width="46" height="46" rx="4" fill="#1f3f78" stroke="#3d4858"/>
+<text x="669.0" y="227.0" text-anchor="middle" fill="#e7eef4" font-size="13">11</text>
+<rect x="699" y="146" width="46" height="46" rx="4" fill="#3db56c" stroke="#3d4858"/>
+<text x="722.0" y="173.0" text-anchor="middle" fill="#0a1017" font-size="13">4</text>
+<rect x="699" y="200" width="46" height="46" rx="4" fill="#f4f4f4" stroke="#3d4858"/>
+<text x="722.0" y="227.0" text-anchor="middle" fill="#0a1017" font-size="13">12</text>
+<rect x="752" y="146" width="46" height="46" rx="4" fill="#3db56c" stroke="#3d4858"/>
+<text x="775.0" y="173.0" text-anchor="middle" fill="#0a1017" font-size="13">5</text>
+<rect x="752" y="200" width="46" height="46" rx="4" fill="#1f3f78" stroke="#3d4858"/>
+<text x="775.0" y="227.0" text-anchor="middle" fill="#e7eef4" font-size="13">13</text>
+<rect x="805" y="146" width="46" height="46" rx="4" fill="#d9a712" stroke="#3d4858"/>
+<text x="828.0" y="173.0" text-anchor="middle" fill="#0a1017" font-size="13">6</text>
+<rect x="805" y="200" width="46" height="46" rx="4" fill="#1f3f78" stroke="#3d4858"/>
+<text x="828.0" y="227.0" text-anchor="middle" fill="#e7eef4" font-size="13">14</text>
+<rect x="858" y="146" width="46" height="46" rx="4" fill="#8fd0f0" stroke="#3d4858"/>
+<text x="881.0" y="173.0" text-anchor="middle" fill="#0a1017" font-size="13">7</text>
+<rect x="858" y="200" width="46" height="46" rx="4" fill="#23282f" stroke="#3d4858"/>
+<text x="881.0" y="227.0" text-anchor="middle" fill="#e7eef4" font-size="13">15</text>
+<rect x="911" y="146" width="46" height="46" rx="4" fill="#23282f" stroke="#3d4858"/>
+<text x="934.0" y="173.0" text-anchor="middle" fill="#9aa7b6" font-size="13">8</text>
+<rect x="911" y="200" width="46" height="46" rx="4" fill="#23282f" stroke="#3d4858"/>
+<text x="934.0" y="227.0" text-anchor="middle" fill="#e7eef4" font-size="13">16</text>
+<rect x="504" y="150" width="26" height="38" rx="4" fill="#7fd4b8" stroke="#3d4858"/>
+<text x="517.0" y="173.0" text-anchor="middle" fill="#0a1017" font-size="11">▲</text>
+<rect x="504" y="204" width="26" height="38" rx="4" fill="#7fd4b8" stroke="#3d4858"/>
+<text x="517.0" y="227.0" text-anchor="middle" fill="#0a1017" font-size="11">▼</text>
+<text x="517" y="264" text-anchor="middle" fill="#ffbe4f" font-size="12" font-weight="700">Performance</text>
+<text x="517" y="280" text-anchor="middle" fill="#9aa7b6" font-size="12">(stopped)</text>
+<text x="972" y="174" text-anchor="start" fill="#ffbe4f" font-size="12" font-weight="700">Parts</text>
+<text x="972" y="228" text-anchor="start" fill="#ffbe4f" font-size="12" font-weight="700">Sequences,</text>
+<text x="972" y="244" text-anchor="start" fill="#9aa7b6" font-size="12">drum patterns</text>
+<rect x="1070" y="146" width="42" height="34" rx="4" fill="#1d232c" stroke="#3d4858"/>
+<text x="1091.0" y="167.0" text-anchor="middle" fill="#e7eef4" font-size="11">■</text>
+<rect x="1070" y="186" width="42" height="34" rx="4" fill="#1d232c" stroke="#3d4858"/>
+<text x="1091.0" y="207.0" text-anchor="middle" fill="#14f1b2" font-size="11">▶</text>
+<rect x="1118" y="186" width="42" height="34" rx="4" fill="#1d232c" stroke="#3d4858"/>
+<text x="1139.0" y="207.0" text-anchor="middle" fill="#ff6b6b" font-size="11">●</text>
+<text x="1091" y="138" text-anchor="middle" fill="#9aa7b6" font-size="12">Stop</text>
+<text x="1088" y="238" text-anchor="middle" fill="#9aa7b6" font-size="12">Play</text>
+<text x="1140" y="238" text-anchor="middle" fill="#9aa7b6" font-size="12">Record</text>
+<rect x="20.0" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="48.5" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="77.0" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="105.5" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="134.0" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="162.5" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="191.0" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="219.5" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="248.0" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="276.5" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="305.0" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="333.5" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="362.0" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="390.5" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="419.0" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="447.5" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="476.0" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="504.5" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="533.0" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="561.5" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="590.0" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="618.5" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="647.0" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="675.5" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="704.0" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="732.5" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="761.0" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="789.5" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="818.0" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="846.5" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="875.0" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="903.5" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="932.0" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="960.5" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="989.0" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="1017.5" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="1046.0" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="1074.5" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="1103.0" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="1131.5" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
+<rect x="39.0" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="67.5" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="124.5" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="153.0" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="181.5" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="238.5" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="267.0" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="324.0" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="352.5" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="381.0" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="438.0" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="466.5" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="523.5" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="552.0" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="580.5" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="637.5" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="666.0" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="723.0" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="751.5" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="780.0" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="837.0" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="865.5" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="922.5" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="951.0" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="979.5" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="1036.5" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="1065.0" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<rect x="1122.0" y="312" width="17" height="58" rx="2" fill="#14181e"/>
+<text x="590" y="303" text-anchor="middle" fill="#9aa7b6" font-size="12">Keys: the part on MIDI channel 1</text>
+</svg>
