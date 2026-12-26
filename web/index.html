@@ -945,6 +945,9 @@ html, body {
 .oled-seq-arm { display: none; padding: 0 4px; border: 1px solid #38bdf8; border-radius: 3px; color: #7dd3fc; font-size: 8px; text-shadow: none; }
 .oled-seq-arm.on { display: inline-block; }
 .oled-seq-mode { padding: 1px 6px; border: 1px solid var(--phosphor); border-radius: 3px; background: transparent; color: var(--phosphor); font: inherit; font-size: 8px; cursor: pointer; }
+.oled-seq-mode[hidden], .oled-seq-trig[hidden] { display: none; }
+.oled-seq-mode.follow { color: #0a1017; background: var(--phosphor); }
+.oled-seq-trig { padding: 1px 5px; border: 1px solid var(--amber); border-radius: 3px; color: var(--amber-bright); font-size: 8px; letter-spacing: 0; text-shadow: none; }
 .oled-seq-mode:hover, .oled-seq-mode:focus-visible { background: rgba(20, 241, 178, 0.16); }
 .oled-layer .ly-cur { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
 .oled-layer .ly-in { color: var(--text-2); font-weight: 600; margin-left: 6px; }
@@ -3113,6 +3116,8 @@ select:focus, input:focus { border-color: var(--amber); }
               <svg viewBox="0 0 16 10" width="16" height="10" aria-hidden="true"><rect x="0" y="5" width="2" height="5"/><rect x="3.5" y="2" width="2" height="8"/><rect x="7" y="6" width="2" height="4"/><rect x="10.5" y="0" width="2" height="10"/><rect x="14" y="4" width="2" height="6"/></svg>
               <span>SEQ</span><b id="oled-seq-len"></b><span id="oled-seq-arm" class="oled-seq-arm">ARM</span>
               <button id="oled-seq-mode" type="button" class="oled-seq-mode" aria-keyshortcuts="T" title="What starts the sequence: MANUAL (SEQ button) · TRANSPORT (PLAY) · KEY (a held note). Click or T for the next one">MANUAL</button>
+              <button id="oled-seq-key" type="button" class="oled-seq-mode" aria-keyshortcuts="K" title="KEY: STAY = fixed · FOLLOW = the note played transposes the sequence. Click or K to change it" hidden>STAY</button>
+              <span id="oled-seq-trig" class="oled-seq-trig" hidden></span>
             </div>
             <div id="oled-layer" class="oled-layer" style="display:none"></div>
 
@@ -14830,6 +14835,7 @@ select:focus, input:focus { border-color: var(--amber); }
       badge.classList.toggle('on', enabled);
       badge.title = `The sequencer is armed (A or the SEQ button: off)${saved ? '' : ' · not in the preset: SAVE keeps it there'}`;
     }
+    updateOledSeq();
   }
   /** OLED: SEQ line under the category when the preset carries its own step sequence. */
   function presetHasSequence(p) {
@@ -14839,13 +14845,26 @@ select:focus, input:focus { border-color: var(--amber); }
   function updateOledSeq() {
     if (!rackState) return;
     const p = rackState.channels[selectedCh].program;
-    const has = presetHasSequence(p);
+    const armed = Boolean(rackState.channels[selectedCh].mix.seq_enabled);
+    // its own, or one that came before it and is armed
+    const has = presetHasSequence(p) || (armed && seqHasSteps(p.sequence));
     const box = document.getElementById('oled-seq');
     box.classList.toggle('on', has);
     if (!has) return;
     document.getElementById('oled-seq-len').textContent = `${p.sequence.length || p.sequence.steps.length}`;
     document.getElementById('oled-seq-mode').textContent = (p.sequence.trigger_mode || 'Manual').toUpperCase();
-    box.title = `This preset has a ${p.sequence.length || p.sequence.steps.length}-step sequence${p.seq_armed ? ' · saved with SEQ armed' : ''}`;
+    const follow = p.sequence.key_mode === 'Follow';
+    const key = document.getElementById('oled-seq-key');
+    key.hidden = !armed;
+    key.textContent = follow ? 'FOLLOW' : 'STAY';
+    key.classList.toggle('follow', follow);
+    const trig = document.getElementById('oled-seq-trig');
+    trig.hidden = !armed || !p.sequence.trigger;
+    if (p.sequence.trigger) {
+      trig.textContent = p.sequence.trigger.kind === 'Note' ? seqNoteName(p.sequence.trigger.number) : `CC ${p.sequence.trigger.number}`;
+      trig.title = `MIDI trigger: ${seqTriggerText(p.sequence.trigger)} starts / stops the sequence`;
+    }
+    box.title = `${p.seq_inherited ? 'The sequence of the preset before:' : 'This preset has a'} ${p.sequence.length || p.sequence.steps.length}-step sequence${p.seq_armed ? ' · saved with SEQ armed' : ''}`;
   }
 
   function setSeqEnabled(chIdx, enabled) {
@@ -14895,7 +14914,7 @@ select:focus, input:focus { border-color: var(--amber); }
     const chIdx = selectedCh;
     const ch = rackState.channels[chIdx];
     const prog = ch.program;
-    if (!presetHasSequence(prog)) { showToast(`CH ${chIdx + 1}: this preset has no sequence`); return; }
+    if (!presetHasSequence(prog) && !(ch.mix.seq_enabled && seqHasSteps(prog.sequence))) { showToast(`CH ${chIdx + 1}: this preset has no sequence`); return; }
     if (pfCfg && pfCfg.enabled && pfCfg.pads.some((p) => p && p.part === chIdx)) {
       showToast('PERFORMANCE is on: its parts always follow PLAY');
       return;
@@ -15046,6 +15065,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
     // transport & trigger
     document.getElementById('oled-seq-mode').addEventListener('click', (e) => { e.stopPropagation(); cycleSeqMode(); });
+    document.getElementById('oled-seq-key').addEventListener('click', (e) => { e.stopPropagation(); toggleSeqKeyMode(); updateOledSeq(); });
     document.getElementById('btn-rail-seq').addEventListener('click', toggleSeqArm);
     document.getElementById('btn-seq-play').addEventListener('click', () => {
       const play = seqPlayheads[selectedCh] === SEQ_STOPPED;

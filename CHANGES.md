@@ -6,6 +6,8 @@ Every change, newest first, with date and branch.
 
 - The **ARM** badges (display, SEQ button, Step Sequencer) show if the sequencer is armed now, and no longer if the preset was saved
   armed: with **A** or SEQ they go on and off. The preset changes only with SAVE.
+- On the display, while it is armed: **STAY / FOLLOW** (a click changes it) and the MIDI trigger, if there is one. The line is there also
+  with an armed sequence that comes from the preset before.
 
 ## 2026-12-27 · drum-tabs — DRUMS: larger patterns, with a menu
 
