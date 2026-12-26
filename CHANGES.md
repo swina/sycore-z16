@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-27 · seq-arm-badge — ARM says how the sequencer is
+
+- The **ARM** badges (display, SEQ button, Step Sequencer) show if the sequencer is armed now, and no longer if the preset was saved
+  armed: with **A** or SEQ they go on and off. The preset changes only with SAVE.
+
 ## 2026-12-27 · drum-tabs — DRUMS: larger patterns, with a menu
 
 - The **cymbal** of the Synth Kit is much shorter and about 9 dB lower: it was the loudest sound of the kit. That of the Studio Kit even more.

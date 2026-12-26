@@ -2107,8 +2107,8 @@ select:focus, input:focus { border-color: var(--amber); }
 .seqc-num.beat { color: var(--amber-bright); font-weight: 700; }
 .seq-editor :disabled { opacity: 0.55; cursor: default; }
 /* Preset saved with SEQ armed (recalled on load) */
-.seq-preset-arm { display: none; margin-left: 6px; padding: 0 4px; border: 1px solid #38bdf8; border-radius: 3px; color: #7dd3fc; background: rgba(56,189,248,0.12); font-size: 8px; font-weight: 700; letter-spacing: 0.06em; text-decoration: none; vertical-align: middle; }
-.seq-preset-arm.on { display: inline-block; }
+.seq-arm { display: none; margin-left: 6px; padding: 0 4px; border: 1px solid #38bdf8; border-radius: 3px; color: #7dd3fc; background: rgba(56,189,248,0.12); font-size: 8px; font-weight: 700; letter-spacing: 0.06em; text-decoration: none; vertical-align: middle; }
+.seq-arm.on { display: inline-block; }
 .tpl-row { cursor: pointer; display: flex; gap: 10px; align-items: center; }
 .tpl-row.sel { background: rgba(255, 159, 28, 0.12); }
 .tpl-row .nm { flex: 0 0 auto; min-width: 160px; color: var(--amber-bright); font-weight: 700; }
@@ -3176,7 +3176,7 @@ select:focus, input:focus { border-color: var(--amber); }
             </div>
             <div class="push-unit">
               <button id="btn-rail-seq" class="hw-push" aria-keyshortcuts="A" title="SEQ (A): enable / disable this channel's sequencer (MANUAL: plays · TRANSPORT / KEY: armed). Lit while playing, outlined while armed."></button>
-              <span class="rail-lbl lit rail-lbl-link" data-page="seq" title="Open the Step Sequencer (S)" aria-keyshortcuts="S">SEQ &#9656;<span id="rail-seq-preset-arm" class="seq-preset-arm" title="This preset was saved with SEQ armed: loading it arms the sequencer">ARM</span></span>
+              <span class="rail-lbl lit rail-lbl-link" data-page="seq" title="Open the Step Sequencer (S)" aria-keyshortcuts="S">SEQ &#9656;<span id="rail-seq-arm" class="seq-arm">ARM</span></span>
             </div>
           </div>
 
@@ -3578,7 +3578,7 @@ select:focus, input:focus { border-color: var(--amber); }
       <section id="view-seq" class="page-view">
         <div class="panel-box seq-steps-panel">
           <div class="panel-head">
-            <span class="panel-title">STEP SEQUENCER — <span id="seq-ch-lbl">CH 01</span><span id="seq-preset-arm" class="seq-preset-arm" title="This preset was saved with SEQ armed: loading it arms the sequencer">PRESET SEQ ARMED</span></span>
+            <span class="panel-title">STEP SEQUENCER — <span id="seq-ch-lbl">CH 01</span><span id="seq-arm" class="seq-arm">SEQ ARMED</span></span>
             <div class="seq-bar">
               <button id="btn-seq-play" class="hw-btn phosphor" style="padding:3px 12px;">&#9654; PLAY</button>
               <button id="btn-seq-edit" class="seq-ico" aria-label="Edit the steps" aria-pressed="false" title="EDIT: the steps can be changed only while this is lit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4H5a1.5 1.5 0 0 0-1.5 1.5v13A1.5 1.5 0 0 0 5 20h13a1.5 1.5 0 0 0 1.5-1.5V12"/><path d="M18 2.8a2 2 0 0 1 3 3L12.5 14 8.5 15l1-4z"/></svg></button>
@@ -14823,9 +14823,13 @@ select:focus, input:focus { border-color: var(--amber); }
     const btn = document.getElementById('btn-rail-seq');
     btn.classList.toggle('active', playing);
     btn.classList.toggle('armed', enabled && !playing);
-    const presetArm = Boolean(rackState.channels[selectedCh].program.seq_armed);
-    document.getElementById('rail-seq-preset-arm').classList.toggle('on', presetArm);
-    document.getElementById('seq-preset-arm').classList.toggle('on', presetArm);
+    // ARM is how the part is now; how the preset was saved is only in the tooltip
+    const saved = Boolean(rackState.channels[selectedCh].program.seq_armed);
+    for (const id of ['rail-seq-arm', 'seq-arm', 'oled-seq-arm']) {
+      const badge = document.getElementById(id);
+      badge.classList.toggle('on', enabled);
+      badge.title = `The sequencer is armed (A or the SEQ button: off)${saved ? '' : ' · not in the preset: SAVE keeps it there'}`;
+    }
   }
   /** OLED: SEQ line under the category when the preset carries its own step sequence. */
   function presetHasSequence(p) {
@@ -14840,7 +14844,6 @@ select:focus, input:focus { border-color: var(--amber); }
     box.classList.toggle('on', has);
     if (!has) return;
     document.getElementById('oled-seq-len').textContent = `${p.sequence.length || p.sequence.steps.length}`;
-    document.getElementById('oled-seq-arm').classList.toggle('on', Boolean(p.seq_armed));
     document.getElementById('oled-seq-mode').textContent = (p.sequence.trigger_mode || 'Manual').toUpperCase();
     box.title = `This preset has a ${p.sequence.length || p.sequence.steps.length}-step sequence${p.seq_armed ? ' · saved with SEQ armed' : ''}`;
   }
@@ -15051,7 +15054,8 @@ select:focus, input:focus { border-color: var(--amber); }
         const ch = rackState.channels[selectedCh];
         ch.mix = { ...ch.mix, seq_enabled: true };
         if (IS_TAURI) invoke('channel_set_mix', { channel: selectedCh, mix: ch.mix });
-        if ((seqOf().trigger_mode || 'Manual') === 'Manual') { updateRailSeq(); return; }
+        updateRailSeq();
+        if ((seqOf().trigger_mode || 'Manual') === 'Manual') return;
       }
       if (!play && (seqOf().trigger_mode || 'Manual') === 'Manual' && rackState.channels[selectedCh].mix.seq_enabled) {
         setSeqEnabled(selectedCh, false); // MANUAL: STOP also disables (the engine stops it)

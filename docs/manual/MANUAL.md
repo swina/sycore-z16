@@ -172,7 +172,7 @@ The top rack strip stays visible across all pages:
 
 **`T`** changes what starts the sequence of the current part: MANUAL → TRANSPORT → KEY, as the button beside **SEQ** on the display of the MAIN page.
 
-**`A`** arms the sequencer of the current part, or switches it off, as the **SEQ** button does: with TRIGGER **MANUAL** it plays at once, with **TRANSPORT** or **KEY** it waits. With PERFORMANCE on, the parts on its pads are armed from there.
+**`A`** arms the sequencer of the current part, or switches it off, as the **SEQ** button does: with TRIGGER **MANUAL** it plays at once, with **TRANSPORT** or **KEY** it waits. **ARM** is lit while it is on. The preset is not changed: it is loaded armed or not as it was saved, and **SAVE** keeps how it is now. With PERFORMANCE on, the parts on its pads are armed from there.
 
 **`K`** changes the **KEY** of the sequence of the current part: STAY (fixed) ↔ FOLLOW (the note played transposes it).
 
@@ -200,7 +200,7 @@ The left side of the OLED shows the active part's preset number, preset name (`*
 
 - **LAYER line** — When the selected part shares its MIDI IN with other parts (see [Layers](#layers-several-parts-on-one-midi-in)), a line under the category shows the layer, e.g. `LAYER > 1-2-3  MIDI IN 1`. The part you are viewing is underlined; hover for the full list.
 
-- **SEQ line** — When the preset has its own sequence: its steps, **ARM** if it was saved armed, and a button with what starts it. A click (or the `T` key) goes on: **MANUAL** → **TRANSPORT** → **KEY** (see [Transport, Trigger & Key](#transport-trigger--key)). A sequence that plays is stopped. An armed one stays armed in TRANSPORT and KEY; in MANUAL the **SEQ** button goes off, press it to play. If the transport is already running, TRANSPORT waits for the next PLAY. SAVE keeps the choice in the preset. The parts on the pads of a PERFORMANCE that is on always follow PLAY.
+- **SEQ line** — When the preset has its own sequence: its steps, **ARM** while the sequencer is armed, and a button with what starts it. A click (or the `T` key) goes on: **MANUAL** → **TRANSPORT** → **KEY** (see [Transport, Trigger & Key](#transport-trigger--key)). A sequence that plays is stopped. An armed one stays armed in TRANSPORT and KEY; in MANUAL the **SEQ** button goes off, press it to play. If the transport is already running, TRANSPORT waits for the next PLAY. SAVE keeps the choice in the preset. The parts on the pads of a PERFORMANCE that is on always follow PLAY.
 - **Preset Prev (`▲`) / Next (`▼`)** — Steps through presets in the active bank and loads them onto the currently selected MIDI channel.
 - **Click Preset Title** — Opens the **Bank & Preset Manager** modal for the current channel.
 - **Favorite star (`☆` / `★`)** — Left of the preset name: a lit `★` means the part's preset is a favorite in the active bank; click to add / remove it (same favorites as the Bank & Preset Manager and its FAVORITES filter). Dimmed when the preset isn't in the active bank (e.g. just generated): SAVE it to a bank first.
