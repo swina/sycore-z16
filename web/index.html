@@ -3161,7 +3161,7 @@ select:focus, input:focus { border-color: var(--amber); }
               <span class="rail-lbl lit">MATRIX</span>
             </div>
             <div class="push-unit">
-              <button id="btn-rail-seq" class="hw-push" title="SEQ: enable / disable this channel's sequencer (MANUAL: plays · TRANSPORT / KEY: armed). Lit while playing, outlined while armed."></button>
+              <button id="btn-rail-seq" class="hw-push" aria-keyshortcuts="A" title="SEQ (A): enable / disable this channel's sequencer (MANUAL: plays · TRANSPORT / KEY: armed). Lit while playing, outlined while armed."></button>
               <span class="rail-lbl lit rail-lbl-link" data-page="seq" title="Open the Step Sequencer (S)" aria-keyshortcuts="S">SEQ &#9656;<span id="rail-seq-preset-arm" class="seq-preset-arm" title="This preset was saved with SEQ armed: loading it arms the sequencer">ARM</span></span>
             </div>
           </div>
@@ -14109,12 +14109,31 @@ select:focus, input:focus { border-color: var(--amber); }
 
   const SEQ_MODES = ['Manual', 'Transport', 'Key'];
   const seqArmKept = new WeakSet(); // programs that were armed before MANUAL: armed again after it
+  /** Also one that came with the preset before: it plays all the same. */
+  const seqHasSteps = (q) => Boolean(q?.steps?.some((s) => s && s.active));
+
+  /** The SEQ button of the current part: armed (MANUAL: plays) or off. */
+  function toggleSeqArm() {
+    const ch = rackState.channels[selectedCh];
+    const on = !ch.mix.seq_enabled;
+    setSeqEnabled(selectedCh, on);
+    const mode = seqOf().trigger_mode || 'Manual';
+    showToast(`SEQ CH ${selectedCh + 1} ${on ? (mode === 'Manual' ? 'ON · playing' : `ON · armed (${mode.toUpperCase()})`) : 'OFF'}`);
+  }
+
+  /** The same from the keyboard: not where the pads do it, nor to arm nothing. */
+  function armSeqFromKeys() {
+    if (!rackState || seqModeBusy) return;
+    if (pfCfg && pfCfg.enabled && pfCfg.pads.some((p) => p && p.part === selectedCh)) { showToast('PERFORMANCE is on: its pads arm the sequences'); return; }
+    if (!rackState.channels[selectedCh].mix.seq_enabled && !seqHasSteps(seqOf())) { showToast(`CH ${selectedCh + 1}: there is no sequence`); return; }
+    toggleSeqArm();
+  }
+
   /** STAY <-> FOLLOW on the current part. */
   function toggleSeqKeyMode() {
     if (!rackState) return;
-    const prog = rackState.channels[selectedCh].program;
-    if (!presetHasSequence(prog)) { showToast(`CH ${selectedCh + 1}: this preset has no sequence`); return; }
     const q = seqOf();
+    if (!seqHasSteps(q)) { showToast(`CH ${selectedCh + 1}: there is no sequence`); return; }
     q.key_mode = q.key_mode === 'Follow' ? 'Stay' : 'Follow';
     pushSeq();
     document.getElementById('sel-seq-keymode').value = q.key_mode;
@@ -14279,13 +14298,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
     // transport & trigger
     document.getElementById('oled-seq-mode').addEventListener('click', (e) => { e.stopPropagation(); cycleSeqMode(); });
-    document.getElementById('btn-rail-seq').addEventListener('click', () => {
-      const ch = rackState.channels[selectedCh];
-      const on = !ch.mix.seq_enabled;
-      setSeqEnabled(selectedCh, on);
-      const mode = seqOf().trigger_mode || 'Manual';
-      showToast(`SEQ CH ${selectedCh + 1} ${on ? (mode === 'Manual' ? 'ON · playing' : `ON · armed (${mode.toUpperCase()})`) : 'OFF'}`);
-    });
+    document.getElementById('btn-rail-seq').addEventListener('click', toggleSeqArm);
     document.getElementById('btn-seq-play').addEventListener('click', () => {
       const play = seqPlayheads[selectedCh] === SEQ_STOPPED;
       if (play && !rackState.channels[selectedCh].mix.seq_enabled) {
@@ -16920,7 +16933,7 @@ select:focus, input:focus { border-color: var(--amber); }
     });
   }
 
-  /** From every page, on the current part. Q / W, or PageUp / PageDown: the preset before or after; held, one after the other. T: what starts its sequence. K: its key, STAY or FOLLOW. S: its Step Sequencer, and back. B: the tempo. Ctrl+S: save the preset, also while writing in a field. */
+  /** From every page, on the current part. Q / W, or PageUp / PageDown: the preset before or after; held, one after the other. T: what starts its sequence. K: its key, STAY or FOLLOW. A: arms it. S: its Step Sequencer, and back. B: the tempo. Ctrl+S: save the preset, also while writing in a field. */
   function initPresetKeys() {
     let loading = false;
     let beforeSeq = 'main';
@@ -16937,13 +16950,15 @@ select:focus, input:focus { border-color: var(--amber); }
       const seq = e.key === 's' || e.key === 'S';
       const tempo = e.key === 'b' || e.key === 'B';
       const key = e.key === 'k' || e.key === 'K';
-      if (!(delta || mode || key || seq || tempo) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
+      const arm = e.key === 'a' || e.key === 'A';
+      if (!(delta || mode || key || arm || seq || tempo) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
       if (splashOpen || document.querySelector('.modal-backdrop.open')) return;
       // where a text is written, or in an open list, they keep their own meaning; not on a slider or a button
       if (e.target.closest?.('textarea, select, [contenteditable="true"], input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="button"])')) return;
       e.preventDefault();
       if (mode) { if (!e.repeat) cycleSeqMode(); return; }
       if (key) { if (!e.repeat) toggleSeqKeyMode(); return; }
+      if (arm) { if (!e.repeat) armSeqFromKeys(); return; }
       if (tempo) { if (!e.repeat) editTempo(); return; }
       if (seq) {
         if (e.repeat) return;

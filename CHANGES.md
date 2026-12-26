@@ -2,8 +2,9 @@
 
 Every change, newest first, with date and branch.
 
-## 2026-12-27 · key-follow-hotkey — K: STAY / FOLLOW
+## 2026-12-27 · key-follow-hotkey — A and K for the sequencer
 
+- **A** arms the sequencer of the current part, as the SEQ button; not for the parts on the pads of a PERFORMANCE that is on.
 - **K** changes the KEY of the sequence of the current part, STAY or FOLLOW, from every page.
 
 ## 2026-12-26 · mastering — Guides, and the documents in order
