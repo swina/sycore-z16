@@ -241,6 +241,8 @@ pub fn dispatch(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> R
             return ok(core.performance());
         }
         "perf_press" => session::perf_press(core, arg(a, "action")?),
+        "drum_patterns_load" => return Ok(inst.drum_patterns.load()),
+        "drum_audition" => session::audition_drums(core, &lock_unpoisoned(&inst.drum), arg(a, "pattern")?),
         "seq_audition" => session::audition_sequence(core, channel(a)?, arg(a, "sequence")?),
         "perf_shift" => tel.perf_shift.store(arg(a, "on")?, Ordering::Relaxed),
         "perf_controls" => return ok(crate::perf_controls::all(core)),
@@ -408,6 +410,16 @@ mod tests {
             assert_eq!(dispatch(&b, &cancel, cmd, &json!({ "entries": one, "name": "", "bpm": 120.0 })), Ok(Value::Null));
         }
         assert_eq!(dispatch(&b, &cancel, "seq_session_import", &json!({})), Ok(Value::Null));
+        // and drum patterns
+        let all = call(&a, "drum_patterns_factory", json!({})).unwrap();
+        let one = json!([all[0]]);
+        for cmd in ["drum_patterns_midi", "drum_patterns_export"] {
+            assert!(call(&a, cmd, json!({ "entries": one, "name": "One", "bpm": 120.0 })).unwrap().is_string());
+            let got = call(&b, "drum_patterns_import", json!({})).unwrap();
+            assert_eq!((got["entries"].as_array().unwrap().len(), got["errors"].as_array().unwrap().len()), (1, 0));
+        }
+        call(&a, "drum_patterns_save", json!({ "entries": one })).unwrap();
+        assert_eq!(call(&b, "drum_patterns_load", json!({})).unwrap(), one);
         drop((a, b));
         let _ = std::fs::remove_dir_all(&dir);
     }

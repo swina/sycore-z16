@@ -11,7 +11,7 @@ mod setlist;
 use z16_core::performance::{PerfConfig, PerfInfo};
 use z16_core::shared_file::SharedLists;
 use z16_core::{
-    analyzer, bank_manager, drum_kit, drum_machine, e4b_importer, factory, keyboard_split, lock_unpoisoned,
+    analyzer, bank_manager, drum_kit, drum_library, drum_machine, e4b_importer, factory, keyboard_split, lock_unpoisoned,
     master_tone, modulation_matrix, performance_store, seq_library, sequencer, session, sf2_importer, voice_engine, zplane_filter,
 };
 
@@ -149,6 +149,7 @@ pub struct AppState {
     /// Lists that plugin instances may change too
     pub templates: SharedLists,
     pub seq_session: SharedLists,
+    pub drum_patterns: SharedLists,
     /// The setlist, and what plays it
     setlist: Mutex<setlist::Setlist>,
     player: setlist::Player,
@@ -837,11 +838,93 @@ async fn drum_import_midi(app: AppHandle, state: State<'_, AppState>) -> Result<
     if notes.is_empty() {
         return Err("The MIDI file has no notes".to_string());
     }
-    let track_notes: [u8; drum_machine::DM_TRACKS] = {
-        let cfg = lock_unpoisoned(&state.drum);
-        std::array::from_fn(|i| cfg.tracks[i].note)
-    };
-    Ok(Some(drum_kit::notes_to_patterns(ppq, &notes, &track_notes, drum_machine::DM_PATTERNS)))
+    Ok(Some(drum_kit::notes_to_patterns(ppq, &notes, &drum_notes(&state), drum_machine::DM_PATTERNS)))
+}
+
+/// The user's drum patterns (`drum_patterns.json`).
+#[tauri::command]
+fn drum_patterns_load(state: State<'_, AppState>) -> serde_json::Value {
+    state.drum_patterns.load()
+}
+
+#[tauri::command]
+fn drum_patterns_save(state: State<'_, AppState>, entries: serde_json::Value) -> Result<(), String> {
+    state.drum_patterns.save(entries)
+}
+
+#[tauri::command]
+async fn drum_patterns_factory() -> Result<Vec<drum_library::Entry>, String> {
+    tauri::async_runtime::spawn_blocking(drum_library::factory_patterns).await.map_err(|e| format!("Factory patterns task failed: {e}"))?
+}
+
+/// Those of the saved performances and drum presets.
+#[tauri::command]
+async fn drum_patterns_saved(app: AppHandle) -> Result<Vec<drum_library::Entry>, String> {
+    tauri::async_runtime::spawn_blocking(move || drum_library::saved_patterns(&app.state::<AppState>().default_data_dir)).await.map_err(|e| format!("Saved patterns task failed: {e}"))
+}
+
+fn drum_notes(state: &AppState) -> [u8; drum_machine::DM_TRACKS] {
+    let cfg = lock_unpoisoned(&state.drum);
+    std::array::from_fn(|i| cfg.tracks[i].note)
+}
+
+/// Exports drum patterns to a .json file chosen by the user.
+#[tauri::command]
+async fn drum_patterns_export(app: AppHandle, entries: Vec<serde_json::Value>, name: String) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let file = format!("{}.json", seq_library::file_stem(&name));
+        let picked = app.dialog().file().add_filter("SY.CORE drum patterns (.json)", &["json"]).set_file_name(file).blocking_save_file();
+        let Some(fp) = picked else { return Ok(None) };
+        let path = fp.into_path().map_err(|e| format!("Invalid path: {e}"))?;
+        std::fs::write(&path, drum_library::to_json(&entries)?).map_err(|e| format!("Failed to write '{}': {e}", path.display()))?;
+        Ok(Some(path.to_string_lossy().to_string()))
+    })
+    .await
+    .map_err(|e| format!("Export task failed: {e}"))?
+}
+
+/// As MIDI: one to a file, more to a folder, a file each.
+#[tauri::command]
+async fn drum_patterns_midi(app: AppHandle, entries: Vec<serde_json::Value>, bpm: f32) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let notes = drum_notes(&app.state::<AppState>());
+        let path = if let [one] = entries.as_slice() {
+            let (name, bytes) = drum_library::to_midi(one, bpm, &notes)?;
+            let file = format!("{}.mid", seq_library::file_stem(&name));
+            let picked = app.dialog().file().add_filter("MIDI file (.mid)", &["mid"]).set_file_name(file).blocking_save_file();
+            let Some(fp) = picked else { return Ok(None) };
+            let path = fp.into_path().map_err(|e| format!("Invalid path: {e}"))?;
+            std::fs::write(&path, bytes).map_err(|e| format!("Failed to write '{}': {e}", path.display()))?;
+            path
+        } else {
+            let Some(fp) = app.dialog().file().blocking_pick_folder() else { return Ok(None) };
+            let dir = fp.into_path().map_err(|e| format!("Invalid path: {e}"))?;
+            drum_library::midi_to_folder(&dir, &entries, bpm, &notes)?;
+            dir
+        };
+        Ok(Some(path.to_string_lossy().to_string()))
+    })
+    .await
+    .map_err(|e| format!("Export task failed: {e}"))?
+}
+
+/// Reads patterns from .json and MIDI files: `{ entries, errors }`; `None`: the dialog is cancelled.
+#[tauri::command]
+async fn drum_patterns_import(app: AppHandle) -> Result<Option<serde_json::Value>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let picked = app.dialog().file().add_filter("Drum patterns (.mid, .json)", &["mid", "midi", "json"]).blocking_pick_files();
+        let Some(files) = picked else { return Ok(None) };
+        let paths = files.into_iter().map(|f| f.into_path()).collect::<Result<Vec<_>, _>>().map_err(|e| format!("Invalid path: {e}"))?;
+        Ok(Some(drum_library::read_files(&paths, &drum_notes(&app.state::<AppState>()))))
+    })
+    .await
+    .map_err(|e| format!("Import task failed: {e}"))?
+}
+
+/// Lets a pattern be heard, in loop (`None`: stops).
+#[tauri::command]
+fn drum_audition(state: State<'_, AppState>, pattern: Option<drum_library::Packed>) {
+    session::audition_drums(&state.audio, &lock_unpoisoned(&state.drum), pattern);
 }
 
 /// MIDI Learn: arm an action (`None` disarms).
@@ -3049,6 +3132,7 @@ pub fn run() {
 
             let templates = session::shared_templates(&default_data_dir);
             let seq_session = session::shared_seq_session(&default_data_dir);
+            let drum_patterns = session::shared_drum_patterns(&default_data_dir);
             thread::spawn(master::forget_old);
             audio.set_rec_tracks(!load_device_config(&default_data_dir).rec_no_tracks);
             let current = setlist::load_current(&default_data_dir);
@@ -3067,6 +3151,7 @@ pub fn run() {
                 drum: Mutex::new(drum_cfg),
                 templates,
                 seq_session,
+                drum_patterns,
             });
             let state = app.state::<AppState>();
             state.midi.start_launchkey(Arc::clone(&state.audio), LaunchkeyApp(app.handle().clone()));
@@ -3173,6 +3258,14 @@ pub fn run() {
             seq_session_import,
             seq_export_midi,
             seq_factory,
+            drum_patterns_load,
+            drum_patterns_save,
+            drum_patterns_factory,
+            drum_patterns_saved,
+            drum_patterns_export,
+            drum_patterns_midi,
+            drum_patterns_import,
+            drum_audition,
             seq_arm_learn,
             set_bpm,
             macro_set_value,

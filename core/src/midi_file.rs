@@ -142,8 +142,8 @@ fn push_vlq(out: &mut Vec<u8>, v: u64) {
     out.push((v & 0x7F) as u8);
 }
 
-/// A file (format 0) with these notes on channel 1, `end` ticks long.
-pub fn write(ppq: u16, bpm: f32, name: &str, notes: &[MidiNote], end: u64) -> Vec<u8> {
+/// A file (format 0) with these notes on `channel` (0..=15), `end` ticks long.
+pub fn write(ppq: u16, bpm: f32, name: &str, channel: u8, notes: &[MidiNote], end: u64) -> Vec<u8> {
     let mut trk = Vec::new();
     let mut meta = |kind: u8, data: &[u8]| {
         trk.extend([0, 0xFF, kind]);
@@ -159,7 +159,7 @@ pub fn write(ppq: u16, bpm: f32, name: &str, notes: &[MidiNote], end: u64) -> Ve
     let mut at = 0;
     for (tick, on, note, vel) in events {
         push_vlq(&mut trk, tick - at);
-        trk.extend([0x80 | (on << 4), note, vel]);
+        trk.extend([0x80 | (on << 4) | channel.min(15), note, vel]);
         at = tick;
     }
     push_vlq(&mut trk, end.max(at) - at);
@@ -184,7 +184,7 @@ mod tests {
             MidiNote { start: 0, end: 100, note: 64, vel: 1 },
             MidiNote { start: 480, end: 40_000, note: 60, vel: 127 },
         ];
-        let song = read(&write(480, 97.5, "Pioggia è", &notes, 3_000_000)).unwrap();
+        let song = read(&write(480, 97.5, "Pioggia è", 0, &notes, 3_000_000)).unwrap();
         assert_eq!((song.ppq, song.tracks.len()), (480, 1));
         assert!((song.bpm.unwrap() - 97.5).abs() < 0.01);
         let t = &song.tracks[0];
@@ -194,7 +194,7 @@ mod tests {
     #[test]
     fn a_broken_file_is_not_a_crash() {
         let notes = [MidiNote { start: 0, end: 480, note: 60, vel: 100 }, MidiNote { start: 480, end: 960, note: 62, vel: 100 }];
-        let good = write(480, 120.0, "x", &notes, 960);
+        let good = write(480, 120.0, "x", 0, &notes, 960);
         for n in 0..good.len() {
             let _ = read(&good[..n]);
             for x in [0, 0x7F, 0x80, 0xFF] {

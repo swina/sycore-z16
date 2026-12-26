@@ -209,6 +209,7 @@ pub struct HostInstance {
     /// Lists shared with the app and the other instances
     pub(crate) templates: SharedLists,
     pub(crate) seq_session: SharedLists,
+    pub(crate) drum_patterns: SharedLists,
     /// The .e4b / .sf2 open in the import browser
     pub(crate) loaded_e4b: Mutex<Option<ParsedE4bBank>>,
     pc_tx: Sender<session::Control>,
@@ -253,6 +254,7 @@ impl HostInstance {
             drum: Mutex::new(DrumConfig::default()),
             templates: session::shared_templates(app_dir),
             seq_session: session::shared_seq_session(app_dir),
+            drum_patterns: session::shared_drum_patterns(app_dir),
             loaded_e4b: Mutex::new(None),
             pc_tx,
             seq_arm,
@@ -557,6 +559,45 @@ mod tests {
         let (low, none) = take(0.15);
         assert!(over.iter().any(|x| x.abs() > 0.05) && none.iter().all(|x| *x == 0.0));
         assert!(out.iter().zip(&over).zip(&low).all(|((o, v), l)| (o + v - l * 10.0).abs() < 1e-3));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_drum_pattern_is_heard_and_the_drum_machine_stays_as_it_is() {
+        let dir = temp("dm_hear");
+        let mut rig = Rig::new(&dir);
+        let mut cfg = DrumConfig::default();
+        cfg.patterns.iter_mut().for_each(|p| p.steps = Default::default()); // silent
+        rig.inst.set_drum(cfg.clone());
+        let hear = |rig: &Rig, on: bool| {
+            let p = crate::drum_library::Packed { hits: vec![[0, 0, 120, 0, 1, 0], [0, 8, 120, 0, 1, 0]], lengths: [16; crate::drum_machine::DM_TRACKS] };
+            session::audition_drums(&rig.inst.core, &lock_unpoisoned(&rig.inst.drum), on.then_some(p));
+        };
+        // most voices at once in two bars (the reverb goes on longer than the notes)
+        let voices = |rig: &mut Rig| {
+            rig.frames(48_000);
+            (0..200).map(|_| (rig.frames(960), rig.voices()).1).max().unwrap()
+        };
+        let playing = |rig: &Rig| rig.inst.core.telemetry.dm_playing.load(Ordering::Relaxed);
+        hear(&rig, true);
+        assert!(rig.frames(2000).is_some() && !playing(&rig), "the page doesn't see it as PLAY");
+        // a change of the settings meanwhile is for the Drum Machine, not for what is heard
+        rig.inst.set_drum(DrumConfig { swing: 0.25, ..cfg });
+        assert!(voices(&mut rig) > 0, "it goes on in loop");
+        hear(&rig, false);
+        assert_eq!(voices(&mut rig), 0);
+        // PLAY: its own patterns, that are silent, and nothing else is heard over them
+        rig.inst.core.send(AudioCommand::DrumTransport { play: true, selected: 0 });
+        assert_eq!((voices(&mut rig), playing(&rig)), (0, true));
+        hear(&rig, true);
+        assert_eq!((voices(&mut rig), playing(&rig)), (0, true));
+        rig.inst.core.send(AudioCommand::DrumTransport { play: false, selected: 0 });
+        // PLAY while a pattern is heard ends it
+        hear(&rig, true);
+        rig.frames(1000);
+        rig.inst.core.send(AudioCommand::DrumTransport { play: true, selected: 0 });
+        assert_eq!((voices(&mut rig), playing(&rig)), (0, true));
+        drop(rig);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

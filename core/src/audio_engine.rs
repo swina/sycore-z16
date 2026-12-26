@@ -658,6 +658,8 @@ pub enum AudioCommand {
     /// Lets a sequence be heard on a part, in loop, until `None`; the part's own then comes back. Not
     /// while the part's sequencer plays.
     SeqAudition { part: usize, seq: Option<Box<SeqPattern>> },
+    /// Plays this in the place of the Drum Machine, to let a pattern be heard (`None`: stops).
+    DrumAudition(Option<Box<DrumPlay>>),
     /// Calls off the sequence (pattern) waiting on a pad, or ends the one that plays a single time.
     PerfCancel { pad: usize },
     /// Drum Machine pattern, at the next change; `once`: for one bar.
@@ -1318,6 +1320,8 @@ struct RtDspState {
     perf_dm_back: Option<u8>,
     /// Sequence being tried out: its part, and what comes back after it
     audition: Option<(usize, Box<SeqPattern>)>,
+    /// The Drum Machine as it is, while another pattern is heard in its place
+    dm_own: Option<Box<DrumPlay>>,
     /// Parts brought in only for a single time; parts that start again on the next bar
     perf_leave_after: u32,
     perf_resume: u32,
@@ -1450,6 +1454,7 @@ impl RtDspState {
             perf_back: std::array::from_fn(|_| None),
             perf_dm_back: None,
             audition: None,
+            dm_own: None,
             perf_leave_after: 0,
             perf_resume: 0,
             dm_gc_tx: restore.dm_gc_tx,
@@ -1528,12 +1533,18 @@ impl RtDspState {
                     let acts = self.split_rt.note_off(&self.keyboard_split, note);
                     self.play_split(&acts);
                 }
+                AudioCommand::SetDrumPlay(b) if self.dm_own.is_some() => {
+                    if let Some(old) = self.dm_own.replace(b) {
+                        let _ = self.dm_gc_tx.try_send(old);
+                    }
+                }
                 AudioCommand::SetDrumPlay(b) => {
                     let old = std::mem::replace(&mut self.dm, b);
                     let _ = self.dm_gc_tx.try_send(old);
                     self.dm_rt.set_config(&self.dm);
                 }
                 AudioCommand::DrumTransport { play, selected } => {
+                    self.dm_audition_stop();
                     self.dm_selected = selected.min(7);
                     if play {
                         if self.dm_rt.playing {
@@ -1548,6 +1559,7 @@ impl RtDspState {
                     }
                 }
                 AudioCommand::DrumToggle => {
+                    self.dm_audition_stop();
                     if self.dm_rt.playing {
                         self.dm_stop_now();
                     } else {
@@ -1555,14 +1567,18 @@ impl RtDspState {
                     }
                 }
                 AudioCommand::DrumStopAtEnd { with_fill, now } => {
+                    self.dm_audition_stop();
                     if self.dm_rt.stop_at_end(with_fill, now) {
                         self.dm_stop_now();
                     }
                 }
-                AudioCommand::DrumFill { now } => self.dm_rt.trigger_fill(now),
+                AudioCommand::DrumFill { now } if self.dm_own.is_none() => self.dm_rt.trigger_fill(now),
+                AudioCommand::DrumFill { .. } => {}
                 AudioCommand::DrumSelect { pattern, quantized } => {
                     self.dm_selected = pattern.min(7);
-                    self.dm_rt.select(pattern, quantized);
+                    if self.dm_own.is_none() {
+                        self.dm_rt.select(pattern, quantized);
+                    }
                 }
                 AudioCommand::DrumRepeatHold(on) => self.dm_rt.repeat_held = on,
                 AudioCommand::SplitLatch { split, on } => {
@@ -1808,6 +1824,18 @@ impl RtDspState {
                     }
                 }
                 AudioCommand::PerfCancel { pad } => self.perf_cancel(pad),
+                AudioCommand::DrumAudition(play) => {
+                    self.dm_audition_stop();
+                    match play {
+                        Some(b) if !self.dm_rt.playing => {
+                            self.dm_own = Some(std::mem::replace(&mut self.dm, b));
+                            self.dm_rt.set_config(&self.dm);
+                            self.dm_rt.start(&self.dm, 0);
+                        }
+                        Some(b) => drop(self.dm_gc_tx.try_send(b)),
+                        None => {}
+                    }
+                }
                 AudioCommand::SeqAudition { part, seq } => {
                     self.audition_stop();
                     match (seq, part < NUM_CHANNELS && !self.seq[part.min(NUM_CHANNELS - 1)].playing) {
@@ -2030,7 +2058,7 @@ impl RtDspState {
     /// Brings the performance's parts to the state of their pads. `enter`: those on may start now.
     fn perf_apply(&mut self, enter: bool) {
         for pad in 0..=PERF_DRUMS as usize {
-            if self.audition.as_ref().is_some_and(|(part, _)| *part == pad) {
+            if self.audition.as_ref().is_some_and(|(part, _)| *part == pad) || (pad == PERF_DRUMS as usize && self.dm_own.is_some()) {
                 continue;
             }
             if self.perf.silences(pad) {
@@ -2067,6 +2095,7 @@ impl RtDspState {
     }
 
     fn audition_stop(&mut self) {
+        self.dm_audition_stop();
         let Some((part, mut own)) = self.audition.take() else { return };
         self.seq_stop(part);
         if let Some(prog) = Arc::get_mut(&mut self.programs[part]) {
@@ -2074,6 +2103,17 @@ impl RtDspState {
             self.perf_free(Some(own));
         } else {
             self.audition = Some((part, own)); // at the next chance
+        }
+    }
+
+    /// Ends the drum pattern that is being heard: the Drum Machine is as it was, stopped.
+    fn dm_audition_stop(&mut self) {
+        if let Some(own) = self.dm_own.take() {
+            self.dm_silence();
+            let heard = std::mem::replace(&mut self.dm, own);
+            let _ = self.dm_gc_tx.try_send(heard);
+            self.dm_rt.set_config(&self.dm);
+            self.dm_rt.select(self.dm_selected, false);
         }
     }
 
@@ -2342,7 +2382,7 @@ impl RtDspState {
     fn dm_publish(&self) {
         let t = &self.telemetry;
         let rt = &self.dm_rt;
-        t.dm_playing.store(rt.playing, Ordering::Relaxed);
+        t.dm_playing.store(rt.playing && self.dm_own.is_none(), Ordering::Relaxed);
         t.dm_step.store(rt.bar_step(), Ordering::Relaxed);
         t.dm_pattern.store(rt.pattern, Ordering::Relaxed);
         t.dm_pending.store(rt.pending.unwrap_or(255), Ordering::Relaxed);

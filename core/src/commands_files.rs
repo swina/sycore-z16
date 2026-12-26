@@ -9,7 +9,7 @@ use crate::host::HostInstance;
 use crate::session::{self, ChannelSnapshot};
 use crate::shared_file::write_atomic;
 use crate::voice_engine::{self, ChannelProgram, KeyZone, NUM_CHANNELS};
-use crate::{drum_kit, e4b_importer, lock_unpoisoned, seq_library, sf2_importer};
+use crate::{drum_kit, drum_library, e4b_importer, lock_unpoisoned, seq_library, sf2_importer};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -41,6 +41,7 @@ pub fn is_slow(cmd: &str) -> bool {
             cmd,
             "drum_load_sample" | "drum_import_midi" | "drum_synth_kit" | "sf2_pick_files" | "sf2_import_files"
                 | "seq_session_export" | "seq_session_import" | "seq_export_midi" | "seq_factory" | "performance_sequences"
+                | "drum_patterns_export" | "drum_patterns_import" | "drum_patterns_midi" | "drum_patterns_factory" | "drum_patterns_saved"
                 | "e4b_merge_to_bank" | "bank_pack_import"
         )
 }
@@ -301,6 +302,36 @@ fn run(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> Result<Opt
         "seq_session_import" => {
             let paths = ui.pick_files(query("Sequences (.mid, .json)", &["mid", "midi", "json"]), true);
             if paths.is_empty() { Value::Null } else { seq_library::read_files(&paths) }
+        }
+        "drum_patterns_save" => {
+            inst.drum_patterns.save(arg(a, "entries")?)?;
+            Value::Null
+        }
+        "drum_patterns_factory" => ok(drum_library::factory_patterns()?)?,
+        "drum_patterns_saved" => ok(drum_library::saved_patterns(&inst.app_dir))?,
+        "drum_patterns_export" => {
+            let (entries, name): (Vec<Value>, String) = (arg(a, "entries")?, arg(a, "name")?);
+            let name = Some(format!("{}.json", seq_library::file_stem(&name)));
+            save_text(FileQuery { name, ..query("SY.CORE drum patterns (.json)", JSON) }, drum_library::to_json(&entries)?)?
+        }
+        "drum_patterns_midi" => {
+            let (entries, bpm): (Vec<Value>, f32) = (arg(a, "entries")?, arg(a, "bpm")?);
+            let notes = drum_notes(inst);
+            if let [one] = entries.as_slice() {
+                let (name, bytes) = drum_library::to_midi(one, bpm, &notes)?;
+                let name = Some(format!("{}.mid", seq_library::file_stem(&name)));
+                let path = picked!(ui.save_file(FileQuery { name, ..query("MIDI file (.mid)", &["mid"]) }));
+                std::fs::write(&path, bytes).map_err(|e| format!("Failed to write '{}': {e}", path.display()))?;
+                ok(path)?
+            } else {
+                let dir = picked!(ui.pick_folder(None));
+                drum_library::midi_to_folder(&dir, &entries, bpm, &notes)?;
+                ok(dir)?
+            }
+        }
+        "drum_patterns_import" => {
+            let paths = ui.pick_files(query("Drum patterns (.mid, .json)", &["mid", "midi", "json"]), true);
+            if paths.is_empty() { Value::Null } else { drum_library::read_files(&paths, &drum_notes(inst)) }
         }
         "split_export_dialog" => {
             let cfg = session::live_split(core, *lock_unpoisoned(&inst.split));

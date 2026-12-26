@@ -18,9 +18,14 @@ pub fn to_json(entries: &[Value]) -> Result<String, String> {
 
 /// The sequences of some `.json` and `.mid` files, and what went wrong with the others.
 pub fn read_files(paths: &[PathBuf]) -> Value {
+    read_files_with(paths, from_midi)
+}
+
+/// `midi`: what is made of a MIDI file, from its bytes and its name.
+pub fn read_files_with(paths: &[PathBuf], midi: impl Fn(&[u8], &str) -> Result<Vec<Value>, String>) -> Value {
     let (mut entries, mut errors) = (Vec::new(), Vec::new());
     for path in paths {
-        match read_file(path) {
+        match read_file(path, &midi) {
             Ok(e) => entries.extend(e),
             Err(e) => errors.push(format!("{}: {e}", path.file_name().unwrap_or_default().to_string_lossy())),
         }
@@ -28,11 +33,11 @@ pub fn read_files(paths: &[PathBuf]) -> Value {
     json!({ "entries": entries, "errors": errors })
 }
 
-fn read_file(path: &Path) -> Result<Vec<Value>, String> {
+fn read_file(path: &Path, midi: impl Fn(&[u8], &str) -> Result<Vec<Value>, String>) -> Result<Vec<Value>, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     if bytes.starts_with(b"MThd") {
         let stem = path.file_stem().unwrap_or_default().to_string_lossy();
-        return from_midi(&bytes, &stem);
+        return midi(&bytes, &stem);
     }
     let v: Value = serde_json::from_slice(&bytes).map_err(|_| "not a MIDI file nor a .json".to_string())?;
     match v {
@@ -105,14 +110,20 @@ pub fn to_midi(entry: &Value, bpm: f32) -> Result<(String, Vec<u8>), String> {
     q.normalize();
     let bpm = entry["bpm"].as_f64().map_or(bpm, |b| b as f32);
     let (notes, end) = notes_of(&q);
-    let bytes = midi_file::write(PPQ, bpm, &name, &notes, end);
+    let bytes = midi_file::write(PPQ, bpm, &name, 0, &notes, end);
     Ok((name, bytes))
 }
 
 /// Writes each entry in `dir` as `<name>.mid`; a file that is there is never replaced.
 pub fn midi_to_folder(dir: &Path, entries: &[Value], bpm: f32) -> Result<usize, String> {
-    for e in entries {
-        let (name, bytes) = to_midi(e, bpm)?;
+    files_to_folder(dir, entries.iter().map(|e| to_midi(e, bpm)))
+}
+
+/// MIDI files, each with its name, in `dir`.
+pub fn files_to_folder(dir: &Path, files: impl Iterator<Item = Result<(String, Vec<u8>), String>>) -> Result<usize, String> {
+    let mut done = 0;
+    for f in files {
+        let (name, bytes) = f?;
         let name = file_stem(&name);
         let mut n = 1;
         let mut file = loop {
@@ -124,8 +135,9 @@ pub fn midi_to_folder(dir: &Path, entries: &[Value], bpm: f32) -> Result<usize, 
             }
         };
         file.write_all(&bytes).map_err(|e| format!("Failed to write '{name}.mid': {e}"))?;
+        done += 1;
     }
-    Ok(entries.len())
+    Ok(done)
 }
 
 /// The name of a sequence as a file can have it.
@@ -364,14 +376,14 @@ mod tests {
     fn a_song_becomes_pieces_of_whole_bars() {
         // 1/16 on bars 3..=8, ends with its last note: played by hand, a little off
         let notes: Vec<MidiNote> = (32..128u64).map(|i| MidiNote { start: i * 120 + i * 7 % 11, end: i * 120 + 70, note: 40 + (i % 12) as u8, vel: 90 }).collect();
-        let all = from_midi(&midi_file::write(480, 100.0, "", &notes, 0), "Jam").unwrap();
+        let all = from_midi(&midi_file::write(480, 100.0, "", 0, &notes, 0), "Jam").unwrap();
         let of = |i: usize| serde_json::from_value::<SeqPattern>(all[i]["sequence"].clone()).unwrap();
         assert_eq!((all.len(), &all[0]["name"], &all[1]["name"], &all[0]["bpm"]), (2, &json!("Jam · 1"), &json!("Jam · 2"), &json!(100.0)));
         assert_eq!((of(0).length, of(1).length, of(0).rate), (64, 32, SeqRate::Div1_16));
         assert!(of(0).steps.iter().all(|s| s.active && s.tie_len() == 0));
         // a chord of six: the bass and the three on top
         let chord: Vec<MidiNote> = [36, 48, 52, 55, 60, 64].map(|note| MidiNote { start: 0, end: 1920, note, vel: 80 }).to_vec();
-        let all = from_midi(&midi_file::write(480, 100.0, "Chord", &chord, 1920), "x").unwrap();
+        let all = from_midi(&midi_file::write(480, 100.0, "Chord", 0, &chord, 1920), "x").unwrap();
         let q: SeqPattern = serde_json::from_value(all[0]["sequence"].clone()).unwrap();
         assert_eq!((q.length, q.steps[0].notes.clone(), q.steps[0].tie_len()), (4, vec![36, 55, 60, 64], 4));
     }

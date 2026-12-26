@@ -17,7 +17,7 @@ use std::path::Path;
 const PACK: &[u8] = include_bytes!("../../packs/Z-16_Factory_2026.z16");
 
 /// The demo performances (`examples/more_demos.rs --pack`): one JSON file each, as the app saves them
-const DEMOS: &[u8] = include_bytes!("../../packs/Demo_Performances.zip");
+pub(crate) const DEMOS: &[u8] = include_bytes!("../../packs/Demo_Performances.zip");
 /// The one that is on at the first start
 pub const DEMO_NAME: &str = "Berlin Night Train";
 

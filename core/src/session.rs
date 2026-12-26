@@ -48,6 +48,11 @@ pub fn shared_seq_session(app_dir: &Path) -> SharedLists {
     SharedLists::new(app_dir.join("seq_session.json"), serde_json::json!([]))
 }
 
+/// The user's patterns of the Drum Machine.
+pub fn shared_drum_patterns(app_dir: &Path) -> SharedLists {
+    SharedLists::new(app_dir.join("drum_patterns.json"), serde_json::json!([]))
+}
+
 /// `storage_config.json`: where the user moved the banks.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StorageConfig {
@@ -660,6 +665,20 @@ pub fn load_performance_multi(audio: &EngineCore, name: &str, mut multi: MultiSe
     }
     restore_multi_setup(audio, multi);
     audio.telemetry.perf_rev.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Lets a drum pattern be heard with the sounds of the Drum Machine, in loop, without touching it;
+/// not while it plays. `None`: stops.
+pub fn audition_drums(audio: &EngineCore, drum: &DrumConfig, pattern: Option<crate::drum_library::Packed>) {
+    let play = pattern.map(|p| {
+        let mut d = drum.to_play();
+        let p = p.pattern();
+        (d.patterns[0], d.lengths[0]) = (p.steps, p.lengths);
+        (d.chain_on, d.autofill_on, d.repeat) = (false, false, 0);
+        d.tracks.iter_mut().for_each(|t| t.audible = true);
+        Box::new(d)
+    });
+    audio.send(AudioCommand::DrumAudition(play));
 }
 
 /// Lets a sequence be heard with the part's sound (`None`: stops).

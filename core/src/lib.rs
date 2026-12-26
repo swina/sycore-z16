@@ -11,6 +11,7 @@ pub mod bank_manager;
 pub mod commands;
 pub mod commands_files;
 pub mod drum_kit;
+pub mod drum_library;
 pub mod drum_machine;
 pub mod e4b_importer;
 pub mod factory;
