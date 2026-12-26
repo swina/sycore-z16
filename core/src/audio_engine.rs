@@ -2283,13 +2283,18 @@ impl RtDspState {
         }
     }
 
-    /// Drum PLAY: with TRANSPORT on it is the transport, the Transport sequencers start with it
+    /// PLAY and STOP of the Drum Machine are those of the sequencers too.
+    fn dm_leads(&self) -> bool {
+        self.dm.follow_transport && (self.dm.lead_seqs || self.perf.cfg.enabled)
+    }
+
+    /// Drum PLAY: with TRANSPORT and +SEQ on it is the transport, the Transport sequencers start with it
     /// on the same downbeat.
     fn dm_start(&mut self) {
         self.audition_stop();
         self.dm_rt.start(&self.dm, self.dm_selected);
         self.perf.cfg.on |= 1 << PERF_DRUMS; // started from its own page: its pad is on
-        if self.dm.follow_transport {
+        if self.dm_leads() {
             self.fade = PerfFade::OFF;
             self.perf.start();
             for c in 0..NUM_CHANNELS {
@@ -2301,11 +2306,11 @@ impl RtDspState {
         }
     }
 
-    /// Drum STOP (also the end of a STOP@END): with TRANSPORT on the Transport sequencers stop.
+    /// Drum STOP (also the end of a STOP@END): with TRANSPORT and +SEQ on the Transport sequencers stop.
     fn dm_stop_now(&mut self) {
         let out = self.dm_rt.stop();
         self.dm_play(&out);
-        if self.dm.follow_transport {
+        if self.dm_leads() {
             self.perf_halt();
             self.transport_seqs(false);
         }
@@ -2328,7 +2333,7 @@ impl RtDspState {
             self.dm_play(&out);
         }
         // STOP@END reached the bar end: the transport stops with it
-        if was_playing && !self.dm_rt.playing && self.dm.follow_transport {
+        if was_playing && !self.dm_rt.playing && self.dm_leads() {
             self.perf_halt();
             self.transport_seqs(false);
         }

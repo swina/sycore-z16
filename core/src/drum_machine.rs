@@ -129,6 +129,10 @@ pub struct DrumConfig {
     /// MIDI Start / Stop (and the DAW transport) start / stop the Drum Machine
     #[serde(default = "d_true")]
     pub follow_transport: bool,
+    /// And the other way: its own PLAY / STOP start / stop the sequencers too (not asked for in a
+    /// PERFORMANCE that is on, where they always go together)
+    #[serde(default = "d_true")]
+    pub lead_seqs: bool,
     pub fill_mode: FillMode,
     pub stop_at_end: bool,
     pub stop_with_fill: bool,
@@ -195,6 +199,7 @@ impl Default for DrumConfig {
             transpose: 0,
             sync_retrig: true,
             follow_transport: true,
+            lead_seqs: true,
             fill_mode: FillMode::Bar,
             stop_at_end: false,
             stop_with_fill: false,
@@ -269,6 +274,7 @@ impl DrumConfig {
             master: self.master,
             repeat: if self.repeat_on { self.repeat_div.clamp(2, 4) } else { 0 },
             follow_transport: self.follow_transport,
+            lead_seqs: self.lead_seqs,
         }
     }
 }
@@ -300,6 +306,7 @@ pub struct DrumPlay {
     /// 0 = off, else hits per step (overrides the ratchets)
     pub repeat: u8,
     pub follow_transport: bool,
+    pub lead_seqs: bool,
 }
 
 impl Default for DrumPlay {

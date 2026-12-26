@@ -3980,7 +3980,8 @@ select:focus, input:focus { border-color: var(--amber); }
             <button id="dm-autofill" class="hw-btn" title="AUTOFILL: a fill every N bars">AUTOFILL</button>
             <input id="dm-autofill-bars" type="number" min="1" max="128" value="4" title="Bars between fills" />
             <label class="dm-chk" title="NEW: each autofill is a newly generated fill (off: the fill pattern)"><input id="dm-autofill-new" type="checkbox" />NEW</label>
-            <label class="dm-chk" title="TRANSPORT (two-way): MIDI Start / Stop and the DAW start / stop the Drum Machine, and its PLAY / STOP start / stop the parts' sequencers in Transport trigger mode, on the same downbeat"><input id="dm-follow" type="checkbox" />TRANSPORT</label>
+            <label class="dm-chk" title="TRANSPORT: MIDI Start / Stop, the DAW and the general PLAY start / stop the Drum Machine too"><input id="dm-follow" type="checkbox" />TRANSPORT</label>
+            <label class="dm-chk" id="dm-lead-wrap" title="+SEQ: PLAY / STOP here start / stop also the armed sequencers of the parts (Transport trigger), on the same downbeat. Off: the drums alone. With PERFORMANCE on they always go together"><input id="dm-lead" type="checkbox" />+SEQ</label>
             <span id="dm-pos" class="mono dm-pos">STOP</span>
           </div>
           <div id="dm-chain-row" class="dm-chain-row" style="display:none;"></div>
@@ -6239,7 +6240,7 @@ select:focus, input:focus { border-color: var(--amber); }
       patterns: Array.from({ length: DM_PATTERNS }, pat),
       fill: dmEmptySteps(), active: 0, chain: Array(8).fill(-1), chain_on: false,
       autofill_on: false, autofill_bars: 4, autofill_new: true, swing: 0, master: 0.9,
-      repeat_on: false, repeat_div: 2, transpose: 0, sync_retrig: true, follow_transport: true,
+      repeat_on: false, repeat_div: 2, transpose: 0, sync_retrig: true, follow_transport: true, lead_seqs: true,
       fill_mode: 'Bar', stop_at_end: false, stop_with_fill: false, style: 'House', complex: true,
       fill_range: [1, 16], preset_name: '', humanize: 0.5,
     };
@@ -6312,6 +6313,8 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('dm-autofill-bars').value = String(c.autofill_bars);
     document.getElementById('dm-autofill-new').checked = c.autofill_new;
     document.getElementById('dm-follow').checked = c.follow_transport;
+    document.getElementById('dm-lead').checked = c.lead_seqs !== false;
+    document.getElementById('dm-lead-wrap').style.display = c.follow_transport ? '' : 'none';
     const chainRow = document.getElementById('dm-chain-row');
     chainRow.style.display = c.chain_on ? '' : 'none';
     chainRow.innerHTML = '<span>CHAIN</span>' + c.chain.map((p, i) =>
@@ -8856,7 +8859,8 @@ select:focus, input:focus { border-color: var(--amber); }
     $('dm-autofill').addEventListener('click', () => { dmCfg.autofill_on = !dmCfg.autofill_on; dmPush(); renderDrums(); });
     $('dm-autofill-bars').addEventListener('change', (e) => { dmCfg.autofill_bars = Math.max(1, Math.min(128, Number(e.target.value) || 4)); dmPush(); });
     $('dm-autofill-new').addEventListener('change', (e) => { dmCfg.autofill_new = e.target.checked; dmPush(); });
-    $('dm-follow').addEventListener('change', (e) => { dmCfg.follow_transport = e.target.checked; dmPush(); });
+    $('dm-follow').addEventListener('change', (e) => { dmCfg.follow_transport = e.target.checked; dmPush(); renderDrums(); });
+    $('dm-lead').addEventListener('change', (e) => { dmCfg.lead_seqs = e.target.checked; dmPush(); });
     $('dm-chain-row').addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;

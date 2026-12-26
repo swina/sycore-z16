@@ -49,7 +49,7 @@ Each track plays **one MIDI note on one part**. By default every track plays **p
 | Area | Content |
 |------|---------|
 | **Header** | Title · preset name · Style · Simple/Complex · **GENERATE** · →FILL · **GROOVE** · **HUMANIZE** · **EUCLIDEAN** · REGEN · **IMPORT MIDI** · **PRESETS** · **SYNTH KIT** · COPY · CLEAR · INIT |
-| **Transport bar** | Pattern tabs A–H · ▶ PLAY / ■ STOP · STOP@END (+FILL) · **FILL** · NOW/BAR · SYNC RETRIG · CHAIN · AUTOFILL (bars, NEW) · TRANSPORT · position |
+| **Transport bar** | Pattern tabs A–H · ▶ PLAY / ■ STOP · STOP@END (+FILL) · **FILL** · NOW/BAR · SYNC RETRIG · CHAIN · AUTOFILL (bars, NEW) · TRANSPORT (+SEQ) · position |
 | **Chain row** | 8 chain slots (shown when CHAIN is on) |
 | **Step ruler** | Steps 1–16 in four beats of four; the playing step turns white |
 | **Track grid** | 11 rows: name, part, note, load, preview, M, S, volume, randomize velocity, step count, 16 steps |
@@ -135,7 +135,8 @@ Each track wraps at its own length. A track set to 12 steps cycles through steps
 | **CHAIN** | Plays the chain slots (see Chain Mode) |
 | **AUTOFILL + bars** | A fill every N bars (1–128, default 4) |
 | **NEW** | Each autofill is a newly generated fill (otherwise the fill pattern) |
-| **TRANSPORT** | Two-way sync (default on). **In:** MIDI Start / Stop (and a DAW's play / stop through the Universal Bridge) start and stop the Drum Machine. **Out:** the Drum Machine's PLAY / STOP (also STOP@END at the bar end, and a MIDI-learned PLAY) start and stop the parts' step sequencers set to the **Transport** trigger (SEQ armed). They start from step 1 on the same downbeat as the drums |
+| **TRANSPORT** | On by default. MIDI Start / Stop, a DAW's play / stop and the general PLAY of the app start and stop the Drum Machine too |
+| **+SEQ** | Shown with TRANSPORT, on by default. The other way round: the Drum Machine's PLAY / STOP (also STOP@END at the bar end, and a MIDI-learned PLAY) start and stop the parts' step sequencers set to the **Transport** trigger (SEQ armed), from step 1 on the same downbeat as the drums. Off, they play the drums alone. With **PERFORMANCE** on, drums and sequencers always go together |
 | **Position** | `pattern · bar.beat.16th`, `FILL` while a fill plays |
 
 ### Timing

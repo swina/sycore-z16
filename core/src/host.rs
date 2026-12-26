@@ -561,6 +561,42 @@ mod tests {
     }
 
     #[test]
+    fn the_drums_play_alone_when_they_dont_lead_the_sequencers() {
+        let dir = temp("lead");
+        let mut rig = perf_rig(&dir, [SeqTriggerMode::Transport, SeqTriggerMode::Manual], &[(0, true), (PERF_DRUMS, true)]);
+        // (sequencer, drums) playing
+        let state = |rig: &mut Rig| {
+            rig.frames(1000);
+            let t = &rig.inst.core.telemetry;
+            (t.seq_step[0].load(Ordering::Relaxed) != crate::sequencer::SEQ_STEP_STOPPED, t.dm_playing.load(Ordering::Relaxed))
+        };
+        let drums = |rig: &Rig, play| rig.inst.core.send(AudioCommand::DrumTransport { play, selected: 0 });
+        for (performance, lead_seqs, with) in [(false, true, true), (false, false, false), (true, false, true)] {
+            let cfg = PerfConfig { enabled: performance, ..rig.inst.core.performance() };
+            rig.inst.core.set_performance(cfg, true);
+            rig.inst.set_drum(DrumConfig { lead_seqs, ..DrumConfig::default() });
+            drums(&rig, true);
+            assert_eq!(state(&mut rig), (with, true), "{performance} {lead_seqs}");
+            drums(&rig, false);
+            assert_eq!(state(&mut rig), (false, false));
+            // the general transport takes the drums with it all the same
+            rig.inst.core.send(AudioCommand::SeqTransport { play: true });
+            assert_eq!(state(&mut rig), (true, true));
+            drums(&rig, false);
+            assert_eq!(state(&mut rig), (!with, false), "its STOP is for what its PLAY is for");
+            rig.inst.core.send(AudioCommand::SeqTransport { play: false });
+            assert_eq!(state(&mut rig), (false, false));
+        }
+        // saved before there was the choice: as it was
+        let old: serde_json::Value = serde_json::to_value(DrumConfig::default()).unwrap();
+        let mut old = old.as_object().unwrap().clone();
+        old.remove("lead_seqs");
+        assert!(serde_json::from_value::<DrumConfig>(old.into()).unwrap().lead_seqs);
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn performance_fades_in_and_stops_at_the_bar_or_fading() {
         use crate::performance::{PerfStop, PerfTransport, PA_PLAY};
         let dir = temp("perf_fade");
