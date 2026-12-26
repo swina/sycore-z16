@@ -6,6 +6,7 @@ Every change, newest first, with date and branch.
 
 - A page and no longer a window: listening and settings of the master on the left, the spectrum as large as there is room for,
   equalizer and compressor under it. Leaving it stops the listening; a master being made goes on.
+- **LIVE**: the spectrum of the moment while it plays, of original and master together, over those of the whole piece.
 - Pointing at the spectrum no longer moves it: its values have a line of their own, always there.
 
 ## 2026-12-26 · mastering — PERFORMANCE panel in order, Q / W for the presets

@@ -587,6 +587,7 @@ html, body {
 .ms-chart summary { cursor: pointer; font-size: 11px; color: var(--text-1); }
 .ms-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; font-size: 11px; color: var(--text-1); }
 .ms-legend b { color: var(--text-0); }
+.ms-legend .hw-btn { min-height: 0; padding: 2px 10px; font-size: 10px; }
 .ms-legend i { display: inline-block; width: 16px; height: 2px; margin-right: 6px; vertical-align: middle; }
 /* its line is always there: the picture doesn't move when the values come and go */
 #ms-read { display: block; flex-shrink: 0; height: 18px; line-height: 18px; font-size: 11px; color: var(--text-0); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -3857,7 +3858,7 @@ select:focus, input:focus { border-color: var(--amber); }
         <tbody><tr id="ms-before"><th>NOW</th><td></td><td></td><td></td></tr><tr id="ms-after"><th>MASTER</th><td></td><td></td><td></td></tr></tbody>
       </table>
             <div id="ms-chart" class="ms-chart" hidden>
-              <div class="ms-legend"><b>SPECTRUM</b><span><i style="background:#d98a1a"></i>Original</span><span id="ms-leg-b"><i style="background:#12b886"></i><span id="ms-leg-b-text"></span></span><span><i style="background:#3987e5"></i>Equalizer</span><span id="ms-leg-d"><i style="background:#e7eef4"></i>Master minus original</span></div>
+              <div class="ms-legend"><b>SPECTRUM</b><button id="ms-live" class="hw-btn" aria-pressed="false" title="While it plays, the spectrum of this moment: original and master, both, also the one you don't hear. Behind them, faint, those of the whole piece">LIVE</button><span><i style="background:#d98a1a"></i>Original</span><span id="ms-leg-b"><i style="background:#12b886"></i><span id="ms-leg-b-text"></span></span><span><i style="background:#3987e5"></i>Equalizer</span><span id="ms-leg-d"><i style="background:#e7eef4"></i>Master minus original</span></div>
               <output id="ms-read"></output>
               <div id="ms-plot" class="ms-plot"><svg id="ms-svg" role="img" aria-label="Spectrum of the original and of the master"></svg></div>
               <details><summary>Table</summary><table class="ms-table"><thead><tr><th>BAND</th><th>ORIGINAL, dB</th><th>MASTER, dB</th><th>DIFFERENCE, dB</th></tr></thead><tbody id="ms-bands"></tbody></table></details>
@@ -7988,6 +7989,7 @@ select:focus, input:focus { border-color: var(--amber); }
   function msListenEnd() {
     clearInterval(msTimer);
     msTimer = null;
+    msLiveSet();
     msListenShow();
   }
 
@@ -8016,6 +8018,7 @@ select:focus, input:focus { border-color: var(--amber); }
         msListenShow();
       } catch (_) {}
     }, 150);
+    msLiveSet();
     msListenShow();
   }
 
@@ -8043,13 +8046,14 @@ select:focus, input:focus { border-color: var(--amber); }
   const msSigned = (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`;
 
   /** What is drawn: the master moved to the loudness of the original, and what is left between them. */
-  function msCurves(a, b, shift) {
+  function msCurves(a, b, shift, live) {
     const known = (v) => (v > -120 ? v : null);
     const orig = a.map(known);
     const made = b ? b.map((v) => (known(v) === null ? null : v - shift)) : null;
     const all = orig.concat(made || []).filter((v) => v !== null);
-    const top = Math.ceil(Math.max(-60, ...all) / 10) * 10;
-    const low = Math.max(top - 70, Math.min(top - 30, Math.floor(Math.min(top, ...all) / 10) * 10));
+    // the moments go well over the mean of the piece, and under it
+    const top = Math.ceil((Math.max(-60, ...all) + (live ? 12 : 0)) / 10) * 10;
+    const low = live ? top - 70 : Math.max(top - 70, Math.min(top - 30, Math.floor(Math.min(top, ...all) / 10) * 10));
     // under the picture there is only noise: a difference there says nothing
     const diff = made ? made.map((v, i) => (v === null || orig[i] === null || Math.max(v, orig[i]) < low ? null : v - orig[i])) : null;
     return { orig, made, diff, top, low };
@@ -8083,13 +8087,17 @@ select:focus, input:focus { border-color: var(--amber); }
     const made = msMade();
     // without a master of these settings, what the equalizer will make of it
     const other = made ? msDone.spectrum : msActive() ? msFile.spectrum.map((v, i) => v + msCurve.eq[i]) : null;
-    const c = msCurves(msFile.spectrum, other, made ? msDone.after.loudness - msFile.measures.loudness : msCurve.louder);
+    const shift = made ? msDone.after.loudness - msFile.measures.loudness : msCurve.louder;
+    const live = msLiveNow !== null;
+    const c = msCurves(msFile.spectrum, other, shift, live);
+    c.shift = shift;
     const most = Math.max(...msTone.eq.map((b) => Math.abs(b.gain)), ...msCurve.eq.filter((v) => v > -12).map(Math.abs), ...(made ? c.diff : []).map((v) => Math.abs(v ?? 0)));
     // the scale stays still under a band that is being moved
     c.span = held || [6, 12].find((v) => most <= v) || 24;
     msDrawn = c;
     const P = MS_PLOT;
     const y = (v) => P.top + ((P.bottom - P.top) * (c.top - Math.max(v, c.low))) / (c.top - c.low);
+    c.y = y;
     const dy = (v) => msY(Math.max(-c.span, Math.min(c.span, v)), c.span);
     let s = '';
     const row = (at, text) => { s += `<line x1="${P.x0}" x2="${P.x1}" y1="${at}" y2="${at}" stroke="#18202a"/><text x="${P.x0 - 6}" y="${at + 3}" text-anchor="end">${text}</text>`; };
@@ -8099,8 +8107,13 @@ select:focus, input:focus { border-color: var(--amber); }
       s += `<line x1="${x}" x2="${x}" y1="${P.top}" y2="${P.dBottom}" stroke="#121922"/><text x="${x}" y="${P.dBottom + 16}" text-anchor="middle">${f < 1000 ? f : `${f / 1000}k`}</text>`;
     }
     const line = (d, color, more = '') => { s += `<path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"${more}/>`; };
-    line(msPath(c.orig, y), '#d98a1a');
-    if (c.made) line(msPath(c.made, y), '#12b886', made ? '' : ' stroke-dasharray="5 4"');
+    const faint = live ? ' opacity="0.35"' : '';
+    line(msPath(c.orig, y), '#d98a1a', faint);
+    if (c.made) line(msPath(c.made, y), '#12b886', `${made ? '' : ' stroke-dasharray="5 4"'}${faint}`);
+    if (live) {
+      line('', '#d98a1a', ' id="ms-live-a"');
+      if (c.made) line('', '#12b886', ' id="ms-live-b"');
+    }
     for (const v of [c.span, c.span / 2, 0, -c.span / 2, -c.span]) row(msY(v, c.span), v > 0 ? `+${v}` : v);
     if (made) line(msPath(c.diff, dy), '#e7eef4');
     line(msPath(msCurve.eq, dy), '#3987e5');
@@ -8110,6 +8123,7 @@ select:focus, input:focus { border-color: var(--amber); }
     });
     s += `<line id="ms-cross" y1="${P.top}" y2="${P.dBottom}" stroke="#9aa7b6" visibility="hidden" pointer-events="none"/>`;
     msEl('svg').innerHTML = s;
+    msLiveDraw();
     msEl('leg-b').hidden = !c.made;
     msEl('leg-b-text').textContent = made ? 'Master, at the loudness of the original' : 'With the equalizer, before making it';
     msEl('leg-d').hidden = !made;
@@ -8117,6 +8131,49 @@ select:focus, input:focus { border-color: var(--amber); }
     const mean = (v, i) => { const p = v ? v.slice(i, i + 12).filter((x) => x !== null) : []; return p.length ? p.reduce((a, b) => a + b, 0) / p.length : null; };
     const cell = (v, sign) => `<td>${v === null ? '—' : sign ? msSigned(v) : v.toFixed(1)}</td>`;
     msEl('bands').innerHTML = Array.from({ length: 10 }, (_, o) => `<tr><th>${msHzText(msHz(o * 12))} – ${msHzText(msHz(o * 12 + 12))}</th>${cell(mean(c.orig, o * 12))}${cell(mean(c.made, o * 12))}${cell(mean(c.diff, o * 12), true)}</tr>`).join('');
+  }
+
+  // LIVE: what is playing at this moment, over the spectra of the whole piece
+  const MS_LIVE_KEY = 'sycore_z16_master_live';
+  let msLive = false; // wanted
+  let msLiveNow = null; // the two, dB; `null` while nothing is shown live
+  let msLiveTimer = null;
+
+  function msLiveDraw() {
+    if (!msLiveNow || !msDrawn) return;
+    ['ms-live-a', 'ms-live-b'].forEach((id, i) => {
+      const shift = i ? msDrawn.shift : 0;
+      document.getElementById(id)?.setAttribute('d', msPath(msLiveNow[i].map((v) => Math.max(v - shift, msDrawn.low)), msDrawn.y));
+    });
+  }
+
+  /** Begins or ends with the listening, the button and the page. */
+  function msLiveSet() {
+    const run = msLive && msTimer !== null;
+    msEl('live').classList.toggle('active', msLive);
+    msEl('live').setAttribute('aria-pressed', String(msLive));
+    if (run === (msLiveTimer !== null)) return;
+    clearInterval(msLiveTimer);
+    msLiveTimer = null;
+    if (!run) { msLiveNow = null; msChart(); return; }
+    let asked = false;
+    let before = performance.now();
+    const timer = setInterval(async () => {
+      if (asked) return; // one at a time, also on a slow computer
+      asked = true;
+      try {
+        const now = await invoke('master_listen_live');
+        if (msLiveTimer !== timer || !now) return;
+        // up at once and down 40 dB in a second: a peak can be seen
+        const time = performance.now();
+        const fall = (40 * (time - before)) / 1000;
+        before = time;
+        const first = !msLiveNow;
+        msLiveNow = now.map((s, k) => s.map((v, i) => (first ? v : Math.max(v, msLiveNow[k][i] - fall))));
+        if (first) msChart(); else msLiveDraw();
+      } catch (_) { /* next time */ } finally { asked = false; }
+    }, 33);
+    msLiveTimer = timer;
   }
 
   /** Where the pointer is, in the measures of the picture. */
@@ -8164,7 +8221,7 @@ select:focus, input:focus { border-color: var(--amber); }
     msEl('svg').style.cursor = msBandAt(e) >= 0 ? 'grab' : '';
     const v = (l) => (l && l[i] !== null ? l[i].toFixed(1) : '—');
     const other = msDrawn.made ? ` · ${msMade() ? 'master' : 'after'} ${v(msDrawn.made)} · ${msDrawn.diff[i] === null ? '—' : msSigned(msDrawn.diff[i])}` : '';
-    msEl('read').textContent = `${msHzText(msHz(i))} · original ${v(msDrawn.orig)}${other} · EQ ${msSigned(msCurve.eq[i])} dB`;
+    msEl('read').textContent = `${msHzText(msHz(i))}${msLiveNow ? ' · whole piece' : ''} · original ${v(msDrawn.orig)}${other} · EQ ${msSigned(msCurve.eq[i])} dB`;
   }
 
   // equalizer and compressor: the same shape as `Tone` in core/src/master_tone.rs
@@ -8354,6 +8411,13 @@ select:focus, input:focus { border-color: var(--amber); }
       msSeeking = false;
       msAt = Math.min(Number(e.target.value), Math.max(0, msFile.seconds - 0.2));
       if (msTimer) msListen(msAt); else msListenShow();
+    });
+    try { msLive = localStorage.getItem(MS_LIVE_KEY) === '1'; } catch (_) {}
+    msLiveSet();
+    msEl('live').addEventListener('click', () => {
+      msLive = !msLive;
+      try { localStorage.setItem(MS_LIVE_KEY, msLive ? '1' : ''); } catch (_) {}
+      msLiveSet();
     });
     new ResizeObserver(() => { if (msFit()) msChart(); }).observe(msEl('plot'));
     msEl('svg').addEventListener('pointermove', msPoint);

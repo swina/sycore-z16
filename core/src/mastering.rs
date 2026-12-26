@@ -356,6 +356,8 @@ const NOTHING: f64 = -150.0;
 
 /// The mean spectrum of a piece, both channels together.
 pub struct Spectrum {
+    /// Frames in a block, a power of two
+    size: usize,
     rate: f64,
     window: Vec<f64>,
     turns: Vec<[f64; 2]>,
@@ -367,37 +369,44 @@ pub struct Spectrum {
 
 impl Spectrum {
     pub fn new(rate: u32) -> Self {
-        let turn = |i: usize| std::f64::consts::TAU * i as f64 / FFT as f64;
+        Self::sized(rate, FFT)
+    }
+
+    /// A short block follows the music, a long one tells the low notes apart.
+    pub fn sized(rate: u32, size: usize) -> Self {
+        let size = size.next_power_of_two();
+        let turn = |i: usize| std::f64::consts::TAU * i as f64 / size as f64;
         Self {
+            size,
             rate: rate as f64,
-            window: (0..FFT).map(|i| 0.5 - 0.5 * turn(i).cos()).collect(),
-            turns: (0..FFT / 2).map(|i| [turn(i).cos(), -turn(i).sin()]).collect(),
-            last: Vec::with_capacity(FFT),
-            z: vec![[0.0; 2]; FFT],
-            power: vec![0.0; FFT / 2 + 1],
+            window: (0..size).map(|i| 0.5 - 0.5 * turn(i).cos()).collect(),
+            turns: (0..size / 2).map(|i| [turn(i).cos(), -turn(i).sin()]).collect(),
+            last: Vec::with_capacity(size),
+            z: vec![[0.0; 2]; size],
+            power: vec![0.0; size / 2 + 1],
             blocks: 0,
         }
     }
 
     pub fn push(&mut self, f: Frame) {
         self.last.push(f);
-        if self.last.len() == FFT {
+        if self.last.len() == self.size {
             self.block();
-            self.last.drain(..FFT / 2);
+            self.last.drain(..self.size / 2);
         }
     }
 
-    /// Left and right as real and imaginary part: a single FFT has both.
+    /// Left and right as real and imaginary part: a single self.size has both.
     fn block(&mut self) {
-        let bits = FFT.trailing_zeros();
+        let bits = self.size.trailing_zeros();
         for (i, (f, w)) in self.last.iter().zip(&self.window).enumerate() {
             self.z[(i as u32).reverse_bits() as usize >> (32 - bits)] = [f[0] as f64 * w, f[1] as f64 * w];
         }
         let mut half = 1;
-        while half < FFT {
+        while half < self.size {
             for pair in self.z.chunks_exact_mut(half * 2) {
                 let (a, b) = pair.split_at_mut(half);
-                for ((a, b), [c, s]) in a.iter_mut().zip(b).zip(self.turns.iter().step_by(FFT / 2 / half)) {
+                for ((a, b), [c, s]) in a.iter_mut().zip(b).zip(self.turns.iter().step_by(self.size / 2 / half)) {
                     let t = [b[0] * c - b[1] * s, b[0] * s + b[1] * c];
                     *b = [a[0] - t[0], a[1] - t[1]];
                     *a = [a[0] + t[0], a[1] + t[1]];
@@ -407,7 +416,7 @@ impl Spectrum {
         }
         let of = |z: [f64; 2]| z[0] * z[0] + z[1] * z[1];
         for (k, p) in self.power.iter_mut().enumerate() {
-            *p += of(self.z[k]) + of(self.z[(FFT - k) % FFT]);
+            *p += of(self.z[k]) + of(self.z[(self.size - k) % self.size]);
         }
         self.blocks += 1;
     }
@@ -415,16 +424,16 @@ impl Spectrum {
     /// Level of a sixth of an octave around each of the points, dB: point `i` is at 20 * 2^(i/12) Hz.
     pub fn end(mut self) -> Vec<f64> {
         if self.blocks == 0 {
-            self.last.resize(FFT, [0.0; 2]);
+            self.last.resize(self.size, [0.0; 2]);
             self.block();
         }
-        let scale = 1.0 / (self.blocks as f64 * FFT as f64 * self.window.iter().map(|w| w * w).sum::<f64>());
-        let bin = self.rate / FFT as f64;
+        let scale = 1.0 / (self.blocks as f64 * self.size as f64 * self.window.iter().map(|w| w * w).sum::<f64>());
+        let bin = self.rate / self.size as f64;
         (0..POINTS)
             .map(|i| {
                 let f = 20.0 * 2f64.powf(i as f64 / 12.0);
                 let (from, to) = (f * 2f64.powf(-1.0 / 12.0) / bin, f * 2f64.powf(1.0 / 12.0) / bin);
-                if to > (FFT / 2) as f64 {
+                if to > (self.size / 2) as f64 {
                     return NOTHING;
                 }
                 // each bin goes half a bin to the sides: of the first and the last, the part inside

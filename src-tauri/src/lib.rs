@@ -613,6 +613,12 @@ fn master_listen_stop(state: State<'_, AppState>) {
     state.audio.listening.stop();
 }
 
+/// Spectra of original and master as they play; `None`: nothing does.
+#[tauri::command(async)]
+fn master_listen_live(state: State<'_, AppState>) -> Option<[Vec<f64>; 2]> {
+    state.audio.listening.live()
+}
+
 /// The curve of the equalizer, and how much louder it makes this spectrum.
 #[tauri::command]
 fn master_curve(eq: [master_tone::EqBand; master_tone::EQ_BANDS], spectrum: Vec<f64>, rate: u32) -> master_tone::Curve {
@@ -3119,6 +3125,7 @@ pub fn run() {
             master_listen_set,
             master_listen_stop,
             master_listen_at,
+            master_listen_live,
             master_curve,
             master_suggest,
             setlist_get,

@@ -6,9 +6,10 @@ use crate::player::{Cue, Deck};
 use crossbeam_channel::{bounded, Receiver, Sender};
 use serde::Deserialize;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::Arc;
 use z16_core::master_tone::{Chain, Levels, Shape, Tone};
+use z16_core::mastering::Spectrum;
 
 /// From one to the other, and to begin and end without a click
 const FADE_S: f32 = 0.01;
@@ -66,10 +67,24 @@ enum Cmd {
     Stop,
 }
 
-#[derive(Default)]
+/// Frames that a live spectrum is made of (0.17 s at 48 kHz), and those kept: while it is read, the
+/// callback writes beyond them
+const LIVE: usize = 8192;
+const KEPT: usize = LIVE * 2;
+
 struct Meter {
     on: AtomicBool,
     millis: AtomicU32,
+    rate: AtomicU32,
+    /// The last frames of original and master (four samples), before their levels; `at`: the next to write
+    last: Vec<[AtomicU32; 4]>,
+    at: AtomicUsize,
+}
+
+impl Default for Meter {
+    fn default() -> Self {
+        Self { on: Default::default(), millis: Default::default(), rate: Default::default(), last: (0..KEPT).map(|_| Default::default()).collect(), at: Default::default() }
+    }
 }
 
 /// Lives in the audio callback.
@@ -134,6 +149,24 @@ impl Remote {
         self.send(Cmd::Stop);
     }
 
+    /// Spectra of what original and master are playing now, the one not heard too.
+    pub fn live(&self) -> Option<[Vec<f64>; 2]> {
+        let m = &self.meter;
+        let rate = m.rate.load(Ordering::Relaxed);
+        if !m.on.load(Ordering::Acquire) || rate == 0 {
+            return None;
+        }
+        let from = m.at.load(Ordering::Acquire) + KEPT - LIVE;
+        Some([0, 2].map(|side| {
+            let mut s = Spectrum::sized(rate, LIVE);
+            for i in 0..LIVE {
+                let f = &m.last[(from + i) % KEPT];
+                s.push([0, 1].map(|c| f32::from_bits(f[side + c].load(Ordering::Relaxed))));
+            }
+            s.end()
+        }))
+    }
+
     pub fn at(&self) -> Option<f64> {
         while self.trash.try_recv().is_ok() {}
         self.meter.on.load(Ordering::Acquire).then(|| self.meter.millis.load(Ordering::Relaxed) as f64 / 1000.0)
@@ -190,6 +223,11 @@ impl Player {
                     *now = if to > *now { (*now + step).min(to) } else { (*now - step).max(to) };
                 }
                 let [o, m] = pair.frame();
+                let at = self.meter.at.load(Ordering::Relaxed);
+                for (kept, s) in self.meter.last[at].iter().zip([o.0, o.1, m.0, m.1]) {
+                    kept.store(s.to_bits(), Ordering::Relaxed);
+                }
+                self.meter.at.store((at + 1) % KEPT, Ordering::Release);
                 let [a, b] = self.now.map(|g| g * self.run);
                 let (l, r) = (o.0 * a + m.0 * b, o.1 * a + m.1 * b);
                 if let [x, y, ..] = f {
@@ -205,6 +243,7 @@ impl Player {
         }
         let at = self.pair.as_ref().map_or(0, |p| p.original.pos() * 1000 / p.rate.max(1) as u64);
         self.meter.millis.store(at as u32, Ordering::Relaxed);
+        self.meter.rate.store(self.pair.as_ref().map_or(0, |p| p.rate), Ordering::Relaxed);
         self.meter.on.store(self.pair.is_some() || self.next.is_some(), Ordering::Release);
     }
 }
@@ -224,6 +263,28 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_micros(200));
         }
         all
+    }
+
+    #[test]
+    fn live_spectra_are_those_of_the_two_now() {
+        use std::f64::consts::TAU;
+        let dir = temp("live");
+        let (a, b) = (dir.join("a.wav"), dir.join("b.wav"));
+        // half way the note of the original changes: 160 Hz, then 640; the master is at 2560
+        wav(&a, 48_000, 2.0, |t| 0.5 * (TAU * if t < 1.0 { 160.0 } else { 640.0 } * t).sin());
+        wav(&b, 48_000, 2.0, |t| 0.25 * (TAU * 2560.0 * t).sin());
+        let (mut p, r) = player();
+        assert!(r.live().is_none());
+        r.play(&Listen { original: a, made: Some(b), seconds: 2.0, from: 0.0, master: false, levels: [0.0, 0.0], tone: Tone::default(), bands: LevelMeter::new(48_000).end() }, 48_000).unwrap();
+        let top = |s: &[f64]| s.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map(|(i, _)| i).unwrap() as i32;
+        run(&mut p, 24_000);
+        let [o, m] = r.live().unwrap();
+        assert!((top(&o) - 36).abs() <= 1 && (top(&m) - 84).abs() <= 1, "{} {}", top(&o), top(&m));
+        // right is half of left
+        assert!((m[84] + 14.0).abs() < 0.5, "{}", m[84]);
+        run(&mut p, 48_000);
+        assert!((top(&r.live().unwrap()[0]) - 60).abs() <= 1);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// Two ramps, one three times the other: what is heard says which one plays, and where.
