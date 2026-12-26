@@ -17,6 +17,7 @@ pub mod factory;
 pub mod host;
 pub mod keyboard_split;
 pub mod manual;
+pub mod mastering;
 pub mod midi_file;
 pub mod midi_parser;
 pub mod modulation_matrix;

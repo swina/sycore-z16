@@ -535,6 +535,31 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// What the soft limiter of the outputs takes away, given back, is the same sound at a level it doesn't touch.
+    #[test]
+    fn output_and_what_was_limited_are_the_whole_mix() {
+        let dir = temp("over");
+        let take = |master: f32| {
+            let rig = perf_rig(&dir, [SeqTriggerMode::Manual; 2], &[]);
+            let core = &rig.inst.core;
+            let mut cfg = lock_unpoisoned(&core.shadow_bus_cfg).clone();
+            cfg.master_gain = master;
+            core.send(AudioCommand::SetBusConfig(cfg));
+            for (channel, note) in [(0, 48), (0, 55), (0, 60), (0, 64), (1, 36), (1, 48), (1, 52), (1, 60)] {
+                core.send(AudioCommand::NoteOn { channel, note, velocity: 127 });
+            }
+            let mut rt = core.renderer(RenderConfig { sample_rate: 48_000.0, channels: 2, dsp_threads: 1, thread_init: None });
+            let (mut out, mut over) = (vec![0.0; 9600], vec![9.0; 9600]);
+            rt.render_over(&mut out, &mut over);
+            (out, over)
+        };
+        let (out, over) = take(1.5);
+        let (low, none) = take(0.15);
+        assert!(over.iter().any(|x| x.abs() > 0.05) && none.iter().all(|x| *x == 0.0));
+        assert!(out.iter().zip(&over).zip(&low).all(|((o, v), l)| (o + v - l * 10.0).abs() < 1e-3));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn performance_fades_in_and_stops_at_the_bar_or_fading() {
         use crate::performance::{PerfStop, PerfTransport, PA_PLAY};

@@ -1,4 +1,5 @@
-//! REC: what the app plays, in a 24-bit stereo WAV.
+//! REC: what the app plays, in a 24-bit stereo WAV; or, for a master, in 32-bit float and as it was
+//! before the soft limiter of the outputs.
 //!
 //! The audio callback copies its output into blocks allocated beforehand; a thread writes them to
 //! disk. The callback never waits: if the disk is so late that no block is free, those frames are
@@ -21,7 +22,7 @@ const BLOCK: usize = 4096;
 /// About 11 s at 48 kHz: what a slow disk may be late by
 const BLOCKS: usize = 256;
 /// A WAV can't be over 4 GB: the recording goes on in another file before that.
-const MAX_FILE_FRAMES: u64 = 4_200_000_000 / 6;
+pub const MAX_FILE_BYTES: u64 = 4_200_000_000;
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct RecStatus {
@@ -76,7 +77,7 @@ struct Sink {
 }
 
 impl Sink {
-    fn push(&mut self, out: &[f32], channels: usize, playing: bool) {
+    fn push(&mut self, out: &[f32], over: &[f32], channels: usize, playing: bool) {
         let p = &self.progress;
         if p.waiting.load(Ordering::Relaxed) {
             if !playing {
@@ -85,7 +86,7 @@ impl Sink {
             p.waiting.store(false, Ordering::Relaxed);
         }
         let (mut written, mut lost) = (0, 0);
-        for frame in out.chunks_exact(channels) {
+        for (i, frame) in out.chunks_exact(channels).enumerate() {
             if self.block.is_none() {
                 self.block = self.free.try_recv().ok();
             }
@@ -94,8 +95,9 @@ impl Sink {
                 continue;
             };
             let (l, r) = stereo(frame);
-            block.push(l);
-            block.push(r);
+            let (ol, or) = if let Some(&[a, b]) = over.get(i * 2..i * 2 + 2) { (a, b) } else { (0.0, 0.0) };
+            block.push(l + ol);
+            block.push(r + or);
             written += 1;
             if block.len() >= BLOCK {
                 // as many places as blocks: never full
@@ -126,30 +128,40 @@ pub struct Recorder {
     /// The control side holds it only to put a sink or take it away
     sink: Mutex<Option<Sink>>,
     session: Mutex<Option<Session>>,
+    /// The recording is of the mix before the soft limiter
+    whole: AtomicBool,
 }
 
 impl Recorder {
-    /// Called by the audio callback with each block as it goes out.
-    pub fn tap(&self, out: &[f32], channels: usize, playing: bool) {
+    /// Whether the audio callback has to give `over` to [`Self::tap`].
+    pub fn wants_over(&self) -> bool {
+        self.whole.load(Ordering::Relaxed)
+    }
+
+    /// Called by the audio callback with each block as it goes out. `over`: what the soft limiter
+    /// took away from it (stereo), or empty.
+    pub fn tap(&self, out: &[f32], over: &[f32], channels: usize, playing: bool) {
         if let Ok(mut sink) = self.sink.try_lock() {
             if let Some(s) = sink.as_mut() {
-                s.push(out, channels.max(1), playing);
+                s.push(out, over, channels.max(1), playing);
             }
         }
     }
 
     /// Begins at once, or with PLAY (`with_play`). `name`: of the file, without extension.
-    pub fn start(&self, dir: &Path, name: &str, sample_rate: u32, with_play: bool) -> Result<(), String> {
-        self.start_limited(dir, name, sample_rate, with_play, MAX_FILE_FRAMES)
+    /// `whole`: 32-bit float, before the soft limiter.
+    pub fn start(&self, dir: &Path, name: &str, sample_rate: u32, with_play: bool, whole: bool) -> Result<(), String> {
+        let format = if whole { WavFormat::Float32 } else { WavFormat::Int24 };
+        self.start_limited(dir, name, sample_rate, with_play, format, MAX_FILE_BYTES / format.frame_bytes())
     }
 
-    fn start_limited(&self, dir: &Path, name: &str, sample_rate: u32, with_play: bool, max_frames: u64) -> Result<(), String> {
+    fn start_limited(&self, dir: &Path, name: &str, sample_rate: u32, with_play: bool, format: WavFormat, max_frames: u64) -> Result<(), String> {
         let mut session = lock_unpoisoned(&self.session);
         if session.is_some() {
             return Err("Already recording".to_string());
         }
         std::fs::create_dir_all(dir).map_err(|e| format!("Can't make the folder {}: {e}", dir.display()))?;
-        let (path, wav) = create(dir, name, sample_rate)?;
+        let (path, wav) = create(dir, name, sample_rate, format)?;
         let progress = Arc::new(Progress::default());
         progress.waiting.store(with_play, Ordering::Relaxed);
         let (free_tx, free) = bounded(BLOCKS);
@@ -159,10 +171,11 @@ impl Recorder {
         }
         let (d, n, p) = (dir.to_path_buf(), name.to_string(), Arc::clone(&progress));
         let writer = std::thread::spawn(move || {
-            if let Err(e) = write_blocks(wav, &full_rx, &free_tx, sample_rate, max_frames, || create(&d, &n, sample_rate).map(|c| c.1)) {
+            if let Err(e) = write_blocks(wav, format, &full_rx, &free_tx, sample_rate, max_frames, || create(&d, &n, sample_rate, format).map(|c| c.1)) {
                 *lock_unpoisoned(&p.error) = Some(e);
             }
         });
+        self.whole.store(format == WavFormat::Float32, Ordering::Relaxed);
         *lock_unpoisoned(&self.sink) = Some(Sink { free, full, block: None, progress: Arc::clone(&progress) });
         *session = Some(Session { path, sample_rate, progress, writer });
         Ok(())
@@ -173,6 +186,7 @@ impl Recorder {
         let mut session = lock_unpoisoned(&self.session);
         let s = session.take()?;
         let sink = lock_unpoisoned(&self.sink).take();
+        self.whole.store(false, Ordering::Relaxed);
         if let Some(mut sink) = sink {
             if let Some(last) = sink.block.take() {
                 let _ = sink.full.send(last);
@@ -218,11 +232,34 @@ impl Recorder {
     }
 }
 
-type Wav = WavWriter<BufWriter<File>>;
+pub type Wav = WavWriter<BufWriter<File>>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WavFormat {
+    Int16,
+    Int24,
+    Float32,
+}
+
+impl WavFormat {
+    /// Of a stereo frame
+    pub fn frame_bytes(self) -> u64 {
+        match self {
+            WavFormat::Int16 => 4,
+            WavFormat::Int24 => 6,
+            WavFormat::Float32 => 8,
+        }
+    }
+}
 
 /// A new file: never over one that exists (`name (2).wav`...).
-fn create(dir: &Path, name: &str, sample_rate: u32) -> Result<(PathBuf, Wav), String> {
-    let spec = WavSpec { channels: 2, sample_rate, bits_per_sample: 24, sample_format: SampleFormat::Int };
+pub fn create(dir: &Path, name: &str, sample_rate: u32, format: WavFormat) -> Result<(PathBuf, Wav), String> {
+    let (bits_per_sample, sample_format) = match format {
+        WavFormat::Int16 => (16, SampleFormat::Int),
+        WavFormat::Int24 => (24, SampleFormat::Int),
+        WavFormat::Float32 => (32, SampleFormat::Float),
+    };
+    let spec = WavSpec { channels: 2, sample_rate, bits_per_sample, sample_format };
     for n in 1..10_000 {
         let file = if n == 1 { format!("{name}.wav") } else { format!("{name} ({n}).wav") };
         let path = dir.join(file);
@@ -238,8 +275,17 @@ fn create(dir: &Path, name: &str, sample_rate: u32) -> Result<(PathBuf, Wav), St
     Err(format!("Too many recordings called {name}"))
 }
 
+pub fn write_sample(wav: &mut Wav, format: WavFormat, s: f32) -> hound::Result<()> {
+    match format {
+        WavFormat::Int16 => wav.write_sample((s.clamp(-1.0, 1.0) * 32_767.0).round() as i16),
+        WavFormat::Int24 => wav.write_sample((s.clamp(-1.0, 1.0) * 8_388_607.0).round() as i32),
+        WavFormat::Float32 => wav.write_sample(s),
+    }
+}
+
 fn write_blocks(
     mut wav: Wav,
+    format: WavFormat,
     full: &Receiver<Vec<f32>>,
     free: &Sender<Vec<f32>>,
     sample_rate: u32,
@@ -255,7 +301,7 @@ fn write_blocks(
                 in_file = 0;
             }
             for s in frame {
-                wav.write_sample((s.clamp(-1.0, 1.0) * 8_388_607.0).round() as i32).map_err(failed)?;
+                write_sample(&mut wav, format, *s).map_err(failed)?;
             }
             in_file += 1;
         }
@@ -289,13 +335,13 @@ mod tests {
     fn every_frame_is_in_the_file_with_all_outputs() {
         let dir = temp("all");
         let rec = Recorder::default();
-        rec.tap(&[0.9; 8], 4, true); // not recording
-        rec.start(&dir, "Take", 48000, false).unwrap();
-        assert!(rec.start(&dir, "Take", 48000, false).is_err());
+        rec.tap(&[0.9; 8], &[], 4, true); // not recording
+        rec.start(&dir, "Take", 48000, false, false).unwrap();
+        assert!(rec.start(&dir, "Take", 48000, false, false).is_err());
         // two stereo outputs; blocks that are no multiple of the ones written
         let out: Vec<f32> = [0.25, -0.25, 0.25, 0.0].repeat(333);
         for _ in 0..30 {
-            rec.tap(&out, 4, false);
+            rec.tap(&out, &[], 4, false);
         }
         assert!(rec.status().recording);
         let done = rec.stop().unwrap();
@@ -308,26 +354,41 @@ mod tests {
     }
 
     #[test]
+    fn for_a_master_the_file_has_what_the_limiter_took_away() {
+        let dir = temp("whole");
+        let rec = Recorder::default();
+        assert!(!rec.wants_over());
+        rec.start(&dir, "Take", 48000, false, true).unwrap();
+        assert!(rec.wants_over());
+        rec.tap(&[0.875, -0.875, 0.25, 0.25], &[1.0, -0.5, 0.0, 0.0], 2, false);
+        let path = rec.stop().unwrap().path.unwrap();
+        assert!(!rec.wants_over());
+        let got: Vec<f32> = hound::WavReader::open(path).unwrap().samples().map(|s| s.unwrap()).collect();
+        assert_eq!(got, [1.875, -1.375, 0.25, 0.25]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn with_play_it_begins_at_play_and_leaves_no_empty_file() {
         let dir = temp("play");
         let rec = Recorder::default();
-        rec.start(&dir, "Take", 44100, true).unwrap();
-        rec.tap(&[0.5; 200], 2, false);
+        rec.start(&dir, "Take", 44100, true, false).unwrap();
+        rec.tap(&[0.5; 200], &[], 2, false);
         assert!(rec.status().waiting);
         assert!(rec.stop().unwrap().path.is_none());
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
 
-        rec.start(&dir, "Take", 44100, true).unwrap();
-        rec.tap(&[0.5; 200], 2, false);
-        rec.tap(&[0.25; 200], 2, true);
-        rec.tap(&[0.25; 200], 2, false); // STOP doesn't end it: the tails are wanted
+        rec.start(&dir, "Take", 44100, true, false).unwrap();
+        rec.tap(&[0.5; 200], &[], 2, false);
+        rec.tap(&[0.25; 200], &[], 2, true);
+        rec.tap(&[0.25; 200], &[], 2, false); // STOP doesn't end it: the tails are wanted
         assert!(!rec.status().waiting);
         let first = rec.stop().unwrap().path.unwrap();
         assert_eq!(read(Path::new(&first)), vec![2_097_152; 400]);
 
         // the same name again doesn't touch the first
-        rec.start(&dir, "Take", 44100, false).unwrap();
-        rec.tap(&[0.0; 2], 2, false);
+        rec.start(&dir, "Take", 44100, false, false).unwrap();
+        rec.tap(&[0.0; 2], &[], 2, false);
         assert!(rec.stop().unwrap().path.unwrap().ends_with("Take (2).wav"));
         assert_eq!(read(Path::new(&first)).len(), 400);
         std::fs::remove_dir_all(&dir).unwrap();
@@ -337,8 +398,8 @@ mod tests {
     fn a_long_recording_goes_on_in_another_file() {
         let dir = temp("long");
         let rec = Recorder::default();
-        rec.start_limited(&dir, "Take", 48000, false, 1000).unwrap();
-        rec.tap(&[0.5; 5000], 2, true);
+        rec.start_limited(&dir, "Take", 48000, false, WavFormat::Int24, 1000).unwrap();
+        rec.tap(&[0.5; 5000], &[], 2, true);
         rec.device_rate(48000);
         assert!(rec.status().recording);
         rec.device_rate(44100);
@@ -354,7 +415,7 @@ mod tests {
         let (_free_tx, free) = bounded::<Vec<f32>>(1);
         let (full, _full_rx) = bounded(1);
         let mut sink = Sink { free, full, block: None, progress: Arc::clone(&progress) };
-        sink.push(&[0.1; 64], 2, true);
+        sink.push(&[0.1; 64], &[], 2, true);
         assert_eq!((progress.frames.load(Ordering::Relaxed), progress.lost.load(Ordering::Relaxed)), (0, 32));
     }
 

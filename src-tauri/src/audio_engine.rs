@@ -236,6 +236,8 @@ struct AppRenderer {
     commands: crossbeam_channel::Sender<AudioCommand>,
     /// Only the callback that is running takes it: never waited for
     tracks: Arc<Mutex<Mixer>>,
+    /// What the soft limiters take away, for a recording to be mastered
+    over: Vec<f32>,
 }
 
 impl AppRenderer {
@@ -246,20 +248,29 @@ impl AppRenderer {
         if play && !self.telemetry.perf_playing.load(Ordering::Relaxed) {
             let _ = self.commands.try_send(AudioCommand::SeqTransport { play: true });
         }
-        self.rt.render(out);
+        // the length is there already, unless a driver gives blocks longer than any other
+        let over = if self.recorder.wants_over() {
+            if self.over.len() < out.len() / n * 2 {
+                self.over.resize(out.len() / n * 2, 0.0);
+            }
+            &mut self.over[..out.len() / n * 2]
+        } else {
+            &mut []
+        };
+        self.rt.render_over(out, over);
         let playing = self.telemetry.perf_playing.load(Ordering::Relaxed);
         let with_tracks = self.rec_tracks.load(Ordering::Relaxed);
         if let Some(t) = &mut tracks {
-            t.duck(out, n, self.rate);
+            t.duck(out, over, n, self.rate);
         }
         if !with_tracks {
-            self.recorder.tap(out, n, playing);
+            self.recorder.tap(out, over, n, playing);
         }
         if let Some(t) = &mut tracks {
-            t.mix(out, n, self.rate);
+            t.mix(out, over, n, self.rate);
         }
         if with_tracks {
-            self.recorder.tap(out, n, playing);
+            self.recorder.tap(out, over, n, playing);
         }
     }
 }
@@ -331,8 +342,8 @@ impl AudioEngine {
         engine
     }
 
-    /// Records the output in `dir`, at once or from PLAY.
-    pub fn record(&self, dir: &std::path::Path, name: &str, with_play: bool) -> Result<(), String> {
+    /// Records the output in `dir`, at once or from PLAY; `whole`: as it is before the soft limiter.
+    pub fn record(&self, dir: &std::path::Path, name: &str, with_play: bool, whole: bool) -> Result<(), String> {
         if self.is_bridged() {
             return Err("The DAW has the audio (Universal Bridge): record there".to_string());
         }
@@ -340,7 +351,7 @@ impl AudioEngine {
         if holder._stream.is_none() {
             return Err("No audio device is open".to_string());
         }
-        self.recorder.start(dir, name, holder.sample_rate, with_play)
+        self.recorder.start(dir, name, holder.sample_rate, with_play, whole)
     }
 
     pub fn recorder(&self) -> &Recorder {
@@ -370,6 +381,7 @@ impl AudioEngine {
             rt: self.core.renderer(cfg),
             telemetry: Arc::clone(&self.telemetry),
             recorder: Arc::clone(&self.recorder),
+            over: vec![0.0; 2 * 8192],
         }
     }
 

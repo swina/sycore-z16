@@ -548,6 +548,14 @@ html, body {
 #pf-rec { min-width: 74px; color: #ff6b6b; }
 #pf-rec.on { background: #b3261e; border-color: #ff6b6b; color: #fff; }
 #pf-rec.waits { border-color: #ff6b6b; }
+.ms-table { width: 100%; margin: 14px 0; border-collapse: collapse; font-size: 13px; }
+.ms-table th, .ms-table td { padding: 6px 8px; border-bottom: 1px solid #18202a; text-align: right; }
+.ms-table th { font-size: 10px; font-weight: 400; color: var(--text-1); }
+.ms-table tr > :first-child { text-align: left; }
+#ms-after td { color: var(--phosphor); }
+.ms-set { display: grid; grid-template-columns: 1.5fr repeat(4, 1fr); gap: 10px; }
+.ms-set label { display: flex; flex-direction: column; gap: 4px; font-size: 10px; color: var(--text-1); }
+.ms-set input, .ms-set select { width: 100%; font-size: 13px; padding: 7px 9px; }
 .pf-transport { display: flex; align-items: center; gap: 5px; margin-right: 6px; white-space: nowrap; font-size: 10px; color: var(--text-1); }
 .pf-transport b { flex-shrink: 0; font-size: 10px; color: var(--phosphor); }
 .pf-transport b:not(:first-child) { margin-left: 8px; }
@@ -3778,9 +3786,10 @@ select:focus, input:focus { border-color: var(--amber); }
             <label title="STOP: sequences and drums go down to silence in so many seconds, then stop. Press it again to stop at once"><input id="pf-stop-fade" type="checkbox" /> FADE OUT</label><input id="pf-fadeout" type="number" min="0" max="5" step="0.5" aria-label="Fade out, seconds" /> s
           </div>
           <div id="pf-rec-box">
-            <button type="button" id="pf-rec" class="hw-btn" title="Records what you hear in a WAV file (24 bit)">&#9679; REC</button>
+            <button type="button" id="pf-rec" class="hw-btn" title="Records what you hear in a WAV file">&#9679; REC</button>
             <button type="button" id="pf-rec-play" class="hw-btn" aria-pressed="false" title="On: REC waits, and the recording begins together with PLAY">WITH PLAY</button>
-            <button type="button" id="pf-rec-dir" class="hw-btn" title="The folder of the recordings: open it, or choose another">FOLDER…</button>
+            <button type="button" id="pf-rec-dir" class="hw-btn" title="The folder of the recordings: open it, or choose another. And what is recorded">FOLDER…</button>
+            <button type="button" id="pf-master" class="hw-btn" title="Makes a master of a recording: loudness and peaks as streaming, clubs or a CD want them">MASTER…</button>
           </div>
           <button type="button" id="pf-files" class="hw-btn" title="Save this performance, or load another: parts and sounds, pads, drums, split and tempo">SAVE / LOAD…</button>
           </div>
@@ -4439,11 +4448,42 @@ select:focus, input:focus { border-color: var(--amber); }
     <div class="modal-body">
       <div id="rec-dir-path" class="mono" style="font-size:13px;color:var(--text-0);overflow-wrap:anywhere;"></div>
       <label class="mono" style="display:flex;align-items:center;gap:8px;margin-top:14px;font-size:12px;"><input id="rec-tracks" type="checkbox" checked /> Record the tracks of the setlist too</label>
+      <label class="mono" style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;"><input id="rec-for-master" type="checkbox" /> For a master: 32 bit float, before the limiter of the outputs (larger files, peaks never cut)</label>
     </div>
     <div class="modal-foot">
       <button id="rec-dir-reset" class="hw-btn" title="SY.CORE Z-16 in your music folder">USE THE MUSIC FOLDER</button>
       <button id="rec-dir-open" class="hw-btn">OPEN</button>
       <button id="rec-dir-pick" class="hw-btn phosphor">CHOOSE…</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: MASTER of a recording (app only) -->
+<div id="modal-master" class="modal-backdrop">
+  <div class="modal-card" style="width:720px;max-width:96vw;" role="dialog" aria-modal="true" aria-label="Master of a recording">
+    <div class="modal-head"><span class="modal-title">MASTER</span><button id="ms-close" class="hw-btn" style="padding:6px 14px;">CLOSE</button></div>
+    <div class="modal-body mono" style="font-size:12px;">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div id="ms-file" style="flex:1;min-width:0;font-size:13px;color:var(--text-0);overflow-wrap:anywhere;"></div>
+        <button id="ms-pick" class="hw-btn">CHOOSE…</button>
+      </div>
+      <table class="ms-table">
+        <thead><tr><th></th><th title="Of the whole piece, as EBU R 128 measures it">LOUDNESS</th><th title="The highest point of the wave, also between the samples">TRUE PEAK</th><th title="Between the quiet parts and the loud ones">RANGE</th></tr></thead>
+        <tbody><tr id="ms-before"><th>NOW</th><td></td><td></td><td></td></tr><tr id="ms-after"><th>MASTER</th><td></td><td></td><td></td></tr></tbody>
+      </table>
+      <div class="ms-set">
+        <label>FOR<select id="ms-for"></select></label>
+        <label>LOUDNESS, LUFS<input id="ms-loudness" type="number" min="-40" max="-5" step="0.5" /></label>
+        <label>CEILING, dBTP<input id="ms-ceiling" type="number" min="-12" max="0" step="0.1" /></label>
+        <label>BITS<select id="ms-bits"><option>24</option><option>16</option></select></label>
+        <label>SAMPLE RATE<select id="ms-rate"><option value="">As it is</option><option value="44100">44.1 kHz</option><option value="48000">48 kHz</option></select></label>
+      </div>
+      <div id="ms-note" style="min-height:34px;margin-top:12px;color:var(--text-1);overflow-wrap:anywhere;" aria-live="polite"></div>
+      <progress id="ms-progress" max="1" value="0" style="width:100%;visibility:hidden;"></progress>
+    </div>
+    <div class="modal-foot">
+      <button id="ms-show" class="hw-btn" disabled>OPEN THE FOLDER</button>
+      <button id="ms-go" class="hw-btn phosphor" disabled>MAKE THE MASTER</button>
     </div>
   </div>
 </div>
@@ -7757,6 +7797,7 @@ select:focus, input:focus { border-color: var(--amber); }
         if (done?.error) showToast(done.error, true);
         else if (done?.lost_frames) showToast(`Recorded, but the disk was late: ${done.lost_frames} samples are missing · ${done.path}`, true);
         else if (done?.path) showToast(`Recorded: ${done.path}`);
+        if (done?.path) msLast = done.path;
       } else {
         const withPlay = document.getElementById('pf-rec-play').classList.contains('active');
         recShow(await invoke('rec_start', { withPlay }));
@@ -7773,6 +7814,7 @@ select:focus, input:focus { border-color: var(--amber); }
       const path = await invoke(cmd);
       if (path) document.getElementById('rec-dir-path').textContent = path;
       document.getElementById('rec-tracks').checked = await invoke('rec_tracks', { on: null });
+      document.getElementById('rec-for-master').checked = await invoke('rec_for_master', { on: null });
       document.getElementById('modal-rec-dir').classList.add('open');
     } catch (e) { showToast(String(e), true); }
   }
@@ -7782,6 +7824,147 @@ select:focus, input:focus { border-color: var(--amber); }
     btn.classList.toggle('active', on);
     btn.setAttribute('aria-pressed', String(on));
     try { localStorage.setItem(REC_PLAY_KEY, on ? '1' : ''); } catch (_) {}
+  }
+
+  // ---------- MASTER of a recording (app only)
+  const MS_FOR = {
+    streaming: { name: 'Streaming', loudness: -14, ceiling: -1, bits: 24, rate: '' },
+    club: { name: 'Club', loudness: -8, ceiling: -1, bits: 24, rate: '' },
+    cd: { name: 'CD', loudness: -11, ceiling: -1, bits: 16, rate: '44100' },
+    custom: { name: 'Custom' },
+  };
+  const MS_KEY = 'sycore_z16_master';
+  let msLast = null; // the last recording
+  let msFile = null; // what is known of the file chosen
+  let msOut = null;
+  let msBusy = false;
+  const msEl = (id) => document.getElementById(`ms-${id}`);
+
+  function msMeasures(row, m) {
+    const db = (v, unit) => (v === null || v === undefined || v < -100 ? '—' : `${v.toFixed(1)} ${unit}`);
+    const cells = m ? [db(m.loudness, 'LUFS'), db(m.true_peak, 'dBTP'), db(m.range, 'LU')] : ['—', '—', '—'];
+    msEl(row).querySelectorAll('td').forEach((td, i) => { td.textContent = cells[i]; });
+  }
+
+  function msSettings() {
+    return { loudness: Number(msEl('loudness').value), ceiling: Number(msEl('ceiling').value), bits: Number(msEl('bits').value), rate: Number(msEl('rate').value) || null };
+  }
+
+  /** What the settings ask of this file. */
+  function msAdvice() {
+    const m = msFile?.measures;
+    if (!m) return;
+    if (m.loudness === null) { msEl('note').textContent = 'There is only silence in this file.'; return; }
+    const s = msSettings();
+    const gain = s.loudness - m.loudness;
+    const cut = m.true_peak + gain - s.ceiling;
+    const gives = `${gain >= 0 ? '+' : ''}${gain.toFixed(1)} dB`;
+    msEl('note').textContent = cut <= 0 ? `${gives}, the limiter has nothing to do.`
+      : cut <= 6 ? `${gives}, the limiter takes about ${cut.toFixed(1)} dB from the highest peaks.`
+        : `${gives}: the limiter has to take about ${cut.toFixed(1)} dB from the peaks, and it will be heard. A lower loudness keeps more of the punch.`;
+  }
+
+  function msFor(key) {
+    const f = MS_FOR[key];
+    msEl('for').value = key;
+    if (key !== 'custom') for (const k of ['loudness', 'ceiling', 'bits', 'rate']) msEl(k).value = f[k];
+    msAdvice();
+  }
+
+  function msSave() {
+    try { localStorage.setItem(MS_KEY, JSON.stringify({ for: msEl('for').value, ...msSettings() })); } catch (_) {}
+  }
+
+  /** Runs a command that goes through the file, showing how far it is. */
+  async function msWork(cmd, args) {
+    msBusy = true;
+    msEl('go').textContent = 'STOP';
+    msEl('go').disabled = false;
+    msEl('pick').disabled = true;
+    msEl('progress').value = 0;
+    msEl('progress').style.visibility = 'visible';
+    const timer = setInterval(async () => {
+      try {
+        const s = await invoke('master_status');
+        if (!msBusy || !s.busy) return;
+        msEl('progress').value = s.progress;
+        if (cmd === 'master_run') msEl('note').textContent = `Working… pass ${s.pass}`;
+      } catch (_) {}
+    }, 200);
+    try { return await invoke(cmd, args); }
+    finally {
+      clearInterval(timer);
+      msBusy = false;
+      msEl('go').textContent = 'MAKE THE MASTER';
+      msEl('pick').disabled = false;
+      msEl('progress').style.visibility = 'hidden';
+      msEl('go').disabled = !msFile;
+    }
+  }
+
+  async function msOpen(path) {
+    msFile = null;
+    msOut = null;
+    msEl('show').disabled = true;
+    msMeasures('before', null);
+    msMeasures('after', null);
+    msEl('file').textContent = path || 'Choose a recording, or any WAV, FLAC or MP3.';
+    msEl('note').textContent = path ? 'Listening to it…' : '';
+    msEl('go').disabled = true;
+    if (!path) return;
+    try {
+      msFile = await msWork('master_analyze', { path });
+      msEl('go').disabled = msFile.measures.loudness === null;
+      msEl('file').textContent = `${msFile.name} · ${Math.floor(msFile.seconds / 60)}:${String(Math.floor(msFile.seconds % 60)).padStart(2, '0')} · ${msFile.rate / 1000} kHz`;
+      msMeasures('before', msFile.measures);
+      msAdvice();
+    } catch (e) { msEl('note').textContent = String(e); }
+  }
+
+  async function msRun() {
+    if (msBusy) { invoke('master_cancel'); return; }
+    if (!msFile) return;
+    msSave();
+    msMeasures('after', null);
+    const settings = msSettings();
+    try {
+      const d = await msWork('master_run', { path: msFile.path, settings });
+      msOut = d.path;
+      msEl('show').disabled = false;
+      msMeasures('after', d.after);
+      const short = settings.loudness - d.after.loudness;
+      msEl('note').textContent = `${d.gain >= 0 ? '+' : ''}${d.gain.toFixed(1)} dB, limiter up to ${Math.abs(d.reduction).toFixed(1)} dB${short > 0.3 ? `. It can't be louder than this: ${short.toFixed(1)} LU are missing` : ''} · ${d.path}`;
+    } catch (e) { msEl('note').textContent = String(e); }
+  }
+
+  function bindMaster() {
+    msEl('for').innerHTML = Object.entries(MS_FOR).map(([k, f]) => `<option value="${k}">${f.name}</option>`).join('');
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(MS_KEY)); } catch (_) {}
+    msFor('streaming');
+    if (saved && MS_FOR[saved.for]) {
+      for (const k of ['loudness', 'ceiling', 'bits', 'rate']) msEl(k).value = saved[k] ?? '';
+      msFor(saved.for);
+    }
+    document.getElementById('pf-master').addEventListener('click', () => {
+      if (!IS_TAURI) { showToast('MASTER is in the desktop app'); return; }
+      document.getElementById('modal-master').classList.add('open');
+      if (!msBusy && (!msFile || (msLast && msFile.path !== msLast))) msOpen(msLast);
+      if (!msBusy || msFile) msLast = null; // seen: the next time the window is as it was left
+    });
+    msEl('close').addEventListener('click', () => document.getElementById('modal-master').classList.remove('open'));
+    msEl('pick').addEventListener('click', async () => {
+      try {
+        const path = await invoke('master_pick');
+        if (path && !msBusy) msOpen(path);
+      } catch (e) { showToast(String(e), true); }
+    });
+    msEl('for').addEventListener('change', (e) => msFor(e.target.value));
+    for (const k of ['loudness', 'ceiling', 'bits', 'rate']) msEl(k).addEventListener('change', () => msFor('custom'));
+    msEl('go').addEventListener('click', msRun);
+    msEl('show').addEventListener('click', async () => {
+      try { await invoke('master_show', { path: msOut }); } catch (e) { showToast(String(e), true); }
+    });
   }
 
   // ---------- MIDI Learn: right-click (or long touch) on pads and buttons
@@ -7975,6 +8158,8 @@ select:focus, input:focus { border-color: var(--amber); }
     }
     document.getElementById('rec-tracks').addEventListener('change', (e) => { if (IS_TAURI) invoke('rec_tracks', { on: e.target.checked }); });
     slBind();
+    document.getElementById('rec-for-master').addEventListener('change', (e) => { if (IS_TAURI) invoke('rec_for_master', { on: e.target.checked }); });
+    bindMaster();
     document.getElementById('rec-dir-close').addEventListener('click', () => document.getElementById('modal-rec-dir').classList.remove('open'));
     document.getElementById('pf-rec-play').addEventListener('click', (e) => recWithPlay(!e.currentTarget.classList.contains('active')));
     try { recWithPlay(localStorage.getItem(REC_PLAY_KEY) === '1'); } catch (_) {}

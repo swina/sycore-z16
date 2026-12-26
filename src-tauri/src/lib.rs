@@ -3,6 +3,7 @@ mod daw_bridge;
 mod launchkey;
 mod midi_router;
 mod player;
+mod master;
 mod recorder;
 mod setlist;
 
@@ -33,7 +34,7 @@ use modulation_matrix::{EnvParams, LfoParams, ModMatrixSlot, NUM_MACROS};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::thread;
 use std::time::Duration;
 use tauri::ipc::Channel;
@@ -75,6 +76,9 @@ struct DeviceConfig {
     /// REC leaves out the tracks of the setlist
     #[serde(default)]
     rec_no_tracks: bool,
+    /// REC writes 32-bit float, before the soft limiter
+    #[serde(default)]
+    rec_for_master: bool,
 }
 
 fn load_device_config(default_dir: &Path) -> DeviceConfig {
@@ -434,6 +438,15 @@ fn rec_tracks(state: State<'_, AppState>, on: Option<bool>) -> bool {
     !load_device_config(&state.default_data_dir).rec_no_tracks
 }
 
+/// Whether REC writes what a master is best made from; `on`: changes it, from the next recording.
+#[tauri::command]
+fn rec_for_master(state: State<'_, AppState>, on: Option<bool>) -> bool {
+    if let Some(on) = on {
+        update_device_config(&state.default_data_dir, |c| c.rec_for_master = on);
+    }
+    load_device_config(&state.default_data_dir).rec_for_master
+}
+
 #[tauri::command]
 async fn performance_load(app: AppHandle, name: String) -> Result<FullRackState, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -496,6 +509,10 @@ fn rec_dir_reset(app: AppHandle) -> String {
 fn rec_dir_open(app: AppHandle) -> Result<(), String> {
     let dir = recordings_dir(&app);
     std::fs::create_dir_all(&dir).map_err(|e| format!("Can't open {}: {}", dir.display(), e))?;
+    show_folder(&dir)
+}
+
+fn show_folder(dir: &Path) -> Result<(), String> {
     let mut cmd = std::process::Command::new(if cfg!(target_os = "windows") {
         "explorer.exe"
     } else if cfg!(target_os = "macos") {
@@ -506,7 +523,7 @@ fn rec_dir_open(app: AppHandle) -> Result<(), String> {
     if cfg!(target_os = "linux") {
         cmd.env_remove("LD_LIBRARY_PATH"); // the AppImage's libraries are not for other programs
     }
-    let mut child = cmd.arg(&dir).spawn().map_err(|e| format!("Can't open {}: {}", dir.display(), e))?;
+    let mut child = cmd.arg(dir).spawn().map_err(|e| format!("Can't open {}: {}", dir.display(), e))?;
     thread::spawn(move || child.wait());
     Ok(())
 }
@@ -518,7 +535,8 @@ async fn rec_start(app: AppHandle, with_play: bool) -> Result<recorder::RecStatu
     let perf = audio.performance();
     let bpm = audio.telemetry.bpm_hundredths.load(Ordering::Relaxed) as f32 / 100.0;
     let name = recorder::file_name(&perf.name, &perf.info, bpm);
-    audio.record(&recordings_dir(&app), &name, with_play)?;
+    let whole = load_device_config(&app.state::<AppState>().default_data_dir).rec_for_master;
+    audio.record(&recordings_dir(&app), &name, with_play, whole)?;
     Ok(audio.recorder().status())
 }
 
@@ -534,6 +552,53 @@ async fn rec_stop(app: AppHandle) -> Result<Option<recorder::RecDone>, String> {
 #[tauri::command]
 fn rec_status(state: State<'_, AppState>) -> recorder::RecStatus {
     state.audio.recorder().status()
+}
+
+static MASTER: LazyLock<master::Job> = LazyLock::new(master::Job::default);
+
+/// The file to be mastered; `None` if the dialog is cancelled.
+#[tauri::command]
+async fn master_pick(app: AppHandle) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut dialog = app.dialog().file().add_filter("Audio (WAV, FLAC, MP3)", &player::EXTENSIONS);
+        let dir = recordings_dir(&app);
+        if dir.is_dir() {
+            dialog = dialog.set_directory(dir);
+        }
+        let Some(picked) = dialog.blocking_pick_file() else { return Ok(None) };
+        let path = picked.into_path().map_err(|e| format!("Invalid path: {e}"))?;
+        Ok(Some(path.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|e| format!("Dialog error: {e}"))?
+}
+
+#[tauri::command]
+async fn master_analyze(path: PathBuf) -> Result<master::Analysis, String> {
+    tauri::async_runtime::spawn_blocking(move || MASTER.analyze(&path)).await.map_err(|e| format!("Master task failed: {e}"))?
+}
+
+/// Writes the master beside the file, which is not touched.
+#[tauri::command]
+async fn master_run(path: PathBuf, settings: master::Settings) -> Result<master::Done, String> {
+    tauri::async_runtime::spawn_blocking(move || MASTER.run(&path, settings)).await.map_err(|e| format!("Master task failed: {e}"))?
+}
+
+#[tauri::command]
+fn master_status() -> master::Status {
+    MASTER.status()
+}
+
+#[tauri::command]
+fn master_cancel() {
+    MASTER.cancel();
+}
+
+/// Shows the folder of a file in the file manager.
+#[tauri::command]
+fn master_show(path: PathBuf) -> Result<(), String> {
+    let dir = path.parent().filter(|d| d.is_dir()).ok_or("The folder is not there any more")?;
+    show_folder(dir)
 }
 
 /// SHIFT of the PERFORMANCE page: with it the sequence pads write a new sequence.
@@ -3006,6 +3071,13 @@ pub fn run() {
             rec_dir_reset,
             rec_dir_open,
             rec_tracks,
+            rec_for_master,
+            master_pick,
+            master_analyze,
+            master_run,
+            master_status,
+            master_cancel,
+            master_show,
             setlist_get,
             setlist_set,
             setlists_list,

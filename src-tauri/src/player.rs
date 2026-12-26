@@ -34,21 +34,21 @@ pub const DUCK: Duration = Duration::from_millis(80);
 
 // ==================== FILES ====================
 
-struct Source {
+pub struct Source {
     format: Box<dyn FormatReader>,
     decoder: Box<dyn Decoder>,
     track: u32,
-    rate: u32,
+    pub rate: u32,
     /// Frames, at the rate of the file
-    frames: Option<u64>,
-    mp3: bool,
+    pub frames: Option<u64>,
+    pub mp3: bool,
     /// Frames to throw away: a seek arrives a little before
     skip: u64,
     samples: Option<SampleBuffer<f32>>,
 }
 
 impl Source {
-    fn open(path: &Path) -> Result<Self, String> {
+    pub fn open(path: &Path) -> Result<Self, String> {
         let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let file = File::open(path).map_err(|e| format!("{name}: {e}"))?;
         let mut hint = Hint::new();
@@ -67,7 +67,7 @@ impl Source {
     }
 
     /// The next frames, stereo, added to `out`; `false`: the end.
-    fn read(&mut self, out: &mut Vec<f32>) -> bool {
+    pub fn read(&mut self, out: &mut Vec<f32>) -> bool {
         loop {
             let packet = match self.format.next_packet() {
                 Ok(p) => p,
@@ -132,7 +132,7 @@ pub fn length(path: &Path) -> Result<f64, String> {
 // ==================== SAMPLE RATE ====================
 
 /// Windowed sinc, 32 zero crossings on each side.
-struct Resampler {
+pub struct Resampler {
     /// Input frames per output frame
     step: f64,
     half: usize,
@@ -145,7 +145,7 @@ struct Resampler {
 const FINE: usize = 512;
 
 impl Resampler {
-    fn new(from: u32, to: u32) -> Self {
+    pub fn new(from: u32, to: u32) -> Self {
         let step = from as f64 / to as f64;
         // going down, what the new rate can't hold is taken away
         let cutoff = (1.0 / step).min(1.0) * 0.95;
@@ -163,7 +163,7 @@ impl Resampler {
         Self { step, half, kernel, input: vec![[0.0; 2]; half].into(), at: half as f64 }
     }
 
-    fn push(&mut self, stereo: &[f32], out: &mut Vec<f32>) {
+    pub fn push(&mut self, stereo: &[f32], out: &mut Vec<f32>) {
         self.input.extend(stereo.chunks_exact(2).map(|f| [f[0], f[1]]));
         while self.at as usize + self.half < self.input.len() {
             let base = self.at as usize;
@@ -185,7 +185,7 @@ impl Resampler {
         self.at -= done as f64;
     }
 
-    fn end(&mut self, out: &mut Vec<f32>) {
+    pub fn end(&mut self, out: &mut Vec<f32>) {
         let tail = vec![0.0; self.half * 2]; // `half` frames, stereo
         self.push(&tail, out);
     }
@@ -499,25 +499,27 @@ impl Mixer {
         }
     }
 
-    /// The engine alone, silent while another performance is put on.
-    pub fn duck(&mut self, out: &mut [f32], channels: usize, rate: f32) {
+    /// The engine alone, silent while another performance is put on. `over`: what its limiter took
+    /// away (stereo, or empty), that goes with it.
+    pub fn duck(&mut self, out: &mut [f32], over: &mut [f32], channels: usize, rate: f32) {
         let to = if self.ducked { 0.0 } else { 1.0 };
         if self.engine == to && to == 1.0 {
             return;
         }
         let step = 1.0 / (DUCK.as_secs_f32() * 0.8 * rate);
-        for f in out.chunks_exact_mut(channels) {
+        for (i, f) in out.chunks_exact_mut(channels).enumerate() {
             self.engine = if to > self.engine { (self.engine + step).min(1.0) } else { (self.engine - step).max(0.0) };
-            f.iter_mut().for_each(|s| *s *= self.engine);
+            let o = over.get_mut(i * 2..i * 2 + 2).unwrap_or_default();
+            f.iter_mut().chain(o).for_each(|s| *s *= self.engine);
         }
     }
 
-    /// Adds the tracks to the first two outputs.
-    pub fn mix(&mut self, out: &mut [f32], channels: usize, rate: f32) {
+    /// Adds the tracks to the first two outputs, and to `over` (stereo, or empty) what is limited here.
+    pub fn mix(&mut self, out: &mut [f32], over: &mut [f32], channels: usize, rate: f32) {
         let cut = (CUT_S * rate) as u32;
         if !self.decks.is_empty() || self.queued.is_some() {
             let step = 1.0 / (CUT_S * rate);
-            for f in out.chunks_exact_mut(channels) {
+            for (i, f) in out.chunks_exact_mut(channels).enumerate() {
                 let to = if self.paused { 0.0 } else { 1.0 };
                 self.run = if to > self.run { (self.run + step).min(1.0) } else { (self.run - step).max(to) };
                 if self.paused && self.run == 0.0 {
@@ -537,11 +539,17 @@ impl Mixer {
                 if l == 0.0 && r == 0.0 {
                     continue;
                 }
-                if let [a, b, ..] = f {
-                    *a = soft(*a + l * self.run);
-                    *b = soft(*b + r * self.run);
+                let sum = if let [a, b, ..] = f {
+                    let sum = [*a + l * self.run, *b + r * self.run];
+                    [*a, *b] = sum.map(soft);
+                    sum
                 } else {
-                    f[0] = soft(f[0] + (l + r) * 0.5 * self.run);
+                    let sum = f[0] + (l + r) * 0.5 * self.run;
+                    f[0] = soft(sum);
+                    [sum; 2]
+                };
+                if let Some(o) = over.get_mut(i * 2..i * 2 + 2) {
+                    o.iter_mut().zip(sum).for_each(|(o, s)| *o += s - soft(s));
                 }
             }
             // one still to be followed by the queued one stays: it says when
@@ -607,7 +615,7 @@ pub mod tests {
                     std::thread::yield_now();
                 }
             }
-            m.mix(&mut out, 2, rate as f32);
+            m.mix(&mut out, &mut [], 2, rate as f32);
             all.extend(out);
         }
         all.truncate(frames * 2);
@@ -733,7 +741,7 @@ pub mod tests {
         assert!((run(&mut m, 480, 48000)[0] - 0.25).abs() < 1e-3);
         let blocks = (1..100).find(|_| {
             let play = m.begin(480, 48000.0);
-            m.mix(&mut [0.0; 960], 2, 48000.0);
+            m.mix(&mut [0.0; 960], &mut [], 2, 48000.0);
             play
         });
         assert_eq!(blocks, Some(10), "PLAY in the block with frame 52800");
@@ -753,7 +761,7 @@ pub mod tests {
         let mut out = vec![0.5; 9600];
         r.send(Cmd::Duck(true));
         m.begin(4800, 48000.0);
-        m.duck(&mut out, 2, 48000.0);
+        m.duck(&mut out, &mut [], 2, 48000.0);
         assert!(out[0] > 0.49 && out[9599] == 0.0);
         std::fs::remove_dir_all(&dir).unwrap();
     }

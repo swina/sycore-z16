@@ -2,6 +2,16 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-26 · mastering — MASTER of a recording, and REC for a master
+
+- **MASTER…** beside REC (app only): a recording, or any WAV, FLAC or MP3, brought to a loudness (LUFS, EBU R 128) under a
+  true-peak ceiling, in a new WAV beside it; the original is not touched. For streaming, clubs, CD or custom; 16 bit (with
+  dither) or 24, and another sample rate if wanted. Loudness, true peak and range are shown before and after.
+- The limiter looks 5 ms ahead and is tried on the whole file until the loudness is the one asked for (`core/src/mastering.rs`,
+  `src-tauri/src/master.rs`). The file is never held in memory.
+- **REC for a master** (in *FOLDER…*, off by default): 32-bit float, before the soft limiter of the outputs, which cuts what is
+  over about -1.4 dBFS. The engine and the setlist player give apart what they limit (`EngineRenderer::render_over`).
+
 ## 2026-12-26 · main — PERFORMANCE: the stage you are in
 
 - A pad changed after recalling a stage no longer makes the stage look inactive: it blinks slowly, on the page and on the

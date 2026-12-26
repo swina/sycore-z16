@@ -1,0 +1,318 @@
+//! MASTER: a recording (or any WAV, FLAC, MP3) brought to a loudness, under a true-peak ceiling, in
+//! a new WAV beside it. The file is gone through more than once and never held in memory, so that
+//! a concert of hours is no problem.
+
+use crate::player::{Resampler, Source};
+use crate::recorder::{self, WavFormat, MAX_FILE_BYTES};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use z16_core::mastering::{Dither, Frame, Limiter, Measures, Meter};
+
+const CANCELLED: &str = "Cancelled";
+/// Times the limiter is tried before the file is written
+const TRIES: usize = 6;
+/// Gain, dB, that may be added to make up for what the limiter takes away
+const MAKE_UP: f64 = 12.0;
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    /// LUFS, integrated
+    pub loudness: f64,
+    /// dBTP
+    pub ceiling: f64,
+    /// 16 or 24
+    pub bits: u8,
+    /// `None`: the one of the file
+    pub rate: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Analysis {
+    pub path: String,
+    pub name: String,
+    pub seconds: f64,
+    pub rate: u32,
+    pub measures: Measures,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Done {
+    pub path: String,
+    pub before: Measures,
+    pub after: Measures,
+    /// dB
+    pub gain: f64,
+    /// The most that the limiter took away, dB
+    pub reduction: f64,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Status {
+    pub busy: bool,
+    /// Times the file was gone through, this one included
+    pub pass: u32,
+    /// Of this time, 0..=1
+    pub progress: f32,
+}
+
+/// The work in progress: one at a time.
+#[derive(Default)]
+pub struct Job {
+    busy: AtomicBool,
+    cancel: AtomicBool,
+    pass: AtomicU32,
+    permille: AtomicU32,
+}
+
+struct Busy<'a>(&'a Job);
+
+impl Drop for Busy<'_> {
+    fn drop(&mut self) {
+        self.0.busy.store(false, Ordering::Release);
+    }
+}
+
+impl Job {
+    fn begin(&self) -> Result<Busy<'_>, String> {
+        if self.busy.swap(true, Ordering::AcqRel) {
+            return Err("MASTER is already at work".to_string());
+        }
+        self.cancel.store(false, Ordering::Relaxed);
+        self.pass.store(0, Ordering::Relaxed);
+        self.permille.store(0, Ordering::Relaxed);
+        Ok(Busy(self))
+    }
+
+    pub fn cancel(&self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
+
+    pub fn status(&self) -> Status {
+        Status {
+            busy: self.busy.load(Ordering::Acquire),
+            pass: self.pass.load(Ordering::Relaxed),
+            progress: self.permille.load(Ordering::Relaxed) as f32 / 1000.0,
+        }
+    }
+
+    pub fn analyze(&self, path: &Path) -> Result<Analysis, String> {
+        let _busy = self.begin()?;
+        let rate = Source::open(path)?.rate;
+        let (measures, frames) = self.measure(path, rate)?;
+        Ok(Analysis {
+            path: path.to_string_lossy().into_owned(),
+            name: path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+            seconds: frames as f64 / rate as f64,
+            rate,
+            measures,
+        })
+    }
+
+    pub fn run(&self, path: &Path, s: Settings) -> Result<Done, String> {
+        let _busy = self.begin()?;
+        if !(-40.0..=-5.0).contains(&s.loudness) || !(-12.0..=0.0).contains(&s.ceiling) {
+            return Err("Loudness goes from -40 to -5 LUFS, the ceiling from -12 to 0 dBTP".to_string());
+        }
+        let format = match s.bits {
+            16 => WavFormat::Int16,
+            24 => WavFormat::Int24,
+            b => return Err(format!("{b} bits: only 16 or 24")),
+        };
+        let rate = s.rate.unwrap_or(Source::open(path)?.rate);
+        if !(8000..=192_000).contains(&rate) {
+            return Err(format!("{rate} Hz: this sample rate can't be written"));
+        }
+        let (before, frames) = self.measure(path, rate)?;
+        let loudness = before.loudness.ok_or("There is only silence in this file")?;
+        if frames > MAX_FILE_BYTES / format.frame_bytes() {
+            return Err("Too long for a WAV file (4 GB): choose 16 bit, or a lower sample rate".to_string());
+        }
+
+        let first = s.loudness - loudness;
+        let (mut gain, mut ceiling) = (first, s.ceiling);
+        if before.true_peak + gain > s.ceiling {
+            // what the limiter takes away is given back, until the loudness is the one wanted
+            let mut last: Option<(f64, f64)> = None;
+            for n in 1..=TRIES {
+                let (got, _) = self.limit(path, rate, gain, ceiling, |_| Ok(()))?;
+                let Some(l) = got.loudness else { break };
+                let (missing, over) = (s.loudness - l, got.true_peak - s.ceiling);
+                let next = (gain + missing / slope(last, (gain, l))).clamp(first - 1.0, first + MAKE_UP);
+                let there = missing.abs() < 0.1 || (next - gain).abs() < 0.05;
+                if n == TRIES || (there && over <= 0.0) {
+                    break;
+                }
+                last = Some((gain, l));
+                if !there {
+                    gain = next;
+                }
+                if over > 0.0 {
+                    ceiling -= over + 0.02;
+                }
+            }
+        }
+
+        let dir = path.parent().unwrap_or(Path::new("."));
+        let name = format!("{} - Master", path.file_stem().unwrap_or_default().to_string_lossy());
+        let (out, mut wav) = recorder::create(dir, &name, rate, format)?;
+        let mut dither = Dither::default();
+        let written = self
+            .limit(path, rate, gain, ceiling, |f| {
+                f.into_iter().try_for_each(|x| recorder::write_sample(&mut wav, format, if s.bits == 16 { dither.add(x) } else { x }))
+            })
+            .and_then(|r| wav.finalize().map(|_| r).map_err(|e| format!("Can't write {}: {e}", out.display())));
+        match written {
+            Ok((after, reduction)) => Ok(Done { path: out.to_string_lossy().into_owned(), before, after, gain, reduction }),
+            Err(e) => {
+                let _ = std::fs::remove_file(&out); // made above, and not complete
+                Err(e)
+            }
+        }
+    }
+
+    /// The measures of the file at `rate`, and its frames.
+    fn measure(&self, path: &Path, rate: u32) -> Result<(Measures, u64), String> {
+        let (mut meter, mut n) = (Meter::new(rate), 0);
+        self.read(path, rate, |f| {
+            meter.push(f);
+            n += 1;
+            Ok(())
+        })?;
+        Ok((meter.end(), n))
+    }
+
+    /// The file through gain and limiter, each frame to `to`; the measures, and the most that was taken away.
+    fn limit(&self, path: &Path, rate: u32, gain: f64, ceiling: f64, mut to: impl FnMut(Frame) -> hound::Result<()>) -> Result<(Measures, f64), String> {
+        let (mut meter, mut limiter) = (Meter::new(rate), Limiter::new(rate, gain, ceiling));
+        let mut out = |f: Frame| {
+            meter.push(f);
+            to(f).map_err(|e| format!("The disk refused the master: {e}"))
+        };
+        self.read(path, rate, |f| limiter.push(f).map_or(Ok(()), &mut out))?;
+        limiter.end().into_iter().try_for_each(&mut out)?;
+        Ok((meter.end(), limiter.reduction()))
+    }
+
+    /// Every frame of the file, brought to `rate`.
+    fn read(&self, path: &Path, rate: u32, mut to: impl FnMut(Frame) -> Result<(), String>) -> Result<(), String> {
+        let mut source = Source::open(path)?;
+        let mut resampler = (source.rate != rate).then(|| Resampler::new(source.rate, rate));
+        let total = source.frames.unwrap_or(0);
+        self.permille.store(0, Ordering::Relaxed);
+        self.pass.fetch_add(1, Ordering::Relaxed);
+        let (mut raw, mut out, mut done, mut more) = (Vec::new(), Vec::new(), 0u64, true);
+        while more {
+            if self.cancel.load(Ordering::Relaxed) {
+                return Err(CANCELLED.to_string());
+            }
+            raw.clear();
+            more = source.read(&mut raw);
+            raw.iter_mut().filter(|s| !s.is_finite()).for_each(|s| *s = 0.0);
+            done += raw.len() as u64 / 2;
+            let ready = if let Some(r) = &mut resampler {
+                out.clear();
+                r.push(&raw, &mut out);
+                if !more {
+                    r.end(&mut out);
+                }
+                &out
+            } else {
+                &raw
+            };
+            for f in ready.chunks_exact(2) {
+                to([f[0], f[1]])?;
+            }
+            if total > 0 {
+                self.permille.store((done * 1000 / total).min(1000) as u32, Ordering::Relaxed);
+            }
+        }
+        if !source.mp3 && done < total {
+            return Err("The file is damaged: it ends before it should".to_string());
+        }
+        Ok(())
+    }
+}
+
+/// How much the loudness goes up for a dB of gain: less than one, with the limiter at work.
+fn slope(last: Option<(f64, f64)>, now: (f64, f64)) -> f64 {
+    match last {
+        Some((g, l)) if (now.0 - g).abs() > 0.01 => ((now.1 - l) / (now.0 - g)).clamp(0.25, 1.0),
+        _ => 0.8,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::f64::consts::TAU;
+    use std::path::PathBuf;
+
+    /// Bass, a drum on each beat, loud and quiet parts; over 0 dBFS, as a recording for a master may be.
+    fn take(name: &str, format: WavFormat, level: f64) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("sycore_master_{name}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (path, mut wav) = recorder::create(&dir, "Take", 48_000, format).unwrap();
+        for i in 0..48_000 * 3 {
+            let t = i as f64 / 48_000.0;
+            let part = if t < 1.0 { 0.4 } else { 1.0 };
+            let x = part * (0.3 * (TAU * 55.0 * t).sin() + 0.15 * (TAU * 880.0 * t).sin() + (-(t * 2.0).fract() * 12.0).exp() * (TAU * 180.0 * t).sin());
+            recorder::write_sample(&mut wav, format, (x * level) as f32).unwrap();
+            recorder::write_sample(&mut wav, format, (x * level * 0.8) as f32).unwrap();
+        }
+        wav.finalize().unwrap();
+        path
+    }
+
+    fn end(path: &Path) {
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_master_has_the_loudness_and_the_ceiling_wanted() {
+        let path = take("loud", WavFormat::Float32, 1.5);
+        let original = std::fs::read(&path).unwrap();
+        let job = Job::default();
+        let a = job.analyze(&path).unwrap();
+        assert!((a.seconds, a.rate) == (3.0, 48_000) && a.measures.true_peak > 2.0, "{a:?}");
+        for (loudness, ceiling, bits, rate) in [(-14.0, -1.0, 24, None), (-10.0, -1.0, 16, Some(44_100))] {
+            let d = job.run(&path, Settings { loudness, ceiling, bits, rate }).unwrap();
+            assert!((d.after.loudness.unwrap() - loudness).abs() < 0.2 && d.after.true_peak <= ceiling + 0.02, "{d:?}");
+            // the file is what was said, read again
+            let again = job.analyze(Path::new(&d.path)).unwrap();
+            assert_eq!(again.rate, rate.unwrap_or(48_000));
+            assert!((again.seconds - 3.0).abs() < 0.001, "{again:?}");
+            assert!((again.measures.loudness.unwrap() - loudness).abs() < 0.2 && again.measures.true_peak <= ceiling + 0.05, "{again:?}");
+            assert_eq!(hound::WavReader::open(&d.path).unwrap().spec().bits_per_sample, bits as u16);
+        }
+        assert!(std::fs::read(&path).unwrap() == original);
+        assert!(path.with_file_name("Take - Master (2).wav").exists());
+        end(&path);
+    }
+
+    #[test]
+    fn with_room_enough_it_is_only_gain() {
+        let path = take("quiet", WavFormat::Int24, 0.05);
+        let d = Job::default().run(&path, Settings { loudness: -25.0, ceiling: -1.0, bits: 24, rate: None }).unwrap();
+        assert!((d.after.loudness.unwrap() + 25.0).abs() < 0.05 && d.reduction < 1e-6, "{d:?}");
+        assert!((d.after.range - d.before.range).abs() < 0.05);
+        end(&path);
+    }
+
+    #[test]
+    fn nothing_is_left_of_what_cant_be_done() {
+        let path = take("none", WavFormat::Int16, 0.0);
+        let s = Settings { loudness: -14.0, ceiling: -1.0, bits: 24, rate: None };
+        let job = Job::default();
+        assert!(job.run(&path, s).unwrap_err().contains("silence"));
+        assert!(job.run(&path, Settings { loudness: 3.0, ..s }).is_err());
+        assert!(!job.status().busy);
+        let busy = job.begin().unwrap();
+        assert!(job.run(&path, s).is_err());
+        drop(busy);
+        assert_eq!(std::fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+        end(&path);
+    }
+}

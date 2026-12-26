@@ -2669,6 +2669,7 @@ impl RtDspState {
         ch_peaks: &mut [f32; NUM_CHANNELS],
         bus_peaks_l: &mut [f32; NUM_STEREO_BUSES],
         bus_peaks_r: &mut [f32; NUM_STEREO_BUSES],
+        over: &mut [f32],
     ) -> u8 {
         // 1. MULTI-CORE VOICE RENDERING
         let shard_count = self.voice_pool.shard_count();
@@ -3127,6 +3128,16 @@ impl RtDspState {
                 let (sl, sr_v) = self.bus_buf[b_base + i];
                 let bl = Self::soft_limit(sl * g);
                 let br = Self::soft_limit(sr_v * g);
+                if let Some([ol, or]) = over.get_mut(i * 2..i * 2 + 2) {
+                    if out_r < num_hw {
+                        *ol += sl * g - bl;
+                        *or += sr_v * g - br;
+                    } else if out_l < num_hw {
+                        let m = (sl * g - bl + sr_v * g - br) * 0.5;
+                        *ol += m;
+                        *or += m;
+                    }
+                }
                 let al = bl.abs();
                 let ar = br.abs();
                 if al > pk_l {
@@ -3153,7 +3164,9 @@ impl RtDspState {
     }
 
     /// Renders an interleaved multi-channel f32 block with strict bounds-checked Multi-Out bus routing.
-    fn render_block_f32(&mut self, output: &mut [f32]) {
+    /// `over`: see [`EngineRenderer::render_over`].
+    fn render_block_f32(&mut self, output: &mut [f32], over: &mut [f32]) {
+        over.fill(0.0);
         if !self.thread_ready {
             self.thread_ready = true;
             if let Some(init) = &self.thread_init {
@@ -3199,6 +3212,7 @@ impl RtDspState {
                 &mut ch_peaks,
                 &mut bus_peaks_l,
                 &mut bus_peaks_r,
+                over.get_mut(frame_offset * 2..).unwrap_or_default(),
             );
             if awake > max_awake_ch {
                 max_awake_ch = awake;
@@ -3458,7 +3472,13 @@ pub struct EngineRenderer {
 impl EngineRenderer {
     /// Applies the pending commands and renders one interleaved block (`RenderConfig::channels`).
     pub fn render(&mut self, output: &mut [f32]) {
-        self.rt.render_block_f32(output);
+        self.rt.render_block_f32(output, &mut []);
+    }
+
+    /// The same, and in `over` (stereo, a pair per frame; empty: not wanted) what the soft limiter
+    /// of the outputs took away, all of them together: output + `over` is the mix as it was before.
+    pub fn render_over(&mut self, output: &mut [f32], over: &mut [f32]) {
+        self.rt.render_block_f32(output, over);
     }
 }
 

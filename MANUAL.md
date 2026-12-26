@@ -825,7 +825,16 @@ Only in the app. **● REC** records what you hear in a WAV file (24 bit, stereo
 - **FOLDER…** shows where the files go, opens the folder and lets you choose another. At the beginning it is **SY.CORE Z-16** in your music folder.
 - With several outputs, all of them are in the file together, after faders and master.
 - The recording ends by itself if the sample rate of the device changes, or a DAW takes the audio through the Universal Bridge; the file is saved. While the bridge is in use, record in the DAW.
-- Over 4 hours (at 48 kHz) it goes on in a second file.
+- **For a master**, in *FOLDER…*: the file is 32 bit float and has the sound as it is before the limiter of the outputs, so no peak is cut however loud you play. It may go over 0 dB: it is made for **MASTER…** or for a DAW, not to be listened to as it is. Off, REC writes what you hear.
+- Over 4 hours (at 48 kHz; 3 for a master) it goes on in a second file.
+
+### MASTER…
+Only in the app. Makes a finished file of a recording. The window opens on the last one; with **CHOOSE…** you take any WAV, FLAC or MP3. The new file is written beside it (*Neon Parade - Master.wav*) and the original is not touched.
+
+- **LOUDNESS** is the one of the whole piece (LUFS, EBU R 128), **TRUE PEAK** the highest point of the wave, also between the samples, **RANGE** the distance between quiet and loud parts. You see them before and after.
+- **FOR** sets everything: **Streaming** (-14 LUFS), **Club** (-8), **CD** (-11, 16 bit, 44.1 kHz), all with the peaks under -1 dBTP. Change any value and it becomes *Custom*.
+- The line below says how much the limiter will have to do. Up to about 6 dB is normal; more is heard, and a lower loudness is the better choice.
+- It works on the level only: balance and tone are those of the recording. You can go on playing in the meantime; **STOP** leaves no file.
 
 ### SAVE / LOAD…
 The list has the **category**, the **tempo**, the **key** and scale and a **description** of each performance, with *Find* and a menu for the category. You write them when you save (the tempo is the current one), and they are all optional.
