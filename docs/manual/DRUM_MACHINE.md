@@ -74,6 +74,32 @@ The playing pattern has a green bar under its tab.
 
 ---
 
+## Pattern Library
+
+Every pattern in one place, to use it again anywhere: **yours** (up to 500), about 150 of the **factory**, made for the demo performances, and those in your **saved performances** and drum **presets**. The bar over the grid works on what the grid shows, the selected pattern or the fill:
+
+| Control | What it does |
+|---|---|
+| **◀ ▶** | Load the pattern before / after in the library, as it is filtered and sorted in its window |
+| **STORE** | Keeps the pattern among yours, with the name of its slot |
+| **LIBRARY…** | Opens the window |
+| **VARIATION** | Makes another pattern from this one, with the same backbone: accents, first kick, backbeat and strong beats stay, some of the weak hits move, silent tracks stay silent. *A little*, *Medium* or *More*. Press it again for another variation of the same pattern |
+| **UNDO** | Back to the pattern the variation comes from |
+
+GENERATE and VARIATION keep in the library what they make (*Mine · generated*), and VARIATION the pattern it started from. When yours are 500 the oldest generated ones make room; what you stored, renamed or imported is never removed.
+
+In the window:
+
+- **Find** looks in name, category, style and performance; the menus choose where the patterns come from, the category and the style. A click on a column's title sorts by it.
+- **▶** plays a pattern in loop with the sounds of your tracks, without touching the Drum Machine; not while it is playing. `↑` `↓` go on with the next.
+- **LOAD** (or a double click) puts it on the pattern shown. It changes steps and track lengths only: sounds, volumes and swing stay yours.
+- **MAKE A VARIATION** adds one among yours, and lets you hear it at once if you are listening.
+- **NAME**, **CATEGORY** and **STYLE** can be changed on yours, the last two on many at once. The others are read only: **COPY TO MINE**.
+- **EXPORT JSON** keeps everything. **EXPORT MIDI** writes a bar for each pattern, on channel 10 with the notes of your tracks, ratchets, ties and swing included. **IMPORT…** takes both: of a MIDI file each different bar becomes a pattern (64 bars at most), and if it has a channel 10 only that is read.
+- **DELETE** — the selected ones of yours, after a second click.
+
+On the **PERFORMANCE** page, in EDIT, touch the DRUMS pad and a lower pad: **LIBRARY…** puts a pattern on it.
+
 ## Track Controls
 
 | Control | Description |

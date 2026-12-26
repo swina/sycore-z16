@@ -67,7 +67,7 @@ With **Still Water Hours**, or one of the other demos, there is a quicker way in
 1. **Sounds.** Load a preset on each part you want: one for the bass, one for the chords, and so on.
 2. **EDIT.** Touch a free upper pad and choose its part, or **DRUMS**. The part's own sequence goes on pad 9.
 3. **Sequences.** With that pad selected, touch a lower one and choose from the **Sequence Library**: yours, the 450 of the factory, or those of any saved performance. **▶** beside a name lets you hear it with the sound of the part.
-4. Do the same for the others. Leave **EDIT** by touching it again.
+4. Do the same for the others. On **DRUMS**, touch a lower pad and **LIBRARY…** under it: about 150 patterns to begin from. Leave **EDIT** by touching it again.
 5. Touch **▶**, bring in the parts, and set volumes and encoders.
 6. **SAVE / LOAD…**, write a name, **SAVE**.
 

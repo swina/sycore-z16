@@ -2,6 +2,15 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-27 · drum-library — Pattern Library of the Drum Machine
+
+- Drum patterns are managed as the sequences are: a **library** with yours (`drum_patterns.json`), about 150 of the factory (those of
+  the demos), and those of the saved performances and drum presets. Search, category, style, sorting, listening, names, JSON and
+  MIDI, in and out (`core/src/drum_library.rs`). GENERATE keeps there what it makes; STORE, **◀ ▶** and LIBRARY… over the grid.
+- **VARIATION**: another pattern with the same backbone, how different is up to you, with UNDO; also in the library's window.
+- PERFORMANCE, EDIT, DRUMS: **LIBRARY…** puts a pattern on a pad.
+- Listening doesn't touch the Drum Machine (`AudioCommand::DrumAudition`). In a MIDI file rolls inside a 16th become ratchets.
+
 ## 2026-12-27 · key-follow-hotkey — DRUMS: PLAY for the drums alone
 
 - **+SEQ**, beside TRANSPORT on the DRUMS page: off, its PLAY / STOP are for the drums only and no longer start the armed

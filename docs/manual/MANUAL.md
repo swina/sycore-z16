@@ -711,6 +711,7 @@ The generator favours an analog character: saw / square / sub oscillators with l
 The **DRUMS** page is a step-sequenced drum section: **11 tracks × 16 steps** (velocity, accent, ratchet, per-track length), **8 patterns A–H** with quantized switching, **Chain**, **Fill / Autofill**, **Stop@end**, **Repeater**, **Swing**, a **style generator** (20 styles, Simple / Complex), a **Euclidean** generator, **MIDI file import**, **presets** and **MIDI Learn**.
 
 - Each track plays a MIDI note on a part (default part 10, GM drum map), so the drums use the Z-16's parts, mixer, FX and outputs. The synthesized **Z16 Synth Kit** is on part 10 at the first start (and in every new plugin instance); **SYNTH KIT** builds it again on the drum part; **⤓** loads your own sample per track.
+- **Pattern Library**: yours, those of the factory, of the saved performances and presets, with search, listening, JSON and MIDI; **VARIATION** makes new ones from any of them.
 - It runs sample-accurate in the audio engine on the internal BPM or the external MIDI clock, and follows MIDI Start / Stop and the DAW transport.
 - The state is saved automatically; presets go in `drum_presets/`.
 
@@ -791,7 +792,7 @@ On the part played from the keyboard (MIDI channel 1) the pads **9–16** change
 
 ### EDIT
 - Touch an upper pad to assign it a part, or to select it; below appears the display of the MAIN PANEL for that part. **CHANGE PART**, **FREE THE PAD**.
-- On **DRUMS**, touch a lower pad to see its pattern below: a click on a step switches it, **OPEN IN DRUMS** goes to the full page. Which pattern plays doesn't change.
+- On **DRUMS**, touch a lower pad to see its pattern below: a click on a step switches it, **OPEN IN DRUMS** goes to the full page. Which pattern plays doesn't change. **LIBRARY…** puts there a pattern of the [Pattern Library](DRUM_MACHINE.md#pattern-library).
 - **AUTOFILL** of the pattern, beside its name: a fill by itself on the last bar of every 1–32, counted from when the pattern comes in; *Off*; or *As in DRUMS*, the AUTOFILL of that page. Each of the pads 9–16 has its own, saved with the performance, and shows it (*FILL 4*). The fill is a new one each time, or the fill pattern, as **NEW** on the DRUMS page says.
 - On a part, touch a lower pad to give it a sequence: its own as it is now, or one of the **Sequence Library**: yours, those of the factory and those on the pads of any **saved performance**, from a list with names, a small drawing of the notes, steps, rate and date (a click shows it larger, a double click chooses it). **▶** lets you hear it with the sound of the part, in loop at the current tempo, until you stop it, choose another or close the list; not while the part's own sequence is playing. The menus beside *Find by name* show only one category, or only yours, the factory's or those of one performance; under the name are the performance and the sound the sequence was made for. The sequence is copied: changing or deleting that performance doesn't touch it. The part's own sequence is put on pad 9 when the part is assigned.
 

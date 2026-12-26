@@ -681,7 +681,7 @@ html, body {
 .pf-seq-row .nm { font-size: 14px; line-height: 1.3; color: var(--text-0); overflow-wrap: anywhere; }
 .pf-seq-row .nm small { display: block; font-size: 11px; color: var(--text-1); }
 .pf-seq-row button { width: 38px; height: 36px; padding: 0; font-size: 13px; }
-.pf-seq-row [data-hear].on, .pf-seq-row [data-pf-hear].on, #pf-seq-play.on, #slib-play.on { color: var(--phosphor); border-color: var(--phosphor); background: rgba(20,241,178,0.14); }
+.pf-seq-row [data-hear].on, .pf-seq-row [data-pf-hear].on, #pf-seq-play.on, #slib-play.on, #dlib-play.on { color: var(--phosphor); border-color: var(--phosphor); background: rgba(20,241,178,0.14); }
 .pf-seq-row svg { display: block; width: 170px; height: 38px; background: #0b0e12; border: 1px solid #1c232c; border-radius: 3px; }
 .pf-seq-row.sel svg { border-color: var(--amber); }
 .pf-seq-row:hover { background: #141a22; }
@@ -701,6 +701,13 @@ html, body {
 .slib-bar input, .slib-bar select { font-size: 13px; padding: 7px 9px; }
 .slib-row { grid-template-columns: 38px minmax(0, 1fr) 92px 104px 118px 150px 48px 50px 86px; user-select: none; }
 .slib-row svg { width: 150px; }
+.slib-row.dlib-row, .dlib-row { grid-template-columns: 38px minmax(0, 1fr) 92px 112px 170px 44px 76px; user-select: none; }
+.dlib-row svg { width: 170px; height: 44px; background: #0a0d11; }
+.dm-lib-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; }
+.dm-lib-bar .hw-btn { padding: 4px 10px; }
+.dm-lib-bar select { padding: 4px 6px; font-size: 11px; }
+#dm-lib-title { min-width: 150px; color: var(--amber-bright); }
+#dm-lib-pos { min-width: 72px; text-align: center; color: var(--text-1); }
 @media (max-width: 1400px) {
   .slib-row { grid-template-columns: 34px minmax(0, 1fr) 78px 92px 88px 100px 44px 44px 66px; gap: 8px; font-size: 11px; }
   .slib-row svg { width: 100px; }
@@ -3985,6 +3992,18 @@ select:focus, input:focus { border-color: var(--amber); }
             <span id="dm-pos" class="mono dm-pos">STOP</span>
           </div>
           <div id="dm-chain-row" class="dm-chain-row" style="display:none;"></div>
+          <div class="dm-lib-bar">
+            <span id="dm-lib-title" class="mono"></span>
+            <button id="dm-lib-prev" class="hw-btn" title="Pattern before in the library, as it is filtered and sorted: loads it here" aria-label="Previous pattern of the library">&#9664;</button>
+            <span id="dm-lib-pos" class="mono">—</span>
+            <button id="dm-lib-next" class="hw-btn" title="Next pattern of the library, as it is filtered and sorted: loads it here" aria-label="Next pattern of the library">&#9654;</button>
+            <button id="dm-lib-store" class="hw-btn active" title="Keeps this pattern among yours in the library">STORE</button>
+            <button id="dm-lib-open" class="hw-btn phosphor" title="Pattern Library: find, listen, rename, import and export (JSON, MIDI)">LIBRARY&hellip;</button>
+            <span class="dm-sep"></span>
+            <button id="dm-var" class="hw-btn phosphor" title="Makes another pattern from this one, with the same backbone. Again: another one of the same pattern">VARIATION</button>
+            <select id="dm-var-much" title="How much it changes" aria-label="How much a variation changes"><option value="0.3">A LITTLE</option><option value="0.6" selected>MEDIUM</option><option value="1">MORE</option></select>
+            <button id="dm-var-undo" class="hw-btn" style="display:none;" title="Back to the pattern the variation comes from">UNDO</button>
+          </div>
 
           <div class="dm-grid-wrap">
             <div class="dm-row dm-ruler">
@@ -4660,6 +4679,55 @@ select:focus, input:focus { border-color: var(--amber); }
     <div class="modal-foot">
       <button id="btn-pack-create-cancel" class="hw-btn">CANCEL</button>
       <button id="btn-pack-create-ok" class="hw-btn phosphor">CHOOSE WHERE TO SAVE…</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: PATTERN LIBRARY of the Drum Machine -->
+<div id="modal-dm-lib" class="modal-backdrop">
+  <div class="modal-card" style="width:1240px;max-width:97vw;max-height:92vh;" role="dialog" aria-modal="true" aria-labelledby="dlib-head-title">
+    <div class="modal-head">
+      <span id="dlib-head-title" class="modal-title">PATTERN LIBRARY <b id="dlib-count" style="color:var(--phosphor);margin-left:6px;">0</b></span>
+      <button id="dlib-close" class="hw-btn" style="padding:6px 14px;">CLOSE</button>
+    </div>
+    <div class="modal-body">
+      <div class="slib-bar">
+        <input id="dlib-find" type="text" placeholder="Find: name, category, style, performance…" autocomplete="off" aria-label="Find" style="flex:1;min-width:220px;" />
+        <select id="dlib-source" aria-label="Where the patterns come from">
+          <option value="all">All the patterns</option><option value="mine">Mine</option><option value="stored">Mine · stored</option><option value="auto">Mine · generated</option><option value="factory">Factory</option><option value="saved">Saved performances and presets</option>
+        </select>
+        <select id="dlib-cat" aria-label="Category"></select>
+        <select id="dlib-style" aria-label="Style"></select>
+        <button id="dlib-all" class="hw-btn" title="Selects all the rows shown (Ctrl+A)">SELECT ALL</button>
+        <button id="dlib-import" class="hw-btn phosphor" title="MIDI files (.mid), a pattern to a bar, and patterns exported from here (.json): one or more">IMPORT&hellip;</button>
+      </div>
+      <div class="pf-seq-split">
+        <div class="pf-seq-table">
+          <div id="dlib-head" class="pf-seq-row dlib-row slib-row head"><span></span><button type="button" data-sort="name">NAME</button><button type="button" data-sort="category">CATEGORY</button><button type="button" data-sort="style">STYLE</button><span>PREVIEW</span><button type="button" data-sort="hits">HITS</button><button type="button" data-sort="created">SAVED</button></div>
+          <div id="dlib-list" class="pf-seq-list" style="height:560px;max-height:62vh;" role="listbox" aria-label="Patterns" aria-multiselectable="true" tabindex="0"></div>
+        </div>
+        <div class="seq-sess-preview slib-side">
+          <div id="dlib-title" class="panel-title">SELECT A PATTERN</div>
+          <svg id="dlib-svg" viewBox="0 0 640 220" preserveAspectRatio="none" aria-hidden="true" style="width:100%;height:120px;"></svg>
+          <div id="dlib-meta" class="seq-sess-meta"></div>
+          <label id="dlib-name-box">NAME<input id="dlib-name" type="text" maxlength="80" autocomplete="off" /></label>
+          <label id="dlib-setcat-box">CATEGORY<input id="dlib-setcat" type="text" maxlength="30" list="dlib-cats" autocomplete="off" /></label><datalist id="dlib-cats"></datalist>
+          <label id="dlib-setstyle-box">STYLE<input id="dlib-setstyle" type="text" maxlength="30" list="dlib-styles" autocomplete="off" /></label><datalist id="dlib-styles"></datalist>
+          <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px;">
+            <button id="dlib-copy" class="hw-btn" title="A copy among yours: there it can have another name, category and style">COPY TO MINE</button>
+            <button id="dlib-vary" class="hw-btn phosphor" title="Another pattern from this one, among yours: listen to it, then load it">MAKE A VARIATION</button>
+            <div class="slib-two">
+              <button id="dlib-json" class="hw-btn" title="The selected patterns in one .json file, with everything they have">EXPORT JSON</button>
+              <button id="dlib-midi" class="hw-btn" title="The selected patterns as MIDI files, one bar each, with the notes of the tracks">EXPORT MIDI</button>
+            </div>
+            <button id="dlib-delete" class="hw-btn danger">DELETE</button>
+            <div class="slib-two">
+              <button id="dlib-play" class="hw-btn">&#9654; LISTEN</button>
+              <button id="dlib-load" class="hw-btn active">LOAD</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </div>
@@ -6278,6 +6346,8 @@ select:focus, input:focus { border-color: var(--amber); }
   function renderDrums() {
     if (!dmCfg) return;
     const c = dmCfg;
+    document.getElementById('dm-lib-title').textContent = dmEditFill ? 'FILL' : `PATTERN ${DM_LETTERS[c.active]}${c.patterns[c.active].name ? ` · ${c.patterns[c.active].name}` : ''}`;
+    dlShow();
     document.getElementById('dm-preset-name').textContent = c.preset_name || '—';
     // style + generator
     const st = document.getElementById('dm-style');
@@ -6566,6 +6636,7 @@ select:focus, input:focus { border-color: var(--amber); }
     }
     dmPush();
     renderDrums();
+    dlKeepGenerated(dlSlotNow());
     showToast(`${dmCfg.style} (${dmCfg.complex ? 'complex' : 'simple'}) -> ${dmGenToFill ? 'FILL' : `pattern ${DM_LETTERS[dmCfg.active]}`}`);
   }
 
@@ -7263,7 +7334,7 @@ select:focus, input:focus { border-color: var(--amber); }
     const p = dmCfg.patterns[k];
     const own = pfCfg.drum_fills?.[k] ?? null;
     const everyBars = [...new Set([1, 2, 3, 4, 6, 8, 12, 16, 24, 32, own || 4])].sort((a, b) => a - b);
-    box.innerHTML = `<div class="pf-edit-bar"><b>PATTERN ${DM_LETTERS[k]}${p.name ? ` · ${escapeHtml(p.name)}` : ''}</b><span>click a step: on / off</span><label title="A fill on the last bar of every so many, counted from when the pattern comes in">AUTOFILL <select data-pf-fill><option value="">As in DRUMS (${dmCfg.autofill_on ? `every ${dmCfg.autofill_bars}` : 'off'})</option><option value="0"${own === 0 ? ' selected' : ''}>Off</option>${everyBars.map((n) => `<option value="${n}"${own === n ? ' selected' : ''}>${n === 1 ? 'Every bar' : `Every ${n} bars`}</option>`).join('')}</select></label><button type="button" class="hw-btn" data-pf-drums>OPEN IN DRUMS</button></div>
+    box.innerHTML = `<div class="pf-edit-bar"><b>PATTERN ${DM_LETTERS[k]}${p.name ? ` · ${escapeHtml(p.name)}` : ''}</b><span>click a step: on / off</span><label title="A fill on the last bar of every so many, counted from when the pattern comes in">AUTOFILL <select data-pf-fill><option value="">As in DRUMS (${dmCfg.autofill_on ? `every ${dmCfg.autofill_bars}` : 'off'})</option><option value="0"${own === 0 ? ' selected' : ''}>Off</option>${everyBars.map((n) => `<option value="${n}"${own === n ? ' selected' : ''}>${n === 1 ? 'Every bar' : `Every ${n} bars`}</option>`).join('')}</select></label><button type="button" class="hw-btn phosphor" data-pf-dlib title="Puts here a pattern of the library: yours, of the factory, of any saved performance">LIBRARY…</button><button type="button" class="hw-btn" data-pf-drums>OPEN IN DRUMS</button></div>
       ${dmCfg.tracks.map((t, r) => `<div class="pf-prow"><span>${escapeHtml(t.name)}</span>${p.steps[r].map((st, c) => `<button type="button" class="dm-step${c % 4 === 0 ? ' beat' : ''}${st.on ? ` on${st.accent ? ' acc' : ''}${st.vel < 55 ? ' v50' : st.vel < 90 ? ' v75' : ''}` : ''}${c >= p.lengths[r] ? ' beyond' : ''}" data-pf-step="${r},${c}" aria-pressed="${st.on}" aria-label="${escapeHtml(t.name)} step ${c + 1}"${c >= p.lengths[r] ? ' disabled' : ''}>${st.on && st.ratchet > 1 ? `<span class="rat">${st.ratchet}</span>` : ''}</button>`).join('')}</div>`).join('')}`;
   }
 
@@ -7334,6 +7405,7 @@ select:focus, input:focus { border-color: var(--amber); }
       dmPutPattern(k, dmStylePattern(dmCfg.style, dmCfg.complex, dmCfg.humanize));
       pfPattern = k;
       dmPush(true);
+      dlKeepGenerated(k);
       renderPerf();
       showToast(`Pattern ${DM_LETTERS[k]}: ${dmCfg.style} (${dmCfg.complex ? 'complex' : 'simple'})`);
       return;
@@ -8638,6 +8710,7 @@ select:focus, input:focus { border-color: var(--amber); }
       });
     });
     document.getElementById('pf-pattern').addEventListener('click', (e) => {
+      if (e.target.closest('[data-pf-dlib]')) { dlOpen(pfPattern ?? dmCfg.active); return; }
       if (e.target.closest('[data-pf-drums]')) { dmCfg.active = pfPattern ?? dmCfg.active; switchPage('drums'); return; }
       const b = e.target.closest('[data-pf-step]');
       if (!b) return;
@@ -8777,6 +8850,533 @@ select:focus, input:focus { border-color: var(--amber); }
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { inp.value = dmCfg.patterns[i].name || ''; inp.blur(); } e.stopPropagation(); });
   }
 
+  // ---------- Pattern library: the user's (drum_patterns.json), the factory's, those of the saved performances and drum presets ----------
+  const DL_MAX = 500;
+  let dlMine = null; // null = not read yet
+  let dlAsked = false; // the first time the page is seen
+  let dlFactory = null;
+  let dlSaved = [];
+  let dlCache = null; // the rows, until something changes
+  let dlSel = new Set();
+  let dlAnchor = null;
+  let dlSort = { key: 'created', down: true };
+  let dlHeard = null; // id
+  let dlLoaded = null; // id of the row last loaded: where the arrows go on from
+  let dlDeleteArmed = false;
+  let dlSlot = null; // pattern the window loads in; null = what the grid shows
+  let dlVar = null; // { slot, from, to, name }: what the last VARIATION was made of
+
+  const dlPack = (steps, lengths) => ({
+    hits: steps.flatMap((row, t) => row.flatMap((s, i) => (s.on ? [[t, i, s.vel, s.accent ? 1 : 0, s.ratchet || 1, s.tie || 0]] : []))),
+    lengths: [...lengths],
+  });
+  function dlUnpack(p) {
+    const steps = dmEmptySteps();
+    for (const [t, i, vel, accent, ratchet, tie] of p.hits) if (steps[t]?.[i]) steps[t][i] = { ...dmStep(true, vel, Boolean(accent), ratchet), tie };
+    return { steps, lengths: [...p.lengths] };
+  }
+  const dlKey = (p) => JSON.stringify([p.hits, p.lengths]);
+  const DL_FULL = () => Array(DM_TRACKS).fill(16);
+
+  /** What the grid shows: the fill or a pattern. `k`: another pattern. */
+  const dlSlotNow = (k = null) => (k === null && dmEditFill ? 'fill' : k ?? dmCfg.active);
+  const dlSlotName = (slot) => (slot === 'fill' ? 'FILL' : DM_LETTERS[slot]);
+  function dlRead(slot) {
+    const p = slot === 'fill' ? { name: '', steps: dmCfg.fill, lengths: DL_FULL() } : dmCfg.patterns[slot];
+    return { name: p.name, pattern: dlPack(p.steps, p.lengths) };
+  }
+  function dlWrite(slot, pattern, name) {
+    const p = dlUnpack(pattern);
+    if (slot === 'fill') dmCfg.fill = p.steps;
+    else Object.assign(dmCfg.patterns[slot], p, { name: String(name || '').slice(0, 16) });
+    dmPush(true);
+    renderDrums();
+    if (activePage === 'perform') renderPerf();
+  }
+
+  function dlPersist() {
+    dlCache = null;
+    if (IS_TAURI) invoke('drum_patterns_save', { entries: dlMine }).catch((e) => showToast(String(e), true));
+  }
+  /** The user's, read before anything is written over them. */
+  async function dlReady() {
+    if (dlMine) return true;
+    try { dlMine = IS_TAURI ? await invoke('drum_patterns_load') : []; } catch (e) { showToast(String(e), true); return false; }
+    if (!Array.isArray(dlMine)) dlMine = [];
+    dlCache = null;
+    return true;
+  }
+  /** Room for `n` more: the oldest generated ones go, never what the user stored, renamed or imported. */
+  function dlRoom(n) {
+    for (let i = dlMine.length - 1; i >= 0 && dlMine.length + n > DL_MAX; i--) if (dlMine[i].auto) dlMine.splice(i, 1);
+    return Math.max(0, DL_MAX - dlMine.length);
+  }
+  /** `auto`: GENERATE and VARIATION keep it, not the user. The row, or null. */
+  async function dlKeep(name, pattern, auto, more = {}) {
+    if (!pattern.hits.length || !(await dlReady())) return null;
+    const old = dlMine.find((x) => dlKey(x.pattern) === dlKey(pattern));
+    if (old) {
+      if (!auto && old.auto) { Object.assign(old, { auto: false, name }); dlPersist(); }
+      dlShow();
+      return old;
+    }
+    if (!dlRoom(1)) { showToast(`Not kept: the library is full (${DL_MAX} patterns of yours)`, true); return null; }
+    const e = { id: seqNewId(), name, category: 'Groove', style: dmCfg.style, created: new Date().toISOString(), bpm: rackState.bpm, swing: dmCfg.swing, auto, ...more, pattern };
+    dlMine.unshift(e);
+    dlPersist();
+    dlShow();
+    return e;
+  }
+  /** A pattern just generated on a slot goes in the library too. */
+  function dlKeepGenerated(slot) {
+    const { pattern } = dlRead(slot);
+    dlKeep(`${dmCfg.style} ${dmCfg.complex ? 'complex' : 'simple'}`, pattern, true, slot === 'fill' ? { category: 'Fill' } : {}).then((e) => { if (e) { dlLoaded = e.id; dlShow(); } });
+  }
+
+  async function dlFetch() {
+    if (!(await dlReady())) return;
+    if (IS_TAURI) {
+      try {
+        const [factory, saved] = await Promise.all([dlFactory || invoke('drum_patterns_factory'), invoke('drum_patterns_saved')]);
+        dlFactory = factory;
+        dlSaved = saved;
+      } catch (e) { showToast(String(e), true); }
+    }
+    dlFactory ||= [];
+    dlCache = null;
+  }
+
+  /** Every pattern as a row: one that is in more places only once, with where. */
+  function dlRows() {
+    if (dlCache) return dlCache;
+    const rows = [];
+    const known = new Map();
+    const add = (x, source) => {
+      if (!x?.pattern?.hits) return;
+      const k = dlKey(x.pattern);
+      const old = known.get(k);
+      if (old && source !== 'mine') {
+        if (x.from && !old.from.includes(x.from)) { old.from.push(x.from); old.text += ` ${x.from.toLowerCase()}`; }
+        return;
+      }
+      const r = { id: x.id, source, from: x.from ? [x.from] : [], name: x.name, category: x.category || 'Groove', style: x.style || '', created: x.created || '', bpm: x.bpm, swing: x.swing || 0, auto: Boolean(x.auto), pattern: x.pattern, hits: x.pattern.hits.length };
+      r.text = [r.name, r.category, r.style, ...r.from].join(' ').toLowerCase();
+      known.set(k, r);
+      rows.push(r);
+    };
+    (dlMine || []).forEach((x) => add(x, 'mine'));
+    (dlFactory || []).forEach((x) => add(x, 'factory'));
+    dlSaved.forEach((x) => add(x, 'saved'));
+    dlCache = rows;
+    return rows;
+  }
+  const dlFrom = (r, source) => source === 'all' || r.source === source || (r.source === 'mine' && ((source === 'auto' && r.auto) || (source === 'stored' && !r.auto)));
+
+  function dlShown() {
+    const val = (id) => document.getElementById(id).value;
+    const words = val('dlib-find').trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const [source, cat, style] = [val('dlib-source'), val('dlib-cat'), val('dlib-style')];
+    const { key, down } = dlSort;
+    const by = { hits: (a, b) => a.hits - b.hits, created: (a, b) => (a.created < b.created ? -1 : a.created > b.created ? 1 : 0) }[key] || ((a, b) => byName(a[key], b[key]));
+    return dlRows().filter((r) => dlFrom(r, source) && (!cat || r.category === cat) && (!style || r.style === style) && words.every((w) => r.text.includes(w)))
+      .sort((a, b) => (down ? by(b, a) : by(a, b)));
+  }
+
+  function dlSvg(p, w, h) {
+    const [cw, ch] = [w / 16, h / DM_TRACKS];
+    const beats = [4, 8, 12].map((i) => `M${i * cw} 0v${h}`).join('');
+    const hits = p.hits.map(([t, i, vel, accent]) => `<rect x="${(i * cw + cw * 0.12).toFixed(1)}" y="${(t * ch + ch * 0.14).toFixed(1)}" width="${(cw * 0.76).toFixed(1)}" height="${(ch * 0.72).toFixed(1)}" fill="${accent ? '#ef4b55' : '#ffbe4f'}" opacity="${(0.35 + (vel / 127) * 0.65).toFixed(2)}"/>`).join('');
+    return `<path d="${beats}" stroke="#1c2530" stroke-width="1"/>${hits}`;
+  }
+
+  /** The bar over the grid and, if it is open, the window. */
+  function dlShow() {
+    if (!dmCfg || !document.getElementById('dm-lib-pos')) return;
+    if (!dlAsked && activePage === 'drums') { dlAsked = true; dlFetch().then(dlShow); }
+    const slot = dlSlotNow();
+    const shown = dlShown();
+    const i = shown.findIndex((r) => r.id === dlLoaded);
+    const pos = document.getElementById('dm-lib-pos');
+    pos.textContent = !shown.length ? 'EMPTY' : i < 0 ? `— / ${shown.length}` : `${i + 1} / ${shown.length}`;
+    pos.title = i < 0 ? 'Pattern loaded from the library' : `Loaded: ${shown[i].name}`;
+    document.getElementById('dm-var-undo').style.display = dlVar && dlVar.slot === slot && dlVar.to === dlKey(dlRead(slot).pattern) ? '' : 'none';
+    if (document.getElementById('modal-dm-lib').classList.contains('open')) dlRender(shown);
+  }
+
+  function dlRender(shown = dlShown()) {
+    const total = dlRows().length;
+    const here = dlRows().filter((r) => dlFrom(r, document.getElementById('dlib-source').value));
+    seqLibOptions('dlib-cat', 'All the categories', here.map((r) => r.category));
+    seqLibOptions('dlib-style', 'All the styles', here.map((r) => r.style));
+    document.getElementById('dlib-count').textContent = shown.length === total ? String(total) : `${shown.length} / ${total}`;
+    // what is no longer shown can't be deleted or exported by mistake
+    const ids = new Set(shown.map((r) => r.id));
+    dlSel = new Set([...dlSel].filter((id) => ids.has(id)));
+    document.querySelectorAll('#dlib-head [data-sort]').forEach((b) => {
+      const on = b.dataset.sort === dlSort.key;
+      b.classList.toggle('on', on);
+      b.textContent = b.textContent.replace(/ [▲▼]$/, '') + (on ? (dlSort.down ? ' ▼' : ' ▲') : '');
+    });
+    document.getElementById('dlib-list').innerHTML = shown.map((r) => {
+      const when = r.created ? new Date(r.created) : null;
+      const where = r.source === 'mine' ? (r.auto ? 'generated' : '') : [r.source === 'factory' ? 'FACTORY' : '', r.from.join(', ')].filter(Boolean).join(' · ');
+      return `<div class="pf-seq-row dlib-row" data-did="${escapeHtml(r.id)}" role="option">
+        <button type="button" class="hw-btn" data-hear tabindex="-1" aria-label="Listen to ${escapeHtml(r.name)}">&#9654;</button>
+        <span class="nm">${escapeHtml(r.name)}${where ? `<small>${escapeHtml(where)}</small>` : ''}</span><span class="cat">${escapeHtml(r.category)}</span><span class="cat">${escapeHtml(r.style)}</span><svg viewBox="0 0 192 44" preserveAspectRatio="none" aria-hidden="true">${dlSvg(r.pattern, 192, 44)}</svg>
+        <span>${r.hits}</span><span>${when && !Number.isNaN(when.getTime()) ? escapeHtml(when.toLocaleDateString([], { day: '2-digit', month: '2-digit', year: '2-digit' })) : ''}</span></div>`;
+    }).join('') || `<div class="pf-seq-row" style="display:block;cursor:default;">${total ? 'Nothing found: change the search or the menus above' : 'No patterns yet: GENERATE, STORE and IMPORT add them here'}</div>`;
+    dlShowSelection();
+  }
+
+  function dlShowSelection() {
+    const el = (id) => document.getElementById(id);
+    document.querySelectorAll('#dlib-list [data-did]').forEach((row) => {
+      const on = dlSel.has(row.dataset.did);
+      row.classList.toggle('sel', on);
+      row.setAttribute('aria-selected', String(on));
+      const heard = row.dataset.did === dlHeard;
+      const b = row.querySelector('[data-hear]');
+      b.classList.toggle('on', heard);
+      b.textContent = heard ? '■' : '▶';
+    });
+    const sel = dlRows().filter((r) => dlSel.has(r.id));
+    const one = sel.length === 1 ? sel[0] : null;
+    const mine = sel.length > 0 && sel.every((r) => r.source === 'mine');
+    el('dlib-title').textContent = one ? one.name.toUpperCase() : sel.length ? `${sel.length} PATTERNS SELECTED` : 'SELECT A PATTERN';
+    el('dlib-svg').innerHTML = one ? dlSvg(one.pattern, 640, 220) : '';
+    el('dlib-meta').innerHTML = one ? [
+      `<b>${one.hits}</b> hits${one.pattern.lengths.some((l) => l !== 16) ? ' · tracks of different length' : ''}${one.swing ? ` · made with SWING <b>${Math.round(one.swing * 100)}%</b>` : ''}`,
+      [one.category, one.style, one.bpm && `${Math.round(one.bpm)} BPM`].filter(Boolean).map((x) => `<b>${escapeHtml(x)}</b>`).join(' · '),
+      one.from.length ? `${one.source === 'factory' ? 'FACTORY · ' : ''}${escapeHtml(one.from.join(', '))}` : '',
+    ].filter(Boolean).join('<br/>') : sel.length ? '' : 'Click: select · Ctrl / Shift + click: more than one · double click: load';
+    el('dlib-name-box').style.display = one && mine ? '' : 'none';
+    el('dlib-name').value = one ? one.name : '';
+    for (const [id, key] of [['dlib-setcat', 'category'], ['dlib-setstyle', 'style']]) {
+      const all = new Set(sel.map((r) => r[key]));
+      el(`${id}-box`).style.display = mine ? '' : 'none';
+      el(id).value = all.size === 1 ? sel[0][key] : '';
+      el(id).placeholder = all.size > 1 ? 'Several: write one for all' : '';
+    }
+    el('dlib-cats').innerHTML = [...new Set(['Groove', 'Fill', 'Break', 'Intro', ...dlRows().map((r) => r.category)])].sort(byName).map((c) => `<option value="${escapeHtml(c)}"></option>`).join('');
+    el('dlib-styles').innerHTML = [...new Set([...Object.keys(DM_STYLES), ...dlRows().map((r) => r.style)])].filter(Boolean).sort(byName).map((c) => `<option value="${escapeHtml(c)}"></option>`).join('');
+    el('dlib-copy').style.display = sel.length && !mine ? '' : 'none';
+    for (const id of ['dlib-json', 'dlib-midi']) el(id).disabled = !sel.length;
+    for (const id of ['dlib-load', 'dlib-vary']) el(id).disabled = !one;
+    el('dlib-load').textContent = `LOAD ON ${dlSlotName(dlSlotNow(dlSlot))}`;
+    el('dlib-delete').style.display = mine ? '' : 'none';
+    el('dlib-delete').textContent = `${dlDeleteArmed ? 'CONFIRM: DELETE' : 'DELETE'}${sel.length > 1 ? ` ${sel.length}` : ''}`;
+    el('dlib-play').disabled = !one && !dlHeard;
+    el('dlib-play').textContent = dlHeard ? '■ STOP' : '▶ LISTEN';
+    el('dlib-play').classList.toggle('on', Boolean(dlHeard));
+  }
+
+  /** Listens to a row with the sounds of the Drum Machine, in loop; the same again or null: stops. */
+  function dlHear(id) {
+    const stop = id === null || id === dlHeard;
+    if (stop && !dlHeard) return;
+    if (!stop && dmPlaying()) { showToast('The Drum Machine is playing: stop it to listen to another pattern', true); return; }
+    dlHeard = stop ? null : id;
+    const row = stop ? null : dlRows().find((r) => r.id === id);
+    if (IS_TAURI) invoke('drum_audition', { pattern: row ? row.pattern : null }).catch((e) => showToast(String(e), true));
+    dlShowSelection();
+  }
+
+  function dlSelect(id, more = '') {
+    dlDeleteArmed = false;
+    if (more === 'range' && dlAnchor) {
+      const ids = dlShown().map((r) => r.id);
+      const [a, b] = [ids.indexOf(dlAnchor), ids.indexOf(id)].sort((x, y) => x - y);
+      dlSel = new Set(a < 0 ? [id] : ids.slice(a, b + 1));
+    } else {
+      if (more !== 'toggle') dlSel = new Set([id]);
+      else if (!dlSel.delete(id)) dlSel.add(id);
+      dlAnchor = id;
+    }
+    dlShowSelection();
+    if (dlHeard && dlHeard !== id && !more) dlHear(id); // listening: goes on with this one
+  }
+
+  function dlLoad(row, slot) {
+    dlVar = null;
+    dlLoaded = row.id;
+    dlWrite(slot, row.pattern, row.name);
+    showToast(`Loaded "${row.name}" on ${slot === 'fill' ? 'the FILL' : `pattern ${dlSlotName(slot)}`}`);
+  }
+
+  /** Changes the selected ones of the user; from then on they are theirs to delete, not GENERATE's. */
+  function dlEdit(change) {
+    dlMine = dlMine.map((x) => (dlSel.has(x.id) ? { ...x, ...change, auto: false } : x));
+    dlPersist();
+    dlShow();
+  }
+
+  /** Adds entries of a file, or copies, to the user's: not those that are there already. */
+  function dlAdd(entries) {
+    const keys = new Set(dlMine.map((x) => dlKey(x.pattern)));
+    const fresh = [];
+    let [same, bad] = [0, 0];
+    for (const x of entries) {
+      // through the grid and back: what is not a step is left out
+      let p = null;
+      try { const u = dlUnpack(x.pattern); p = dlPack(u.steps, DL_FULL().map((_, t) => Math.max(1, Math.min(16, Math.round(Number(u.lengths[t])) || 16)))); } catch (_) { /* not a pattern */ }
+      if (!p?.hits.length || p.hits.some((h) => h.some((v) => !Number.isInteger(v)))) { bad += 1; continue; }
+      if (keys.has(dlKey(p))) { same += 1; continue; }
+      keys.add(dlKey(p));
+      const e = { id: seqNewId(), name: String(x.name || 'Imported pattern').slice(0, 80), category: String(x.category || 'Groove').slice(0, 30), style: String(x.style || '').slice(0, 30), created: new Date().toISOString(), swing: Math.max(0, Math.min(0.5, Number(x.swing) || 0)), auto: false, pattern: p };
+      if (Number(x.bpm) > 0) e.bpm = Number(x.bpm);
+      fresh.push(e);
+    }
+    const added = fresh.slice(0, dlRoom(fresh.length));
+    if (added.length) {
+      dlMine = [...added, ...dlMine];
+      dlPersist();
+      dlSel = new Set(added.map((e) => e.id));
+      dlAnchor = null;
+    }
+    const left = fresh.length - added.length;
+    return { added: added.length, text: [same && `${same} already there`, bad && `${bad} not readable`, left && `${left} left out: the library holds ${DL_MAX} of yours`].filter(Boolean).join(' · '), bad: bad + left > 0 };
+  }
+
+  /**
+   * Another pattern from this one, with the same backbone: the first kick, the backbeat and the strong hits stay; the
+   * weak ones may go, others come beside those of the same track, now and then a ratchet. Tracks that are silent stay so.
+   */
+  function dmVary(pattern, amount) {
+    const from = dlUnpack(pattern);
+    const weak = (i) => 1 - dmWeight(i);
+    const many = 1 + Math.round(amount * 5);
+    let best = null;
+    for (let turn = 0; turn < 12; turn++) {
+      const { steps, lengths } = JSON.parse(JSON.stringify(from));
+      let changed = 0;
+      steps.forEach((row, t) => {
+        const len = lengths[t];
+        const on = row.slice(0, len).filter((s) => s.on);
+        if (!on.length) return;
+        const mean = on.reduce((a, s) => a + s.vel, 0) / on.length;
+        const hat = t === 3 || t === 10;
+        const busy = { 0: 0.6, 1: 0.5, 2: 0.4, 7: 0.1 }[t] ?? (hat ? 1 : 0.8);
+        for (let i = 0; i < len; i++) {
+          const s = row[i];
+          const stays = s.on && (s.accent || dmWeight(i) >= 0.9 || ((t === 1 || t === 2) && (i === 4 || i === 12)));
+          if (stays) continue;
+          if (s.on) {
+            if (row.filter((x) => x.on).length > 1 && Math.random() < amount * 0.55 * weak(i)) { row[i] = dmStep(); changed += 1; }
+            else if (hat && s.ratchet === 1 && Math.random() < amount * 0.08) { s.ratchet = 2; changed += 1; }
+          } else if (!from.steps[t][i].on) {
+            const beside = from.steps[t][(i + len - 1) % len].on || from.steps[t][(i + 1) % len].on;
+            const full = row.slice(0, len).filter((x) => x.on).length / len > 0.8;
+            if (!full && Math.random() < amount * 0.3 * busy * (0.4 + weak(i)) * (beside ? 1.5 : 0.7)) {
+              row[i] = dmStep(true, Math.max(20, Math.min(127, Math.round(mean * rand(0.6, 0.9)))));
+              changed += 1;
+            }
+          }
+        }
+        row.forEach((s) => { if (s.on) s.vel = Math.max(1, Math.min(127, Math.round(s.vel + rand(-8, 8) * amount))); });
+      });
+      if (!best || Math.abs(changed - many) < Math.abs(best.changed - many)) best = { steps, lengths, changed };
+      if (changed >= many && changed <= many * 2) break;
+    }
+    return { pattern: dlPack(best.steps, best.lengths), changed: best.changed };
+  }
+
+  const dmVarName = (name) => `${(name || dmCfg.style).replace(/ var$/, '').slice(0, 12)} var`;
+
+  /** VARIATION of what the grid shows. Pressed again: another one of the same pattern, not of its variation. */
+  async function dmVariation() {
+    const slot = dlSlotNow();
+    const now = dlRead(slot);
+    if (!now.pattern.hits.length) { showToast('The pattern is empty: there is nothing to vary'); return; }
+    const again = dlVar && dlVar.slot === slot && dlVar.to === dlKey(now.pattern);
+    const from = again ? dlVar.from : now;
+    const { pattern, changed } = dmVary(from.pattern, Number(document.getElementById('dm-var-much').value));
+    if (!changed) { showToast('This pattern leaves no room for a variation: try MORE'); return; }
+    const more = slot === 'fill' ? { category: 'Fill' } : {};
+    // the one it comes from is not lost
+    if (!again) await dlKeep(from.name || `${dmCfg.style} ${dlSlotName(slot)}`, from.pattern, true, more);
+    dlVar = { slot, from, to: dlKey(pattern) };
+    dlWrite(slot, pattern, dmVarName(from.name));
+    const kept = await dlKeep(dmVarName(from.name), pattern, true, more);
+    if (kept) dlLoaded = kept.id;
+    dlShow();
+    showToast(`Variation on ${slot === 'fill' ? 'the FILL' : dlSlotName(slot)}: ${changed} step${changed === 1 ? '' : 's'} changed`);
+  }
+
+  function dmVariationUndo() {
+    if (!dlVar) return;
+    const { slot, from } = dlVar;
+    dlVar = null;
+    dlWrite(slot, from.pattern, from.name);
+    showToast('The pattern before is back');
+  }
+
+  /** Opens the window; `slot`: the pattern it loads in, `null`: what the grid shows. */
+  async function dlOpen(slot = null) {
+    dlSlot = slot;
+    dlDeleteArmed = false;
+    dlSel = new Set(dlLoaded ? [dlLoaded] : []);
+    const modal = document.getElementById('modal-dm-lib');
+    const list = document.getElementById('dlib-list');
+    modal.classList.add('open');
+    dlShow();
+    list.focus();
+    await dlFetch(); // performances and presets saved meanwhile
+    if (!modal.classList.contains('open')) return;
+    dlSel = new Set(dlLoaded ? [dlLoaded] : []);
+    dlShow();
+    list.querySelector('.sel')?.scrollIntoView({ block: 'center' });
+  }
+
+  function initDrumLibrary() {
+    const el = (id) => document.getElementById(id);
+    const modal = el('modal-dm-lib');
+    const list = el('dlib-list');
+    const selected = () => dlRows().filter((r) => dlSel.has(r.id));
+    const close = () => { dlHear(null); modal.classList.remove('open'); dlShow(); };
+    const load = (id) => {
+      const row = dlRows().find((r) => r.id === id);
+      if (!row) return;
+      const slot = dlSlotNow(dlSlot);
+      close();
+      dlLoad(row, slot);
+    };
+    const entries = () => selected().map(({ name, category, style, bpm, swing, pattern }) => ({ name, category, style, bpm, swing, pattern }));
+
+    // the bar of the page
+    el('dm-lib-store').addEventListener('click', async () => {
+      const slot = dlSlotNow();
+      const { name, pattern } = dlRead(slot);
+      if (!pattern.hits.length) { showToast('The pattern is empty'); return; }
+      const e = await dlKeep(name || `${dmCfg.style} ${dlSlotName(slot)}`, pattern, false, slot === 'fill' ? { category: 'Fill' } : {});
+      if (e) { dlLoaded = e.id; dlShow(); showToast(`"${e.name}" is in the library`); }
+    });
+    el('dm-lib-open').addEventListener('click', () => dlOpen());
+    el('dm-var').addEventListener('click', dmVariation);
+    el('dm-var-undo').addEventListener('click', dmVariationUndo);
+    const walk = async (dir) => {
+      if (!dlFactory) await dlFetch();
+      const rows = dlShown();
+      if (!rows.length) { showToast('No patterns: see the search in the library', true); return; }
+      const cur = rows.findIndex((r) => r.id === dlLoaded);
+      dlLoad(rows[cur < 0 ? (dir > 0 ? 0 : rows.length - 1) : (cur + dir + rows.length) % rows.length], dlSlotNow());
+    };
+    el('dm-lib-prev').addEventListener('click', () => walk(-1));
+    el('dm-lib-next').addEventListener('click', () => walk(1));
+
+    // the window
+    el('dlib-close').addEventListener('click', close);
+    const refilter = () => { dlDeleteArmed = false; dlShow(); list.scrollTop = 0; };
+    el('dlib-find').addEventListener('input', refilter);
+    for (const id of ['dlib-source', 'dlib-cat', 'dlib-style']) el(id).addEventListener('change', refilter);
+    el('dlib-head').addEventListener('click', (e) => {
+      const key = e.target.closest('[data-sort]')?.dataset.sort;
+      if (!key) return;
+      dlSort = { key, down: dlSort.key === key ? !dlSort.down : key === 'created' };
+      refilter();
+    });
+    list.addEventListener('click', (e) => {
+      const id = e.target.closest('[data-did]')?.dataset.did;
+      if (!id) return;
+      if (e.target.closest('[data-hear]')) {
+        if (!dlSel.has(id) || dlSel.size > 1) { dlSel = new Set([id]); dlAnchor = id; }
+        dlHear(id);
+        dlShowSelection();
+        return;
+      }
+      if (e.detail === 2 && !e.ctrlKey && !e.shiftKey) { load(id); return; }
+      dlSelect(id, e.shiftKey ? 'range' : e.ctrlKey || e.metaKey ? 'toggle' : '');
+    });
+    const selectAll = () => { dlDeleteArmed = false; dlSel = new Set(dlShown().map((r) => r.id)); dlShowSelection(); };
+    el('dlib-all').addEventListener('click', selectAll);
+    modal.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { close(); return; }
+      if (e.target.matches('input, select')) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); selectAll(); return; }
+      const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+      if (step) {
+        e.preventDefault();
+        const ids = dlShown().map((r) => r.id);
+        if (!ids.length) return;
+        const at = ids.indexOf([...dlSel].pop());
+        dlSelect(ids[at < 0 ? 0 : Math.max(0, Math.min(ids.length - 1, at + step))]);
+        list.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter' && e.target === list && dlSel.size === 1) load([...dlSel][0]);
+    });
+    for (const [id, field] of [['dlib-name', 'name'], ['dlib-setcat', 'category'], ['dlib-setstyle', 'style']]) {
+      const inp = el(id);
+      inp.addEventListener('change', () => { const v = inp.value.trim(); if (v) dlEdit({ [field]: v }); else dlShowSelection(); });
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') inp.blur();
+        if (e.key === 'Escape') { e.stopPropagation(); dlShowSelection(); inp.blur(); }
+      });
+    }
+    el('dlib-play').addEventListener('click', () => dlHear(dlHeard || [...dlSel][0] || null));
+    el('dlib-load').addEventListener('click', () => load([...dlSel][0]));
+    el('dlib-copy').addEventListener('click', () => {
+      // it is the same pattern: not a double, but one of the user's in its place
+      const copies = selected().filter((r) => r.source !== 'mine');
+      const r = dlAdd(copies);
+      dlShow();
+      showToast([`${r.added} copied to yours`, r.text].filter(Boolean).join(' · '), r.bad);
+    });
+    el('dlib-vary').addEventListener('click', async () => {
+      const one = selected()[0];
+      if (!one) return;
+      const { pattern, changed } = dmVary(one.pattern, Number(el('dm-var-much').value));
+      if (!changed) { showToast('This pattern leaves no room for a variation'); return; }
+      const e = await dlKeep(dmVarName(one.name), pattern, true, { category: one.category, style: one.style, swing: one.swing, bpm: one.bpm });
+      if (!e) return;
+      if (!dlShown().some((r) => r.id === e.id)) { el('dlib-find').value = ''; el('dlib-source').value = 'mine'; for (const id of ['dlib-cat', 'dlib-style']) el(id).value = ''; }
+      dlSel = new Set([e.id]);
+      dlAnchor = e.id;
+      dlShow();
+      list.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
+      if (dlHeard) dlHear(e.id);
+    });
+    el('dlib-json').addEventListener('click', async () => {
+      const all = entries();
+      if (!all.length || !IS_TAURI) return;
+      try {
+        const path = await invoke('drum_patterns_export', { entries: all, name: all.length === 1 ? all[0].name : 'sycore-z16-drum-patterns' });
+        if (path) showToast(`Exported ${all.length} pattern(s) to ${path}`);
+      } catch (err) { showToast(String(err), true); }
+    });
+    el('dlib-midi').addEventListener('click', async () => {
+      const all = entries();
+      if (!all.length || !IS_TAURI) return;
+      try {
+        const path = await invoke('drum_patterns_midi', { entries: all, bpm: rackState.bpm || 120 });
+        if (path) showToast(`Exported ${all.length} MIDI file(s) to ${path}`);
+      } catch (err) { showToast(String(err), true); }
+    });
+    el('dlib-import').addEventListener('click', async () => {
+      if (!IS_TAURI) { showToast('Import runs in the desktop app', true); return; }
+      let got;
+      try { got = await invoke('drum_patterns_import'); } catch (err) { showToast(String(err), true); return; }
+      if (!got || !(await dlReady())) return;
+      const r = dlAdd(got.entries);
+      if (r.added) { // so that what came in is seen
+        el('dlib-find').value = '';
+        for (const id of ['dlib-cat', 'dlib-style']) el(id).value = '';
+        el('dlib-source').value = 'mine';
+      }
+      dlShow();
+      list.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
+      showToast([`Imported ${r.added} pattern(s)`, r.text, ...got.errors].filter(Boolean).join(' · '), r.bad || got.errors.length > 0);
+    });
+    el('dlib-delete').addEventListener('click', () => {
+      if (!dlDeleteArmed) { dlDeleteArmed = true; dlShowSelection(); return; }
+      dlDeleteArmed = false;
+      if (dlSel.has(dlHeard)) dlHear(null);
+      const n = dlSel.size;
+      dlMine = dlMine.filter((x) => !dlSel.has(x.id));
+      dlSel = new Set();
+      dlPersist();
+      dlShow();
+      showToast(`Deleted ${n} pattern${n === 1 ? '' : 's'}`);
+    });
+  }
+
   async function initDrums() {
     if (!document.getElementById('view-drums')) return;
     await dmLoad();
@@ -8813,6 +9413,7 @@ select:focus, input:focus { border-color: var(--amber); }
       } catch (e) { showToast(String(e), true); }
     });
     $('dm-presets').addEventListener('click', dmOpenPresets);
+    initDrumLibrary();
     $('dm-kit').addEventListener('click', async () => {
       if (!IS_TAURI) { showToast('The synth kit is built in the desktop build'); return; }
       // the part most tracks play
