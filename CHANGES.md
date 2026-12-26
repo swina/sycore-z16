@@ -6,6 +6,7 @@ Every change, newest first, with date and branch.
 
 - How PLAY and STOP begin and end is under **< >**, beside the pads, and no longer in the line of the name, that was cut off by
   it. **CHANGE** and **BAR** are under the filter.
+- **Launchkey**: ▲ ▼ beside the encoders load the preset before / after on the selected part, whose sequences stay.
 - **Q** / **W** load the preset before / after, as PageUp / PageDown do: on some keyboards those need Fn.
 
 ## 2026-12-26 · mastering — MASTER: equalizer and compressor in three bands

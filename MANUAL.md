@@ -799,6 +799,7 @@ In the app (not in the plugin) the 16 pads of a Novation Launchkey MK4 are those
 - A pad that waits for the change blinks. A free pad is unlit.
 - **Play** starts and stops the general transport, **Stop** stops it, **Track ◂ ▸** select the pad before or after.
 - **Record** is the **REC** of the page: once to begin, once more to end, with **WITH PLAY** as it is set there. Bright = recording, blinking = waits for PLAY.
+- **▲ ▼** beside the encoders: the preset before or after, on the selected part, also while it plays: its sequences stay. Within the category, if one is chosen on the MAIN page. The display shows its name.
 - **▲ ▼** beside the pads: the performance before or after, in the order of the list (demos included). The display shows its name while you go through them, and it is loaded when you stop for a moment. Only with the transport stopped: while it plays they do nothing. What you have not saved is lost, without a second question.
 - **Buttons under the faders**: stages 1–8, and the ninth is STORE (it blinks red until you choose the stage). Dark violet = stored, bright = the pads are like that, slowly blinking between the two = the last one recalled, changed since.
 - **Faders** (49 and 61): volumes of pads 1–8, the ninth is the master. A fader moves the volume only after reaching it, so the sound never jumps.

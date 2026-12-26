@@ -158,6 +158,9 @@ pub struct SharedTelemetry {
     pub perf_loads: AtomicU32,
     /// REC pressed on a controller: the page does it, with its settings
     pub perf_rec: AtomicU32,
+    /// Presets forward less presets back asked by a controller for the selected part: the page, that has
+    /// the list, loads them
+    pub perf_preset: std::sync::atomic::AtomicI32,
     /// SHIFT of the page; a sequence pad pressed with it: presses counted * 8 + pad (0..=7)
     pub perf_shift: AtomicBool,
     /// STORE pressed: the next stage pressed is written
@@ -238,6 +241,7 @@ impl SharedTelemetry {
             perf_edit: AtomicU32::new(0),
             perf_loads: AtomicU32::new(0),
             perf_rec: AtomicU32::new(0),
+            perf_preset: Default::default(),
             perf_shift: AtomicBool::new(false),
             perf_store: AtomicBool::new(false),
             perf_stage_next: AtomicU8::new(255),
@@ -370,6 +374,7 @@ impl SharedTelemetry {
                 edit: self.perf_edit.load(Ordering::Relaxed),
                 loads: self.perf_loads.load(Ordering::Relaxed),
                 rec: self.perf_rec.load(Ordering::Relaxed),
+                preset: self.perf_preset.load(Ordering::Relaxed),
                 ctl_rev: self.perf_ctl_rev.load(Ordering::Relaxed),
                 shift: self.perf_shift.load(Ordering::Relaxed),
                 store: self.perf_store.load(Ordering::Relaxed),
@@ -447,6 +452,7 @@ impl SharedTelemetry {
 pub struct PerfTelemetry {
     pub loads: u32,
     pub rec: u32,
+    pub preset: i32,
     pub on: u32,
     pub pending: u32,
     pub playing: bool,

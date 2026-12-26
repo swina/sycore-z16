@@ -50,6 +50,10 @@ const CC_TRACK_PREV: u8 = 103;
 /// The two buttons beside the pads: the performance before and after
 const CC_UP: u8 = 106;
 const CC_DOWN: u8 = 107;
+/// The two beside the encoders: the preset before and after. The guide has 51 and 52, but writes 55 and
+/// 56 in one of its two pictures of the Mini
+const CC_PRESET_PREV: [u8; 2] = [51, 55];
+const CC_PRESET_NEXT: [u8; 2] = [52, 56];
 const CC_PLAY: u8 = 115;
 const CC_STOP: u8 = 116;
 const CC_REC: u8 = 117;
@@ -271,6 +275,7 @@ impl Link {
                         }
                     }
                     Some(Event::Rec) => drop(core.telemetry.perf_rec.fetch_add(1, Ordering::Relaxed)),
+                    Some(Event::Preset(by)) => drop(core.telemetry.perf_preset.fetch_add(by, Ordering::Relaxed)),
                     Some(Event::Step(by)) => drop(stepped.fetch_add(by, Ordering::Relaxed)),
                     Some(Event::Fader(i, v)) => move_fader(&core, i, v, &mut hands[i]),
                     Some(Event::Stop) if !core.telemetry.perf_playing.load(Ordering::Relaxed) => {}
@@ -470,6 +475,8 @@ enum Event {
     Knob(usize, u8),
     /// Another performance: the next (1) or the one before (-1)
     Step(i32),
+    /// Another preset on the selected part, in the same way
+    Preset(i32),
     /// Which one, and where it is
     Fader(usize, u8),
 }
@@ -508,6 +515,8 @@ fn read(msg: &[u8]) -> Option<Event> {
             CC_PLAY => Some(Event::Press(PA_PLAY)),
             CC_STOP => Some(Event::Stop),
             CC_REC => Some(Event::Rec),
+            _ if CC_PRESET_PREV.contains(&a) => Some(Event::Preset(-1)),
+            _ if CC_PRESET_NEXT.contains(&a) => Some(Event::Preset(1)),
             CC_UP => Some(Event::Step(-1)),
             CC_DOWN => Some(Event::Step(1)),
             CC_TRACK_PREV => Some(Event::Press(PA_PREV)),
@@ -619,6 +628,7 @@ mod tests {
 
     #[test]
     fn the_buttons_beside_the_pads_choose_a_performance() {
+        assert_eq!((read(&[0xB0, 51, 127]), read(&[0xB0, 52, 127]), read(&[0xB0, 52, 0])), (Some(Event::Preset(-1)), Some(Event::Preset(1)), None));
         assert_eq!((read(&[0xB0, 106, 127]), read(&[0xB0, 107, 127]), read(&[0xB0, 107, 0])), (Some(Event::Step(-1)), Some(Event::Step(1)), None));
         let list = || ["A", "B", "C"].map(String::from).to_vec();
         let shows = |n: &str, i: usize| Browsing::Shows(n.into(), format!("{i} / 3"));

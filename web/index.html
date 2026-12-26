@@ -6027,19 +6027,25 @@ select:focus, input:focus { border-color: var(--amber); }
     cats.forEach((c) => addOption(c, c, counts.get(c) || 0));
   }
 
-  function stepMainPreset(delta) {
+  const stepMainPreset = (delta) => stepPreset(selectedCh, delta);
+
+  /** The preset so many places after (or before) the one of a part, in the category chosen on the MAIN page. */
+  function stepPreset(ch, delta) {
     if (!rackState) return;
     const list = getMainFilteredPresets();
     if (!list.length) {
       showToast('Active bank has no presets yet', true);
       return;
     }
-    const curIdx = activePresetIdx[selectedCh] || 0;
-    const pos = list.findIndex((pr) => pr.index === curIdx);
+    const curIdx = activePresetIdx[ch] || 0;
+    // a performance brings its sounds, not their places in the bank: there the name says it
+    const name = rackState.channels[ch].program.name;
+    const known = rackState.presets.find((pr) => pr.index === curIdx)?.name === name ? -1 : list.findIndex((pr) => pr.name === name);
+    const pos = known >= 0 ? known : list.findIndex((pr) => pr.index === curIdx);
     const target = pos >= 0
-      ? list[(pos + delta + list.length) % list.length]
+      ? list[(((pos + delta) % list.length) + list.length) % list.length]
       : (delta >= 0 ? list[0] : list[list.length - 1]);
-    return loadPresetIndexToChannel(selectedCh, target.index);
+    return loadPresetIndexToChannel(ch, target.index);
   }
 
   // ==================== SYNC MAIN PANEL ====================
@@ -6721,17 +6727,37 @@ select:focus, input:focus { border-color: var(--amber); }
   function perfTelemetry(p) {
     if (!p) return;
     pfTel = p;
-    if (!pfRevs) pfRevs = { rec: p.rec, loads: p.loads, rev: p.rev, seq: p.seq_rev, edit: p.edit, gen: p.gen };
+    if (!pfRevs) pfRevs = { rec: p.rec, preset: p.preset, loads: p.loads, rev: p.rev, seq: p.seq_rev, edit: p.edit, gen: p.gen };
     if (p.shift !== pfShift) { pfShift = p.shift; renderPerfGen(); }
     if (p.gen !== pfRevs.gen) { pfRevs.gen = p.gen; perfGenerate(p.gen % 8); }
     if (p.edit !== pfRevs.edit) { pfRevs.edit = p.edit; if (activePage === 'perform') perfSetEdit(!pfEdit); }
     if (p.rec !== pfRevs.rec) { pfRevs.rec = p.rec; recToggle(); }
+    if (p.preset !== pfRevs.preset) { pfPresetSteps += p.preset - pfRevs.preset; pfRevs.preset = p.preset; perfStepPreset(); }
     if (p.loads !== pfRevs.loads) { pfRevs.loads = p.loads; pfRevs.rev = p.rev; perfLoadedElsewhere(); }
     if (p.rev !== pfRevs.rev) { pfRevs.rev = p.rev; perfLoad(); }
     if (p.seq_rev !== pfRevs.seq) { pfRevs.seq = p.seq_rev; perfReadParts(); }
     document.getElementById('btn-nav-perform').classList.toggle('live', pfCfg.enabled && pfCfg.pads.some(Boolean));
     if (activePage === 'perform') updatePerf();
     if (p.ctl_rev !== pfCtlRev) { pfCtlRev = p.ctl_rev; if (activePage === 'perform' && !pfEdit) perfCtlLoad(); }
+  }
+
+  let pfPresetSteps = 0; // asked by the keyboard and not done yet
+  let pfPresetBusy = false;
+  /** Another preset on the part of the selected pad: its sequences stay. */
+  async function perfStepPreset() {
+    if (pfPresetBusy) return; // the ones asked meanwhile are done together, after this
+    pfPresetBusy = true;
+    try {
+      while (pfPresetSteps) {
+        const by = pfPresetSteps;
+        pfPresetSteps = 0;
+        const part = pfPad()?.part ?? PF_DRUMS;
+        if (part === PF_DRUMS) { showToast('Select a pad with a part: its preset changes'); break; }
+        await stepPreset(part, by);
+        renderPerf();
+        if (activePage === 'perform' && !pfEdit) perfCtlLoad();
+      }
+    } finally { pfPresetBusy = false; }
   }
 
   function perfPress(action) {
