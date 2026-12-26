@@ -1872,6 +1872,17 @@ impl VoicePool {
         }
     }
 
+    /// Ends the voices of a channel that can't be heard any more, without their release.
+    pub fn cut_channel(&mut self, ch_idx: usize) {
+        self.mono_n[ch_idx.min(15)] = 0;
+        for v in self.shards.iter_mut().flatten().flat_map(|s| s.voices.iter_mut()) {
+            if v.active && v.channel == ch_idx {
+                v.clear_sample(&self.gc_tx);
+                v.active = false;
+            }
+        }
+    }
+
     pub fn panic_all(&mut self) {
         self.mono_n = [0; 16];
         for shard in self.shards.iter_mut().flatten() {

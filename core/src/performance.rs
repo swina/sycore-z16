@@ -184,6 +184,38 @@ impl PerfInfo {
     }
 }
 
+/// What a STOP waits for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum PerfStop {
+    #[default]
+    Now,
+    BarEnd,
+    FadeOut,
+}
+
+/// How PLAY and STOP of the page begin and end the performance. The transport of a DAW, of a MIDI
+/// clock or of the setlist is followed at once.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PerfTransport {
+    pub fade_in_on: bool,
+    /// Seconds, 0..=`PERF_FADE_MAX`
+    pub fade_in: f32,
+    pub stop: PerfStop,
+    /// `BarEnd`: bars still played, 1..=`PERF_STOP_BARS_MAX`, the one of the STOP included
+    pub stop_bars: u8,
+    pub fade_out: f32,
+}
+
+pub const PERF_FADE_MAX: f32 = 5.0;
+pub const PERF_STOP_BARS_MAX: u8 = 8;
+
+impl Default for PerfTransport {
+    fn default() -> Self {
+        Self { fade_in_on: false, fade_in: 2.0, stop: PerfStop::Now, stop_bars: 1, fade_out: 2.0 }
+    }
+}
+
 /// Saved in the session, in Multi-Setups and in the DAW project.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PerfConfig {
@@ -196,6 +228,8 @@ pub struct PerfConfig {
     pub enabled: bool,
     #[serde(default)]
     pub quant: PerfQuant,
+    #[serde(default)]
+    pub transport: PerfTransport,
     /// Pad whose sequences the lower row shows
     #[serde(default)]
     pub selected: u8,
@@ -219,7 +253,7 @@ fn full() -> f32 {
 
 impl Default for PerfConfig {
     fn default() -> Self {
-        Self { name: String::new(), info: PerfInfo::default(), enabled: false, quant: PerfQuant::default(), selected: 0, drum_density: full(), drum_fills: [None; PERF_SLOTS], pads: vec![None; PERF_PADS], stages: vec![None; PERF_STAGES] }
+        Self { name: String::new(), info: PerfInfo::default(), enabled: false, quant: PerfQuant::default(), transport: PerfTransport::default(), selected: 0, drum_density: full(), drum_fills: [None; PERF_SLOTS], pads: vec![None; PERF_PADS], stages: vec![None; PERF_STAGES] }
     }
 }
 
@@ -227,6 +261,10 @@ impl PerfConfig {
     pub fn sanitize(mut self) -> Self {
         let mut seen = 0u32;
         self.info.sanitize();
+        for s in [&mut self.transport.fade_in, &mut self.transport.fade_out] {
+            *s = if s.is_finite() { s.clamp(0.0, PERF_FADE_MAX) } else { 0.0 };
+        }
+        self.transport.stop_bars = self.transport.stop_bars.clamp(1, PERF_STOP_BARS_MAX);
         self.pads.resize(PERF_PADS, None);
         self.stages.resize(PERF_STAGES, None);
         for s in self.stages.iter_mut().flatten() {

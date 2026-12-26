@@ -542,6 +542,14 @@ html, body {
 #pf-rec { min-width: 74px; color: #ff6b6b; }
 #pf-rec.on { background: #b3261e; border-color: #ff6b6b; color: #fff; }
 #pf-rec.waits { border-color: #ff6b6b; }
+.pf-transport { display: flex; align-items: center; gap: 5px; margin-right: 6px; white-space: nowrap; font-size: 10px; color: var(--text-1); }
+.pf-transport b { flex-shrink: 0; font-size: 10px; color: var(--phosphor); }
+.pf-transport b:not(:first-child) { margin-left: 8px; }
+.pf-transport label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
+.pf-transport input[type="number"] { width: 44px; padding: 2px 3px; }
+.pf-transport #pf-stop-bars { width: 36px; }
+.pf-transport input[type="number"]:disabled { opacity: 0.4; }
+#pf-play.stopping { animation: pf-blink 0.5s steps(2, jump-none) infinite; }
 .pf-title .hw-btn { flex-shrink: 0; min-height: 0; padding: 3px 10px; font-size: 10px; }
 .pf-edit-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-family: var(--font-mono); font-size: 12px; color: var(--text-1); }
 .pf-edit-bar b { color: var(--amber-bright); margin-right: auto; }
@@ -3756,6 +3764,13 @@ select:focus, input:focus { border-color: var(--amber); }
         <div id="pf-file-bar" class="pf-title">
           <b id="pf-name">—</b><span id="pf-style"></span><span id="pf-key"></span>
           <div class="pf-tools">
+          <div id="pf-transport" class="pf-transport">
+            <b>PLAY</b>
+            <label title="PLAY: sequences and drums rise from silence in so many seconds"><input id="pf-fadein-on" type="checkbox" /> FADE IN</label><input id="pf-fadein" type="number" min="0" max="5" step="0.5" aria-label="Fade in, seconds" /> s
+            <b>STOP</b>
+            <label title="STOP: plays to the end of the measure, or of so many measures counting the current one, then stops. Press it again to stop at once"><input id="pf-stop-bar" type="checkbox" /> AT MEASURE END</label><input id="pf-stop-bars" type="number" min="1" max="8" step="1" aria-label="Measures before the stop, 1 to 8" title="Measures still played, 1–8: 1 = to the end of the current one" />
+            <label title="STOP: sequences and drums go down to silence in so many seconds, then stop. Press it again to stop at once"><input id="pf-stop-fade" type="checkbox" /> FADE OUT</label><input id="pf-fadeout" type="number" min="0" max="5" step="0.5" aria-label="Fade out, seconds" /> s
+          </div>
           <div id="pf-rec-box">
             <button type="button" id="pf-rec" class="hw-btn" title="Records what you hear in a WAV file (24 bit)">&#9679; REC</button>
             <button type="button" id="pf-rec-play" class="hw-btn" aria-pressed="false" title="On: REC waits, and the recording begins together with PLAY">WITH PLAY</button>
@@ -6698,6 +6713,7 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('pf-enabled').setAttribute('aria-pressed', String(pfCfg.enabled));
     document.getElementById('pf-edit').classList.toggle('active', pfEdit);
     document.getElementById('pf-quant').value = pfCfg.quant;
+    renderPerfTransport();
     const info = pfCfg.info || {};
     document.getElementById('pf-name').textContent = pfCfg.name || 'not saved yet';
     document.getElementById('pf-name').title = info.description || '';
@@ -6716,6 +6732,41 @@ select:focus, input:focus { border-color: var(--amber); }
     // only for who begins: the rest is in the tooltips and in the manual
     document.getElementById('pf-legend').textContent = pfCfg.pads.some(Boolean) || pfEdit ? '' : 'EDIT assigns the parts to the pads.';
     updatePerf();
+  }
+
+  const PF_TRANSPORT = { fade_in_on: false, fade_in: 2, stop: 'Now', stop_bars: 1, fade_out: 2 };
+  function renderPerfTransport() {
+    const t = { ...PF_TRANSPORT, ...pfCfg.transport };
+    const el = (id) => document.getElementById(id);
+    el('pf-fadein-on').checked = t.fade_in_on;
+    el('pf-stop-bar').checked = t.stop === 'BarEnd';
+    el('pf-stop-fade').checked = t.stop === 'FadeOut';
+    for (const [id, v, on] of [['pf-fadein', t.fade_in, t.fade_in_on], ['pf-stop-bars', t.stop_bars, t.stop === 'BarEnd'], ['pf-fadeout', t.fade_out, t.stop === 'FadeOut']]) {
+      if (document.activeElement !== el(id)) el(id).value = String(Math.round(v * 10) / 10);
+      el(id).disabled = !on;
+    }
+  }
+
+  function bindPerfTransport() {
+    const el = (id) => document.getElementById(id);
+    const set = (change) => perfChange((c) => { c.transport = { ...PF_TRANSPORT, ...c.transport, ...change }; });
+    const secs = (input) => {
+      const v = parseFloat(input.value);
+      const s = Number.isFinite(v) ? Math.max(0, Math.min(5, v)) : 2;
+      input.value = String(s);
+      return s;
+    };
+    el('pf-fadein-on').addEventListener('change', (e) => set({ fade_in_on: e.target.checked }));
+    // one or the other, or neither
+    el('pf-stop-bar').addEventListener('change', (e) => set({ stop: e.target.checked ? 'BarEnd' : 'Now' }));
+    el('pf-stop-fade').addEventListener('change', (e) => set({ stop: e.target.checked ? 'FadeOut' : 'Now' }));
+    el('pf-fadein').addEventListener('change', (e) => set({ fade_in: secs(e.target) }));
+    el('pf-stop-bars').addEventListener('change', (e) => {
+      const n = Math.max(1, Math.min(8, parseInt(e.target.value, 10) || 1));
+      e.target.value = String(n);
+      set({ stop_bars: n });
+    });
+    el('pf-fadeout').addEventListener('change', (e) => set({ fade_out: secs(e.target) }));
   }
 
   /** The part's own sequence is the one stored in slot k (and hasn't been edited since). */
@@ -6741,6 +6792,7 @@ select:focus, input:focus { border-color: var(--amber); }
     const paint = (el, cls) => { const c = `pf-pad ${cls}`.trim(); if (el.className !== c) el.className = c; };
     const play = document.getElementById('pf-play');
     play.classList.toggle('on', playing);
+    play.classList.toggle('stopping', Boolean(pfTel.stopping));
     set(play, playing ? '■' : '▶');
     set(document.getElementById('pf-barno'), `BAR ${Math.floor(pos / 16) + 1}`);
     document.querySelectorAll('#pf-beats i').forEach((dot, i) => dot.classList.toggle('on', playing && Math.floor(pos / 4) % 4 === i));
@@ -7904,6 +7956,7 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('pf-seq-cancel').addEventListener('click', perfCloseSeqList);
     document.getElementById('pf-seq-play').addEventListener('click', () => perfHear(pfSeqSel));
     document.getElementById('pf-add-done').addEventListener('click', () => modal.classList.remove('open'));
+    bindPerfTransport();
     document.getElementById('pf-quant').addEventListener('change', (e) => { const quant = e.target.value; perfChange((c) => { c.quant = quant; }); });
     bindPerfCtl();
     document.getElementById('pf-files').addEventListener('click', perfOpenFiles);

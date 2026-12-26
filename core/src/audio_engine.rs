@@ -142,6 +142,8 @@ pub struct SharedTelemetry {
     pub perf_on: AtomicU32,
     pub perf_pending: AtomicU32,
     pub perf_playing: AtomicBool,
+    /// STOP was pressed: it waits for the end of the bar, or fades out
+    pub perf_stopping: AtomicBool,
     pub perf_pos: AtomicU32,
     /// Parts whose new sequence waits for the change; drum pattern that waits (255 = none)
     pub perf_seq_pending: AtomicU32,
@@ -224,6 +226,7 @@ impl SharedTelemetry {
             perf_on: AtomicU32::new(0),
             perf_pending: AtomicU32::new(0),
             perf_playing: AtomicBool::new(false),
+            perf_stopping: AtomicBool::new(false),
             perf_pos: AtomicU32::new(0),
             perf_seq_pending: AtomicU32::new(0),
             perf_drum_next: AtomicU8::new(255),
@@ -354,6 +357,7 @@ impl SharedTelemetry {
                 on: self.perf_on.load(Ordering::Relaxed),
                 pending: self.perf_pending.load(Ordering::Relaxed),
                 playing: self.perf_playing.load(Ordering::Relaxed),
+                stopping: self.perf_stopping.load(Ordering::Relaxed),
                 pos: self.perf_pos.load(Ordering::Relaxed),
                 seq_pending: self.perf_seq_pending.load(Ordering::Relaxed),
                 drum_next: self.perf_drum_next.load(Ordering::Relaxed),
@@ -442,6 +446,7 @@ pub struct PerfTelemetry {
     pub on: u32,
     pub pending: u32,
     pub playing: bool,
+    pub stopping: bool,
     pub pos: u32,
     pub seq_pending: u32,
     pub drum_next: u8,
@@ -605,6 +610,11 @@ pub enum AudioCommand {
     ClockReset,
     /// MIDI transport Start / Continue (true) or Stop (false): sequencers in Transport mode.
     SeqTransport { play: bool },
+    /// PLAY of the performance, its sequences and drums rising from silence in `fade` seconds.
+    PerfStart { fade: f32 },
+    /// STOP of the performance: after a fade of so many seconds, or (`None`) at the end of
+    /// the bar, the current one being the first of `bars`.
+    PerfStop { fade: Option<f32>, bars: u8 },
     /// KEYBOARD SPLIT configuration (releases the notes latched under the previous one).
     SetKeyboardSplit(KeyboardSplit),
     /// A note of the keyboard's MIDI channel while the split is on.
@@ -1220,6 +1230,29 @@ struct RtRestore {
     seq_gc_tx: Sender<Box<SeqPattern>>,
 }
 
+/// Fade of what the transport plays; the parts played from the keyboard keep their level.
+#[derive(Clone, Copy)]
+struct PerfFade {
+    /// 0..=1; the gain is its square
+    x: f32,
+    /// Per sample
+    step: f32,
+    /// The parts it acts on. Stopped, they stay where the fade left them until they have a new note
+    parts: u16,
+    /// STOP waits for the end of so many bars (0 = no); for the end of the fade
+    stop_bars: u8,
+    stop_at_end: bool,
+}
+
+impl PerfFade {
+    const OFF: Self = Self { x: 1.0, step: 0.0, parts: 0, stop_bars: 0, stop_at_end: false };
+
+    fn gain(&self, i: usize) -> f32 {
+        let x = (self.x + self.step * i as f32).clamp(0.0, 1.0);
+        x * x
+    }
+}
+
 struct RtDspState {
     programs: [Arc<ChannelProgram>; NUM_CHANNELS],
     ch_ctrl: [ChannelCtrl; NUM_CHANNELS],
@@ -1264,6 +1297,7 @@ struct RtDspState {
     /// Pattern tab selected (where PLAY starts)
     dm_selected: u8,
     perf: PerfRuntime,
+    fade: PerfFade,
     /// Sequences and drum pattern waiting for the next change
     perf_seq: [Option<(Box<SeqPattern>, Option<u8>)>; NUM_CHANNELS],
     perf_dm: Option<(u8, bool)>,
@@ -1398,6 +1432,7 @@ impl RtDspState {
             dm: restore.drum,
             dm_selected: 0,
             perf: PerfRuntime::new(restore.perf),
+            fade: PerfFade::OFF,
             perf_seq: std::array::from_fn(|_| None),
             perf_dm: None,
             perf_once: [None; NUM_CHANNELS],
@@ -1735,6 +1770,20 @@ impl RtDspState {
                 AudioCommand::SeqTransport { play } => {
                     self.transport(play);
                 }
+                AudioCommand::PerfStart { fade } => {
+                    if !self.perf.playing {
+                        self.transport(true);
+                        if fade > 0.0 {
+                            (self.fade.x, self.fade.step) = (0.0, 1.0 / (fade * self.sample_rate));
+                        }
+                    }
+                }
+                AudioCommand::PerfStop { fade, bars } => match fade {
+                    _ if !self.perf.playing => {}
+                    None => self.fade.stop_bars = bars.max(1),
+                    Some(s) if s < 0.01 => self.transport(false),
+                    Some(s) => (self.fade.step, self.fade.stop_at_end) = (-1.0 / (s * self.sample_rate), true),
+                },
                 AudioCommand::SetPerformance { cfg, restore } => self.perf_configure(cfg, restore),
                 AudioCommand::PerfSeq { part, seq, once } => {
                     self.audition_stop();
@@ -1841,6 +1890,9 @@ impl RtDspState {
     }
 
     fn rt_note_on(&mut self, channel: usize, note: u8, velocity: u8) {
+        if !self.perf.playing {
+            self.fade.parts &= !(1 << channel);
+        }
         self.voice_pool.note_on(
             channel,
             note,
@@ -1887,11 +1939,42 @@ impl RtDspState {
         if self.perf.has(ch) { SeqTriggerMode::Transport } else { self.programs[ch].sequence.trigger_mode }
     }
 
+    /// The parts that the transport plays now: sequences and drums.
+    fn fade_parts(&self) -> u16 {
+        let seqs = (0..NUM_CHANNELS)
+            .filter(|&c| self.ch_ctrl[c].mix.seq_enabled && self.trigger_mode(c) == SeqTriggerMode::Transport)
+            .fold(0, |m, c| m | 1u16 << c);
+        if self.perf.has(PERF_DRUMS as usize) || self.dm.follow_transport {
+            self.dm.tracks.iter().fold(seqs, |m, t| m | 1 << t.part.min(15))
+        } else {
+            seqs
+        }
+    }
+
+    /// After a chunk: the fade goes on; at its end the performance stops, if that is what it is for.
+    fn fade_advance(&mut self, frames: usize) {
+        if self.fade.step == 0.0 {
+            return;
+        }
+        self.fade.x = (self.fade.x + self.fade.step * frames as f32).clamp(0.0, 1.0);
+        if self.fade.x >= 1.0 {
+            self.fade.step = 0.0;
+        } else if self.fade.x <= 0.0 && self.fade.stop_at_end {
+            let parts = self.fade.parts;
+            self.transport(false);
+            // or their releases would be heard with the next note
+            for c in (0..NUM_CHANNELS).filter(|c| parts & (1 << c) != 0) {
+                self.voice_pool.cut_channel(c);
+            }
+        }
+    }
+
     /// Transport of the app, of the DAW or of a MIDI clock: Drum Machine and sequencers together.
     fn transport(&mut self, play: bool) {
         self.audition_stop();
         let pad = PERF_DRUMS as usize;
         if play && !self.perf.playing {
+            self.fade = PerfFade::OFF;
             self.perf.start();
         } else if !play {
             self.perf_halt();
@@ -2109,6 +2192,7 @@ impl RtDspState {
     /// The transport stops: what was waiting is taken for the next start, single times are over.
     fn perf_halt(&mut self) {
         self.perf.stop();
+        (self.fade.step, self.fade.stop_bars, self.fade.stop_at_end) = (0.0, 0, false);
         for part in 0..NUM_CHANNELS {
             self.perf_end_once(part, false);
             if matches!(self.perf_seq[part], Some((_, Some(_)))) {
@@ -2139,6 +2223,13 @@ impl RtDspState {
             return;
         }
         let change = self.perf.process_due(&self.dm_clock());
+        if self.perf.on_bar && self.fade.stop_bars > 0 {
+            self.fade.stop_bars -= 1;
+            if self.fade.stop_bars == 0 {
+                self.transport(false);
+                return;
+            }
+        }
         if self.perf.on_bar {
             if let Some(p) = self.perf_dm_back.take() {
                 self.dm_rt.select(p, false);
@@ -2188,6 +2279,7 @@ impl RtDspState {
         self.dm_rt.start(&self.dm, self.dm_selected);
         self.perf.cfg.on |= 1 << PERF_DRUMS; // started from its own page: its pad is on
         if self.dm.follow_transport {
+            self.fade = PerfFade::OFF;
             self.perf.start();
             for c in 0..NUM_CHANNELS {
                 if self.seq[c].playing && self.trigger_mode(c) == SeqTriggerMode::Transport {
@@ -2687,6 +2779,11 @@ impl RtDspState {
 
         let sr = self.sample_rate;
         let dt_ctrl = 32.0 / sr;
+        let fading = self.fade.x < 1.0 || self.fade.step != 0.0;
+        if fading && self.perf.playing {
+            self.fade.parts = self.fade_parts();
+        }
+        let fade = self.fade;
 
         for c in 0..NUM_CHANNELS {
             let has_voice = (voice_ch_mask & (1u16 << c)) != 0;
@@ -2729,6 +2826,7 @@ impl RtDspState {
             let [comp_amount, comp_attack, comp_release] =
                 [fx_cfg.comp_amount, fx_cfg.comp_attack, fx_cfg.comp_release].map(|v| v.clamp(0.0, 1.0));
             self.limiters[c].running = true;
+            let faded = fading && fade.parts & (1 << c) != 0;
 
             // Precompute equal-power pan ONCE per chunk
             let angle = (mix.pan.clamp(-1.0, 1.0) + 1.0) * 0.25 * std::f32::consts::PI;
@@ -2827,6 +2925,11 @@ impl RtDspState {
                     (fx_l, fx_r) = self.limiters[c].process(fx_l, fx_r, lim_ceiling);
                 }
 
+                if faded {
+                    let g = fade.gain(i);
+                    fx_l *= g;
+                    fx_r *= g;
+                }
                 let l = fx_l * pl;
                 let r = fx_r * pr;
                 let pk = l.abs().max(r.abs());
@@ -3098,12 +3201,14 @@ impl RtDspState {
             self.seq_advance(chunk_frames);
             self.dm_rt.advance(chunk_frames);
             self.perf.advance(chunk_frames);
+            self.fade_advance(chunk_frames);
             frame_offset += chunk_frames;
         }
         self.dm_publish();
         self.telemetry.perf_on.store(self.perf.cfg.on, Ordering::Relaxed);
         self.telemetry.perf_pending.store(self.perf.pending, Ordering::Relaxed);
         self.telemetry.perf_playing.store(self.perf.playing, Ordering::Relaxed);
+        self.telemetry.perf_stopping.store(self.fade.stop_bars > 0 || self.fade.stop_at_end, Ordering::Relaxed);
         self.telemetry.perf_pos.store(self.perf.position(), Ordering::Relaxed);
         let waiting = self.perf_seq.iter().enumerate().fold(0u32, |m, (c, s)| m | (s.is_some() as u32) << c);
         self.telemetry.perf_seq_pending.store(waiting, Ordering::Relaxed);

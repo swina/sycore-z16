@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-26 · main — PERFORMANCE: how PLAY and STOP begin and end
+
+- **FADE IN** (0-5 s) for PLAY; **AT MEASURE END** (after 1-8 measures) or **FADE OUT** (0-5 s) for STOP, saved with the performance. STOP pressed again
+  stops at once. The parts played from the keyboard are not faded; DAW, MIDI clock and setlist act at once as before.
+
 ## 2026-12-26 · main — New Step Sequencer panel, recording from the keyboard
 
 - One top bar: play, EDIT, duplicate, clear, record, trigger, previous / next of the library, STORE, LIBRARY. The library no

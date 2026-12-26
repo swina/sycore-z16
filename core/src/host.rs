@@ -536,6 +536,87 @@ mod tests {
     }
 
     #[test]
+    fn performance_fades_in_and_stops_at_the_bar_or_fading() {
+        use crate::performance::{PerfStop, PerfTransport, PA_PLAY};
+        let dir = temp("perf_fade");
+        // part 1 with a sequence of notes that never end, part 2 played from the keyboard
+        let mut rig = perf_rig(&dir, [SeqTriggerMode::Transport, SeqTriggerMode::Manual], &[(0, true), (1, true)]);
+        let mut q = lock_unpoisoned(&rig.inst.core.shadow_channels)[0].program.clone();
+        q.sequence.steps.iter_mut().for_each(|s| (s.active, s.gate) = (true, 100));
+        q.env1.release_ms = 3000.0;
+        session::apply_channel_program(&rig.inst.core, 0, q);
+        let set = |rig: &Rig, transport| rig.inst.core.edit_performance(|p| p.transport = transport);
+        let press = |rig: &Rig| session::perf_press(&rig.inst.core, PA_PLAY);
+        let peak = |rig: &mut Rig, n: usize| {
+            let mut m = 0.0f32;
+            for _ in 0..n / 500 {
+                m = rig.renderer.render(500).iter().fold(m, |m, s| m.max(s.abs()));
+            }
+            m
+        };
+        let playing = |rig: &Rig| rig.inst.core.telemetry.perf_playing.load(Ordering::Relaxed);
+
+        set(&rig, PerfTransport { fade_in_on: true, fade_in: 1.0, stop: PerfStop::BarEnd, stop_bars: 1, fade_out: 1.0 });
+        press(&rig);
+        let rise = [peak(&mut rig, 6000), peak(&mut rig, 18_000), peak(&mut rig, 24_000), peak(&mut rig, 24_000)];
+        assert!(rise[0] < rise[3] * 0.06 && rise[1] < rise[3] * 0.4 && rise[2] > rise[1] * 1.5, "{rise:?}");
+        // stop: the bar (96000) is played to its end and no note of the next one
+        press(&rig);
+        rig.frames(23_500);
+        assert!(playing(&rig) && rig.inst.core.telemetry.perf_stopping.load(Ordering::Relaxed));
+        rig.frames(1000);
+        assert!(!playing(&rig) && !rig.inst.core.telemetry.perf_stopping.load(Ordering::Relaxed));
+        assert_eq!(rig.inst.core.telemetry.seq_step[0].load(Ordering::Relaxed), crate::sequencer::SEQ_STEP_STOPPED);
+
+        // three bars: the one of the STOP and two more
+        set(&rig, PerfTransport { stop: PerfStop::BarEnd, stop_bars: 3, ..Default::default() });
+        press(&rig);
+        rig.frames(50_000);
+        press(&rig);
+        rig.frames(3 * 96_000 - 50_500);
+        assert!(playing(&rig));
+        rig.frames(1000);
+        assert!(!playing(&rig));
+
+        // fade out: the sequence goes down, the note held on the other part stays
+        rig.inst.core.send(AudioCommand::Panic);
+        set(&rig, PerfTransport { stop: PerfStop::FadeOut, fade_out: 1.0, ..Default::default() });
+        press(&rig);
+        let full = peak(&mut rig, 24_000);
+        press(&rig);
+        let fall = [peak(&mut rig, 12_000), peak(&mut rig, 24_000), peak(&mut rig, 11_500)];
+        assert!(playing(&rig) && fall[0] > full * 0.6 && fall[2] < full * 0.1, "{full} {fall:?}");
+        rig.frames(2000);
+        assert_eq!((playing(&rig), rig.voices()), (false, 0));
+        assert!(peak(&mut rig, 24_000) < 1e-4, "a release came back");
+        // the part is heard again when played by hand, and at the next PLAY
+        rig.inst.core.send(AudioCommand::AuditionOn { channel: 0, note: 60, velocity: 100 });
+        assert!(peak(&mut rig, 12_000) > full * 0.5);
+        rig.inst.core.send(AudioCommand::AuditionOff { channel: 0, note: 60 });
+        rig.inst.core.send(AudioCommand::Panic);
+        rig.frames(500);
+        press(&rig);
+        assert!(peak(&mut rig, 12_000) > full * 0.5);
+        rig.inst.core.send(AudioCommand::NoteOn { channel: 1, note: 60, velocity: 100 });
+        rig.frames(500);
+        press(&rig);
+        rig.frames(49_000);
+        assert!(!playing(&rig) && peak(&mut rig, 12_000) > 0.01, "the part played by hand was faded");
+
+        // STOP twice: at once
+        press(&rig);
+        rig.frames(5000);
+        press(&rig);
+        rig.frames(5000);
+        assert!(playing(&rig));
+        press(&rig);
+        rig.frames(500);
+        assert!(!playing(&rig));
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_live_part_with_its_pad_off_ignores_the_keyboard() {
         let dir = temp("perf_live");
         let mut rig = perf_rig(&dir, [SeqTriggerMode::Manual; 2], &[(0, true)]);

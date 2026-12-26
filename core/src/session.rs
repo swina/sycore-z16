@@ -576,7 +576,17 @@ pub fn perf_press(audio: &EngineCore, action: u8) {
     let cfg = audio.performance();
     let pad = action.wrapping_sub(PA_PAD) as usize;
     match action {
-        PA_PLAY => return audio.send(AudioCommand::SeqTransport { play: !t.perf_playing.load(Ordering::Relaxed) }),
+        PA_PLAY => {
+            use crate::performance::PerfStop;
+            let tr = cfg.transport;
+            return audio.send(if !t.perf_playing.load(Ordering::Relaxed) {
+                AudioCommand::PerfStart { fade: if tr.fade_in_on { tr.fade_in } else { 0.0 } }
+            } else if t.perf_stopping.load(Ordering::Relaxed) || tr.stop == PerfStop::Now {
+                AudioCommand::SeqTransport { play: false } // STOP again: without waiting
+            } else {
+                AudioCommand::PerfStop { fade: (tr.stop == PerfStop::FadeOut).then_some(tr.fade_out), bars: tr.stop_bars }
+            });
+        }
         PA_EDIT => {
             t.perf_edit.fetch_add(1, Ordering::Relaxed);
             return;

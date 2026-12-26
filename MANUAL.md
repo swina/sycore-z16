@@ -719,6 +719,10 @@ The **PERFORMANCE** page is made for playing live, also on a touch screen: a gen
 
 ### Controls (left)
 - **▶ / ■** starts and stops together, on the same first beat, the Drum Machine (if it has a pad and it is on) and the armed sequencers. **●** turns the performance on and off: off, the whole app works as without this page.
+- In the line of the name, how **▶ / ■** begin and end (saved with the performance):
+  - **PLAY · FADE IN**, 0–5 s: sequences and drums rise from silence.
+  - **STOP · AT MEASURE END**, 1–8: everything plays to the end of the current measure (**1**), or of so many measures counting the current one, then stops. **STOP · FADE OUT**, 0–5 s: sequences and drums go down to silence, then stop. One or the other; neither: at once.
+  - While it is stopping the button blinks: pressed again, it stops at once. The parts played from the keyboard are not faded. All this is for the button, a control learned for it and the Launchkey; the PLAY and STOP of a DAW, of a MIDI clock and of the setlist act at once.
 - **< >** select a pad. **CHANGE** (*Next bar*, *Next beat*, *Every 2 / 4 bars*, *At once*): when what you touch while playing takes effect. **BAR** and the four dots show where you are. **EDIT** assigns the pads. **⇧** (SHIFT) generates, see below.
 
 ### Upper row: parts
