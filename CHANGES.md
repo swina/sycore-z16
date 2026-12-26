@@ -2,6 +2,12 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-26 · mastering — PERFORMANCE panel in order, Q / W for the presets
+
+- How PLAY and STOP begin and end is under **< >**, beside the pads, and no longer in the line of the name, that was cut off by
+  it. **CHANGE** and **BAR** are under the filter.
+- **Q** / **W** load the preset before / after, as PageUp / PageDown do: on some keyboards those need Fn.
+
 ## 2026-12-26 · mastering — MASTER: equalizer and compressor in three bands
 
 - **Equalizer** of six bands on the spectrum: points to drag, or numbers. **AUTO** proposes a light correction, never over 3 dB.

@@ -448,15 +448,17 @@ html, body {
 /* PERFORMANCE: controls on the left, 8 + 8 touch pads, below the display of the part being edited */
 #view-perform { gap: 10px; padding-top: 8px; }
 .pf-panel { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; }
-.pf-side { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; font-family: var(--font-mono); }
+.pf-side { display: flex; flex-direction: column; justify-content: space-between; gap: 5px; font-family: var(--font-mono); }
 .pf-two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.pf-side .hw-btn { min-height: 38px; padding: 4px; font-size: 12px; }
+/* as high as the two rows of pads, whatever they are */
+.pf-side .pf-two { flex: 1 1 32px; max-height: 44px; }
+.pf-side .hw-btn { min-height: 32px; padding: 4px; font-size: 12px; }
 #pf-play { font-size: 17px; color: var(--phosphor); }
 #pf-play.on { border-color: var(--phosphor); background: rgba(20,241,178,0.16); }
 #pf-enabled { font-size: 17px; color: #6b3b50; }
 #pf-enabled.on { color: #ff6f9f; border-color: #ff6f9f; background: rgba(255,111,159,0.14); }
-.pf-side select { width: 100%; min-height: 34px; font-family: var(--font-mono); font-size: 12px; }
-.pf-pos { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 8px; background: #05070a; border: 1px solid #222c38; border-radius: 3px; font-size: 13px; font-weight: 700; color: var(--amber-bright); font-variant-numeric: tabular-nums; }
+.pf-live-side select { flex-shrink: 0; width: 100%; min-height: 34px; font-family: var(--font-mono); font-size: 12px; }
+.pf-pos { display: flex; flex-shrink: 0; font-family: var(--font-mono); align-items: center; justify-content: space-between; gap: 6px; padding: 5px 8px; background: #05070a; border: 1px solid #222c38; border-radius: 3px; font-size: 13px; font-weight: 700; color: var(--amber-bright); font-variant-numeric: tabular-nums; }
 .pf-beats { display: flex; gap: 4px; }
 .pf-beats i { width: 9px; height: 9px; border-radius: 50%; border: 1px solid #3a4656; }
 .pf-beats i.on { background: var(--amber-bright); border-color: var(--amber-bright); }
@@ -518,7 +520,7 @@ html, body {
 /* under the pads, one column each: three encoders and the volume; on the left the filter and the master */
 .pf-live { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; flex: 1 0 auto; min-height: 280px; }
 .pf-live-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-.pf-live-side canvas { width: 100%; height: 78px; background: #030507; border: 1px solid #222c38; border-radius: 3px; display: block; }
+.pf-live-side canvas { flex-shrink: 0; width: 100%; height: 78px; background: #030507; border: 1px solid #222c38; border-radius: 3px; display: block; }
 .pf-strips { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; }
 .pf-strip { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; min-height: 0; padding-top: 2px; border-radius: 5px; font-family: var(--font-mono); font-size: 10px; color: var(--text-1); }
 .pf-strip.cur { background: rgba(255,255,255,0.04); }
@@ -578,12 +580,13 @@ html, body {
 .ms-set { display: grid; grid-template-columns: 1.3fr repeat(5, 1fr); gap: 10px; }
 .ms-set label { display: flex; flex-direction: column; gap: 4px; font-size: 10px; color: var(--text-1); }
 .ms-set input, .ms-set select { width: 100%; font-size: 13px; padding: 7px 9px; }
-.pf-transport { display: flex; align-items: center; gap: 5px; margin-right: 6px; white-space: nowrap; font-size: 10px; color: var(--text-1); }
-.pf-transport b { flex-shrink: 0; font-size: 10px; color: var(--phosphor); }
-.pf-transport b:not(:first-child) { margin-left: 8px; }
-.pf-transport label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
-.pf-transport input[type="number"] { width: 44px; padding: 2px 3px; }
-.pf-transport #pf-stop-bars { width: 36px; }
+.pf-transport { display: flex; flex-direction: column; gap: 3px; font-size: 10px; color: var(--text-1); }
+.pf-transport div { display: flex; align-items: center; gap: 3px; height: 20px; white-space: nowrap; }
+.pf-transport b { flex: 0 0 25px; color: var(--phosphor); }
+.pf-transport label { display: inline-flex; align-items: center; gap: 3px; margin-right: auto; cursor: pointer; }
+.pf-transport input[type="checkbox"] { width: 12px; height: 12px; margin: 0; }
+.pf-transport input[type="number"] { width: 38px; height: 20px; padding: 0 3px; font-size: 11px; }
+.pf-transport #pf-stop-bars { width: 32px; }
 .pf-transport input[type="number"]:disabled { opacity: 0.4; }
 #pf-play.stopping { animation: pf-blink 0.5s steps(2, jump-none) infinite; }
 .pf-title .hw-btn { flex-shrink: 0; min-height: 0; padding: 3px 10px; font-size: 10px; }
@@ -2949,8 +2952,8 @@ select:focus, input:focus { border-color: var(--amber); }
 
       <div class="ch-oled" title="Active MIDI Channel (1–16)">
         <div class="ch-oled-arrows">
-          <button id="btn-preset-prev-top" class="oled-arrow" title="Previous Preset (PageUp)" aria-keyshortcuts="PageUp">&#9650;</button>
-          <button id="btn-preset-next-top" class="oled-arrow" title="Next Preset (PageDown)" aria-keyshortcuts="PageDown">&#9660;</button>
+          <button id="btn-preset-prev-top" class="oled-arrow" title="Previous Preset (Q or PageUp)" aria-keyshortcuts="Q PageUp">&#9650;</button>
+          <button id="btn-preset-next-top" class="oled-arrow" title="Next Preset (W or PageDown)" aria-keyshortcuts="W PageDown">&#9660;</button>
         </div>
         <div id="oled-preset-title-top" class="ch-oled-name"></div>
         <button id="btn-save-topbar" class="ch-oled-save" title="Save the preset of this part (Ctrl+S). Lit: it has changes not saved" aria-keyshortcuts="Control+S">SAVE</button>
@@ -3800,13 +3803,6 @@ select:focus, input:focus { border-color: var(--amber); }
         <div id="pf-file-bar" class="pf-title">
           <b id="pf-name">—</b><span id="pf-style"></span><span id="pf-key"></span>
           <div class="pf-tools">
-          <div id="pf-transport" class="pf-transport">
-            <b>PLAY</b>
-            <label title="PLAY: sequences and drums rise from silence in so many seconds"><input id="pf-fadein-on" type="checkbox" /> FADE IN</label><input id="pf-fadein" type="number" min="0" max="5" step="0.5" aria-label="Fade in, seconds" /> s
-            <b>STOP</b>
-            <label title="STOP: plays to the end of the measure, or of so many measures counting the current one, then stops. Press it again to stop at once"><input id="pf-stop-bar" type="checkbox" /> AT MEASURE END</label><input id="pf-stop-bars" type="number" min="1" max="8" step="1" aria-label="Measures before the stop, 1 to 8" title="Measures still played, 1–8: 1 = to the end of the current one" />
-            <label title="STOP: sequences and drums go down to silence in so many seconds, then stop. Press it again to stop at once"><input id="pf-stop-fade" type="checkbox" /> FADE OUT</label><input id="pf-fadeout" type="number" min="0" max="5" step="0.5" aria-label="Fade out, seconds" /> s
-          </div>
           <div id="pf-rec-box">
             <button type="button" id="pf-rec" class="hw-btn" title="Records what you hear in a WAV file">&#9679; REC</button>
             <button type="button" id="pf-rec-play" class="hw-btn" aria-pressed="false" title="On: REC waits, and the recording begins together with PLAY">WITH PLAY</button>
@@ -3826,10 +3822,11 @@ select:focus, input:focus { border-color: var(--amber); }
               <button class="hw-btn" data-pf-act="2" title="Previous pad" aria-label="Previous pad">&lt;</button>
               <button class="hw-btn" data-pf-act="3" title="Next pad" aria-label="Next pad">&gt;</button>
             </div>
-            <select id="pf-quant" data-pf-learn="4" title="When a change made while playing takes effect" aria-label="Change">
-              <option value="Bar">Next bar</option><option value="Beat">Next beat</option><option value="Bars2">Every 2 bars</option><option value="Bars4">Every 4 bars</option><option value="Now">At once</option>
-            </select>
-            <div class="pf-pos" title="Bar and beat"><span id="pf-barno">BAR 1</span><span id="pf-beats" class="pf-beats"><i></i><i></i><i></i><i></i></span></div>
+            <div id="pf-transport" class="pf-transport">
+              <div><b>PLAY</b><label title="PLAY: sequences and drums rise from silence in so many seconds"><input id="pf-fadein-on" type="checkbox" />FADE IN</label><input id="pf-fadein" type="number" min="0" max="5" step="0.5" aria-label="Fade in, seconds" />s</div>
+              <div><b>STOP</b><label title="STOP: plays to the end of the measure, or of so many measures counting the current one, then stops. Press it again to stop at once"><input id="pf-stop-bar" type="checkbox" />MEASURE END</label><input id="pf-stop-bars" type="number" min="1" max="8" step="1" aria-label="Measures before the stop, 1 to 8" title="Measures still played, 1–8: 1 = to the end of the current one" /></div>
+              <div><b></b><label title="STOP: sequences and drums go down to silence in so many seconds, then stop. Press it again to stop at once"><input id="pf-stop-fade" type="checkbox" />FADE OUT</label><input id="pf-fadeout" type="number" min="0" max="5" step="0.5" aria-label="Fade out, seconds" />s</div>
+            </div>
             <div class="pf-two">
               <button id="pf-shift" class="hw-btn" data-pf-shift title="SHIFT + pad 9-16: GENERATE a new sequence (or drum pattern) on it. SHIFT + pad 1-8: only selects" aria-label="Shift: generate">&#8679;</button>
               <button id="pf-edit" class="hw-btn" data-pf-act="5" title="Assign parts and sequences to the pads">EDIT</button>
@@ -3842,6 +3839,10 @@ select:focus, input:focus { border-color: var(--amber); }
         <div id="pf-live" class="pf-live">
           <div class="pf-live-side">
             <canvas id="pf-filter" width="300" height="156" title="Filter of the selected part"></canvas>
+            <select id="pf-quant" data-pf-learn="4" title="When a change made while playing takes effect" aria-label="Change">
+              <option value="Bar">Next bar</option><option value="Beat">Next beat</option><option value="Bars2">Every 2 bars</option><option value="Bars4">Every 4 bars</option><option value="Now">At once</option>
+            </select>
+            <div class="pf-pos" title="Bar and beat"><span id="pf-barno">BAR 1</span><span id="pf-beats" class="pf-beats"><i></i><i></i><i></i><i></i></span></div>
             <div class="pf-master">
               <div class="pf-fader" data-pf-ctl="32" role="slider" tabindex="0" aria-label="Master volume" aria-valuemin="0" aria-valuemax="100" title="Master volume"><span>MASTER</span><div class="pf-track"><div class="pf-unity"></div><i></i></div><b></b></div>
               <div class="pf-meter" aria-hidden="true"><span><i id="pf-ml"></i></span><span><i id="pf-mr"></i></span></div>
@@ -9286,8 +9287,8 @@ select:focus, input:focus { border-color: var(--amber); }
       oledCatBadge.style.display = 'none';
       oledCatBtn.classList.remove('filtered');
       oledCatBtn.title = 'Click to filter presets by category (All Categories active)';
-      prevBtn.title = 'Previous Preset (PageUp)';
-      nextBtn.title = 'Next Preset (PageDown)';
+      prevBtn.title = 'Previous Preset (Q or PageUp)';
+      nextBtn.title = 'Next Preset (W or PageDown)';
     } else {
       const pos = filteredList.findIndex((pr) => pr.index === (activePresetIdx[selectedCh] || 0));
       oledCatLbl.textContent = pos >= 0 ? mainCategoryFilter : (p.category || 'SYNTH');
@@ -9297,8 +9298,8 @@ select:focus, input:focus { border-color: var(--amber); }
       oledCatBadge.style.display = 'inline-block';
       oledCatBtn.classList.add('filtered');
       oledCatBtn.title = `Category filter: ${mainCategoryFilter} (${filteredList.length} presets) — click to change or reset to All`;
-      prevBtn.title = `Previous ${mainCategoryFilter} Preset (PageUp)`;
-      nextBtn.title = `Next ${mainCategoryFilter} Preset (PageDown)`;
+      prevBtn.title = `Previous ${mainCategoryFilter} Preset (Q or PageUp)`;
+      nextBtn.title = `Next ${mainCategoryFilter} Preset (W or PageDown)`;
     }
     const activeBank = (rackState.banks || []).find((b) => b.id === rackState.active_bank_id);
     const oledBank = document.getElementById('oled-bank');
@@ -16730,7 +16731,7 @@ select:focus, input:focus { border-color: var(--amber); }
     });
   }
 
-  /** From every page, on the current part. PageUp / PageDown: the preset before or after; held, one after the other. T: what starts its sequence. S: its Step Sequencer, and back. B: the tempo. Ctrl+S: save the preset, also while writing in a field. */
+  /** From every page, on the current part. Q / W, or PageUp / PageDown: the preset before or after; held, one after the other. T: what starts its sequence. S: its Step Sequencer, and back. B: the tempo. Ctrl+S: save the preset, also while writing in a field. */
   function initPresetKeys() {
     let loading = false;
     let beforeSeq = 'main';
@@ -16742,7 +16743,7 @@ select:focus, input:focus { border-color: var(--amber); }
         openSaveFromKeys();
         return;
       }
-      const delta = { PageUp: -1, PageDown: 1 }[e.key];
+      const delta = { PageUp: -1, PageDown: 1, q: -1, Q: -1, w: 1, W: 1 }[e.key];
       const mode = e.key === 't' || e.key === 'T';
       const seq = e.key === 's' || e.key === 'S';
       const tempo = e.key === 'b' || e.key === 'B';
