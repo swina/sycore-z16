@@ -14837,17 +14837,17 @@ select:focus, input:focus { border-color: var(--amber); }
     }
     updateOledSeq();
   }
-  /** OLED: SEQ line under the category when the preset carries its own step sequence. */
+  /** The preset carries its own step sequence. */
   function presetHasSequence(p) {
     const steps = p && p.sequence && Array.isArray(p.sequence.steps) ? p.sequence.steps : [];
     return !p.seq_inherited && steps.some((s) => s && s.active);
   }
+  /** OLED: the SEQ line under the category, only while the sequencer is armed. */
   function updateOledSeq() {
     if (!rackState) return;
     const p = rackState.channels[selectedCh].program;
     const armed = Boolean(rackState.channels[selectedCh].mix.seq_enabled);
-    // its own, or one that came before it and is armed
-    const has = presetHasSequence(p) || (armed && seqHasSteps(p.sequence));
+    const has = armed && seqHasSteps(p.sequence); // its own, or one that came before it
     const box = document.getElementById('oled-seq');
     box.classList.toggle('on', has);
     if (!has) return;
@@ -14855,11 +14855,11 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('oled-seq-mode').textContent = (p.sequence.trigger_mode || 'Manual').toUpperCase();
     const follow = p.sequence.key_mode === 'Follow';
     const key = document.getElementById('oled-seq-key');
-    key.hidden = !armed;
+    key.hidden = false;
     key.textContent = follow ? 'FOLLOW' : 'STAY';
     key.classList.toggle('follow', follow);
     const trig = document.getElementById('oled-seq-trig');
-    trig.hidden = !armed || !p.sequence.trigger;
+    trig.hidden = !p.sequence.trigger;
     if (p.sequence.trigger) {
       trig.textContent = p.sequence.trigger.kind === 'Note' ? seqNoteName(p.sequence.trigger.number) : `CC ${p.sequence.trigger.number}`;
       trig.title = `MIDI trigger: ${seqTriggerText(p.sequence.trigger)} starts / stops the sequence`;
