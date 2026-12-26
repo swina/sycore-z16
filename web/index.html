@@ -564,7 +564,18 @@ html, body {
 .ms-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-bottom: 4px; font-size: 11px; color: var(--text-1); }
 .ms-legend i { display: inline-block; width: 16px; height: 2px; margin-right: 6px; vertical-align: middle; }
 .ms-legend output { margin-left: auto; min-height: 15px; color: var(--text-0); }
-.ms-set { display: grid; grid-template-columns: 1.5fr repeat(4, 1fr); gap: 10px; }
+.ms-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 11px; color: var(--text-1); }
+.ms-head b { color: var(--text-0); }
+.ms-head > span { flex: 1; }
+.ms-head label { display: inline-flex; flex: 1; align-items: center; gap: 6px; min-width: 150px; }
+.ms-head label input { flex: 1; min-width: 60px; }
+.ms-head output { min-width: 34px; text-align: right; }
+.ms-eq { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.ms-eq fieldset { min-width: 0; margin: 0; padding: 4px 8px 8px; border: 1px solid #18202a; }
+.ms-eq label { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 11px; color: var(--text-1); }
+.ms-eq legend label { margin: 0; cursor: pointer; }
+.ms-eq input[type="number"] { flex: 1; width: 0; min-width: 0; padding: 4px 6px; font-size: 12px; }
+.ms-set { display: grid; grid-template-columns: 1.3fr repeat(5, 1fr); gap: 10px; }
 .ms-set label { display: flex; flex-direction: column; gap: 4px; font-size: 10px; color: var(--text-1); }
 .ms-set input, .ms-set select { width: 100%; font-size: 13px; padding: 7px 9px; }
 .pf-transport { display: flex; align-items: center; gap: 5px; margin-right: 6px; white-space: nowrap; font-size: 10px; color: var(--text-1); }
@@ -4491,16 +4502,23 @@ select:focus, input:focus { border-color: var(--amber); }
         <label title="The louder one always seems the better: with this on they are equally loud, and what you hear is only the difference in sound"><input id="ms-equal" type="checkbox" checked /> SAME LOUDNESS</label>
       </div>
       <div id="ms-chart" class="ms-chart" hidden>
-        <div class="ms-legend"><b>SPECTRUM</b><span><i style="background:#d98a1a"></i>Original</span><span id="ms-leg-b"><i style="background:#12b886"></i>Master, at the loudness of the original</span><output id="ms-read"></output></div>
-        <svg id="ms-svg" viewBox="0 0 880 300" role="img" aria-label="Spectrum of the original and of the master"></svg>
+        <div class="ms-legend"><b>SPECTRUM</b><span><i style="background:#d98a1a"></i>Original</span><span id="ms-leg-b"><i style="background:#12b886"></i><span id="ms-leg-b-text"></span></span><span><i style="background:#3987e5"></i>Equalizer</span><span id="ms-leg-d"><i style="background:#e7eef4"></i>Master minus original</span><output id="ms-read"></output></div>
+        <svg id="ms-svg" viewBox="0 0 880 332" role="img" aria-label="Spectrum of the original and of the master"></svg>
         <details><summary>Table</summary><table class="ms-table"><thead><tr><th>BAND</th><th>ORIGINAL, dB</th><th>MASTER, dB</th><th>DIFFERENCE, dB</th></tr></thead><tbody id="ms-bands"></tbody></table></details>
       </div>
+      <div class="ms-head"><b>EQUALIZER</b><span>drag the points · wheel: Q · double click: back to 0</span><button id="ms-auto" class="hw-btn" title="Proposes a light correction towards the balance of most finished music, never over 3 dB. Listen to it with A / B">AUTO</button><button id="ms-flat" class="hw-btn">FLAT</button></div>
+      <div id="ms-eq" class="ms-eq"></div>
+      <div class="ms-head"><b>COMPRESSOR</b><select id="ms-comp" aria-label="Compressor"><option>Off</option><option>Gentle</option><option>Medium</option><option>Strong</option><option disabled>Custom</option></select>
+        <label title="Under 120 Hz">LOW<input id="ms-comp0" type="range" min="0" max="100" /><output id="ms-comp0-v"></output></label>
+        <label title="120 Hz to 2.5 kHz">MID<input id="ms-comp1" type="range" min="0" max="100" /><output id="ms-comp1-v"></output></label>
+        <label title="Over 2.5 kHz">HIGH<input id="ms-comp2" type="range" min="0" max="100" /><output id="ms-comp2-v"></output></label></div>
       <div class="ms-set">
         <label>FOR<select id="ms-for"></select></label>
         <label>LOUDNESS, LUFS<input id="ms-loudness" type="number" min="-40" max="-5" step="0.5" /></label>
         <label>CEILING, dBTP<input id="ms-ceiling" type="number" min="-12" max="0" step="0.1" /></label>
         <label>BITS<select id="ms-bits"><option>24</option><option>16</option></select></label>
         <label>SAMPLE RATE<select id="ms-rate"><option value="">As it is</option><option value="44100">44.1 kHz</option><option value="48000">48 kHz</option></select></label>
+        <label title="Clean: the bass stays pure. Loud: only the peaks go down, for a high loudness; a strong bass is a little distorted">LIMITER<select id="ms-limiter"><option>Clean</option><option>Loud</option></select></label>
       </div>
       <div id="ms-note" style="min-height:34px;margin-top:12px;color:var(--text-1);overflow-wrap:anywhere;" aria-live="polite"></div>
       <progress id="ms-progress" max="1" value="0" style="width:100%;visibility:hidden;"></progress>
@@ -7852,11 +7870,12 @@ select:focus, input:focus { border-color: var(--amber); }
 
   // ---------- MASTER of a recording (app only)
   const MS_FOR = {
-    streaming: { name: 'Streaming', loudness: -14, ceiling: -1, bits: 24, rate: '' },
-    club: { name: 'Club', loudness: -8, ceiling: -1, bits: 24, rate: '' },
-    cd: { name: 'CD', loudness: -11, ceiling: -1, bits: 16, rate: '44100' },
+    streaming: { name: 'Streaming', loudness: -14, ceiling: -1, bits: 24, rate: '', limiter: 'Clean' },
+    club: { name: 'Club', loudness: -8, ceiling: -1, bits: 24, rate: '', limiter: 'Loud' },
+    cd: { name: 'CD', loudness: -11, ceiling: -1, bits: 16, rate: '44100', limiter: 'Clean' },
     custom: { name: 'Custom' },
   };
+  const MS_FIELDS = ['loudness', 'ceiling', 'bits', 'rate', 'limiter'];
   const MS_KEY = 'sycore_z16_master';
   let msLast = null; // the last recording
   let msFile = null; // what is known of the file chosen
@@ -7871,7 +7890,7 @@ select:focus, input:focus { border-color: var(--amber); }
   }
 
   function msSettings() {
-    return { loudness: Number(msEl('loudness').value), ceiling: Number(msEl('ceiling').value), bits: Number(msEl('bits').value), rate: Number(msEl('rate').value) || null };
+    return { loudness: Number(msEl('loudness').value), ceiling: Number(msEl('ceiling').value), bits: Number(msEl('bits').value), rate: Number(msEl('rate').value) || null, limiter: msEl('limiter').value };
   }
 
   // the two listened to one against the other
@@ -7885,9 +7904,10 @@ select:focus, input:focus { border-color: var(--amber); }
   /** dB of original and master: as loud as each other if wanted, and with room for the peaks of both. */
   function msLevels() {
     const a = msFile.measures;
-    const b = msDone?.after;
-    const equal = b && msEl('equal').checked ? a.loudness - b.loudness : 0;
-    const top = Math.max(a.true_peak, b ? b.true_peak + equal : -200);
+    // not made yet: no limiter, so its peaks may be as high as the equalizer lifts them
+    const b = msMade() ? msDone.after : { loudness: a.loudness + msCurve.louder, true_peak: a.true_peak + Math.max(0, ...msCurve.eq) };
+    const equal = msEl('equal').checked ? a.loudness - b.loudness : 0;
+    const top = Math.max(a.true_peak, b.true_peak + equal);
     const room = Math.min(0, -0.1 - top);
     return [room, room + equal].map((v) => Math.min(0, v));
   }
@@ -7895,7 +7915,8 @@ select:focus, input:focus { border-color: var(--amber); }
   function msListenShow() {
     const can = msFile !== null && msFile.measures.loudness !== null;
     for (const k of ['play', 'seek', 'a']) msEl(k).disabled = !can;
-    msEl('b').disabled = !can || !msDone;
+    msEl('b').disabled = !can || !(msDone || msActive());
+    msEl('b').textContent = msMade() || !msActive() ? 'B · MASTER' : 'B · PREVIEW';
     msEl('a').classList.toggle('active', !msHearB);
     msEl('b').classList.toggle('active', msHearB);
     msEl('play').innerHTML = msTimer ? '&#9632;' : '&#9654;';
@@ -7918,7 +7939,7 @@ select:focus, input:focus { border-color: var(--amber); }
   async function msListen(from) {
     const file = msFile;
     try {
-      await invoke('master_listen', { listen: { original: file.path, made: msDone?.path ?? null, seconds: file.seconds, from, master: msHearB, levels: msLevels() } });
+      await invoke('master_listen', { listen: { original: file.path, made: msMade() ? msDone.path : null, seconds: file.seconds, from, master: msHearB, levels: msLevels(), tone: msTone, bands: file.levels } });
     } catch (e) { showToast(String(e), true); msListenStop(); return; }
     // closed, or another file, while this one was being opened
     if (msFile !== file || !document.getElementById('modal-master').classList.contains('open')) { invoke('master_listen_stop').catch(() => {}); return; }
@@ -7940,12 +7961,12 @@ select:focus, input:focus { border-color: var(--amber); }
 
   function msHear(b) {
     msHearB = b;
-    if (msTimer) invoke('master_listen_set', { master: b, levels: msLevels() }).catch(() => {});
+    if (msTimer) invoke('master_listen_set', { master: b, levels: msLevels(), tone: msTone, bands: msFile.levels }).catch(() => {});
     msListenShow();
   }
 
-  // the spectra: 121 points, twelve to the octave from 20 Hz
-  const MS_PLOT = { x0: 44, x1: 870, top: 8, bottom: 190, dTop: 212, dBottom: 280 };
+  // the spectra: 121 points, twelve to the octave from 20 Hz; under them, in dB, equalizer and difference
+  const MS_PLOT = { x0: 44, x1: 870, top: 8, bottom: 170, dTop: 192, dBottom: 312 };
   const msHz = (i) => 20 * 2 ** (i / 12);
   const msHzText = (f) => (f < 1000 ? `${Math.round(f)} Hz` : `${(f / 1000).toFixed(f < 9950 ? 1 : 0)} kHz`);
   const msSigned = (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`;
@@ -7955,13 +7976,12 @@ select:focus, input:focus { border-color: var(--amber); }
     const known = (v) => (v > -120 ? v : null);
     const orig = a.map(known);
     const made = b ? b.map((v) => (known(v) === null ? null : v - shift)) : null;
-    const top = Math.ceil(Math.max(-60, ...orig.filter((v) => v !== null), ...(made || []).filter((v) => v !== null)) / 10) * 10;
-    const least = Math.min(top, ...orig.concat(made || []).filter((v) => v !== null));
-    const low = Math.max(top - 70, Math.min(top - 30, Math.floor(least / 10) * 10));
+    const all = orig.concat(made || []).filter((v) => v !== null);
+    const top = Math.ceil(Math.max(-60, ...all) / 10) * 10;
+    const low = Math.max(top - 70, Math.min(top - 30, Math.floor(Math.min(top, ...all) / 10) * 10));
     // under the picture there is only noise: a difference there says nothing
     const diff = made ? made.map((v, i) => (v === null || orig[i] === null || Math.max(v, orig[i]) < low ? null : v - orig[i])) : null;
-    const most = Math.max(0, ...(diff || []).map((v) => Math.abs(v ?? 0)));
-    return { orig, made, diff, top, low, span: [3, 6, 12].find((s) => most <= s) || 24 };
+    return { orig, made, diff, top, low };
   }
 
   function msPath(values, y) {
@@ -7976,56 +7996,157 @@ select:focus, input:focus { border-color: var(--amber); }
   }
 
   let msDrawn = null;
+  let msDrag = null; // the band that is being moved
+  const msX = (hz) => MS_PLOT.x0 + ((MS_PLOT.x1 - MS_PLOT.x0) * Math.log2(hz / 20)) / 10;
+  const msY = (db, span) => (MS_PLOT.dTop + MS_PLOT.dBottom) / 2 - (((MS_PLOT.dBottom - MS_PLOT.dTop) / 2) * db) / span;
+
   function msChart() {
     const box = msEl('chart');
     box.hidden = !msFile || msFile.measures.loudness === null;
     msEl('read').textContent = '';
+    const held = msDrag !== null && msDrawn ? msDrawn.span : null;
     msDrawn = null;
     if (box.hidden) return;
-    const c = msCurves(msFile.spectrum, msDone?.spectrum, msDone ? msDone.after.loudness - msFile.measures.loudness : 0);
+    const made = msMade();
+    // without a master of these settings, what the equalizer will make of it
+    const other = made ? msDone.spectrum : msActive() ? msFile.spectrum.map((v, i) => v + msCurve.eq[i]) : null;
+    const c = msCurves(msFile.spectrum, other, made ? msDone.after.loudness - msFile.measures.loudness : msCurve.louder);
+    const most = Math.max(...msTone.eq.map((b) => Math.abs(b.gain)), ...msCurve.eq.filter((v) => v > -12).map(Math.abs), ...(made ? c.diff : []).map((v) => Math.abs(v ?? 0)));
+    // the scale stays still under a band that is being moved
+    c.span = held || [6, 12].find((v) => most <= v) || 24;
     msDrawn = c;
     const P = MS_PLOT;
     const y = (v) => P.top + ((P.bottom - P.top) * (c.top - Math.max(v, c.low))) / (c.top - c.low);
-    const mid = (P.dTop + P.dBottom) / 2;
-    const dy = (v) => mid - (((P.dBottom - P.dTop) / 2) * v) / c.span;
-    const height = c.diff ? 300 : 210;
-    const base = c.diff ? P.dBottom : P.bottom;
+    const dy = (v) => msY(Math.max(-c.span, Math.min(c.span, v)), c.span);
     let s = '';
     const row = (at, text) => { s += `<line x1="${P.x0}" x2="${P.x1}" y1="${at}" y2="${at}" stroke="#18202a"/><text x="${P.x0 - 6}" y="${at + 3}" text-anchor="end">${text}</text>`; };
     for (let v = c.top; v >= c.low; v -= c.top - c.low > 40 ? 20 : 10) row(y(v), v);
     for (const f of [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]) {
-      const x = P.x0 + ((P.x1 - P.x0) * Math.log2(f / 20)) / 10;
-      s += `<line x1="${x}" x2="${x}" y1="${P.top}" y2="${base}" stroke="#121922"/><text x="${x}" y="${base + 16}" text-anchor="middle">${f < 1000 ? f : `${f / 1000}k`}</text>`;
+      const x = msX(f);
+      s += `<line x1="${x}" x2="${x}" y1="${P.top}" y2="${P.dBottom}" stroke="#121922"/><text x="${x}" y="${P.dBottom + 16}" text-anchor="middle">${f < 1000 ? f : `${f / 1000}k`}</text>`;
     }
-    const line = (d, color) => `<path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>`;
-    s += line(msPath(c.orig, y), '#d98a1a');
-    if (c.made) s += line(msPath(c.made, y), '#12b886');
-    if (c.diff) {
-      for (const v of [c.span, 0, -c.span]) row(dy(v), v > 0 ? `+${v}` : v);
-      s += `<text x="${P.x0 + 6}" y="${P.dTop + 12}">Master minus original, dB</text>${line(msPath(c.diff, dy), '#e7eef4')}`;
-    }
-    s += `<line id="ms-cross" y1="${P.top}" y2="${base}" stroke="#9aa7b6" visibility="hidden"/>`;
-    msEl('svg').setAttribute('viewBox', `0 0 880 ${height}`);
+    const line = (d, color, more = '') => { s += `<path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"${more}/>`; };
+    line(msPath(c.orig, y), '#d98a1a');
+    if (c.made) line(msPath(c.made, y), '#12b886', made ? '' : ' stroke-dasharray="5 4"');
+    for (const v of [c.span, c.span / 2, 0, -c.span / 2, -c.span]) row(msY(v, c.span), v > 0 ? `+${v}` : v);
+    if (made) line(msPath(c.diff, dy), '#e7eef4');
+    line(msPath(msCurve.eq, dy), '#3987e5');
+    msTone.eq.forEach((b, i) => {
+      const [x, at] = [msX(b.hz), dy(b.kind === 'LowCut' ? 0 : b.gain)];
+      s += `<g opacity="${b.on ? 1 : 0.45}"><circle cx="${x}" cy="${at}" r="9" fill="${b.on ? '#3987e5' : '#05070a'}" stroke="#05070a" stroke-width="2"/><circle cx="${x}" cy="${at}" r="9" fill="none" stroke="#3987e5"/><text x="${x}" y="${at + 3.5}" text-anchor="middle" style="fill:#fff;pointer-events:none">${i + 1}</text></g>`;
+    });
+    s += `<line id="ms-cross" y1="${P.top}" y2="${P.dBottom}" stroke="#9aa7b6" visibility="hidden" pointer-events="none"/>`;
     msEl('svg').innerHTML = s;
-    document.getElementById('ms-leg-b').hidden = !c.made;
+    msEl('leg-b').hidden = !c.made;
+    msEl('leg-b-text').textContent = made ? 'Master, at the loudness of the original' : 'With the equalizer, before making it';
+    msEl('leg-d').hidden = !made;
     // an octave to a row, as the mean of its points
     const mean = (v, i) => { const p = v ? v.slice(i, i + 12).filter((x) => x !== null) : []; return p.length ? p.reduce((a, b) => a + b, 0) / p.length : null; };
     const cell = (v, sign) => `<td>${v === null ? '—' : sign ? msSigned(v) : v.toFixed(1)}</td>`;
     msEl('bands').innerHTML = Array.from({ length: 10 }, (_, o) => `<tr><th>${msHzText(msHz(o * 12))} – ${msHzText(msHz(o * 12 + 12))}</th>${cell(mean(c.orig, o * 12))}${cell(mean(c.made, o * 12))}${cell(mean(c.diff, o * 12), true)}</tr>`).join('');
   }
 
-  function msPoint(e) {
-    const cross = document.getElementById('ms-cross');
-    if (!msDrawn || !cross) return;
+  /** Where the pointer is, in the measures of the picture. */
+  function msAtPointer(e) {
     const r = msEl('svg').getBoundingClientRect();
+    return [((e.clientX - r.left) / r.width) * 880, ((e.clientY - r.top) / r.width) * 880];
+  }
+
+  /** The band under the pointer, -1 if none. */
+  function msBandAt(e) {
+    if (!msDrawn) return -1;
+    const [x, y] = msAtPointer(e);
+    let near = 16;
+    let found = -1;
+    msTone.eq.forEach((b, i) => {
+      const g = Math.max(-msDrawn.span, Math.min(msDrawn.span, b.kind === 'LowCut' ? 0 : b.gain));
+      const d = Math.hypot(msX(b.hz) - x, msY(g, msDrawn.span) - y);
+      if (d < near) { near = d; found = i; }
+    });
+    return found;
+  }
+
+  function msPoint(e) {
+    if (!msDrawn) return;
+    const P = MS_PLOT;
+    const [px, py] = msAtPointer(e);
+    if (msDrag !== null) {
+      const b = msTone.eq[msDrag];
+      const hz = 20 * 2 ** ((10 * (px - P.x0)) / (P.x1 - P.x0));
+      b.on = true;
+      b.hz = Math.round(Math.max(20, Math.min(20000, hz)));
+      const most = Math.min(12, msDrawn.span);
+      if (b.kind !== 'LowCut') b.gain = Math.round(Math.max(-most, Math.min(most, (((P.dTop + P.dBottom) / 2 - py) / ((P.dBottom - P.dTop) / 2)) * msDrawn.span)) * 10) / 10;
+      msToneChanged();
+      return;
+    }
+    const cross = document.getElementById('ms-cross');
+    if (!cross) return;
     const n = msDrawn.orig.length - 1;
-    const i = Math.round(Math.max(0, Math.min(1, (((e.clientX - r.left) / r.width) * 880 - MS_PLOT.x0) / (MS_PLOT.x1 - MS_PLOT.x0))) * n);
-    const x = MS_PLOT.x0 + ((MS_PLOT.x1 - MS_PLOT.x0) * i) / n;
+    const i = Math.round(Math.max(0, Math.min(1, (px - P.x0) / (P.x1 - P.x0))) * n);
+    const x = P.x0 + ((P.x1 - P.x0) * i) / n;
     cross.setAttribute('x1', x);
     cross.setAttribute('x2', x);
     cross.setAttribute('visibility', 'visible');
+    msEl('svg').style.cursor = msBandAt(e) >= 0 ? 'grab' : '';
     const v = (l) => (l && l[i] !== null ? l[i].toFixed(1) : '—');
-    msEl('read').textContent = `${msHzText(msHz(i))} · original ${v(msDrawn.orig)}${msDrawn.made ? ` · master ${v(msDrawn.made)} · ${msDrawn.diff[i] === null ? '—' : msSigned(msDrawn.diff[i])}` : ''} dB`;
+    const other = msDrawn.made ? ` · ${msMade() ? 'master' : 'after'} ${v(msDrawn.made)} · ${msDrawn.diff[i] === null ? '—' : msSigned(msDrawn.diff[i])}` : '';
+    msEl('read').textContent = `${msHzText(msHz(i))} · original ${v(msDrawn.orig)}${other} · EQ ${msSigned(msCurve.eq[i])} dB`;
+  }
+
+  // equalizer and compressor: the same shape as `Tone` in core/src/master_tone.rs
+  const MS_EQ = [['LowCut', 25, 0.7, 'LOW CUT'], ['LowShelf', 80, 0.7, 'LOW'], ['Bell', 250, 0.8, 'BELL'], ['Bell', 1000, 0.8, 'BELL'], ['Bell', 4000, 0.8, 'BELL'], ['HighShelf', 10000, 0.7, 'HIGH']];
+  const MS_COMP = { Off: [0, 0, 0], Gentle: [0.3, 0.3, 0.3], Medium: [0.6, 0.6, 0.6], Strong: [1, 1, 1] };
+  const msFlatEq = () => MS_EQ.map(([kind, hz, q]) => ({ kind, on: kind !== 'LowCut', hz, gain: 0, q }));
+  const msFlatCurve = () => ({ eq: Array(121).fill(0), louder: 0 });
+  let msTone = { eq: msFlatEq(), comp: [0, 0, 0] };
+  let msCurve = msFlatCurve();
+  let msAsked = false; // a change that waits for the one before
+  let msAsking = false;
+
+  const msActive = () => msTone.comp.some((c) => c > 0) || msTone.eq.some((b) => b.on && (b.kind === 'LowCut' || Math.abs(b.gain) >= 0.01));
+  /** There is a master, and it is made with this equalizer and compressor. */
+  const msMade = () => msDone !== null && msDone.tone === JSON.stringify(msTone);
+
+  function msToneShow() {
+    msTone.eq.forEach((b, i) => {
+      const col = msEl('eq').children[i];
+      col.querySelector('[data-ms="on"]').checked = b.on;
+      for (const k of ['hz', 'gain', 'q']) {
+        const inp = col.querySelector(`[data-ms="${k}"]`);
+        if (inp && inp !== document.activeElement) inp.value = b[k];
+      }
+    });
+    msTone.comp.forEach((c, i) => {
+      msEl(`comp${i}`).value = Math.round(c * 100);
+      msEl(`comp${i}-v`).textContent = `${Math.round(c * 100)}%`;
+    });
+    msEl('comp').value = Object.keys(MS_COMP).find((k) => MS_COMP[k].every((v, i) => Math.abs(v - msTone.comp[i]) < 0.005)) || 'Custom';
+  }
+
+  let msWasMade = false;
+  /** After every change of the tone: the curve, the picture and what is heard. */
+  async function msToneChanged() {
+    msToneShow();
+    if (msAsking) { msAsked = true; return; }
+    if (!msFile) return;
+    msAsking = true;
+    const file = msFile;
+    try {
+      do {
+        msAsked = false;
+        const c = await invoke('master_curve', { eq: msTone.eq, spectrum: file.spectrum, rate: file.rate });
+        if (msFile !== file) break;
+        msCurve = c;
+        msChart();
+        msAdvice();
+        if (!msDone && !msActive()) msHearB = false;
+        // from the file to the sound made now, or back: other players
+        if (msTimer && msMade() !== msWasMade) await msListen(msAt); else msHear(msHearB);
+        msWasMade = msMade();
+      } while (msAsked);
+    } catch (e) { showToast(String(e), true); }
+    msAsking = false;
   }
 
   /** What the settings ask of this file. */
@@ -8034,7 +8155,7 @@ select:focus, input:focus { border-color: var(--amber); }
     if (!m) return;
     if (m.loudness === null) { msEl('note').textContent = 'There is only silence in this file.'; return; }
     const s = msSettings();
-    const gain = s.loudness - m.loudness;
+    const gain = s.loudness - m.loudness - msCurve.louder;
     const cut = m.true_peak + gain - s.ceiling;
     const gives = `${gain >= 0 ? '+' : ''}${gain.toFixed(1)} dB`;
     msEl('note').textContent = cut <= 0 ? `${gives}, the limiter has nothing to do.`
@@ -8045,12 +8166,12 @@ select:focus, input:focus { border-color: var(--amber); }
   function msFor(key) {
     const f = MS_FOR[key];
     msEl('for').value = key;
-    if (key !== 'custom') for (const k of ['loudness', 'ceiling', 'bits', 'rate']) msEl(k).value = f[k];
+    if (key !== 'custom') for (const k of MS_FIELDS) msEl(k).value = f[k];
     msAdvice();
   }
 
   function msSave() {
-    try { localStorage.setItem(MS_KEY, JSON.stringify({ for: msEl('for').value, ...msSettings() })); } catch (_) {}
+    try { localStorage.setItem(MS_KEY, JSON.stringify({ for: msEl('for').value, ...msSettings(), comp: msTone.comp })); } catch (_) {}
   }
 
   /** Runs a command that goes through the file, showing how far it is. */
@@ -8087,6 +8208,10 @@ select:focus, input:focus { border-color: var(--amber); }
     msOut = null;
     msHearB = false;
     msAt = 0;
+    msTone.eq = msFlatEq(); // each piece has its own
+    msCurve = msFlatCurve();
+    msWasMade = false;
+    msToneShow();
     msListenShow();
     msChart();
     msEl('show').disabled = true;
@@ -8112,11 +8237,12 @@ select:focus, input:focus { border-color: var(--amber); }
     if (!msFile) return;
     msSave();
     msMeasures('after', null);
-    const settings = msSettings();
+    const settings = { ...msSettings(), tone: JSON.parse(JSON.stringify(msTone)) };
     try {
       const d = await msWork('master_run', { path: msFile.path, settings });
       msOut = d.path;
-      msDone = d;
+      msDone = { ...d, tone: JSON.stringify(settings.tone) };
+      msWasMade = msMade();
       msHearB = true;
       msChart();
       if (msTimer) msListen(msAt); // goes on from there, with the new master
@@ -8124,7 +8250,7 @@ select:focus, input:focus { border-color: var(--amber); }
       msEl('show').disabled = false;
       msMeasures('after', d.after);
       const short = settings.loudness - d.after.loudness;
-      msEl('note').textContent = `${d.gain >= 0 ? '+' : ''}${d.gain.toFixed(1)} dB, limiter up to ${Math.abs(d.reduction).toFixed(1)} dB${short > 0.3 ? `. It can't be louder than this: ${short.toFixed(1)} LU are missing` : ''}${d.reduction > 8 ? '. Pushed hard: compare it with a master 2 or 3 LU lower' : ''} · ${d.path}`;
+      msEl('note').textContent = `${d.gain >= 0 ? '+' : ''}${d.gain.toFixed(1)} dB, limiter up to ${Math.abs(d.reduction).toFixed(1)} dB${settings.tone.comp.some((c) => c > 0) ? `, compressor up to ${d.compressed.map((c) => c.toFixed(1)).join(' / ')} dB (low / mid / high)` : ''}${short > 0.3 ? `. It can't be louder than this: ${short.toFixed(1)} LU are missing` : ''}${d.reduction > 8 ? '. Pushed hard: compare it with a master 2 or 3 LU lower' : ''} · ${d.path}`;
     } catch (e) { msEl('note').textContent = String(e); }
   }
 
@@ -8134,8 +8260,9 @@ select:focus, input:focus { border-color: var(--amber); }
     try { saved = JSON.parse(localStorage.getItem(MS_KEY)); } catch (_) {}
     msFor('streaming');
     if (saved && MS_FOR[saved.for]) {
-      for (const k of ['loudness', 'ceiling', 'bits', 'rate']) msEl(k).value = saved[k] ?? '';
+      for (const k of MS_FIELDS) msEl(k).value = saved[k] ?? (k === 'limiter' ? 'Clean' : '');
       msFor(saved.for);
+      if (Array.isArray(saved.comp) && saved.comp.length === 3) msTone.comp = saved.comp.map((v) => Math.max(0, Math.min(1, Number(v) || 0)));
     }
     document.getElementById('pf-master').addEventListener('click', () => {
       if (!IS_TAURI) { showToast('MASTER is in the desktop app'); return; }
@@ -8155,6 +8282,56 @@ select:focus, input:focus { border-color: var(--amber); }
       if (msTimer) msListen(msAt); else msListenShow();
     });
     msEl('svg').addEventListener('pointermove', msPoint);
+    msEl('svg').addEventListener('pointerdown', (e) => {
+      const i = msBandAt(e);
+      if (i < 0) return;
+      e.preventDefault();
+      msDrag = i;
+      msEl('svg').setPointerCapture(e.pointerId);
+    });
+    for (const end of ['pointerup', 'pointercancel']) msEl('svg').addEventListener(end, () => { if (msDrag !== null) { msDrag = null; msToneChanged(); } });
+    msEl('svg').addEventListener('dblclick', (e) => {
+      const b = msTone.eq[msBandAt(e)];
+      if (!b) return;
+      if (b.kind === 'LowCut') b.on = false; else b.gain = 0;
+      msToneChanged();
+    });
+    msEl('svg').addEventListener('wheel', (e) => {
+      const b = msTone.eq[msBandAt(e)];
+      if (!b) return;
+      e.preventDefault();
+      if (b.kind !== 'LowCut') b.q = Math.round(Math.max(0.3, Math.min(8, b.q * (e.deltaY < 0 ? 1.1 : 1 / 1.1))) * 100) / 100;
+      msToneChanged();
+    }, { passive: false });
+    msEl('eq').innerHTML = MS_EQ.map(([kind, , , name], i) => `<fieldset><legend><label><input type="checkbox" data-ms="on" /> ${i + 1} ${name}</label></legend>
+      <label>Hz<input type="number" data-ms="hz" min="20" max="20000" step="1" /></label>
+      ${kind === 'LowCut' ? '' : `<label>dB<input type="number" data-ms="gain" min="-12" max="12" step="0.1" /></label><label title="High: narrow. Low: wide">Q<input type="number" data-ms="q" min="0.3" max="8" step="0.05" /></label>`}</fieldset>`).join('');
+    msEl('eq').addEventListener('change', (e) => {
+      const b = msTone.eq[[...msEl('eq').children].findIndex((f) => f.contains(e.target))];
+      const k = e.target.dataset.ms;
+      if (!b || !k) return;
+      if (k === 'on') b.on = e.target.checked;
+      else {
+        const v = Number(e.target.value);
+        if (e.target.value !== '' && Number.isFinite(v)) b[k] = Math.max(Number(e.target.min), Math.min(Number(e.target.max), v));
+        e.target.value = b[k];
+      }
+      msToneChanged();
+    });
+    msEl('flat').addEventListener('click', () => { msTone.eq = msFlatEq(); msToneChanged(); });
+    msEl('auto').addEventListener('click', async () => {
+      const file = msFile;
+      if (!file) return;
+      try {
+        const eq = await invoke('master_suggest', { spectrum: file.spectrum });
+        if (msFile !== file) return;
+        msTone.eq = eq;
+        msToneChanged();
+      } catch (e) { showToast(String(e), true); }
+    });
+    msEl('comp').addEventListener('change', (e) => { if (MS_COMP[e.target.value]) msTone.comp = [...MS_COMP[e.target.value]]; msToneChanged(); });
+    for (const i of [0, 1, 2]) msEl(`comp${i}`).addEventListener('input', (e) => { msTone.comp[i] = Number(e.target.value) / 100; msToneChanged(); });
+    msToneShow();
     msEl('svg').addEventListener('pointerleave', () => { document.getElementById('ms-cross')?.setAttribute('visibility', 'hidden'); msEl('read').textContent = ''; });
     msEl('pick').addEventListener('click', async () => {
       try {
@@ -8163,7 +8340,7 @@ select:focus, input:focus { border-color: var(--amber); }
       } catch (e) { showToast(String(e), true); }
     });
     msEl('for').addEventListener('change', (e) => msFor(e.target.value));
-    for (const k of ['loudness', 'ceiling', 'bits', 'rate']) msEl(k).addEventListener('change', () => msFor('custom'));
+    for (const k of MS_FIELDS) msEl(k).addEventListener('change', () => msFor('custom'));
     msEl('go').addEventListener('click', msRun);
     msEl('show').addEventListener('click', async () => {
       try { await invoke('master_show', { path: msOut }); } catch (e) { showToast(String(e), true); }

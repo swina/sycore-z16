@@ -2,6 +2,15 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-26 · mastering — MASTER: equalizer and compressor in three bands
+
+- **Equalizer** of six bands on the spectrum: points to drag, or numbers. **AUTO** proposes a light correction, never over 3 dB.
+- **Compressor** in three bands (120 Hz, 2.5 kHz) that sets itself on the levels of the recording, and gives each band its level
+  back (`core/src/master_tone.rs`).
+- **B · PREVIEW**: what they do is heard at once, while they are moved, at the same loudness, without making the file.
+- **LIMITER Loud**, the one of *Club*: quicker, for the same loudness it takes away much less (-8 LUFS on a test piece: 9.6 dB
+  instead of 14.1). The price is a little distortion of a strong bass; *Clean* is as before.
+
 ## 2026-12-26 · mastering — MASTER: A/B, spectrum, exact peaks
 
 - **A/B**: original and master play together, in step, through the output of the app; the change from one to the other is at

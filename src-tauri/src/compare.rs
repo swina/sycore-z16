@@ -1,5 +1,6 @@
 //! A recording and its master listened to one against the other: both play, frame by frame at the
-//! same point, and only one is heard. The audio callback ([`Player`]) never waits, allocates or frees.
+//! same point, and only one is heard. Without a master made with these settings, in its place there
+//! is the recording through equalizer and compressor, as they are moved. The audio callback ([`Player`]) never waits, allocates or frees.
 
 use crate::player::{Cue, Deck};
 use crossbeam_channel::{bounded, Receiver, Sender};
@@ -7,6 +8,7 @@ use serde::Deserialize;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
+use z16_core::master_tone::{Chain, Levels, Shape, Tone};
 
 /// From one to the other, and to begin and end without a click
 const FADE_S: f32 = 0.01;
@@ -14,7 +16,7 @@ const FADE_S: f32 = 0.01;
 #[derive(Debug, Clone, Deserialize)]
 pub struct Listen {
     pub original: PathBuf,
-    /// `None`: not made yet
+    /// `None`: not made yet, or with other settings
     pub made: Option<PathBuf>,
     pub seconds: f64,
     pub from: f64,
@@ -22,6 +24,9 @@ pub struct Listen {
     pub master: bool,
     /// dB, of the original and of the master
     pub levels: [f32; 2],
+    pub tone: Tone,
+    /// Of the original, as it was analyzed
+    pub bands: Levels,
 }
 
 fn gains(levels: [f32; 2]) -> [f32; 2] {
@@ -31,6 +36,8 @@ fn gains(levels: [f32; 2]) -> [f32; 2] {
 struct Pair {
     original: Deck,
     master: Option<Deck>,
+    /// In the place of the master
+    chain: Chain,
     rate: u32,
 }
 
@@ -40,7 +47,12 @@ impl Pair {
         if !self.original.ready() || !self.master.as_mut().is_none_or(|m| m.ready()) {
             return [(0.0, 0.0); 2];
         }
-        [self.original.frame(), self.master.as_mut().map_or((0.0, 0.0), |m| m.frame())]
+        let o = self.original.frame();
+        let m = match &mut self.master {
+            Some(m) => m.frame(),
+            None => self.chain.push([o.0, o.1]).into(),
+        };
+        [o, m]
     }
 
     fn over(&self) -> bool {
@@ -50,7 +62,7 @@ impl Pair {
 
 enum Cmd {
     Play(Box<Pair>),
-    Set(bool, [f32; 2]),
+    Set(bool, [f32; 2], Shape),
     Stop,
 }
 
@@ -107,14 +119,15 @@ impl Remote {
         let cue = Cue { id: 0, seconds: l.seconds, from: l.from.max(0.0), volume: 1.0, play_after: None };
         let original = Deck::open(&l.original, rate, &cue)?;
         let master = l.made.as_ref().map(|p| Deck::open(p, rate, &cue)).transpose()?;
-        self.set(l.master, l.levels);
-        self.send(Cmd::Play(Box::new(Pair { original, master, rate })));
+        let shape = Shape::new(&l.tone, &l.bands);
+        self.send(Cmd::Set(l.master, gains(l.levels), shape));
+        self.send(Cmd::Play(Box::new(Pair { original, master, chain: Chain::new(rate, shape), rate })));
         self.meter.on.store(true, Ordering::Release);
         Ok(())
     }
 
-    pub fn set(&self, master: bool, levels: [f32; 2]) {
-        self.send(Cmd::Set(master, gains(levels)));
+    pub fn set(&self, master: bool, levels: [f32; 2], tone: &Tone, bands: &Levels) {
+        self.send(Cmd::Set(master, gains(levels), Shape::new(tone, bands)));
     }
 
     pub fn stop(&self) {
@@ -143,7 +156,12 @@ impl Player {
                     self.throw(old);
                     self.stopping = false;
                 }
-                Cmd::Set(master, levels) => (self.master, self.levels) = (master, levels),
+                Cmd::Set(master, levels, shape) => {
+                    (self.master, self.levels) = (master, levels);
+                    if let Some(p) = &mut self.pair {
+                        p.chain.set(shape);
+                    }
+                }
                 Cmd::Stop => {
                     let old = self.next.take();
                     self.throw(old);
@@ -195,6 +213,7 @@ impl Player {
 mod tests {
     use super::*;
     use crate::player::tests::{temp, wav};
+    use z16_core::master_tone::LevelMeter;
 
     fn run(p: &mut Player, frames: usize) -> Vec<f32> {
         let mut all = Vec::new();
@@ -215,7 +234,8 @@ mod tests {
         wav(&a, 48_000, 2.0, |t| t * 0.1);
         wav(&b, 48_000, 2.0, |t| t * 0.3);
         let (mut p, r) = player();
-        let l = Listen { original: a, made: Some(b), seconds: 2.0, from: 0.5, master: false, levels: [0.0, 0.0] };
+        let (mut tone, bands) = (Tone::default(), LevelMeter::new(48_000).end());
+        let l = Listen { tone, bands: bands.clone(), original: a, made: Some(b), seconds: 2.0, from: 0.5, master: false, levels: [0.0, 0.0] };
         assert!(r.play(&l, 0).is_err());
         assert_eq!(r.at(), None);
         r.play(&l, 48_000).unwrap();
@@ -224,11 +244,11 @@ mod tests {
         assert!(near(out[9599], 0.07) && near(out[4800], 0.06), "{} {}", out[4800], out[9599]);
         assert!((r.at().unwrap() - 0.7).abs() < 0.002);
         // the other one goes on from there
-        r.set(true, [0.0, 0.0]);
+        r.set(true, [0.0, 0.0], &tone, &bands);
         let out = run(&mut p, 9600);
         assert!(near(out[9599], 0.27), "{}", out[9599]);
         // at the same loudness there is no difference left
-        r.set(true, [0.0, -9.5424]);
+        r.set(true, [0.0, -9.5424], &tone, &bands);
         let out = run(&mut p, 4800);
         assert!(near(out[4799], 0.1), "{}", out[4799]);
         // another point, then the end by itself
@@ -238,6 +258,11 @@ mod tests {
         // without a master yet, and STOP
         r.play(&Listen { made: None, ..l }, 48_000).unwrap();
         assert!(run(&mut p, 960)[959] > 0.04);
+        // in its place the equalizer: a slow ramp is all bass
+        tone.eq[1].gain = -6.0206;
+        r.set(true, [0.0, 0.0], &tone, &bands);
+        let out = run(&mut p, 9600);
+        assert!((out[9599] - 0.036).abs() < 2e-3, "{}", out[9599]);
         r.stop();
         let out = run(&mut p, 1440);
         assert!(out[1439] == 0.0 && r.at().is_none());

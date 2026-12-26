@@ -12,7 +12,7 @@ use z16_core::performance::{PerfConfig, PerfInfo};
 use z16_core::shared_file::SharedLists;
 use z16_core::{
     analyzer, bank_manager, drum_kit, drum_machine, e4b_importer, factory, keyboard_split, lock_unpoisoned,
-    modulation_matrix, performance_store, seq_library, sequencer, session, sf2_importer, voice_engine, zplane_filter,
+    master_tone, modulation_matrix, performance_store, seq_library, sequencer, session, sf2_importer, voice_engine, zplane_filter,
 };
 
 use audio_engine::{
@@ -602,15 +602,27 @@ async fn master_listen(app: AppHandle, listen: compare::Listen) -> Result<(), St
     tauri::async_runtime::spawn_blocking(move || audio.listening.play(&listen, audio.out_rate())).await.map_err(|e| format!("Listening failed: {e}"))?
 }
 
-/// Which one is heard, and at what level (dB) each.
+/// Which one is heard, at what level (dB) each, and equalizer and compressor.
 #[tauri::command]
-fn master_listen_set(state: State<'_, AppState>, master: bool, levels: [f32; 2]) {
-    state.audio.listening.set(master, levels);
+fn master_listen_set(state: State<'_, AppState>, master: bool, levels: [f32; 2], tone: master_tone::Tone, bands: master_tone::Levels) {
+    state.audio.listening.set(master, levels, &tone, &bands);
 }
 
 #[tauri::command]
 fn master_listen_stop(state: State<'_, AppState>) {
     state.audio.listening.stop();
+}
+
+/// The curve of the equalizer, and how much louder it makes this spectrum.
+#[tauri::command]
+fn master_curve(eq: [master_tone::EqBand; master_tone::EQ_BANDS], spectrum: Vec<f64>, rate: u32) -> master_tone::Curve {
+    master_tone::curve(&eq, &spectrum, rate)
+}
+
+/// An equalizer for this spectrum.
+#[tauri::command]
+fn master_suggest(spectrum: Vec<f64>) -> [master_tone::EqBand; master_tone::EQ_BANDS] {
+    master_tone::suggest(&spectrum)
 }
 
 /// Seconds from the beginning; `None`: nothing plays.
@@ -3107,6 +3119,8 @@ pub fn run() {
             master_listen_set,
             master_listen_stop,
             master_listen_at,
+            master_curve,
+            master_suggest,
             setlist_get,
             setlist_set,
             setlists_list,

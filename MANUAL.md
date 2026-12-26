@@ -836,7 +836,11 @@ Only in the app. Makes a finished file of a recording. The window opens on the l
 - The line below says how much the limiter will have to do, and afterwards how much it did. Up to about 6 dB is normal; more is heard, and a lower loudness is the better choice: a piece with strong peaks may not be made for -8.
 - **▶** plays it through the output of the app, and **A · ORIGINAL** / **B · MASTER** changes which one you hear without losing the point. **SAME LOUDNESS** (on) lowers the louder one: otherwise it would always seem the better. It is not taken by REC; stop the performance, or you hear that too.
 - **SPECTRUM**: how much there is of each frequency, original and master one over the other at the same loudness, and under them the difference. Where that line is flat at 0 only the level has changed. Point at it to read the values; *Table* has them by octaves.
-- It works on the level only: balance and tone are those of the recording. You can go on playing in the meantime; **STOP** leaves no file.
+- **EQUALIZER**: six bands, the blue line under the spectrum. Drag a point (frequency and gain), turn the wheel on it (**Q**, how narrow), double click to put it back to 0; or write the numbers. **AUTO** proposes a light correction towards the balance of most finished music: at most 3 dB, a place to begin and not a judgement. Each recording begins flat.
+- **COMPRESSOR**: brings loud and quiet moments of **LOW** (under 120 Hz), **MID** and **HIGH** (over 2.5 kHz) nearer to each other, each on its own. It makes the sound denser and steadier; it is not the way to more loudness.
+- While you move them **B** is **PREVIEW**: the sound with equalizer and compressor, not with the limiter. After **MAKE THE MASTER** it is the file; change something and it is the preview again.
+- **LIMITER**: **Clean** for most music; **Loud** (the one of *Club*) lowers only the peaks and not what is round them, so a high loudness costs less, but a strong bass is a little distorted.
+- You can go on playing in the meantime; **STOP** leaves no file.
 
 ### SAVE / LOAD…
 The list has the **category**, the **tempo**, the **key** and scale and a **description** of each performance, with *Find* and a menu for the category. You write them when you save (the tempo is the current one), and they are all optional.

@@ -7,7 +7,8 @@ use crate::recorder::{self, WavFormat, MAX_FILE_BYTES};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use z16_core::mastering::{Dither, Frame, Limiter, Measures, Meter, Spectrum};
+use z16_core::master_tone::{Chain, LevelMeter, Levels, Shape, Tone};
+use z16_core::mastering::{Dither, Frame, Limiter, Measures, Meter, Spectrum, Speed};
 
 const CANCELLED: &str = "Cancelled";
 /// Times the limiter is tried before the file is written
@@ -28,6 +29,9 @@ pub struct Settings {
     pub bits: u8,
     /// `None`: the one of the file
     pub rate: Option<u32>,
+    #[serde(default)]
+    pub tone: Tone,
+    pub limiter: Speed,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -38,6 +42,8 @@ pub struct Analysis {
     pub rate: u32,
     pub measures: Measures,
     pub spectrum: Vec<f64>,
+    /// For the compressor
+    pub levels: Levels,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -50,6 +56,8 @@ pub struct Done {
     pub gain: f64,
     /// The most that the limiter took away, dB
     pub reduction: f64,
+    /// And the compressor, from lows, mids and highs
+    pub compressed: [f64; 3],
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -104,8 +112,12 @@ impl Job {
     pub fn analyze(&self, path: &Path) -> Result<Analysis, String> {
         let _busy = self.begin()?;
         let rate = Source::open(path)?.rate;
-        let mut spectrum = Spectrum::new(rate);
-        let (measures, frames) = self.measure(path, rate, |f| spectrum.push(f))?;
+        let (mut spectrum, mut levels) = (Spectrum::new(rate), LevelMeter::new(rate));
+        let (measures, frames) = self.measure(path, rate, |f| {
+            spectrum.push(f);
+            levels.push(f);
+            f
+        })?;
         Ok(Analysis {
             path: path.to_string_lossy().into_owned(),
             name: path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
@@ -113,6 +125,7 @@ impl Job {
             rate,
             measures,
             spectrum: spectrum.end(),
+            levels: levels.end(),
         })
     }
 
@@ -130,20 +143,32 @@ impl Job {
         if !(8000..=192_000).contains(&rate) {
             return Err(format!("{rate} Hz: this sample rate can't be written"));
         }
-        let (before, frames) = self.measure(path, rate, |_| ())?;
-        let loudness = before.loudness.ok_or("There is only silence in this file")?;
+        let mut levels = LevelMeter::new(rate);
+        let (before, frames) = self.measure(path, rate, |f| {
+            levels.push(f);
+            f
+        })?;
+        before.loudness.ok_or("There is only silence in this file")?;
         if frames > MAX_FILE_BYTES / format.frame_bytes() {
             return Err("Too long for a WAV file (4 GB): choose 16 bit, or a lower sample rate".to_string());
         }
 
-        let first = s.loudness - loudness;
+        // the limiter comes after: it has to do with what the rest makes of the recording
+        let shape = Shape::new(&s.tone, &levels.end());
+        let toned = if shape.idle() {
+            before
+        } else {
+            let mut chain = Chain::new(rate, shape);
+            self.measure(path, rate, |f| chain.push(f))?.0
+        };
+        let first = s.loudness - toned.loudness.ok_or("With this equalizer nothing is left to hear")?;
         let (mut gain, mut ceiling) = (first, s.ceiling - MARGIN);
-        if before.true_peak + gain > ceiling {
+        if toned.true_peak + gain > ceiling {
             let highest = ceiling;
             // what the limiter takes away is given back, until the loudness is the one wanted
             let mut last: Option<(f64, f64)> = None;
             for n in 1..=TRIES {
-                let (got, _) = self.limit(path, rate, gain, ceiling, |_| Ok(()))?;
+                let (got, ..) = self.limit(path, rate, shape, (gain, ceiling, s.limiter), |_| Ok(()))?;
                 let Some(l) = got.loudness else { break };
                 let (missing, over) = (s.loudness - l, got.true_peak - highest - 0.02);
                 let next = (gain + missing / slope(last, (gain, l))).clamp(first - 1.0, first + MAKE_UP);
@@ -166,13 +191,13 @@ impl Job {
         let (out, mut wav) = recorder::create(dir, &name, rate, format)?;
         let (mut dither, mut spectrum) = (Dither::default(), Spectrum::new(rate));
         let written = self
-            .limit(path, rate, gain, ceiling, |f| {
+            .limit(path, rate, shape, (gain, ceiling, s.limiter), |f| {
                 spectrum.push(f);
                 f.into_iter().try_for_each(|x| recorder::write_sample(&mut wav, format, if s.bits == 16 { dither.add(x) } else { x }))
             })
             .and_then(|r| wav.finalize().map(|_| r).map_err(|e| format!("Can't write {}: {e}", out.display())));
         match written {
-            Ok((after, reduction)) => Ok(Done { path: out.to_string_lossy().into_owned(), before, after, spectrum: spectrum.end(), gain, reduction }),
+            Ok((after, reduction, compressed)) => Ok(Done { path: out.to_string_lossy().into_owned(), before, after, spectrum: spectrum.end(), gain, reduction, compressed }),
             Err(e) => {
                 let _ = std::fs::remove_file(&out); // made above, and not complete
                 Err(e)
@@ -180,28 +205,30 @@ impl Job {
         }
     }
 
-    /// The measures of the file at `rate`, and how many frames it has; each goes to `to` too.
-    fn measure(&self, path: &Path, rate: u32, mut to: impl FnMut(Frame)) -> Result<(Measures, u64), String> {
+    /// The measures of the file at `rate`, and how many frames it has; what is measured is what `to`
+    /// makes of each.
+    fn measure(&self, path: &Path, rate: u32, mut to: impl FnMut(Frame) -> Frame) -> Result<(Measures, u64), String> {
         let (mut meter, mut n) = (Meter::new(rate), 0);
         self.read(path, rate, |f| {
-            meter.push(f);
-            to(f);
+            meter.push(to(f));
             n += 1;
             Ok(())
         })?;
         Ok((meter.end(), n))
     }
 
-    /// The file through gain and limiter, each frame to `to`; the measures, and the most that was taken away.
-    fn limit(&self, path: &Path, rate: u32, gain: f64, ceiling: f64, mut to: impl FnMut(Frame) -> hound::Result<()>) -> Result<(Measures, f64), String> {
-        let (mut meter, mut limiter) = (Meter::new(rate), Limiter::new(rate, gain, ceiling));
+    /// The file through all of it, each frame to `to`; the measures, and the most that limiter and
+    /// compressor took away.
+    fn limit(&self, path: &Path, rate: u32, shape: Shape, (gain, ceiling, speed): (f64, f64, Speed), mut to: impl FnMut(Frame) -> hound::Result<()>) -> Result<(Measures, f64, [f64; 3]), String> {
+        let (mut meter, mut limiter) = (Meter::new(rate), Limiter::new(rate, gain, ceiling, speed));
+        let mut chain = Chain::new(rate, shape);
         let mut out = |f: Frame| {
             meter.push(f);
             to(f).map_err(|e| format!("The disk refused the master: {e}"))
         };
-        self.read(path, rate, |f| limiter.push(f).map_or(Ok(()), &mut out))?;
+        self.read(path, rate, |f| limiter.push(chain.push(f)).map_or(Ok(()), &mut out))?;
         limiter.end().into_iter().try_for_each(&mut out)?;
-        Ok((meter.end(), limiter.reduction()))
+        Ok((meter.end(), limiter.reduction(), chain.reduction()))
     }
 
     /// Every frame of the file, brought to `rate`.
@@ -287,7 +314,7 @@ mod tests {
         let a = job.analyze(&path).unwrap();
         assert!((a.seconds, a.rate) == (3.0, 48_000) && a.measures.true_peak > 2.0, "{a:?}");
         for (loudness, ceiling, bits, rate) in [(-14.0, -1.0, 24, None), (-10.0, -1.0, 16, Some(44_100))] {
-            let d = job.run(&path, Settings { loudness, ceiling, bits, rate }).unwrap();
+            let d = job.run(&path, Settings { loudness, ceiling, bits, rate, tone: Tone::default(), limiter: Speed::Clean }).unwrap();
             assert!((d.after.loudness.unwrap() - loudness).abs() < 0.2 && d.after.true_peak <= ceiling + 0.02, "{d:?}");
             // the file is what was said, read again
             let again = job.analyze(Path::new(&d.path)).unwrap();
@@ -302,9 +329,24 @@ mod tests {
     }
 
     #[test]
+    fn equalizer_and_compressor_are_in_the_file_that_is_made() {
+        let path = take("tone", WavFormat::Int24, 0.5);
+        let mut tone = Tone { comp: [0.6; 3], ..Default::default() };
+        tone.eq[1].gain = -6.0;
+        let job = Job::default();
+        let d = job.run(&path, Settings { loudness: -16.0, ceiling: -1.0, bits: 24, rate: None, tone, limiter: Speed::Loud }).unwrap();
+        assert!((d.after.loudness.unwrap() + 16.0).abs() < 0.2 && d.after.true_peak <= -1.0, "{d:?}");
+        let a = job.analyze(&path).unwrap();
+        // the 55 Hz against the 880 Hz
+        let bass = |s: &[f64]| s[18] - s[66];
+        assert!(bass(&a.spectrum) - bass(&d.spectrum) > 3.0 && d.compressed.iter().any(|c| *c > 1.0), "{:?}", d.compressed);
+        end(&path);
+    }
+
+    #[test]
     fn with_room_enough_it_is_only_gain() {
         let path = take("quiet", WavFormat::Int24, 0.05);
-        let d = Job::default().run(&path, Settings { loudness: -25.0, ceiling: -1.0, bits: 24, rate: None }).unwrap();
+        let d = Job::default().run(&path, Settings { loudness: -25.0, ceiling: -1.0, bits: 24, rate: None, tone: Tone::default(), limiter: Speed::Clean }).unwrap();
         assert!((d.after.loudness.unwrap() + 25.0).abs() < 0.05 && d.reduction < 1e-6, "{d:?}");
         assert!((d.after.range - d.before.range).abs() < 0.05);
         let before = Job::default().analyze(&path).unwrap().spectrum;
@@ -315,7 +357,7 @@ mod tests {
     #[test]
     fn nothing_is_left_of_what_cant_be_done() {
         let path = take("none", WavFormat::Int16, 0.0);
-        let s = Settings { loudness: -14.0, ceiling: -1.0, bits: 24, rate: None };
+        let s = Settings { loudness: -14.0, ceiling: -1.0, bits: 24, rate: None, tone: Tone::default(), limiter: Speed::Clean };
         let job = Job::default();
         assert!(job.run(&path, s).unwrap_err().contains("silence"));
         assert!(job.run(&path, Settings { loudness: 3.0, ..s }).is_err());

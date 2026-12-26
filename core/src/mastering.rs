@@ -3,6 +3,7 @@
 //!
 //! It works on a file, a frame after the other: nothing here is for the audio callback.
 
+use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
 pub type Frame = [f32; 2];
@@ -99,14 +100,30 @@ impl TruePeak {
 // ==================== LOUDNESS ====================
 
 #[derive(Clone, Copy, Default)]
-struct Biquad {
+pub(crate) struct Biquad {
     b: [f64; 3],
     a: [f64; 2],
     z: [[f64; 2]; 2],
 }
 
 impl Biquad {
-    fn run(&mut self, ch: usize, x: f64) -> f64 {
+    pub fn new(b: [f64; 3], a: [f64; 3]) -> Self {
+        Self { b: b.map(|v| v / a[0]), a: [a[1] / a[0], a[2] / a[0]], z: [[0.0; 2]; 2] }
+    }
+
+    /// In the place of another one, that was playing.
+    pub fn going_on(self, old: &Self) -> Self {
+        Self { z: old.z, ..self }
+    }
+
+    pub fn db_at(&self, hz: f64, rate: f64) -> f64 {
+        let (s, c) = (std::f64::consts::TAU * hz / rate).sin_cos();
+        let (s2, c2) = (2.0 * s * c, c * c - s * s);
+        let size = |p: [f64; 3]| (p[0] + p[1] * c + p[2] * c2).powi(2) + (p[1] * s + p[2] * s2).powi(2);
+        10.0 * (size(self.b).max(1e-30) / size([1.0, self.a[0], self.a[1]])).log10()
+    }
+
+    pub fn run(&mut self, ch: usize, x: f64) -> f64 {
         let z = &mut self.z[ch];
         let y = self.b[0] * x + z[0];
         z[0] = self.b[1] * x - self.a[0] * y + z[1];
@@ -116,7 +133,7 @@ impl Biquad {
 }
 
 /// The two filters of the K weighting, at any sample rate.
-fn k_weighting(rate: f64) -> [Biquad; 2] {
+pub(crate) fn k_weighting(rate: f64) -> [Biquad; 2] {
     let (q, k) = (0.7071752369554196, (std::f64::consts::PI * 1681.974450955533 / rate).tan());
     let vh = 10f64.powf(3.999843853973347 / 20.0);
     let vb = vh.powf(0.4996667741545416);
@@ -132,7 +149,7 @@ fn k_weighting(rate: f64) -> [Biquad; 2] {
     [shelf, high]
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Measures {
     /// Integrated, LUFS; `None`: silence, or less than 0.4 s
     pub loudness: Option<f64>,
@@ -217,13 +234,29 @@ impl Mean {
     }
 }
 
-const LOOK_S: f64 = 0.005;
-/// After a peak on its own
-const QUICK_S: f64 = 0.03;
+/// How quick the limiter is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Speed {
+    /// It doesn't touch the bass, but round each peak the sound goes down with it
+    Clean,
+    /// Only the peak goes down, so that much more loudness is possible; a loud bass is a little distorted
+    Loud,
+}
+
+impl Speed {
+    /// Seconds: how far ahead it looks, and back after a peak on its own
+    fn times(self) -> (f64, f64) {
+        match self {
+            Speed::Clean => (0.005, 0.03),
+            Speed::Loud => (0.0025, 0.01),
+        }
+    }
+}
+
 /// While it is loud all the time: quicker, it would follow the wave of the bass and distort it
 const SLOW_S: f64 = 0.2;
 
-/// Gain, then a limiter on the true peak: the gain goes down in the 5 ms before a peak, in a smooth
+/// Gain, then a limiter on the true peak: the gain goes down in the few ms before a peak, in a smooth
 /// curve that has arrived when the peak does. It comes back quickly to the gain of the last moments,
 /// and slowly from there: a drum doesn't pull down what follows. Both channels together.
 pub struct Limiter {
@@ -245,8 +278,9 @@ pub struct Limiter {
 }
 
 impl Limiter {
-    pub fn new(rate: u32, gain_db: f64, ceiling_db: f64) -> Self {
-        let look = ((LOOK_S * rate as f64) as usize).max(4);
+    pub fn new(rate: u32, gain_db: f64, ceiling_db: f64, speed: Speed) -> Self {
+        let (ahead, back) = speed.times();
+        let look = ((ahead * rate as f64) as usize).max(4);
         Self {
             gain: 10f64.powf(gain_db / 20.0) as f32,
             ceiling: 10f64.powf(ceiling_db / 20.0) as f32,
@@ -256,7 +290,7 @@ impl Limiter {
             lows: VecDeque::new(),
             held: 1.0,
             usual: 1.0,
-            quick: 1.0 - (-1.0 / (QUICK_S * rate as f64)).exp(),
+            quick: 1.0 - (-1.0 / (back * rate as f64)).exp(),
             slow: 1.0 - (-1.0 / (SLOW_S * rate as f64)).exp(),
             smooth: [Mean::new(look / 2), Mean::new(look - look / 2 + 1)],
             delay: VecDeque::new(),
@@ -316,7 +350,7 @@ impl Limiter {
 
 const FFT: usize = 16_384;
 /// Points of a spectrum: twelve to the octave, from 20 Hz to 20.5 kHz
-const POINTS: usize = 121;
+pub const POINTS: usize = 121;
 /// What there is not, dB
 const NOTHING: f64 = -150.0;
 
@@ -502,12 +536,19 @@ mod tests {
                 [(4.0 * e * (TAU * 55.0 * t).sin()) as f32, (3.0 * e * (TAU * 7001.0 * t).sin()) as f32]
             })
             .collect();
-        let mut lim = Limiter::new(48_000, 0.0, -1.0);
-        let mut out: Vec<Frame> = input.iter().filter_map(|f| lim.push(*f)).collect();
-        out.extend(lim.end());
+        let limited = |speed| {
+            let mut lim = Limiter::new(48_000, 0.0, -1.0, speed);
+            let mut out: Vec<Frame> = input.iter().filter_map(|f| lim.push(*f)).collect();
+            out.extend(lim.end());
+            (out, lim)
+        };
+        let (quick, _) = limited(Speed::Loud);
+        let quick = measure(48_000, quick.into_iter());
+        let (out, lim) = limited(Speed::Clean);
         assert_eq!(out.len(), input.len());
         let m = measure(48_000, out.iter().copied());
         assert!(m.true_peak < -0.9 && m.true_peak > -1.5, "{m:?}");
+        assert!(quick.true_peak < -0.9 && quick.loudness > m.loudness, "{quick:?} {m:?}");
         assert!(lim.reduction() > 11.0, "{}", lim.reduction());
         // it is gain, not clipping: from a frame to the next it hardly moves
         let gains: Vec<f32> = input.iter().zip(&out).filter(|(i, _)| i[0].abs() > 0.5).map(|(i, o)| o[0] / i[0]).collect();
@@ -519,7 +560,7 @@ mod tests {
     #[test]
     fn what_is_under_the_ceiling_is_only_delayed_and_put_back_in_place() {
         let input: Vec<Frame> = sine(44_100, 440.0, -6.0, 0.5).collect();
-        let mut lim = Limiter::new(44_100, 3.0, -1.0);
+        let mut lim = Limiter::new(44_100, 3.0, -1.0, Speed::Clean);
         let mut out: Vec<Frame> = input.iter().filter_map(|f| lim.push(*f)).collect();
         out.extend(lim.end());
         let g = 10f32.powf(3.0 / 20.0);
