@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-27 · controller-mode — Buttons that can't be pressed look so
+
+- In the whole app a button that is off now looks off. In MASTER, **SAVE MASTER** and **EXPORT MP3** seemed ready before MAKE THE MASTER, and did
+  nothing.
+
 ## 2026-12-27 · controller-mode — MASTER: EXPORT MP3
 
 - **EXPORT MP3** writes the master as MP3 (320, 256, 192 or 128 kbps) beside the recording, with LAME (`mp3lame-encoder`, LGPL). No silence is added at

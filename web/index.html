@@ -303,6 +303,10 @@ html, body {
   border-color: var(--red);
   background: rgba(244, 63, 94, 0.16);
 }
+/* it can't be pressed now: off, whatever its colour is */
+.hw-btn:disabled, .hw-btn:disabled:hover, .hw-btn.active:disabled, .hw-btn.phosphor:disabled, .hw-btn.danger:disabled {
+  background: #12161c; color: #596575; border-color: #262e39; box-shadow: none; text-shadow: none; cursor: default; transform: none;
+}
 
 .pwr-btn {
   width: 38px;
