@@ -430,16 +430,23 @@ pub fn pack_all(app_dir: &Path) {
 
 /// Makes several demos together and prints their reports.
 pub fn make_all(app_dir: &Path, wav: Option<&Path>, demos: &[fn() -> Demo]) {
-    // the kit's files first
-    drum_kit::build_kit(drum_kit::Kit::Synth, app_dir, &DM_TRACK_NOTES).expect("kit");
+    make_all_with(app_dir, wav, &demos.iter().map(|d| (drum_kit::Kit::Synth, *d)).collect::<Vec<_>>());
+}
+
+/// The same, each with its drum kit.
+pub fn make_all_with(app_dir: &Path, wav: Option<&Path>, demos: &[(drum_kit::Kit, fn() -> Demo)]) {
+    // the files of the kits first
+    for (kit, _) in demos {
+        drum_kit::build_kit(*kit, app_dir, &DM_TRACK_NOTES).expect("kit");
+    }
     std::thread::scope(|s| {
-        let jobs: Vec<_> = demos.iter().map(|d| s.spawn(move || make(app_dir, wav, d()))).collect();
+        let jobs: Vec<_> = demos.iter().map(|(kit, d)| s.spawn(move || make(app_dir, wav, *kit, d()))).collect();
         jobs.into_iter().for_each(|j| println!("{}", j.join().unwrap()));
     });
 }
 
 /// Composes, balances, saves and measures a demo. The text is its report.
-pub fn make(app_dir: &Path, wav: Option<&Path>, demo: Demo) -> String {
+pub fn make(app_dir: &Path, wav: Option<&Path>, kit: drum_kit::Kit, demo: Demo) -> String {
     let tmp = std::env::temp_dir().join(format!("z16_demo_{}_{}", std::process::id(), demo.name.replace(' ', "_")));
     let inst = HostInstance::new(&tmp);
     let mut m = session::current_setup(&inst.core, demo.name);
@@ -447,7 +454,7 @@ pub fn make(app_dir: &Path, wav: Option<&Path>, demo: Demo) -> String {
     let beat = 60_000.0 / demo.bpm;
     let dotted = if beat * 0.75 < 260.0 { beat * 1.5 } else { beat * 0.75 };
     m.bus_config = BusMatrixConfig { dly_time_ms: dotted, dly_feedback: demo.feedback, rev_size: demo.reverb.0, rev_damp: demo.reverb.1, ..BusMatrixConfig::default() };
-    let mut kit = drum_kit::build_kit(drum_kit::Kit::Synth, app_dir, &DM_TRACK_NOTES).expect("kit");
+    let mut kit = drum_kit::build_kit(kit, app_dir, &DM_TRACK_NOTES).expect("kit");
     (demo.kit)(&mut kit);
 
     let gen = serde_json::json!({ "style": demo.style, "key": demo.key, "scale": demo.scale, "octave": 3, "octaveRange": 1, "density": 70 });

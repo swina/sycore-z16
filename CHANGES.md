@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-27 · controller-mode — Five demos as songs
+
+- `core/examples/song_demos.rs`: **Gasoline Sunset** (rock), **Postcard Summer** (pop), **Corner Pocket** (funk), **Sunday Dub** (reggae), on the Studio
+  Kit, and **Tunnel Nine** (techno). Pads with the same number go round the same chords. Not in the installation yet.
+
 ## 2026-12-27 · controller-mode — MASTER: a band turned up is heard louder
 
 - In **B · PREVIEW**, on a recording with its peaks near 0 dB, turning up a band turned everything down by as much: the band stayed where it was and the

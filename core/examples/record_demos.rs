@@ -1,6 +1,6 @@
 //! Plays some of the demo performances from stage to stage, as with the buttons, and writes a WAV of each
 //! at -14 LUFS: what the site lets you listen to.
-//!   cargo run --release --example record_demos -- <folder for the WAV files>
+//!   cargo run --release --example record_demos -- <folder for the WAV files> [app folder with those of song_demos.rs]
 //! Nobody plays the live part: what is heard is what the sequences and the drums do by themselves.
 
 use std::path::Path;
@@ -22,6 +22,15 @@ const DEMOS: [(&str, &[(u8, usize)]); 4] = [
     ("Still Water Hours", &[(1, 3), (2, 3), (4, 5), (5, 6), (6, 3)]),
     ("Concrete Rain", &[(1, 4), (2, 8), (3, 8), (4, 8), (5, 8), (6, 8), (7, 8), (8, 4)]),
     ("Skyline Lift", &[(1, 4), (2, 4), (3, 8), (4, 4), (5, 8), (6, 4), (7, 8), (8, 4)]),
+];
+
+/// Of `song_demos.rs`: each section has the time to go round its chords.
+const SONGS: [(&str, &[(u8, usize)]); 5] = [
+    ("Gasoline Sunset", &[(1, 4), (2, 4), (3, 4), (4, 8), (5, 4), (6, 8), (7, 8), (8, 4)]),
+    ("Postcard Summer", &[(1, 4), (2, 4), (3, 4), (4, 8), (5, 4), (6, 4), (7, 4), (8, 4)]),
+    ("Corner Pocket", &[(1, 2), (2, 4), (3, 4), (4, 4), (5, 4), (6, 2), (7, 4), (8, 8)]),
+    ("Sunday Dub", &[(1, 2), (2, 4), (3, 4), (4, 4), (5, 4), (6, 4), (7, 4), (8, 2)]),
+    ("Tunnel Nine", &[(1, 4), (2, 4), (3, 8), (4, 8), (5, 4), (6, 4), (7, 8), (8, 4)]),
 ];
 
 fn play(app_dir: &Path, name: &str, plan: &[(u8, usize)]) -> Vec<[f32; 2]> {
@@ -87,10 +96,17 @@ fn loudness(x: &[[f32; 2]]) -> (f64, f64) {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let dir = Path::new(args.first().expect("a folder"));
+    let songs = args.get(1).map(Path::new);
+    let list: &[(&str, &[(u8, usize)])] = if songs.is_some() { &SONGS } else { &DEMOS };
     let tmp = std::env::temp_dir().join(format!("z16_record_{}", std::process::id()));
     std::thread::scope(|s| {
-        for (name, plan) in DEMOS {
+        for &(name, plan) in list {
             let app_dir = tmp.join(name);
+            if let Some(from) = songs {
+                let file = format!("performances/{name}.json");
+                std::fs::create_dir_all(app_dir.join("performances")).unwrap();
+                std::fs::copy(from.join(&file), app_dir.join(&file)).expect("a performance");
+            }
             s.spawn(move || {
                 let x = play(&app_dir, name, plan);
                 let (was, _) = loudness(&x);
