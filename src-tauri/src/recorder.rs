@@ -252,10 +252,10 @@ impl WavFormat {
     }
 }
 
-/// A new WAV file: never over one that exists (`name (2).wav`...).
-pub fn new_file(dir: &Path, name: &str) -> Result<(PathBuf, File), String> {
+/// A new file: never over one that exists (`name (2).wav`...).
+pub fn new_file(dir: &Path, name: &str, ext: &str) -> Result<(PathBuf, File), String> {
     for n in 1..10_000 {
-        let file = if n == 1 { format!("{name}.wav") } else { format!("{name} ({n}).wav") };
+        let file = if n == 1 { format!("{name}.{ext}") } else { format!("{name} ({n}).{ext}") };
         let path = dir.join(file);
         match OpenOptions::new().write(true).create_new(true).open(&path) {
             Ok(f) => return Ok((path, f)),
@@ -273,7 +273,7 @@ pub fn create(dir: &Path, name: &str, sample_rate: u32, format: WavFormat) -> Re
         WavFormat::Float32 => (32, SampleFormat::Float),
     };
     let spec = WavSpec { channels: 2, sample_rate, bits_per_sample, sample_format };
-    let (path, f) = new_file(dir, name)?;
+    let (path, f) = new_file(dir, name, "wav")?;
     let wav = WavWriter::new(BufWriter::new(f), spec).map_err(|e| format!("Can't write {}: {e}", path.display()))?;
     Ok((path, wav))
 }

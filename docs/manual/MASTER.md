@@ -99,6 +99,16 @@ Change any value and it becomes *Custom*.
 
 The master is **temporary** until **SAVE MASTER**: make as many as you like, compare, and save the one you choose. It is lost if you make another one, open another file or close the app. The button is lit only when the master you have is that of the settings on the page.
 
+**EXPORT MP3** makes an MP3 of the same master beside the recording, to send or to put on a site; also after SAVE, and in more than one quality.
+
+| | |
+|---|---|
+| **320 kbps** | The best: about 2.4 MB a minute |
+| **256**, **192** | Hard to tell from it on most music. 192 is about 1.4 MB a minute |
+| **128** | Small, and it can be heard on cymbals |
+
+The MP3 raises the peaks a little. The app listens to it again, and if they go over 0 dBTP it makes it a little lower: the note says how much. For the streaming services give the **WAV**: they make their own.
+
 A file is never written over: the next one is *(2)*. **OPEN THE FOLDER** shows it.
 
 ## Recipes

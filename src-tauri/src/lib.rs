@@ -5,6 +5,7 @@ mod midi_router;
 mod player;
 mod compare;
 mod master;
+mod mp3;
 mod recorder;
 mod setlist;
 mod surface;
@@ -667,6 +668,15 @@ async fn master_save(made: PathBuf, original: PathBuf, kind: String) -> Result<S
         return Err("This is not a master made here".to_string());
     }
     tauri::async_runtime::spawn_blocking(move || Ok(master::save(&made, &original, &kind)?.to_string_lossy().into_owned())).await.map_err(|e| format!("Master task failed: {e}"))?
+}
+
+/// Its MP3, beside the recording too.
+#[tauri::command]
+async fn master_mp3(made: PathBuf, original: PathBuf, kind: String, kbps: u32) -> Result<master::Mp3, String> {
+    if made.parent() != Some(master::temporary().as_path()) {
+        return Err("This is not a master made here".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || MASTER.mp3(&made, &original, &kind, kbps)).await.map_err(|e| format!("Master task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -3385,6 +3395,7 @@ pub fn run() {
             master_save,
             master_status,
             master_cancel,
+            master_mp3,
             master_show,
             master_listen,
             master_listen_set,

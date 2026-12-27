@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-27 · controller-mode — MASTER: EXPORT MP3
+
+- **EXPORT MP3** writes the master as MP3 (320, 256, 192 or 128 kbps) beside the recording, with LAME (`mp3lame-encoder`, LGPL). No silence is added at
+  the ends, and its peaks are measured: if they go over 0 dBTP it is made again, lower.
+
 ## 2026-12-27 · controller-mode — Five demos as songs
 
 - `core/examples/song_demos.rs`: **Gasoline Sunset** (rock), **Postcard Summer** (pop), **Corner Pocket** (funk), **Sunday Dub** (reggae), on the Studio

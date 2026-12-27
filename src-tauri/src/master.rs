@@ -2,6 +2,7 @@
 //! a new WAV: a temporary one, to be listened to, that [`save`] puts beside the recording. The file is gone through more than once and never held in memory, so that
 //! a concert of hours is no problem.
 
+use crate::mp3;
 use crate::player::{Resampler, Source};
 use crate::recorder::{self, WavFormat, MAX_FILE_BYTES};
 use serde::{Deserialize, Serialize};
@@ -68,6 +69,15 @@ pub struct Status {
     pub pass: u32,
     /// Of this time, 0..=1
     pub progress: f32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Mp3 {
+    pub path: String,
+    /// Of the MP3, decoded
+    pub measures: Measures,
+    /// dB that it is below the master, for its peaks not to distort
+    pub lowered: f64,
 }
 
 /// The work in progress: one at a time.
@@ -207,6 +217,33 @@ impl Job {
         }
     }
 
+    /// An MP3 of a master, beside its recording. Its peaks are higher than those of the master: if they
+    /// go over the top it is made again, a little lower.
+    pub fn mp3(&self, made: &Path, original: &Path, kind: &str, kbps: u32) -> Result<Mp3, String> {
+        let _busy = self.begin()?;
+        let source = Source::open(made).map_err(|_| "The master is not there any more: make it again".to_string())?.rate;
+        let rate = mp3::rate_for(source);
+        let title = original.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        let tmp = made.with_extension("mp3");
+        let work = || {
+            let mut lowered = 0.0;
+            loop {
+                let gain = 10f32.powf(-lowered as f32 / 20.0);
+                let mut out = mp3::Writer::new(&tmp, &title, rate, kbps)?;
+                self.read(made, rate, |f| out.push(f.map(|x| x * gain)))?;
+                out.end()?;
+                let (measures, _) = self.measure(&tmp, rate, |f| f)?;
+                if measures.true_peak <= 0.0 || lowered > 3.0 {
+                    return Ok(Mp3 { path: save(&tmp, original, kind)?.to_string_lossy().into_owned(), measures, lowered });
+                }
+                lowered += measures.true_peak + 0.1;
+            }
+        };
+        let done = work();
+        let _ = std::fs::remove_file(&tmp);
+        done
+    }
+
     /// The measures of the file at `rate`, and how many frames it has; what is measured is what `to`
     /// makes of each.
     fn measure(&self, path: &Path, rate: u32, mut to: impl FnMut(Frame) -> Frame) -> Result<(Measures, u64), String> {
@@ -300,14 +337,14 @@ pub fn forget_old() {
     }
 }
 
-/// Puts a master beside its recording, `Name - Master CD.wav`: never over a file that exists.
+/// Puts a master (or its MP3) beside its recording, `Name - Master CD.wav`: never over a file that exists.
 pub fn save(made: &Path, original: &Path, kind: &str) -> Result<PathBuf, String> {
     let kind: String = kind.chars().filter(|c| c.is_alphanumeric() || *c == ' ').take(20).collect();
     let name = format!("{} - Master {}", original.file_stem().unwrap_or_default().to_string_lossy(), kind);
     let name = name.trim_end();
     let mut from = std::fs::File::open(made).map_err(|_| "The master is not there any more: make it again".to_string())?;
     let dir = original.parent().unwrap_or(Path::new("."));
-    let (out, mut to) = recorder::new_file(dir, name)?;
+    let (out, mut to) = recorder::new_file(dir, name, &made.extension().unwrap_or_default().to_string_lossy())?;
     match std::io::copy(&mut from, &mut to).and_then(|_| to.sync_all()) {
         Ok(()) => Ok(out),
         Err(e) => {
@@ -347,6 +384,36 @@ mod tests {
         }
         wav.finalize().unwrap();
         path
+    }
+
+    #[test]
+    fn the_mp3_is_the_master_from_the_first_sample_to_the_last_and_doesnt_distort() {
+        let path = take("mp3 perché", WavFormat::Float32, 0.8);
+        let job = Job::default();
+        // at the top: the MP3 goes over it
+        let s = Settings { loudness: -9.0, ceiling: 0.0, bits: 24, rate: None, tone: Tone::default(), limiter: Speed::Loud };
+        let made = PathBuf::from(job.run(&path, s, &path.parent().unwrap().join("tmp")).unwrap().path);
+        let frames = |p: &Path| {
+            let (mut s, mut v) = (Source::open(p).unwrap(), Vec::new());
+            while s.read(&mut v) {}
+            v.chunks_exact(2).map(|f| f[0] as f64).collect::<Vec<f64>>()
+        };
+        let a = frames(&made);
+        for kbps in [320, 128] {
+            let m = job.mp3(&made, &path, "Club", kbps).unwrap();
+            let name = Path::new(&m.path).file_name().unwrap().to_string_lossy().into_owned();
+            assert!(name.starts_with("Take - Master Club") && name.ends_with(".mp3"), "{name}");
+            assert!(m.measures.true_peak <= 0.0 && m.lowered < 3.0, "{m:?}");
+            let b = frames(Path::new(&m.path));
+            assert_eq!(a.len(), b.len());
+            // the same sound at the same moment: what is left between them is little
+            let g = 10f64.powf(m.lowered / 20.0);
+            let (left, all) = a.iter().zip(&b).fold((0.0, 0.0), |(d, e), (x, y)| (d + (x - y * g).powi(2), e + x * x));
+            assert!(10.0 * (left / all).log10() < -20.0, "{kbps}: {}", 10.0 * (left / all).log10());
+        }
+        assert!(!made.with_extension("mp3").exists() && made.exists());
+        assert!(job.mp3(&made, &path, "Club", 100).is_err());
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
     fn end(path: &Path) {
