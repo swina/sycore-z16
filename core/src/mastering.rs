@@ -287,13 +287,14 @@ impl Limiter {
             peak: TruePeak::new(),
             look,
             n: 0,
-            lows: VecDeque::new(),
+            // room for all they will hold: it may be in the audio callback
+            lows: VecDeque::with_capacity(look + 2),
             held: 1.0,
             usual: 1.0,
             quick: 1.0 - (-1.0 / (back * rate as f64)).exp(),
             slow: 1.0 - (-1.0 / (SLOW_S * rate as f64)).exp(),
             smooth: [Mean::new(look / 2), Mean::new(look - look / 2 + 1)],
-            delay: VecDeque::new(),
+            delay: VecDeque::with_capacity(AHEAD + look + 1),
             lowest: 1.0,
         }
     }

@@ -2,6 +2,12 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-27 · release-1.0.1 — Version 1.0.1
+
+- **MASTER**: in **B · PREVIEW**, on a recording with its peaks near 0 dB, turning up a band of the equalizer turned everything down by as much: the
+  band stayed where it was and the rest went down, and **A · ORIGINAL** with it. Now nothing is turned down, and a limiter holds the peaks. The files
+  made were right.
+
 ## 2026-12-27 · release-1.0.0 — Version 1.0.0
 
 - The first complete version. What is new since 0.9.0 is in the release notes (`.github/release-notes.md`).

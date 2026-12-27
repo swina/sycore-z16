@@ -1,6 +1,7 @@
 //! A recording and its master listened to one against the other: both play, frame by frame at the
 //! same point, and only one is heard. Without a master made with these settings, in its place there
-//! is the recording through equalizer and compressor, as they are moved. The audio callback ([`Player`]) never waits, allocates or frees.
+//! is the recording through equalizer and compressor, as they are moved, and a limiter for the peaks that
+//! they lift too high. The audio callback ([`Player`]) never waits, allocates or frees.
 
 use crate::player::{Cue, Deck};
 use crossbeam_channel::{bounded, Receiver, Sender};
@@ -9,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::Arc;
 use z16_core::master_tone::{Chain, Levels, Shape, Tone};
-use z16_core::mastering::Spectrum;
+use z16_core::mastering::{Limiter, Spectrum, Speed};
 
 /// From one to the other, and to begin and end without a click
 const FADE_S: f32 = 0.01;
@@ -23,7 +24,7 @@ pub struct Listen {
     pub from: f64,
     /// The master is the one heard
     pub master: bool,
-    /// dB, of the original and of the master
+    /// dB, of the original and of the master; the preview may be turned up, it has a limiter
     pub levels: [f32; 2],
     pub tone: Tone,
     /// Of the original, as it was analyzed
@@ -31,7 +32,7 @@ pub struct Listen {
 }
 
 fn gains(levels: [f32; 2]) -> [f32; 2] {
-    levels.map(|db| 10f32.powf(db.clamp(-90.0, 0.0) / 20.0))
+    levels.map(|db| 10f32.powf(db.clamp(-90.0, 24.0) / 20.0))
 }
 
 struct Pair {
@@ -39,21 +40,32 @@ struct Pair {
     master: Option<Deck>,
     /// In the place of the master
     chain: Chain,
+    /// Of the chain, before its limiter
+    gain: f32,
+    limiter: Limiter,
     rate: u32,
 }
 
+/// dB
+const CEILING: f64 = -0.1;
+
 impl Pair {
-    /// Both at the same frame: if the disk is late with one, the other waits.
-    fn frame(&mut self) -> [(f32, f32); 2] {
+    /// Both at the same frame, and what is heard of the second: if the disk is late with one, the other
+    /// waits. `level`: of the preview, reached by `step`.
+    fn frame(&mut self, level: f32, step: f32) -> [(f32, f32); 3] {
         if !self.original.ready() || !self.master.as_mut().is_none_or(|m| m.ready()) {
-            return [(0.0, 0.0); 2];
+            return [(0.0, 0.0); 3];
         }
         let o = self.original.frame();
-        let m = match &mut self.master {
-            Some(m) => m.frame(),
-            None => self.chain.push([o.0, o.1]).into(),
-        };
-        [o, m]
+        if let Some(m) = &mut self.master {
+            let m = m.frame();
+            return [o, m, m];
+        }
+        let m = self.chain.push([o.0, o.1]);
+        self.gain = if level > self.gain { (self.gain + step).min(level) } else { (self.gain - step).max(level) };
+        // some ms late: nobody hears it, only one of the two is on
+        let heard = self.limiter.push(m.map(|s| s * self.gain)).unwrap_or_default();
+        [o, m.into(), heard.into()]
     }
 
     fn over(&self) -> bool {
@@ -136,7 +148,7 @@ impl Remote {
         let master = l.made.as_ref().map(|p| Deck::open(p, rate, &cue)).transpose()?;
         let shape = Shape::new(&l.tone, &l.bands);
         self.send(Cmd::Set(l.master, gains(l.levels), shape));
-        self.send(Cmd::Play(Box::new(Pair { original, master, chain: Chain::new(rate, shape), rate })));
+        self.send(Cmd::Play(Box::new(Pair { original, master, chain: Chain::new(rate, shape), gain: gains(l.levels)[1], limiter: Limiter::new(rate, 0.0, CEILING, Speed::Clean), rate })));
         self.meter.on.store(true, Ordering::Release);
         Ok(())
     }
@@ -212,7 +224,13 @@ impl Player {
             for f in out.chunks_exact_mut(channels.max(1)) {
                 let leaves = self.stopping || self.next.is_some();
                 self.run = if leaves { (self.run - step).max(0.0) } else { (self.run + step).min(1.0) };
-                let wanted: [f32; 2] = std::array::from_fn(|i| if (i == 1) == self.master { self.levels[i] } else { 0.0 });
+                let wanted: [f32; 2] = std::array::from_fn(|i| if (i == 1) != self.master {
+                    0.0
+                } else if i == 1 && self.next.as_ref().or(self.pair.as_ref()).is_some_and(|p| p.master.is_none()) {
+                    1.0 // the level is before the limiter
+                } else {
+                    self.levels[i]
+                });
                 if self.pair.is_none() || (leaves && self.run == 0.0) || self.pair.as_ref().is_some_and(|p| p.over()) {
                     let old = std::mem::replace(&mut self.pair, self.next.take());
                     self.throw(old);
@@ -222,14 +240,14 @@ impl Player {
                 for (now, to) in self.now.iter_mut().zip(wanted) {
                     *now = if to > *now { (*now + step).min(to) } else { (*now - step).max(to) };
                 }
-                let [o, m] = pair.frame();
+                let [o, m, heard] = pair.frame(self.levels[1], step);
                 let at = self.meter.at.load(Ordering::Relaxed);
                 for (kept, s) in self.meter.last[at].iter().zip([o.0, o.1, m.0, m.1]) {
                     kept.store(s.to_bits(), Ordering::Relaxed);
                 }
                 self.meter.at.store((at + 1) % KEPT, Ordering::Release);
                 let [a, b] = self.now.map(|g| g * self.run);
-                let (l, r) = (o.0 * a + m.0 * b, o.1 * a + m.1 * b);
+                let (l, r) = (o.0 * a + heard.0 * b, o.1 * a + heard.1 * b);
                 if let [x, y, ..] = f {
                     *x = (*x + l).clamp(-1.0, 1.0);
                     *y = (*y + r).clamp(-1.0, 1.0);
@@ -284,6 +302,35 @@ mod tests {
         assert!((m[84] + 14.0).abs() < 0.5, "{}", m[84]);
         run(&mut p, 48_000);
         assert!((top(&r.live().unwrap()[0]) - 60).abs() <= 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// On a recording that has no room left, a band turned up is heard louder, and the rest stays.
+    #[test]
+    fn a_band_turned_up_is_louder_also_without_headroom() {
+        use std::f64::consts::TAU;
+        let dir = temp("headroom");
+        let a = dir.join("a.wav");
+        wav(&a, 48_000, 3.0, |t| 0.75 * (TAU * 200.0 * t).sin() + 0.2 * (TAU * 4000.0 * t).sin());
+        let (mut p, r) = player();
+        let (mut tone, bands) = (Tone::default(), LevelMeter::new(48_000).end());
+        tone.eq[3].gain = 0.1; // not at rest
+        r.play(&Listen { tone, bands: bands.clone(), original: a, made: None, seconds: 3.0, from: 0.0, master: true, levels: [0.0; 2] }, 48_000).unwrap();
+        // how much there is of a note, dB
+        let of = |x: &[f32], hz: f64| {
+            let (s, c) = x.iter().enumerate().fold((0.0, 0.0), |(s, c), (i, v)| {
+                let w = TAU * hz * i as f64 / 48_000.0;
+                (s + *v as f64 * w.sin(), c + *v as f64 * w.cos())
+            });
+            20.0 * (2.0 * s.hypot(c) / x.len() as f64).log10()
+        };
+        let before = run(&mut p, 24_000)[14_400..].to_vec();
+        tone.eq[4].gain = 6.0;
+        r.set(true, [0.0; 2], &tone, &bands);
+        let after = run(&mut p, 48_000)[24_000..].to_vec();
+        let (high, low) = (of(&after, 4000.0) - of(&before, 4000.0), of(&after, 200.0) - of(&before, 200.0));
+        assert!(high > 4.0 && low > -2.0, "{high} {low}");
+        assert!(after.iter().all(|x| x.abs() < 0.99));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

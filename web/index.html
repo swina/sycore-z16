@@ -8068,8 +8068,12 @@ select:focus, input:focus { border-color: var(--amber); }
   /** dB of original and master: as loud as each other if wanted, and with room for the peaks of both. */
   function msLevels() {
     const a = msFile.measures;
-    // not made yet: no limiter, so its peaks may be as high as the equalizer lifts them
-    const b = msMade() ? msDone.after : { loudness: a.loudness + msCurve.louder, true_peak: a.true_peak + Math.max(0, ...msCurve.eq) };
+    if (!msMade()) {
+      // a limiter holds the peaks of the preview: turning everything down for them would take away what a band adds
+      const room = Math.min(0, -0.1 - a.true_peak);
+      return [room, room - (msEl('equal').checked ? msCurve.louder : 0)];
+    }
+    const b = msDone.after;
     const equal = msEl('equal').checked ? a.loudness - b.loudness : 0;
     const top = Math.max(a.true_peak, b.true_peak + equal);
     const room = Math.min(0, -0.1 - top);
