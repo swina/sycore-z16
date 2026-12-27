@@ -2,7 +2,7 @@
 //! (plays, or only moves learned controls). Parsing itself is `z16_core::midi_parser`.
 
 use crate::audio_engine::{AudioCommand, SharedTelemetry};
-use crate::launchkey::{self, Launchkey, LaunchkeyInfo};
+use crate::launchkey::{self, Launchkey, LaunchkeyInfo, LaunchkeyUse};
 use crossbeam_channel::Sender;
 use midir::{Ignore, MidiInput, MidiInputConnection, MidiInputPort};
 use serde::{Deserialize, Serialize};
@@ -34,9 +34,12 @@ pub struct MidiSettings {
     pub inputs: Vec<InputSetting>,
     #[serde(default)]
     pub clock: Option<String>,
-    /// The Launchkey is left alone while the PERFORMANCE is on (its pads are used otherwise)
+    /// The Launchkey is left alone (its pads are used otherwise)
     #[serde(default)]
     pub launchkey_off: bool,
+    /// It plays the rack too, while no PERFORMANCE is on
+    #[serde(default)]
+    pub launchkey_rack: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -96,8 +99,8 @@ impl MidiRouter {
         self.launchkey.stop();
     }
 
-    pub fn set_launchkey(&self, on: bool) -> MidiSettings {
-        let s = MidiSettings { launchkey_off: !on, ..self.settings() };
+    pub fn set_launchkey(&self, when: LaunchkeyUse) -> MidiSettings {
+        let s = MidiSettings { launchkey_off: when == LaunchkeyUse::Never, launchkey_rack: when == LaunchkeyUse::Always, ..self.settings() };
         self.set_settings(s.clone());
         s
     }
@@ -135,7 +138,11 @@ impl MidiRouter {
     }
 
     pub fn set_settings(&self, settings: MidiSettings) {
-        self.launchkey.set_wanted(!settings.launchkey_off);
+        self.launchkey.set_use(match (settings.launchkey_off, settings.launchkey_rack) {
+            (true, _) => LaunchkeyUse::Never,
+            (_, true) => LaunchkeyUse::Always,
+            _ => LaunchkeyUse::Performance,
+        });
         self.lock().settings = settings;
         self.sync();
     }

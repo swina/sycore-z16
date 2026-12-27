@@ -17,7 +17,7 @@ pub const PAD_CTLS: usize = ENCODERS + 1;
 pub const CTL_MASTER: u8 = (PERF_PADS * PAD_CTLS) as u8;
 pub const CTL_COUNT: u8 = CTL_MASTER + 1;
 
-const LEVEL_MAX: f32 = 1.4;
+pub(crate) const LEVEL_MAX: f32 = 1.4;
 
 pub fn control_name(ctl: u8) -> String {
     if ctl >= CTL_MASTER {
@@ -275,7 +275,8 @@ pub fn all(audio: &EngineCore) -> Controls {
     Controls { pads: (0..PERF_PADS).map(|i| pad_controls(audio, &cfg, i)).collect(), master: volume(master) }
 }
 
-/// What eight encoders of a controller move.
+/// What eight encoders of a controller move. With no PERFORMANCE on: the part that the page shows (on
+/// DRUMS, that of the drums), or the eight parts of the bank.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KnobPage {
     /// The selected pad: its three encoders, then five more parameters
@@ -289,6 +290,7 @@ pub const KNOBS: usize = 8;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Knob {
+    /// Or the part, with no PERFORMANCE on
     pub pad: usize,
     pub param: PerfParam,
     pub value: f32,
@@ -303,10 +305,25 @@ const MORE: [PerfParam; 9] = [
     PerfParam::Drive, PerfParam::Morph, PerfParam::Pan,
 ];
 
+/// Of the part shown: always the same, so that the hands learn them.
+const RACK: [PerfParam; KNOBS] = [
+    PerfParam::Cutoff, PerfParam::Resonance, PerfParam::Attack, PerfParam::Release, PerfParam::Drive, PerfParam::Morph, PerfParam::Reverb, PerfParam::Delay,
+];
+
 fn knob_target(audio: &EngineCore, page: KnobPage, i: usize) -> Option<(usize, usize, bool, PerfParam)> {
     let drum_part = audio.drum_part();
     let channels = lock_unpoisoned(&audio.shadow_channels);
     let cfg = lock_unpoisoned(&audio.shadow_perf);
+    if !cfg.enabled {
+        let rack = &audio.telemetry.rack;
+        let (part, param) = match page {
+            KnobPage::Part if rack.drums.load(Ordering::Relaxed) => (drum_part, *RACK.get(i)?),
+            KnobPage::Part => (rack.part(), *RACK.get(i)?),
+            KnobPage::Pan => (rack.of_bank(i), PerfParam::Pan),
+            KnobPage::Reverb => (rack.of_bank(i), PerfParam::Reverb),
+        };
+        return Some((part, part, false, param));
+    }
     let pad = if page == KnobPage::Part { cfg.selected as usize } else { i };
     let p = cfg.pads.get(pad)?.as_ref()?;
     let drums = p.part == PERF_DRUMS;
@@ -342,6 +359,7 @@ pub fn set_knob(audio: &EngineCore, page: KnobPage, i: usize, value: f32) {
     } else {
         write(audio, part, &mut lock_unpoisoned(&audio.shadow_channels)[part], param, v);
     }
+    audio.telemetry.rack.rev.fetch_add(1, Ordering::Relaxed);
     audio.telemetry.perf_ctl_rev.fetch_add(1, Ordering::Relaxed);
 }
 

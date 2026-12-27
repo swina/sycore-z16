@@ -816,9 +816,9 @@ In the app (not in the plugin) the 16 pads of a Novation Launchkey MK4 are those
 - **Encoders**, no MIDI Learn: in *Plugin* mode they are the selected part, first its three encoders of the page, then the most useful of cutoff, resonance, reverb, delay, release, attack, drive, morph and pan. In *Mixer* they are the pan of pads 1–8, in *Sends* their reverb. Change part and they are already where the sound is. In the *Custom* modes they send their CCs as always.
 - **Display**: the performance, the selected part and its sequence or pattern; while an encoder or a fader moves, its name and value.
 - Keys and wheels work as always, with the controls already learned. With *Shift* + a pad the keyboard goes to its other pad modes, and back with *DAW*.
-- With PERFORMANCE off, or when the app closes, the keyboard has its own pads again.
+- When the app closes the keyboard has its own pads again.
 
-The switch is in **MIDI > MIDI SETTINGS**, and shows whether the keyboard is **IN USE**. Turn it OFF to leave the pads to another program, such as a DAW open at the same time; **USED BY ANOTHER PROGRAM** means that it got there first.
+In **MIDI > MIDI SETTINGS** you choose when the app uses them: **OFF**, **PERFORMANCE** (while it is on) or **ALWAYS**: with PERFORMANCE off they then play the rack, as [explained here](LAUNCHKEY.md#playing-the-rack-without-performance). It shows whether the keyboard is **IN USE**. OFF leaves the pads to another program, such as a DAW open at the same time; **USED BY ANOTHER PROGRAM** means that it got there first.
 
 **With the plugin, in Ableton Live**: in *DAW* mode the pads launch Live's clips and the plugin doesn't receive them. Use a *Custom* mode and MIDI Learn:
 

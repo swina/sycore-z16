@@ -28,6 +28,7 @@ pub mod perf_controls;
 pub mod perf_view;
 pub mod performance;
 pub mod performance_store;
+pub mod rack_control;
 pub mod seq_library;
 pub mod sequencer;
 pub mod session;

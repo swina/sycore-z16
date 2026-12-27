@@ -7,6 +7,7 @@ mod compare;
 mod master;
 mod recorder;
 mod setlist;
+mod surface;
 
 use z16_core::performance::{PerfConfig, PerfInfo};
 use z16_core::shared_file::SharedLists;
@@ -1190,10 +1191,10 @@ fn midi_set_clock(state: State<'_, AppState>, name: Option<String>) -> MidiDevic
     state.midi.list()
 }
 
-/// The pads of a Launchkey MK4 become those of the PERFORMANCE while it is on.
+/// When a Launchkey MK4 plays the app: never, while the PERFORMANCE is on, always.
 #[tauri::command]
-fn midi_set_launchkey(state: State<'_, AppState>, on: bool) -> MidiDeviceList {
-    let s = state.midi.set_launchkey(on);
+fn midi_set_launchkey(state: State<'_, AppState>, when: launchkey::LaunchkeyUse) -> MidiDeviceList {
+    let s = state.midi.set_launchkey(when);
     save_midi_settings(&state, s);
     state.midi.list()
 }
@@ -1354,6 +1355,20 @@ fn seq_arm_learn(state: State<'_, AppState>, channel: Option<usize>) {
         _ => -1,
     };
     state.audio.telemetry.seq_learn_armed.store(v, Ordering::Relaxed);
+}
+
+/// What the page shows: a keyboard plays that part, and on DRUMS the drums.
+#[tauri::command]
+fn rack_shown(state: State<'_, AppState>, part: u8, drums: bool) {
+    let rack = &state.audio.telemetry.rack;
+    rack.part.store(part.min(15), Ordering::Relaxed);
+    rack.drums.store(drums, Ordering::Relaxed);
+}
+
+/// Mixes, and the sound of the part shown, after a keyboard has moved something.
+#[tauri::command]
+fn rack_changed(state: State<'_, AppState>) -> z16_core::rack_control::Changed {
+    z16_core::rack_control::changed(&state.audio)
 }
 
 /// Step recording on a part (`None`: off) from a MIDI channel, 0..=15 or 16 = any.
@@ -3179,6 +3194,8 @@ pub fn run() {
             open_manual,
             midi_set_monitor,
             seq_record,
+            rack_shown,
+            rack_changed,
             channel_set_sequence,
             seq_play,
             seq_set_density,

@@ -5733,6 +5733,7 @@ select:focus, input:focus { border-color: var(--amber); }
     if (pageId !== 'seq') seqRecord(false);
     if (leftPerform && pfShift) perfSetShift(false);
     if (leftPerform) syncAllViewsFromChannel(); // its encoders move what the other pages show
+    rackTell();
     if (pageId === 'main') { layoutKnobBank(); syncMainPanel(); }
     if (pageId === 'mixer') renderMixerRack();
     if (pageId === 'voice') drawZPlaneCanvas('zplane-canvas', true);
@@ -6885,7 +6886,8 @@ select:focus, input:focus { border-color: var(--amber); }
       while (pfPresetSteps) {
         const by = pfPresetSteps;
         pfPresetSteps = 0;
-        const part = pfPad()?.part ?? PF_DRUMS;
+        // with no PERFORMANCE on, the part that the page shows
+        const part = pfCfg.enabled ? pfPad()?.part ?? PF_DRUMS : selectedCh;
         if (part === PF_DRUMS) { showToast('Select a pad with a part: its preset changes'); break; }
         await stepPreset(part, by);
         renderPerf();
@@ -10920,6 +10922,7 @@ select:focus, input:focus { border-color: var(--amber); }
   function selectChannel(idx) {
     selectedCh = ((idx % 16) + 16) % 16;
     selectedZoneIdx = 0;
+    rackTell();
     syncAllViewsFromChannel();
     if (activePage === 'banks') { loaderTargetCh = selectedCh; renderBankManagerModal(); }
   }
@@ -12698,7 +12701,8 @@ select:focus, input:focus { border-color: var(--amber); }
 
   // MIDI inputs: { inputs: [{ name, id, role, connected, busy }], clock }; id 0 = the DAW
   const MIDI_ROLES = [['Play', 'PLAY + CONTROL', 'Notes, wheels, pedals and learned controls'], ['Control', 'CONTROL ONLY', 'Only learned controls and the MIDI A-P macros: nothing plays by mistake'], ['Off', 'OFF', 'Not used']];
-  const LAUNCHKEY_STATES = { Active: 'IN USE', Ready: 'WHEN PERFORMANCE IS ON', Busy: 'USED BY ANOTHER PROGRAM' };
+  const LAUNCHKEY_STATES = { Active: 'IN USE', Ready: 'WAITS FOR PERFORMANCE ●', Busy: 'USED BY ANOTHER PROGRAM' };
+  const LAUNCHKEY_USES = [['Never', 'OFF', 'The keyboard keeps its own pads'], ['Performance', 'PERFORMANCE', 'Pads, faders and encoders are those of the PERFORMANCE page, while it is on (●)'], ['Always', 'ALWAYS', 'And with PERFORMANCE off they play the rack: parts, volumes, mutes, presets, and on the DRUMS page patterns and sounds. The pads no longer send notes: Shift + Drum for those']];
   let midiPorts = { inputs: [], clock: null };
   let midiPortsRev = null;
 
@@ -12719,8 +12723,8 @@ select:focus, input:focus { border-color: var(--amber); }
     const lk = midiPorts.launchkey; // the app only, and only while it is connected
     const lkBox = document.getElementById('midi-launchkey');
     lkBox.style.display = lk ? '' : 'none';
-    lkBox.innerHTML = !lk ? '' : `<div><span>Launchkey MK4 · pads and PLAY for PERFORM<small>${LAUNCHKEY_STATES[lk.state] || ''}</small></span>
-      <button type="button" class="hw-btn${lk.on ? ' active' : ''}" data-launchkey aria-pressed="${lk.on}" title="While PERFORMANCE is on (●), its 16 pads are those of the page, with their colours">${lk.on ? 'ON' : 'OFF'}</button></div>`;
+    lkBox.innerHTML = !lk ? '' : `<div><span>Launchkey MK4 · pads, faders and encoders for the app<small>${LAUNCHKEY_STATES[lk.state] || ''}</small></span>
+      <span class="midi-roles" role="group" aria-label="When the app uses the Launchkey">${LAUNCHKEY_USES.map(([u, t, info]) => `<button type="button" class="hw-btn${lk.when === u ? ' active' : ''}" data-launchkey="${u}" aria-pressed="${lk.when === u}" title="${info}">${t}</button>`).join('')}</span></div>`;
     const clock = document.getElementById('sel-midi-clock');
     clock.innerHTML = `<option value="">No MIDI clock</option>${midiPorts.inputs.filter((p) => p.role !== 'Off').map((p) => `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}</option>`).join('')}`;
     clock.value = midiPorts.clock || '';
@@ -12890,7 +12894,56 @@ select:focus, input:focus { border-color: var(--amber); }
     }, { passive: false });
   }
 
+  // ---------- a keyboard that plays the rack (core/src/rack_control.rs), while no PERFORMANCE is on
+  let rackRev = null;
+  let rackBusy = false;
+  let rackAsked = false; // the keyboard knows already: telling it again could undo its next step
+  /** Says to the keyboard which part is shown, and if it is the page of the drums. */
+  function rackTell() {
+    if (IS_TAURI && !rackAsked) invoke('rack_shown', { part: selectedCh, drums: activePage === 'drums' }).catch(() => {});
+  }
+
+  async function rackLoad() {
+    if (rackBusy) return; // the frames go on asking while something is moving
+    rackBusy = true;
+    try {
+      const c = await invoke('rack_changed');
+      c.mixes.forEach((mix, i) => { rackState.channels[i].mix = mix; });
+      rackState.bus_config.master_gain = c.master;
+      const prog = rackState.channels[c.part].program;
+      const now = { filter: c.filter, fx: c.fx, synth: c.synth, env1: c.env1 };
+      const changed = Object.keys(now).some((k) => JSON.stringify(prog[k]) !== JSON.stringify(now[k]));
+      Object.assign(prog, now);
+      if (changed) setChannelDirty(c.part, true);
+      if (c.part === selectedCh) syncAllViewsFromChannel();
+      if (activePage === 'mixer') renderMixerRack();
+    } catch (_) { rackRev = null; /* next time */ }
+    rackBusy = false;
+  }
+
+  function rackShow(part) {
+    if (part === selectedCh) return;
+    rackAsked = true;
+    try { selectChannel(part); } finally { rackAsked = false; }
+  }
+
+  function rackTelemetry(f) {
+    if (!rackState) return;
+    if (rackRev === null) { rackRev = f.rack_rev; rackTell(); } // what there was before is on the page already
+    let part = null; // the last one: those passed by are not shown
+    for (const a of f.rack_asks || []) {
+      if (a.Part !== undefined) { part = a.Part; continue; }
+      if (part !== null) { rackShow(part); part = null; }
+      if (a === 'Arm') armSeqFromKeys();
+      else if (a.Pattern !== undefined && dmCfg) dmSelectTab(a.Pattern);
+    }
+    if (part !== null) rackShow(part);
+    // in a PERFORMANCE its own page follows the controls
+    if (f.rack_rev !== rackRev && !rackBusy) { rackRev = f.rack_rev; if (!pfCfg.enabled) rackLoad(); }
+  }
+
   function applyTelemetryFrame(f) {
+    rackTelemetry(f);
     const cpuStr = `${f.cpu_percent.toFixed(1)}%`;
     const voxStr = `${f.active_voices}/${f.max_voices}`;
     document.getElementById('rail-cpu').textContent = cpuStr;
@@ -13658,8 +13711,9 @@ select:focus, input:focus { border-color: var(--amber); }
       } catch (err) { showToast(String(err), true); }
     });
     document.getElementById('midi-launchkey').addEventListener('click', async (e) => {
-      if (!e.target.closest('[data-launchkey]') || !IS_TAURI) return;
-      try { midiPorts = await invoke('midi_set_launchkey', { on: !midiPorts.launchkey.on }); renderMidiPorts(); } catch (err) { showToast(String(err), true); }
+      const when = e.target.closest('[data-launchkey]')?.dataset.launchkey;
+      if (!when || !IS_TAURI) return;
+      try { midiPorts = await invoke('midi_set_launchkey', { when }); renderMidiPorts(); } catch (err) { showToast(String(err), true); }
     });
     document.getElementById('sel-midi-clock').addEventListener('change', async (e) => {
       if (!IS_TAURI) return;
@@ -14258,6 +14312,7 @@ select:focus, input:focus { border-color: var(--amber); }
     });
     document.getElementById('btn-ml-save-to-bank').addEventListener('click', () => {
       selectedCh = loaderTargetCh;
+      rackTell();
       openSaveModal('bank');
     });
 

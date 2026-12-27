@@ -2,6 +2,14 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-27 · controller-mode — The Launchkey plays the rack too
+
+- **ALWAYS** in MIDI SETTINGS: with PERFORMANCE off, the Launchkey MK4 plays the rack. Pads for the 16 parts, faders and mutes for eight
+  at a time, encoders on the part shown, presets, transport, names on the display; on the DRUMS page patterns and sounds. **PERFORMANCE**
+  is as before, and the default.
+- What the controls do no longer depends on the keyboard: `src-tauri/src/surface.rs` and `core/src/rack_control.rs`; `launchkey.rs` has
+  only its messages, lights and displays. The first step towards other keyboards.
+
 ## 2026-12-27 · release-1.0.0 — Version 1.0.0
 
 - The first complete version. What is new since 0.9.0 is in the release notes (`.github/release-notes.md`).

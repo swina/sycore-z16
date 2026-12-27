@@ -70,6 +70,11 @@ pub fn dispatch(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> R
         "audio_list_driver_devices" => return ok(json!([])),
         "midi_list_devices" | "midi_refresh" => return ok(json!({ "inputs": [{ "name": "DAW", "id": 0, "role": "Play", "connected": true, "busy": false }], "clock": "DAW" })),
         "midi_set_monitor" => tel.midi_monitor_on.store(arg(a, "enabled")?, Ordering::Relaxed),
+        "rack_shown" => {
+            tel.rack.part.store(arg::<u8>(a, "part")?.min(15), Ordering::Relaxed);
+            tel.rack.drums.store(arg(a, "drums")?, Ordering::Relaxed);
+        }
+        "rack_changed" => return ok(crate::rack_control::changed(core)),
         "seq_record" => tel.set_seq_record(arg(a, "channel")?, arg(a, "midiChannel")?),
         "midi_panic" => core.send(AudioCommand::Panic),
         "open_manual" => crate::manual::open()?,
