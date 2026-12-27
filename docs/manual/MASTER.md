@@ -42,8 +42,8 @@ The **MASTER** page (`Shift+F4`, only in the app) takes a recording and makes th
 
 A and B play together, in step: the change is at once and you don't lose the point.
 
-- **SAME LOUDNESS** (on) makes them equally loud. Leave it on: the louder of two sounds always seems the better, and here you want to judge the sound.
-- **B · PREVIEW**: you have changed equalizer or compressor, and hear them while you move them. The limiter is not in it.
+- **SAME LOUDNESS** (on) makes them equally loud: if you turn up a band that is a large part of the sound, as the bass, the rest goes down a little. Leave it on: the louder of two sounds always seems the better, and here you want to judge the sound.
+- **B · PREVIEW**: you have changed equalizer or compressor, and hear them while you move them. A limiter only holds the peaks that would distort: loudness and limiter of the master are not in it.
 - **B · MASTER**: the master as it was made, limiter included.
 - Stop the performance before, or you hear that too. REC doesn't take this listening.
 

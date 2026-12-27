@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-27 · controller-mode — MASTER: a band turned up is heard louder
+
+- In **B · PREVIEW**, on a recording with its peaks near 0 dB, turning up a band turned everything down by as much: the band stayed where it was and the
+  rest went down, and **A · ORIGINAL** with it. Now nothing is turned down, and a limiter holds the peaks. The files made were right.
+
 ## 2026-12-27 · controller-mode — Recordings of the demos for the site
 
 - `core/examples/record_demos.rs` plays four demos from stage to stage and writes them at -14 LUFS: the *Listen* section of the site.
