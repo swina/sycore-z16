@@ -3914,6 +3914,7 @@ select:focus, input:focus { border-color: var(--amber); }
             <button type="button" id="pf-rec-dir" class="hw-btn" title="The folder of the recordings: open it, or choose another. And what is recorded">FOLDER…</button>
             <button type="button" id="pf-master" class="hw-btn" title="Makes a master of a recording: loudness and peaks as streaming, clubs or a CD want them">MASTER…</button>
           </div>
+          <button type="button" id="pf-to-rack" class="hw-btn" title="The rack (● off, or ALWAYS on the Launchkey) takes the sounds, mixer, drums, split and tempo of this performance. It does by itself, until you change something there">COPY TO THE RACK</button>
           <button type="button" id="pf-files" class="hw-btn" title="Save this performance, or load another: parts and sounds, pads, drums, split and tempo">SAVE / LOAD…</button>
           </div>
         </div>
@@ -7756,11 +7757,40 @@ select:focus, input:focus { border-color: var(--amber); }
   async function sideChanged(on) {
     sideDirty[!on] = [...dirtyChannels];
     try {
+      if (!on && await invoke('rack_follows')) delete sideDirty[false]; // it is as the performance now
       rackState = await invoke('get_full_state');
       await perfShowLoaded(sideDirty[on] || sideDirty[!on]);
       renderDrums();
       showToast(on ? `PERFORMANCE: ${pfCfg.name || 'on'}` : 'RACK: what you change here doesn\'t touch the performance');
     } catch (e) { showToast(String(e), true); }
+  }
+
+  let pfToRackArmed = 0; // the second touch has to come before this time
+  /** COPY TO THE RACK: asks for a second touch if the rack has something of its own. */
+  async function perfToRack() {
+    const b = document.getElementById('pf-to-rack');
+    const label = (armed) => { b.textContent = armed ? 'REPLACE THE RACK?' : 'COPY TO THE RACK'; b.classList.toggle('danger', armed); };
+    try {
+      const follows = await invoke('rack_follows');
+      if (follows) { label(false); pfToRackArmed = 0; showToast('The rack has these sounds already'); return; }
+      if (Date.now() > pfToRackArmed) {
+        pfToRackArmed = Date.now() + 4000;
+        label(true);
+        showToast('The rack has sounds of its own: touch again to replace them');
+        setTimeout(() => { if (Date.now() >= pfToRackArmed) label(false); }, 4100);
+        return;
+      }
+      pfToRackArmed = 0;
+      label(false);
+      await invoke('rack_copy_performance');
+      if (pfCfg.enabled) delete sideDirty[false];
+      else {
+        rackState = await invoke('get_full_state');
+        await perfShowLoaded(sideDirty[true] || []);
+        renderDrums();
+      }
+      showToast(`The rack has the sounds of ${pfCfg.name || 'the performance'}`);
+    } catch (e) { label(false); showToast(String(e), true); }
   }
 
   /** From the Launchkey. */
@@ -8856,6 +8886,7 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('pf-quant').addEventListener('change', (e) => { const quant = e.target.value; perfChange((c) => { c.quant = quant; }); });
     bindPerfCtl();
     document.getElementById('pf-files').addEventListener('click', perfOpenFiles);
+    document.getElementById('pf-to-rack').addEventListener('click', perfToRack);
     document.getElementById('pf-rec').addEventListener('click', recToggle);
     for (const [id, cmd] of [['pf-rec-dir', 'rec_dir_get'], ['rec-dir-pick', 'rec_dir_dialog'], ['rec-dir-reset', 'rec_dir_reset'], ['rec-dir-open', 'rec_dir_open']]) {
       document.getElementById(id).addEventListener('click', () => recDir(cmd));

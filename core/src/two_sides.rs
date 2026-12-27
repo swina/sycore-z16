@@ -20,12 +20,35 @@ pub struct Side {
     pub drum: DrumConfig,
     /// Place in the bank of the preset of each part
     presets: [u32; NUM_CHANNELS],
+    /// Of the rack: nothing was changed in it, so the next time it begins as the performance is then
+    #[serde(default)]
+    pub follows: bool,
 }
 
 impl Side {
     /// As it is now on the engine.
     pub fn now(core: &EngineCore, split: KeyboardSplit, drum: DrumConfig) -> Self {
-        Self { setup: session::current_setup(core, ""), split, drum, presets: std::array::from_fn(|i| core.telemetry.ch_preset_idx[i].load(Ordering::Relaxed)) }
+        Self { setup: session::current_setup(core, ""), split, drum, presets: std::array::from_fn(|i| core.telemetry.ch_preset_idx[i].load(Ordering::Relaxed)), follows: false }
+    }
+
+    /// A rack that begins as this.
+    pub fn copied(self) -> Self {
+        Self { follows: true, ..self }
+    }
+
+    /// The same sounds, mixer, split and drums. Not what changes by only playing: tempo, sequencers
+    /// armed, pattern chosen.
+    pub fn sounds_like(&self, other: &Side) -> bool {
+        let of = |s: &Side| {
+            let mut channels = s.setup.channels.clone();
+            for c in &mut channels {
+                c.mix.seq_enabled = false;
+                c.program.zones.iter_mut().for_each(|z| z.preview_peaks.clear()); // made again when a file is read
+            }
+            serde_json::to_string(&(channels, &s.setup.bus_config, &s.setup.macros)).ok()
+        };
+        let drum = |s: &Side| DrumConfig { active: 0, ..s.drum.clone() };
+        self.split == other.split && drum(self) == drum(other) && of(self) == of(other)
     }
 }
 
@@ -59,12 +82,12 @@ fn stop(core: &EngineCore, drum: &DrumConfig) {
 }
 
 /// Turns the PERFORMANCE on or off. `here`: what is on the engine, that has to wait; `other`: what was
-/// waiting, `None` the first time (then the sounds stay). Gives back what goes on the engine but is
+/// waiting, `None` the first time (then the sounds stay, as with a rack that `follows`). Gives back what goes on the engine but is
 /// kept by the host: split and drums.
 pub fn change_over(core: &EngineCore, on: bool, here: &Side, other: Option<Side>) -> Option<(KeyboardSplit, DrumConfig)> {
     stop(core, &here.drum);
     let mut perf = PerfConfig { enabled: on, ..core.performance() };
-    let Some(mut side) = other else {
+    let Some(mut side) = other.filter(|s| on || !s.follows) else {
         core.set_performance(perf, true);
         return None;
     };
@@ -106,6 +129,22 @@ mod tests {
         let perf = now(0.1);
         assert!(change_over(&core, false, &perf, None).is_none());
         assert!(!core.performance_on() && name(1) == "Bass");
+        // untouched, even if it was played, it is still a copy
+        lock_unpoisoned(&core.shadow_channels)[1].mix.seq_enabled ^= true;
+        core.telemetry.bpm_hundredths.store(9_900, Ordering::Relaxed);
+        let still_a_copy = |perf: &Side| now(0.1).sounds_like(perf);
+        assert!(still_a_copy(&perf));
+        // then back from a file, where the performance has another sound meanwhile: the rack takes it
+        let copy = now(0.1).copied();
+        change_over(&core, true, &copy, Some(perf.clone()));
+        put(1, "New Bass");
+        let copy: Side = serde_json::from_str(&serde_json::to_string(&copy).unwrap()).unwrap();
+        assert!(change_over(&core, false, &now(0.1), Some(copy)).is_none());
+        assert!(!core.performance_on() && name(1) == "New Bass");
+        // and what is restored is the same as what was taken
+        change_over(&core, false, &perf, Some(perf.clone()));
+        assert!(now(0.1).sounds_like(&perf));
+
         // the rack goes its way, and a pad is assigned on the page meanwhile
         put(1, "Lead");
         level(1.0);
@@ -121,6 +160,8 @@ mod tests {
         let p = file.setup.performance.as_ref().unwrap();
         assert_eq!((file.setup.name.as_str(), file.setup.channels[1].program.name.as_str(), file.drum.swing), ("Mine", "Bass", 0.1));
         assert!(p.enabled && p.pads[2].is_some() && p.pads[0].as_ref().unwrap().on);
+
+        assert!(!still_a_copy(&perf), "a sound and a volume");
 
         // back: sounds, volumes and drums of the performance, with the pads as they are now
         let rack = now(0.4);

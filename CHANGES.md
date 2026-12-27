@@ -2,6 +2,12 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-27 · controller-mode — The rack follows the performance until it is changed
+
+- With PERFORMANCE off, or ALWAYS, the rack came back with the sounds of the performance it was copied from the first time, also after loading
+  another one. Now it takes those of the performance that is on, until something is changed in it; then it keeps its own.
+- **COPY TO THE RACK** on the PERFORMANCE page (app): at any time, with a second touch if the rack has something of its own.
+
 ## 2026-12-27 · controller-mode — PERFORMANCE: the stages under the faders
 
 - STORE and the **stages** are the last row of the page, as on the Launchkey: between the parts and their encoders they seemed to be of one

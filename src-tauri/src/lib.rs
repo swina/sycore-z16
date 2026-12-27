@@ -293,7 +293,9 @@ fn switch_performance(state: &AppState, on: bool) {
     if state.audio.performance_on() == on {
         return;
     }
-    let here = this_side(state);
+    let mut here = this_side(state);
+    // a rack left as it was found goes on taking the sounds of the performance
+    here.follows = on && other.as_ref().is_some_and(|perf| here.sounds_like(perf));
     if let Some((split, drum)) = two_sides::change_over(&state.audio, on, &here, other.take()) {
         if let Err(e) = store_split(state, split).and_then(|_| store_drum(state, drum)) {
             state.audio.telemetry.push_midi_log(0, "SYS", "--".to_string(), format!("PERFORMANCE: {e}"));
@@ -313,9 +315,11 @@ fn load_performance(state: &AppState, name: &str) -> Result<(), String> {
 /// It is on when it is loaded, however it was saved. The rack, if that was on, waits.
 fn put_performance(state: &AppState, name: &str, mut file: performance_store::PerformanceFile) -> Result<(), String> {
     if !state.audio.performance_on() {
-        let rack = this_side(state);
+        let mut other = lock_unpoisoned(&state.other_side);
+        let mut rack = this_side(state);
+        rack.follows = other.as_ref().is_some_and(|perf| rack.sounds_like(perf));
         write_other_side(state, Some(&rack));
-        *lock_unpoisoned(&state.other_side) = Some(rack);
+        *other = Some(rack);
     }
     if let Some(p) = &mut file.multi.performance {
         p.enabled = true;
@@ -1455,6 +1459,36 @@ fn rack_shown(state: State<'_, AppState>, part: u8, drums: bool) {
 #[tauri::command]
 fn rack_changed(state: State<'_, AppState>) -> z16_core::rack_control::Changed {
     z16_core::rack_control::changed(&state.audio)
+}
+
+/// The rack is a copy of the performance: nothing was changed in it.
+#[tauri::command]
+fn rack_follows(state: State<'_, AppState>) -> bool {
+    let other = lock_unpoisoned(&state.other_side);
+    if state.audio.performance_on() {
+        other.as_ref().is_none_or(|rack| rack.follows)
+    } else {
+        other.as_ref().is_some_and(|perf| this_side(&state).sounds_like(perf))
+    }
+}
+
+/// The rack takes sounds, mixer, split, drums and tempo of the performance, over what it had. With the
+/// rack on they change at once, and the page reads everything again.
+#[tauri::command]
+fn rack_copy_performance(state: State<'_, AppState>) -> Result<(), String> {
+    let mut other = lock_unpoisoned(&state.other_side);
+    if state.audio.performance_on() {
+        let rack = this_side(&state).copied();
+        write_other_side(&state, Some(&rack));
+        *other = Some(rack);
+        return Ok(());
+    }
+    let perf = other.clone().ok_or("The rack and the performance are still the same")?;
+    if let Some((split, drum)) = two_sides::change_over(&state.audio, false, &this_side(&state), Some(perf)) {
+        store_split(&state, split)?;
+        store_drum(&state, drum)?;
+    }
+    Ok(())
 }
 
 /// Step recording on a part (`None`: off) from a MIDI channel, 0..=15 or 16 = any.
@@ -3302,6 +3336,8 @@ pub fn run() {
             midi_keys_shown,
             rack_shown,
             rack_changed,
+            rack_follows,
+            rack_copy_performance,
             channel_set_sequence,
             seq_play,
             seq_set_density,

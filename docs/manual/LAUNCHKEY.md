@@ -112,7 +112,7 @@ On the **DRUMS** page the upper pads are the patterns A–H (green = playing, bl
 
 The pads no longer send their notes: for those, *Shift* + the pad of the **Drum** mode, and *Shift* + *DAW* to come back. The keys play the part shown: choosing **ALWAYS** turns on **The keys play the part shown** in MIDI SETTINGS. Turn it off there, and they play the part on their MIDI channel.
 
-**The rack doesn't touch the performance.** Each has its own sounds, mixer, drums, split and tempo: going from one to the other stops the transport and you find each as you left it, with what you haven't saved. The first time the rack begins as a copy of the performance.
+**The rack doesn't touch the performance.** Each has its own sounds, mixer, drums, split and tempo: going from one to the other stops the transport and you find each as you left it, with what you haven't saved. The rack begins as the performance, and goes on taking its sounds, also of another one that you load, until you change a sound, a volume, the split or a drum pattern there: from then on it keeps its own. **COPY TO THE RACK**, on the PERFORMANCE page, gives it those of the performance again.
 
 ## In a DAW, with the plugin
 
