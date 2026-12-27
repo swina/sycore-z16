@@ -3595,9 +3595,9 @@ select:focus, input:focus { border-color: var(--amber); }
               <button id="btn-seq-learn" class="seq-trig-lbl" title="MIDI LEARN: click, then move a controller or press a key / pad: that CC or note will start / stop this sequence"><span id="seq-trig-lbl">NONE</span></button>
               <button id="btn-seq-trig-clear" class="hw-btn" title="Remove the MIDI trigger" aria-label="Remove the MIDI trigger" style="padding:3px 7px;">&times;</button>
               <select id="sel-seq-trig-ch" title="MIDI channel of the trigger"></select>
-              <button id="btn-seq-sess-prev" class="hw-btn seq-sess-nav" title="Previous sequence of the library, as it is filtered and sorted: loads it on the channel">&#9664;</button>
+              <button id="btn-seq-sess-prev" class="hw-btn seq-sess-nav" aria-keyshortcuts="E" title="Previous sequence of the library, as it is filtered and sorted: loads it on the channel (E)">&#9664;</button>
               <span id="seq-sess-pos" class="seq-sess-pos" title="Sequence loaded from the library">—</span>
-              <button id="btn-seq-sess-next" class="hw-btn seq-sess-nav" title="Next sequence of the library, as it is filtered and sorted: loads it on the channel">&#9654;</button>
+              <button id="btn-seq-sess-next" class="hw-btn seq-sess-nav" aria-keyshortcuts="R" title="Next sequence of the library, as it is filtered and sorted: loads it on the channel (R)">&#9654;</button>
               <button id="btn-seq-store" class="hw-btn active" style="padding:3px 12px;" title="Keeps the sequence of this channel, as edited, among yours in the library">STORE</button>
               <button id="btn-seq-session-open" class="hw-btn phosphor" style="padding:3px 12px;" title="Sequence Library: find, listen, rename, sort in categories, import and export (JSON, MIDI)">LIBRARY&hellip;</button>
             </div>
@@ -15797,6 +15797,23 @@ select:focus, input:focus { border-color: var(--amber); }
     showToast(`Loaded "${entry.name}" on CH ${selectedCh + 1}`);
   }
 
+  /** The sequence before or after, loaded on the channel: the rows as last filtered in the window. */
+  function seqLibStep(dir) {
+    const rows = seqLibShown();
+    if (!rows.length) { showToast('No sequences: see the search in the library', true); return; }
+    const cur = rows.findIndex((r) => r.id === seqSessSel);
+    seqSessReloadEntry(rows[cur < 0 ? (dir > 0 ? 0 : rows.length - 1) : (cur + dir + rows.length) % rows.length]);
+  }
+
+  /** The same from the keyboard, from every page: not while recording, nor (but on the page of the sequencer) where the pads have the sequences. */
+  async function stepSeqFromKeys(dir) {
+    if (!rackState) return;
+    if (seqRecCh !== null) { showToast('Recording: stop it to load another sequence', true); return; }
+    if (activePage !== 'seq' && pfCfg && pfCfg.enabled && pfCfg.pads.some((p) => p && p.part === selectedCh)) { showToast('PERFORMANCE is on: its pads have the sequences'); return; }
+    if (!Array.isArray(seqFactory)) await seqLibFetch(); // the page of the sequencer was not opened yet
+    seqLibStep(dir);
+  }
+
   function seqSessPreviewSvg(q) {
     const len = Math.max(1, Math.min(64, q.length || 16));
     const steps = (q.steps || []).slice(0, len);
@@ -16062,15 +16079,8 @@ select:focus, input:focus { border-color: var(--amber); }
     });
     el('slib-play').addEventListener('click', () => seqLibHear(seqLibHeard || [...seqLibSel][0] || null));
     el('btn-seq-sess-reload').addEventListener('click', () => load([...seqLibSel][0]));
-    // < > on the page: the rows as last filtered, each one loaded on the channel
-    const walk = (dir) => {
-      const rows = seqLibShown();
-      if (!rows.length) { showToast('No sequences: see the search in the library', true); return; }
-      const cur = rows.findIndex((r) => r.id === seqSessSel);
-      seqSessReloadEntry(rows[cur < 0 ? (dir > 0 ? 0 : rows.length - 1) : (cur + dir + rows.length) % rows.length]);
-    };
-    el('btn-seq-sess-prev').addEventListener('click', () => walk(-1));
-    el('btn-seq-sess-next').addEventListener('click', () => walk(1));
+    el('btn-seq-sess-prev').addEventListener('click', () => seqLibStep(-1));
+    el('btn-seq-sess-next').addEventListener('click', () => seqLibStep(1));
 
     el('btn-seq-sess-export').addEventListener('click', async () => {
       const list = entries();
@@ -17818,7 +17828,7 @@ select:focus, input:focus { border-color: var(--amber); }
     });
   }
 
-  /** From every page, on the current part. Q / W, or PageUp / PageDown: the preset before or after; held, one after the other. T: what starts its sequence. K: its key, STAY or FOLLOW. A: arms it. S: its Step Sequencer, and back. B: the tempo. Ctrl+S: save the preset, also while writing in a field. */
+  /** From every page, on the current part. Q / W, or PageUp / PageDown: the preset before or after; held, one after the other. T: what starts its sequence. K: its key, STAY or FOLLOW. A: arms it. E / R: the sequence of the library before or after; held, one after the other. S: its Step Sequencer, and back. B: the tempo. Ctrl+S: save the preset, also while writing in a field. */
   function initPresetKeys() {
     let loading = false;
     let beforeSeq = 'main';
@@ -17831,12 +17841,13 @@ select:focus, input:focus { border-color: var(--amber); }
         return;
       }
       const delta = { PageUp: -1, PageDown: 1, q: -1, Q: -1, w: 1, W: 1 }[e.key];
+      const seqDelta = { e: -1, E: -1, r: 1, R: 1 }[e.key];
       const mode = e.key === 't' || e.key === 'T';
       const seq = e.key === 's' || e.key === 'S';
       const tempo = e.key === 'b' || e.key === 'B';
       const key = e.key === 'k' || e.key === 'K';
       const arm = e.key === 'a' || e.key === 'A';
-      if (!(delta || mode || key || arm || seq || tempo) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
+      if (!(delta || seqDelta || mode || key || arm || seq || tempo) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
       if (splashOpen || document.querySelector('.modal-backdrop.open')) return;
       // where a text is written, or in an open list, they keep their own meaning; not on a slider or a button
       if (e.target.closest?.('textarea, select, [contenteditable="true"], input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="button"])')) return;
@@ -17854,7 +17865,12 @@ select:focus, input:focus { border-color: var(--amber); }
       }
       if (loading) return; // never two loads at once
       loading = true;
-      try { await stepMainPreset(delta); } finally { loading = false; }
+      try {
+        if (seqDelta) {
+          await stepSeqFromKeys(seqDelta);
+          if (e.repeat) await new Promise((done) => setTimeout(done, 120)); // held: slow enough to read the names
+        } else await stepMainPreset(delta);
+      } finally { loading = false; }
     });
   }
 

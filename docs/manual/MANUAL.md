@@ -176,6 +176,8 @@ The top rack strip stays visible across all pages:
 
 **`K`** changes the **KEY** of the sequence of the current part: STAY (fixed) ↔ FOLLOW (the note played transposes it).
 
+**`E` / `R`** load the sequence of the library before / after on the current part, from every page, as ◀ ▶ of the Step Sequencer do: among those shown in the **LIBRARY**, as filtered and sorted there. Hold the key to go through them. What was on the part is replaced: **STORE** keeps it first. In PERFORMANCE, on a part of the pads, only from the Step Sequencer page.
+
 **`S`** opens the **Step Sequencer** of the current part; once more, it goes back to the page you were on.
 
 **`B`** writes the tempo in the top bar.
