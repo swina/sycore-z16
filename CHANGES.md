@@ -2,6 +2,10 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-27 · controller-mode — Recordings of the demos for the site
+
+- `core/examples/record_demos.rs` plays four demos from stage to stage and writes them at -14 LUFS: the *Listen* section of the site.
+
 ## 2026-12-27 · controller-mode — The rack follows the performance until it is changed
 
 - With PERFORMANCE off, or ALWAYS, the rack came back with the sounds of the performance it was copied from the first time, also after loading
