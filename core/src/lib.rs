@@ -34,6 +34,7 @@ pub mod sequencer;
 pub mod session;
 pub mod sf2_importer;
 pub mod shared_file;
+pub mod two_sides;
 pub mod voice_engine;
 pub mod zip_reader;
 pub mod zip_writer;

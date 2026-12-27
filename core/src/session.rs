@@ -316,6 +316,10 @@ pub fn current_setup(audio: &EngineCore, name: &str) -> MultiSetup {
     MultiSetup { perf_presets: used_presets(audio, &performance), performance: Some(performance), ..setup }
 }
 
+pub fn renamed(setup: MultiSetup, name: &str) -> MultiSetup {
+    MultiSetup { name: name.to_string(), ..setup }
+}
+
 /// The sounds of the presets that are on the pads.
 pub fn used_presets(audio: &EngineCore, cfg: &PerfConfig) -> Vec<crate::bank_manager::PerfPresetSound> {
     let used: Vec<u32> = cfg.pads.iter().flatten().flat_map(|p| p.presets.iter().flatten()).map(|p| p.id).collect();
@@ -597,7 +601,10 @@ pub fn perf_press(audio: &EngineCore, action: u8) {
             t.perf_edit.fetch_add(1, Ordering::Relaxed);
             return;
         }
-        PA_ENABLE => audio.set_performance(PerfConfig { enabled: !cfg.enabled, ..cfg }, false),
+        PA_ENABLE => match audio.perf_switch.get() {
+            Some(switch) => switch(!cfg.enabled),
+            None => audio.set_performance(PerfConfig { enabled: !cfg.enabled, ..cfg }, false),
+        },
         PA_CHANGE => audio.set_performance(PerfConfig { quant: cfg.quant.next(), ..cfg }, false),
         PA_STORE => {
             t.perf_store.fetch_xor(true, Ordering::Relaxed);

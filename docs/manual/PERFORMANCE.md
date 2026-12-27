@@ -153,6 +153,7 @@ For a whole concert, the **SETLIST** page (`F3`) puts performances and audio tra
 | The touch does nothing at once | It waits for the next change. The menu under the filter: *At once* if you prefer |
 | A pad 1–8 doesn't switch its part | It only selects it. The lower pads switch it |
 | The lower pads change the sound, not the sequence | It is the part on MIDI channel 1, the one you play |
+| I changed a sound with ● off, and the performance hasn't it | They are kept apart: turn ● on and change it there |
 | A stage doesn't bring back the volumes | It was stored by an old version: store it again |
 | Everything works as if the page weren't there | **●** is off |
 | REC and MASTER are not there | You are in the plugin: record in the DAW |

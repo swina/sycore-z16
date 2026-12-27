@@ -26,6 +26,8 @@ pub enum Ask {
     Arm,
     /// The PERFORMANCE was put on: show its page
     Performance,
+    /// The sounds are now those of the PERFORMANCE (or of the rack): read all again
+    Changed(bool),
 }
 
 /// Shared by the page, the keyboard and the engine.

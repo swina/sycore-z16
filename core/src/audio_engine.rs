@@ -3374,6 +3374,8 @@ pub struct EngineCore {
     pub(crate) perf_before: Mutex<[Option<(Option<u8>, SeqPattern)>; NUM_CHANNELS]>,
     /// Last pad pressed, when, and what it did (two quick presses = a single time)
     pub(crate) perf_last: Mutex<Option<(u8, Instant, crate::session::Pressed)>>,
+    /// Turns the PERFORMANCE on and off, if the host has more to do than that (`two_sides`)
+    pub perf_switch: std::sync::OnceLock<Box<dyn Fn(bool) + Send + Sync>>,
     /// Dropping it ends the garbage collector thread
     gc_stop: Option<Sender<()>>,
     gc_thread: Option<thread::JoinHandle<()>>,
@@ -3435,6 +3437,7 @@ impl EngineCore {
             perf_wait: Mutex::default(),
             perf_before: Mutex::new(std::array::from_fn(|_| None)),
             perf_last: Mutex::new(None),
+            perf_switch: Default::default(),
             gc_stop: Some(gc_stop),
             gc_thread: Some(gc_thread),
         }

@@ -2997,6 +2997,7 @@ select:focus, input:focus { border-color: var(--amber); }
           <button id="btn-preset-prev-top" class="oled-arrow" title="Previous Preset (Q or PageUp)" aria-keyshortcuts="Q PageUp">&#9650;</button>
           <button id="btn-preset-next-top" class="oled-arrow" title="Next Preset (W or PageDown)" aria-keyshortcuts="W PageDown">&#9660;</button>
         </div>
+        <button id="btn-same-cat" class="ch-oled-save" aria-pressed="false">CAT</button>
         <div id="oled-preset-title-top" class="ch-oled-name"></div>
         <button id="btn-save-topbar" class="ch-oled-save" title="Save the preset of this part (Ctrl+S). Lit: it has changes not saved" aria-keyshortcuts="Control+S">SAVE</button>
         <span class="ch-oled-lbl">CH</span>
@@ -6071,6 +6072,29 @@ select:focus, input:focus { border-color: var(--amber); }
   }
 
   // ==================== MAIN PANEL CATEGORY FILTER ====================
+  // SAME CATEGORY: the presets one after the other are of the kind that the part has now
+  const SAME_CAT_KEY = 'sycore_z16_same_category';
+  let sameCat = false;
+  try { sameCat = localStorage.getItem(SAME_CAT_KEY) === '1'; } catch (_) {}
+  const partCategory = (ch) => (rackState?.channels[ch]?.program.category || 'Synth').trim() || 'Synth';
+
+  function setSameCat(on) {
+    sameCat = on;
+    try { localStorage.setItem(SAME_CAT_KEY, on ? '1' : ''); } catch (_) {}
+    syncMainPanel();
+    showToast(on ? `Presets of the same category as the part: here ${partCategory(selectedCh)}` : 'Presets of every category');
+  }
+
+  /** The presets that the arrows, Q / W and the keyboard go through on a part. */
+  function presetsToStep(ch) {
+    if (sameCat) {
+      const cat = partCategory(ch);
+      const list = (rackState?.presets || []).filter((pr) => ((pr.category || 'Synth').trim() || 'Synth') === cat);
+      if (list.length) return list; // none in this bank: as if it were off
+    }
+    return getMainFilteredPresets();
+  }
+
   function getMainFilteredPresets() {
     const presets = (rackState && rackState.presets) ? rackState.presets : [];
     if (!mainCategoryFilter || mainCategoryFilter === '__all__') return presets;
@@ -6163,7 +6187,7 @@ select:focus, input:focus { border-color: var(--amber); }
   /** The preset so many places after (or before) the one of a part, in the category chosen on the MAIN page. */
   function stepPreset(ch, delta) {
     if (!rackState) return;
-    const list = getMainFilteredPresets();
+    const list = presetsToStep(ch);
     if (!list.length) {
       showToast('Active bank has no presets yet', true);
       return;
@@ -7706,16 +7730,29 @@ select:focus, input:focus { border-color: var(--amber); }
   }
 
   /** The page after another performance was put on (`rackState` is already the new one). */
-  async function perfShowLoaded() {
+  async function perfShowLoaded(dirty = null) {
     document.getElementById('inp-bpm').value = String(Math.round(rackState.bpm));
     await dmLoad();
     await splitLoad();
     pfCfg = await invoke('perf_get');
     dirtyChannels.clear();
-    try { localStorage.setItem(DIRTY_STORAGE_KEY, '[]'); } catch (_) {}
+    (dirty || []).forEach((c) => dirtyChannels.add(c));
+    try { localStorage.setItem(DIRTY_STORAGE_KEY, JSON.stringify([...dirtyChannels])); } catch (_) {}
     syncAllViewsFromChannel();
     renderPerf();
-    showToast(`Performance loaded: ${pfCfg.name}`);
+    if (!dirty) showToast(`Performance loaded: ${pfCfg.name}`);
+  }
+
+  const sideDirty = {}; // parts with changes not saved, of the side that waits
+  /** Rack and PERFORMANCE have changed over: other sounds, drums, split and tempo. */
+  async function sideChanged(on) {
+    sideDirty[!on] = [...dirtyChannels];
+    try {
+      rackState = await invoke('get_full_state');
+      await perfShowLoaded(sideDirty[on] || sideDirty[!on]);
+      renderDrums();
+      showToast(on ? `PERFORMANCE: ${pfCfg.name || 'on'}` : 'RACK: what you change here doesn\'t touch the performance');
+    } catch (e) { showToast(String(e), true); }
   }
 
   /** From the Launchkey. */
@@ -10204,6 +10241,10 @@ select:focus, input:focus { border-color: var(--amber); }
 
     updateOledLayer();
     updateOledSeq();
+    const sameBtn = document.getElementById('btn-same-cat');
+    sameBtn.classList.toggle('dirty', sameCat);
+    sameBtn.setAttribute('aria-pressed', String(sameCat));
+    sameBtn.title = `SAME CATEGORY ${sameCat ? 'ON' : 'OFF'}: the arrows, Q / W and the Launchkey go only through presets of the category of the part (${partCategory(selectedCh)})`;
     const filteredList = getMainFilteredPresets();
     const oledCatBtn = document.getElementById('oled-category');
     const oledCatLbl = document.getElementById('oled-category-label');
@@ -12707,8 +12748,18 @@ select:focus, input:focus { border-color: var(--amber); }
   let midiPorts = { inputs: [], clock: null };
   let midiPortsRev = null;
 
+  /** ALWAYS of the Launchkey turns it on by itself. */
+  function midiKeysShow() {
+    if (!IS_TAURI) return;
+    invoke('midi_keys_shown', { on: null }).then((on) => {
+      document.getElementById('midi-keys').checked = on;
+      document.getElementById('midi-keys-box').style.display = 'flex';
+    }).catch(() => {}); // not in the plugin
+  }
+
   async function refreshMidiList(retry) {
     if (IS_TAURI) midiPorts = await invoke(retry === true ? 'midi_refresh' : 'midi_list_devices');
+    midiKeysShow();
     renderMidiPorts();
   }
 
@@ -12937,6 +12988,7 @@ select:focus, input:focus { border-color: var(--amber); }
       if (part !== null) { rackShow(part); part = null; }
       if (a === 'Arm') armSeqFromKeys();
       else if (a === 'Performance') { if (activePage !== 'perform') switchPage('perform'); }
+      else if (a.Changed !== undefined) sideChanged(a.Changed);
       else if (a.Pattern !== undefined && dmCfg) dmSelectTab(a.Pattern);
     }
     if (part !== null) rackShow(part);
@@ -13121,6 +13173,7 @@ select:focus, input:focus { border-color: var(--amber); }
 
     // Main Panel OLED Controls
     document.getElementById('btn-preset-prev').addEventListener('click', () => stepMainPreset(-1));
+    document.getElementById('btn-same-cat').addEventListener('click', () => setSameCat(!sameCat));
     document.getElementById('btn-preset-next').addEventListener('click', () => stepMainPreset(1));
     document.getElementById('btn-preset-prev-top').addEventListener('click', () => stepMainPreset(-1));
     document.getElementById('btn-preset-next-top').addEventListener('click', () => stepMainPreset(1));
@@ -13715,16 +13768,13 @@ select:focus, input:focus { border-color: var(--amber); }
     // the app only: in a DAW the track says which part plays
     if (IS_TAURI) {
       const keys = document.getElementById('midi-keys');
-      invoke('midi_keys_shown', { on: null }).then((on) => {
-        keys.checked = on;
-        document.getElementById('midi-keys-box').style.display = 'flex';
-      }).catch(() => {});
+      midiKeysShow();
       keys.addEventListener('change', () => { invoke('midi_keys_shown', { on: keys.checked }).catch((err) => showToast(String(err), true)); });
     }
     document.getElementById('midi-launchkey').addEventListener('click', async (e) => {
       const when = e.target.closest('[data-launchkey]')?.dataset.launchkey;
       if (!when || !IS_TAURI) return;
-      try { midiPorts = await invoke('midi_set_launchkey', { when }); renderMidiPorts(); } catch (err) { showToast(String(err), true); }
+      try { midiPorts = await invoke('midi_set_launchkey', { when }); renderMidiPorts(); midiKeysShow(); } catch (err) { showToast(String(err), true); }
     });
     document.getElementById('sel-midi-clock').addEventListener('change', async (e) => {
       if (!IS_TAURI) return;

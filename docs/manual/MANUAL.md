@@ -168,7 +168,7 @@ The top rack strip stays visible across all pages:
 | **AUDIO** | `Shift+F2` | Audio driver, output device, sample rate, buffer size, CPU / multi-core settings |
 | **?** | `Shift+F3` | Opens this manual in the browser (also from the intro screen) |
 
-**`Q` / `W`**, or **`PageUp` / `PageDown`**, load the preset before / after on the current part, from every page, as ▲ ▼ beside its name do: within the category, if one is chosen on the MAIN page. Hold the key to go through them.
+**`Q` / `W`**, or **`PageUp` / `PageDown`**, load the preset before / after on the current part, from every page, as ▲ ▼ beside its name do: within the category, if one is chosen on the MAIN page. Hold the key to go through them. With **CAT** lit, beside the arrows in the top bar, only through presets of the same category as the one the part has now: from a bass to the next bass. The Launchkey's arrows too.
 
 **`T`** changes what starts the sequence of the current part: MANUAL → TRANSPORT → KEY, as the button beside **SEQ** on the display of the MAIN page.
 
@@ -726,7 +726,7 @@ The **PERFORMANCE** page is made for playing live, also on a touch screen: a gen
 Step by step, from the first PLAY to a recording: [Performance: the guide](PERFORMANCE.md).
 
 ### Controls (left)
-- **▶ / ■** starts and stops together, on the same first beat, the Drum Machine (if it has a pad and it is on) and the armed sequencers. **●** turns the performance on and off: off, the whole app works as without this page.
+- **▶ / ■** starts and stops together, on the same first beat, the Drum Machine (if it has a pad and it is on) and the armed sequencers. **●** turns the performance on and off: off, the whole app works as without this page. In the app the two have their own sounds, mixer, drums, split and tempo: what you change with it off (the *rack*) doesn't touch the performance, and each is found as it was left, also after closing the app. Changing over stops the transport. **LOAD** of a performance turns it on, **SAVE** always saves the performance. In the plugin the sounds are the same for both.
 - Under **< >**, how **▶ / ■** begin and end (saved with the performance):
   - **PLAY · FADE IN**, 0–5 s: sequences and drums rise from silence.
   - **STOP · MEASURE END**, 1–8: everything plays to the end of the current measure (**1**), or of so many measures counting the current one, then stops. **STOP · FADE OUT**, 0–5 s: sequences and drums go down to silence, then stop. One or the other; neither: at once.

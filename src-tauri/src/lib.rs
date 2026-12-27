@@ -13,7 +13,7 @@ use z16_core::performance::{PerfConfig, PerfInfo};
 use z16_core::shared_file::SharedLists;
 use z16_core::{
     analyzer, bank_manager, drum_kit, drum_library, drum_machine, e4b_importer, factory, keyboard_split, lock_unpoisoned,
-    master_tone, modulation_matrix, performance_store, seq_library, sequencer, session, sf2_importer, voice_engine, zplane_filter,
+    master_tone, modulation_matrix, performance_store, seq_library, sequencer, session, sf2_importer, two_sides::{self, Side}, voice_engine, zplane_filter,
 };
 
 use audio_engine::{
@@ -154,6 +154,8 @@ pub struct AppState {
     pub templates: SharedLists,
     pub seq_session: SharedLists,
     pub drum_patterns: SharedLists,
+    /// The rack while the PERFORMANCE is on, the performance while it is off; `None`: not left yet
+    other_side: Mutex<Option<Side>>,
     /// The setlist, and what plays it
     setlist: Mutex<setlist::Setlist>,
     player: setlist::Player,
@@ -242,8 +244,13 @@ async fn performance_save(app: AppHandle, name: String, info: Option<PerfInfo>) 
         let state = app.state::<AppState>();
         let name = performance_store::clean_name(&name)?;
         session::name_performance(&state.audio, &name, info);
-        let drum = lock_unpoisoned(&state.drum).clone();
-        performance_store::save(&state.default_data_dir, &name, session::current_setup(&state.audio, &name), current_split(&state), drum)?;
+        // from the rack too, what is saved is the performance
+        let waiting = lock_unpoisoned(&state.other_side).clone().filter(|_| !state.audio.performance_on());
+        let side = match waiting {
+            Some(w) => two_sides::performance_side(&state.audio, &w, &name),
+            None => this_side(&state),
+        };
+        performance_store::save(&state.default_data_dir, &name, session::renamed(side.setup, &name), side.split, side.drum)?;
         Ok(name)
     })
     .await
@@ -261,13 +268,58 @@ async fn performance_sounds_to_bank(app: AppHandle) -> Result<session::SoundsSav
     .map_err(|e| format!("Sounds save task failed: {}", e))?
 }
 
+const OTHER_SIDE_FILE: &str = "other_side.json";
+
+/// Keeps the side that waits on the disk too: it is still there after closing the app.
+fn write_other_side(state: &AppState, side: Option<&Side>) {
+    let path = state.default_data_dir.join(OTHER_SIDE_FILE);
+    let done = match side {
+        Some(s) => serde_json::to_vec(s).map_err(|e| e.to_string()).and_then(|json| z16_core::shared_file::write_atomic(&path, json).map_err(|e| e.to_string())),
+        None if path.exists() => std::fs::remove_file(&path).map_err(|e| e.to_string()),
+        None => Ok(()),
+    };
+    if let Err(e) = done {
+        eprintln!("The side that waits was not written: {e}");
+    }
+}
+
+fn this_side(state: &AppState) -> Side {
+    Side::now(&state.audio, current_split(state), lock_unpoisoned(&state.drum).clone())
+}
+
+/// PERFORMANCE on or off: its sounds and those of the rack change over.
+fn switch_performance(state: &AppState, on: bool) {
+    let mut other = lock_unpoisoned(&state.other_side);
+    if state.audio.performance_on() == on {
+        return;
+    }
+    let here = this_side(state);
+    if let Some((split, drum)) = two_sides::change_over(&state.audio, on, &here, other.take()) {
+        if let Err(e) = store_split(state, split).and_then(|_| store_drum(state, drum)) {
+            state.audio.telemetry.push_midi_log(0, "SYS", "--".to_string(), format!("PERFORMANCE: {e}"));
+        }
+    }
+    write_other_side(state, Some(&here));
+    *other = Some(here);
+    state.audio.telemetry.rack.ask(z16_core::rack_control::Ask::Changed(on));
+}
+
 /// Puts a saved performance on: parts, sounds, pads, Drum Machine, split and tempo.
 fn load_performance(state: &AppState, name: &str) -> Result<(), String> {
     let file = performance_store::load(&state.default_data_dir, name, &lock_unpoisoned(&state.bank))?;
     put_performance(state, name, file)
 }
 
-fn put_performance(state: &AppState, name: &str, file: performance_store::PerformanceFile) -> Result<(), String> {
+/// It is on when it is loaded, however it was saved. The rack, if that was on, waits.
+fn put_performance(state: &AppState, name: &str, mut file: performance_store::PerformanceFile) -> Result<(), String> {
+    if !state.audio.performance_on() {
+        let rack = this_side(state);
+        write_other_side(state, Some(&rack));
+        *lock_unpoisoned(&state.other_side) = Some(rack);
+    }
+    if let Some(p) = &mut file.multi.performance {
+        p.enabled = true;
+    }
     session::load_performance_multi(&state.audio, name, file.multi);
     store_split(state, file.split)?;
     session::cue_drums(&state.audio, &file.drum);
@@ -300,7 +352,9 @@ impl launchkey::App for LaunchkeyApp {
 
     fn always(&self) {
         let state = self.0.state::<AppState>();
+        let was = state.midi.settings();
         let s = state.midi.set_launchkey(launchkey::LaunchkeyUse::Always);
+        keys_with_the_rack(&state, &was, &s);
         save_midi_settings(&state, s);
         state.audio.telemetry.midi_rev.fetch_add(1, Ordering::Relaxed); // the page shows it
     }
@@ -1201,10 +1255,21 @@ fn midi_set_clock(state: State<'_, AppState>, name: Option<String>) -> MidiDevic
     state.midi.list()
 }
 
+/// The pads choose the parts of the rack from now on: the keys play the one chosen, unless it is
+/// switched off afterwards.
+fn keys_with_the_rack(state: &AppState, was: &MidiSettings, now: &MidiSettings) {
+    if now.launchkey_rack && !was.launchkey_rack {
+        update_device_config(&state.default_data_dir, |c| c.keys_play_shown = true);
+        state.audio.telemetry.rack.keys.store(true, Ordering::Relaxed);
+    }
+}
+
 /// When a Launchkey MK4 plays the app: never, while the PERFORMANCE is on, always.
 #[tauri::command]
 fn midi_set_launchkey(state: State<'_, AppState>, when: launchkey::LaunchkeyUse) -> MidiDeviceList {
+    let was = state.midi.settings();
     let s = state.midi.set_launchkey(when);
+    keys_with_the_rack(&state, &was, &s);
     save_midi_settings(&state, s);
     state.midi.list()
 }
@@ -3023,7 +3088,14 @@ async fn multi_load_dialog(
     let default_data_dir = state.default_data_dir.clone();
     let snapshot = tauri::async_runtime::spawn_blocking(move || -> Result<FullRackState, String> {
         let setup = lock_unpoisoned(&bank).load_multi_setup(Path::new(&path_buf))?;
+        let was_on = audio.performance_on();
         apply_multi_setup(&audio, setup);
+        // it may say by itself if the PERFORMANCE is on: then the side that waits is of something else
+        if audio.performance_on() != was_on {
+            let state = app.state::<AppState>();
+            *lock_unpoisoned(&state.other_side) = None;
+            write_other_side(&state, None);
+        }
 
         Ok(snapshot_rack_parts(&audio, &bank, &default_data_dir))
     })
@@ -3127,6 +3199,14 @@ pub fn run() {
                     }
                 }
             }
+            // the side of rack and PERFORMANCE that was waiting
+            let other_side = std::fs::read_to_string(default_data_dir.join(OTHER_SIDE_FILE)).ok().and_then(|t| serde_json::from_str::<Side>(&t).ok()).map(|mut s| {
+                s.setup = lock_unpoisoned(&bank).hydrate_multi_setup(s.setup, &default_data_dir);
+                if let Some(p) = &mut s.setup.performance {
+                    p.disarm();
+                }
+                s
+            });
             let audio_save = Arc::clone(&audio);
             let session_dir = default_data_dir.clone();
             thread::spawn(move || {
@@ -3194,8 +3274,11 @@ pub fn run() {
                 templates,
                 seq_session,
                 drum_patterns,
+                other_side: Mutex::new(other_side),
             });
             let state = app.state::<AppState>();
+            let of_app = app.handle().clone();
+            let _ = state.audio.perf_switch.set(Box::new(move |on| switch_performance(&of_app.state::<AppState>(), on)));
             state.midi.start_launchkey(Arc::clone(&state.audio), LaunchkeyApp(app.handle().clone()));
             Ok(())
         })

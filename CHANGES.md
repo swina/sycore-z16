@@ -8,6 +8,11 @@ Every change, newest first, with date and branch.
   at a time, encoders on the part shown, presets, transport, names on the display; on the DRUMS page patterns and sounds. **PERFORMANCE**
   is as before, and the default.
 - The **Function** button of the Launchkey goes from PERFORMANCE to the rack and back: it turns PERFORMANCE on and off, and is pink or blue.
+- **Rack and PERFORMANCE have each its own state** (app): sounds, mixer, drums, split, tempo. With ●, or Function, they change over and each is
+  found as it was left, also after closing the app (`core/src/two_sides.rs`, `other_side.json`). SAVE from the rack still saves the performance;
+  a performance is on when it is loaded.
+- **CAT**, beside the preset arrows in the top bar: they, Q / W and the Launchkey go only through presets of the category of the part.
+- ALWAYS turns on by itself the next one:
 - **The keys play the part shown**, in MIDI SETTINGS (off at first): any keyboard on MIDI channel 1 plays the part that the page shows, with
   those layered on it. What is held while the part changes, pedal and wheels too, ends where it began. Not with a PERFORMANCE or a split on.
 - What the controls do no longer depends on the keyboard: `src-tauri/src/surface.rs` and `core/src/rack_control.rs`; `launchkey.rs` has
