@@ -466,7 +466,7 @@ html, body {
 .pf-pad {
   position: relative; display: flex; flex-direction: column; justify-content: space-between; min-width: 0;
   /* square, but lower when the window is wide and not tall: all the page stays in view */
-  aspect-ratio: 1; width: 100%; max-height: max(84px, calc((100vh - 540px) / 2));
+  aspect-ratio: 1; width: 100%; max-height: max(84px, calc((100vh - 562px) / 2));
   padding: 7px 8px; overflow: hidden; text-align: left; cursor: pointer; font-family: var(--font-mono); font-size: 11px;
   --hi: #353c46; --mid: #23282f; --lo: #14171c; --edge: #0a0c0f; --glow: transparent; --ring: 0 0 0 0 transparent;
   color: #9aa8b8; border: 1px solid var(--edge); border-radius: 9px;
@@ -517,13 +517,15 @@ html, body {
 .pf-pad .pf-prog { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: rgba(10,16,23,0.55); }
 .pf-learning { outline: 2px dashed #ff6f9f; outline-offset: 2px; }
 .pf-midi { font-size: 9px; font-weight: 700; opacity: 0.75; }
-/* under the pads, one column each: three encoders and the volume; on the left the filter and the master */
-.pf-live { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; flex: 1 0 auto; min-height: 280px; }
+/* under the pads, one column each: three encoders and the volume; on the left the filter and the master. Last the stages, which are of all the parts: as on the Launchkey, under the faders */
+.pf-live { display: grid; grid-template-columns: 150px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 12px; flex: 1 0 auto; min-height: 280px; }
 .pf-live-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .pf-live-side canvas { flex-shrink: 0; width: 100%; height: 78px; background: #030507; border: 1px solid #222c38; border-radius: 3px; display: block; }
 .pf-strips { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; }
 .pf-strip { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; min-height: 0; padding-top: 2px; border-radius: 5px; font-family: var(--font-mono); font-size: 10px; color: var(--text-1); }
 .pf-strip.cur { background: rgba(255,255,255,0.04); }
+.pf-of { flex-shrink: 0; width: 100%; padding: 2px 4px; border-bottom: 1px solid #5c4a22; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: 11px; line-height: 1.2; color: var(--amber-bright); }
+.pf-strip.cur .pf-of { border-color: #fff; color: #fff; }
 .pf-enc { display: flex; flex-direction: column; align-items: center; gap: 1px; width: 100%; cursor: ns-resize; touch-action: none; user-select: none; -webkit-user-select: none; border-radius: 5px; }
 .pf-enc svg { width: 50px; height: 46px; display: block; }
 .pf-enc b, .pf-fader b { font-size: 11px; color: var(--phosphor); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -3936,8 +3938,6 @@ select:focus, input:focus { border-color: var(--amber); }
             </div>
           </div>
           <div id="pf-pads" class="pf-pads"></div>
-          <button id="pf-store" class="hw-btn pf-stage-row" data-pf-stage="8" title="STORE, then a stage: keeps there which parts are on and with which sequences">STORE</button>
-          <div id="pf-stages" class="pf-stages pf-stage-row"></div>
         </div>
         <div id="pf-live" class="pf-live">
           <div class="pf-live-side">
@@ -3952,6 +3952,8 @@ select:focus, input:focus { border-color: var(--amber); }
             </div>
           </div>
           <div id="pf-strips" class="pf-strips"></div>
+          <button id="pf-store" class="hw-btn pf-stage-row" data-pf-stage="8" title="STORE, then a stage: keeps there which parts are on and with which sequences">STORE</button>
+          <div id="pf-stages" class="pf-stages pf-stage-row"></div>
         </div>
         <div id="pf-edit-bar" class="pf-edit-bar" style="display:none;"></div>
         <div id="pf-oled"></div>
@@ -7572,11 +7574,17 @@ select:focus, input:focus { border-color: var(--amber); }
         const p = pads[i];
         if (!p) return '<div class="pf-strip"></div>';
         const slider = (k, cls, name, inner) => `<div class="${cls}" data-pf-ctl="${i * 4 + k}" role="slider" tabindex="0" aria-label="Pad ${i + 1} ${name}" aria-valuemin="0" aria-valuemax="100">${inner}</div>`;
-        return `<div class="pf-strip">${[0, 1, 2].map((k) => slider(k, 'pf-enc', pfParamName(p.ctls[k].param), `<span>${pfParamName(p.ctls[k].param)}</span>
+        return `<div class="pf-strip"><div class="pf-of"></div>${[0, 1, 2].map((k) => slider(k, 'pf-enc', pfParamName(p.ctls[k].param), `<span>${pfParamName(p.ctls[k].param)}</span>
             <svg viewBox="0 0 40 38" aria-hidden="true"><path d="${describeSvgArc(20, 20, 16.5, -135, 135)}" fill="none" stroke="#1d2632" stroke-width="3.4"/><path class="arc" fill="none" stroke="${PF_ENC_COLORS[k]}" stroke-width="3.4" stroke-linecap="round"/><circle cx="20" cy="20" r="11.5" fill="#1a1f27" stroke="#090b0e" stroke-width="1.5"/><line class="tip" x1="20" y1="10.5" x2="20" y2="15.5" stroke="${PF_ENC_COLORS[k]}" stroke-width="2.2" stroke-linecap="round"/></svg><b></b>`)).join('')}
           ${slider(3, 'pf-fader', 'volume', '<div class="pf-track"><div class="pf-unity"></div><span class="pf-peak"></span><i></i></div><b></b>')}</div>`;
       }).join('');
     }
+    // whose controls they are: the row of the sequences is between them and the pads of the parts
+    box.querySelectorAll('.pf-strip').forEach((s, i) => {
+      const of = s.querySelector('.pf-of');
+      const name = of && pfCfg.pads[i] ? perfName(pfCfg.pads[i].part) : '';
+      if (of && of.textContent !== name) of.textContent = of.title = name;
+    });
     document.querySelectorAll('#pf-live [data-pf-ctl]').forEach((el) => {
       const n = Number(el.dataset.pfCtl);
       const c = pfCtlOf(n);

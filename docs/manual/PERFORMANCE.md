@@ -60,7 +60,7 @@ With **Still Water Hours**, or one of the other demos, there is a quicker way in
 | Green | Playing |
 | Red | Selected; dark red if it is off |
 
-**Under each pad**: three encoders and the volume of its part. Drag up and down (`Shift` = fine), double-click a fader for 100 %. **Right-click** an encoder to choose what it moves. **DENSITY** is the one to try live: turned down, the sequence loses its weakest notes first and never its shape.
+**Under each pad**, with the name of its part: three encoders and its volume. Drag up and down (`Shift` = fine), double-click a fader for 100 %. **Right-click** an encoder to choose what it moves. **DENSITY** is the one to try live: turned down, the sequence loses its weakest notes first and never its shape.
 
 ## Build your own
 
@@ -82,7 +82,7 @@ A sequence made in the Step Sequencer goes in the library with **STORE** there; 
 
 ## Stages: an arrangement in eight buttons
 
-A stage keeps which parts are on, with which sequence, and also their encoders and volumes.
+A stage keeps which parts are on, with which sequence, and also their encoders and volumes. The eight buttons are the last row of the page: each one is about all the parts, not the column above it.
 
 1. Bring in what you want to hear at the beginning.
 2. **STORE** (it blinks), then **STAGE 1**.

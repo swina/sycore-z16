@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-27 · controller-mode — PERFORMANCE: the stages under the faders
+
+- STORE and the **stages** are the last row of the page, as on the Launchkey: between the parts and their encoders they seemed to be of one
+  column. Each column of encoders has the **name of its part**.
+
 ## 2026-12-27 · controller-mode — An experimental demo
 
 - **Broken Barometer** (`core/examples/experimental_demo.rs`): loops of 5, 7, 11 and 13 steps over 16, bowed metal, glass insects, a radio between
