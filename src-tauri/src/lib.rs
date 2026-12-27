@@ -81,6 +81,9 @@ struct DeviceConfig {
     /// REC writes 32-bit float, before the soft limiter
     #[serde(default)]
     rec_for_master: bool,
+    /// The keys (MIDI channel 1) play the part that the page shows
+    #[serde(default)]
+    keys_play_shown: bool,
 }
 
 fn load_device_config(default_dir: &Path) -> DeviceConfig {
@@ -293,6 +296,13 @@ impl launchkey::App for LaunchkeyApp {
         }
         // saved while it was off: the keyboard would lose its pads
         performance_changed(&state);
+    }
+
+    fn always(&self) {
+        let state = self.0.state::<AppState>();
+        let s = state.midi.set_launchkey(launchkey::LaunchkeyUse::Always);
+        save_midi_settings(&state, s);
+        state.audio.telemetry.midi_rev.fetch_add(1, Ordering::Relaxed); // the page shows it
     }
 }
 
@@ -1355,6 +1365,17 @@ fn seq_arm_learn(state: State<'_, AppState>, channel: Option<usize>) {
         _ => -1,
     };
     state.audio.telemetry.seq_learn_armed.store(v, Ordering::Relaxed);
+}
+
+/// Whether the keys (MIDI channel 1) play the part that the page shows; `on`: changes it.
+#[tauri::command]
+fn midi_keys_shown(state: State<'_, AppState>, on: Option<bool>) -> bool {
+    let keys = &state.audio.telemetry.rack.keys;
+    if let Some(on) = on {
+        update_device_config(&state.default_data_dir, |c| c.keys_play_shown = on);
+        keys.store(on, Ordering::Relaxed);
+    }
+    keys.load(Ordering::Relaxed)
 }
 
 /// What the page shows: a keyboard plays that part, and on DRUMS the drums.
@@ -3060,6 +3081,7 @@ pub fn run() {
                     eprintln!("Could not restore audio device: {}", e);
                 }
             }
+            audio.telemetry.rack.keys.store(dev_cfg.keys_play_shown, Ordering::Relaxed);
             if dev_cfg.seq_clock.as_deref() == Some("Internal") {
                 audio.telemetry.seq_clock_mode.store(1, Ordering::Relaxed);
             }
@@ -3194,6 +3216,7 @@ pub fn run() {
             open_manual,
             midi_set_monitor,
             seq_record,
+            midi_keys_shown,
             rack_shown,
             rack_changed,
             channel_set_sequence,

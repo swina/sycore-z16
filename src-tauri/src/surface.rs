@@ -6,11 +6,11 @@
 
 use crate::audio_engine::AudioEngine;
 use crossbeam_channel::Sender;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::Arc;
 use z16_core::audio_engine::AudioCommand;
 use z16_core::perf_controls::{self, KnobPage, CTL_MASTER, ENCODERS, PAD_CTLS};
-use z16_core::performance::{PA_NEXT, PA_PAD, PA_PLAY, PA_PREV, PA_STAGE, PERF_PADS};
+use z16_core::performance::{PA_ENABLE, PA_NEXT, PA_PAD, PA_PLAY, PA_PREV, PA_STAGE, PERF_PADS};
 use z16_core::rack_control;
 use z16_core::session::Control;
 
@@ -36,6 +36,8 @@ pub enum Action {
     /// Which one, and where it is (0..=127)
     Fader(usize, u8),
     Knob(usize, u8),
+    /// From the PERFORMANCE to the rack, and back
+    Switch,
 }
 
 /// The hands on a keyboard: one for each that is connected.
@@ -44,14 +46,16 @@ pub struct Hands {
     press: Sender<Control>,
     /// Arrows not seen yet (down: +1): who has the display chooses the performance
     arrows: Arc<AtomicI32>,
+    /// The rack was asked for: the keyboard is ours also with the PERFORMANCE off
+    rack: Arc<AtomicBool>,
     faders: [Option<u8>; FADERS],
     /// Sounds of the drums that a pad holds
     held: [Option<(usize, u8)>; rack_control::PADS],
 }
 
 impl Hands {
-    pub fn new(core: Arc<AudioEngine>, press: Sender<Control>, arrows: Arc<AtomicI32>) -> Self {
-        Self { core, press, arrows, faders: [None; FADERS], held: [None; rack_control::PADS] }
+    pub fn new(core: Arc<AudioEngine>, press: Sender<Control>, arrows: Arc<AtomicI32>, rack: Arc<AtomicBool>) -> Self {
+        Self { core, press, arrows, rack, faders: [None; FADERS], held: [None; rack_control::PADS] }
     }
 
     /// `page`: what the encoders move in the mode they are in, `None` if they aren't ours.
@@ -85,6 +89,14 @@ impl Hands {
             }
             Action::Fader(i, v) => return self.fader(i, v),
             Action::PadUp(_) => return,
+            Action::Switch => {
+                if in_performance(core) {
+                    self.rack.store(true, Ordering::Relaxed); // before it is off, or the keyboard would be given back
+                } else {
+                    t.rack.ask(rack_control::Ask::Performance);
+                }
+                return perform(PA_ENABLE);
+            }
             _ => {}
         }
         let playing = t.perf_playing.load(Ordering::Relaxed);
@@ -186,7 +198,7 @@ mod tests {
     fn hands() -> (Hands, Receiver<Control>) {
         let core = Arc::new(AudioEngine::new(std::array::from_fn(|_| ChannelRuntime::default()), AudioCpuConfig::default()));
         let (tx, rx) = unbounded();
-        (Hands::new(core, tx, Arc::default()), rx)
+        (Hands::new(core, tx, Arc::default(), Arc::default()), rx)
     }
 
     #[test]
@@ -224,6 +236,13 @@ mod tests {
         assert_eq!(cutoff(), was);
         h.act(Action::Knob(0, 0), Some(KnobPage::Part));
         assert!((cutoff() - 20.0).abs() < 0.1);
+        // PERFORMANCE and back; only going to the rack asks to keep the keyboard
+        h.act(Action::Switch, None);
+        assert_eq!((done(&rx), rack.asks.1.try_iter().collect::<Vec<_>>(), h.rack.load(Ordering::Relaxed)), (vec![PA_ENABLE], vec![Ask::Performance], false));
+        on(true);
+        h.act(Action::Switch, None);
+        assert_eq!((done(&rx), rack.asks.1.try_iter().count(), h.rack.load(Ordering::Relaxed)), (vec![PA_ENABLE], 0, true));
+        on(false);
         // a drum sound is held until its pad is let go
         rack.drums.store(true, Ordering::Relaxed);
         h.act(Action::Pad(8, 100), None);

@@ -24,6 +24,8 @@ pub enum Ask {
     Pattern(u8),
     /// Arm the sequencer of the part shown, or switch it off
     Arm,
+    /// The PERFORMANCE was put on: show its page
+    Performance,
 }
 
 /// Shared by the page, the keyboard and the engine.
@@ -32,6 +34,10 @@ pub struct RackState {
     pub part: AtomicU8,
     /// The page shown is DRUMS
     pub drums: AtomicBool,
+    /// The keys play the part shown, not the one of their MIDI channel
+    pub keys: AtomicBool,
+    /// A PERFORMANCE is on: there the keys have their own part
+    pub performance: AtomicBool,
     /// 0: parts 1-8, 1: parts 9-16
     pub bank: AtomicU8,
     /// Goes up when a keyboard has moved something
@@ -41,7 +47,7 @@ pub struct RackState {
 
 impl Default for RackState {
     fn default() -> Self {
-        Self { part: AtomicU8::new(0), drums: Default::default(), bank: Default::default(), rev: Default::default(), asks: crossbeam_channel::bounded(64) }
+        Self { part: AtomicU8::new(0), drums: Default::default(), keys: Default::default(), performance: Default::default(), bank: Default::default(), rev: Default::default(), asks: crossbeam_channel::bounded(64) }
     }
 }
 
@@ -56,7 +62,7 @@ impl RackState {
         (self.bank.load(Ordering::Relaxed).min(1) as usize * BANK + i).min(NUM_CHANNELS - 1)
     }
 
-    fn ask(&self, a: Ask) {
+    pub fn ask(&self, a: Ask) {
         let _ = self.asks.0.try_send(a); // nobody reads them while the window is closed
     }
 

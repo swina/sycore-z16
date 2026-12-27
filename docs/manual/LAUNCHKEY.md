@@ -62,6 +62,7 @@ One touch: loop on or off. **Two quick touches**: a single time. A pad that blin
 | **▲ ▼ on the right of the encoders** | The **preset** before / after on the selected part, also while it plays. Its sequences stay |
 | **▲ ▼ on the left of the pads** | The **performance** before / after, only when stopped |
 | **Buttons under the faders 1–8** | The stages |
+| **Function** (on the right of the lower pads) | From the performance to [the rack](#playing-the-rack-without-performance), and back. Pink = PERFORMANCE, blue = rack |
 | **Ninth button** | STORE: press it (it blinks red), then the stage to write |
 
 Stages: dark violet = stored; bright = what you hear; slowly blinking = the one you were in, changed since.
@@ -93,7 +94,7 @@ Select another part and the encoders are already where its sound is: nothing jum
 
 ## Playing the rack, without PERFORMANCE
 
-With **ALWAYS** in MIDI SETTINGS, while no performance is on:
+With **ALWAYS** in MIDI SETTINGS, while no performance is on. The **Function** button goes from one to the other: from the performance to the rack (and puts **ALWAYS** by itself in the settings), and back, when it turns **●** on and shows its page.
 
 | | |
 |---|---|
@@ -109,7 +110,7 @@ With **ALWAYS** in MIDI SETTINGS, while no performance is on:
 
 On the **DRUMS** page the upper pads are the patterns A–H (green = playing, blinking = from the next bar), the lower ones play the first eight sounds, as hard as you hit them, and the encoders are on the sound of the drums.
 
-The pads no longer send their notes: for those, *Shift* + the pad of the **Drum** mode, and *Shift* + *DAW* to come back. The keys play as always the part on their MIDI channel, not the one shown.
+The pads no longer send their notes: for those, *Shift* + the pad of the **Drum** mode, and *Shift* + *DAW* to come back. The keys play the part on their MIDI channel, as always; to play the one shown turn on **The keys play the part shown** in MIDI SETTINGS.
 
 ## In a DAW, with the plugin
 
@@ -129,6 +130,7 @@ All this is of the app. In a DAW the *DAW* mode of the keyboard belongs to the D
 | The pads keep their own colours | **●** is off (and MIDI SETTINGS is not on **ALWAYS**), or the pads are in another mode: *Shift* + *DAW* |
 | **USED BY ANOTHER PROGRAM** in MIDI SETTINGS | A DAW has the keyboard. Close it, or turn off the Launchkey among its control surfaces |
 | The pads work and the keys don't sound | Choose the Launchkey as an input in MIDI SETTINGS; the part you play is the one on MIDI channel 1 |
+| I choose a part and the keys play another | Turn on **The keys play the part shown** in MIDI SETTINGS |
 | The arrows of the performances do nothing | They work only when stopped. The display says so |
 | The arrows of the presets do nothing | The Drum Machine or an empty pad is selected |
 | A fader does nothing | It has not reached the volume yet: move it further |

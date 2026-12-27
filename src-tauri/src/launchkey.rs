@@ -53,6 +53,8 @@ const CC_DOWN: u8 = 107;
 /// 56 in one of its two pictures of the Mini
 const CC_PRESET_PREV: [u8; 2] = [51, 55];
 const CC_PRESET_NEXT: [u8; 2] = [52, 56];
+/// "Function", on the right of the lower pads: PERFORMANCE or rack
+const CC_SWITCH: u8 = 105;
 const CC_PLAY: u8 = 115;
 const CC_STOP: u8 = 116;
 const CC_REC: u8 = 117;
@@ -71,6 +73,8 @@ pub trait App: Send + 'static {
     fn performances(&self) -> Vec<String>;
     /// Puts one on; returns when it is ready
     fn load(&self, name: &str);
+    /// The keyboard is used also with the PERFORMANCE off, from now on
+    fn always(&self);
 }
 
 /// The port that controls the surface, not the one that plays. Windows: `MIDIIN2 (Launchkey MK4 49
@@ -178,8 +182,12 @@ fn run(shared: &Shared, core: &Arc<AudioEngine>, press: &Sender<Control>, app: &
     let mut link: Option<Link> = None;
     let mut looked: Option<Instant> = None;
     let mut state = ABSENT;
+    let rack = Arc::new(AtomicBool::new(false));
     while !shared.quit.load(Ordering::Relaxed) {
         let view = perf_view::view(core);
+        if rack.swap(false, Ordering::Relaxed) && shared.when() != LaunchkeyUse::Always {
+            app.always();
+        }
         let when = shared.when();
         let use_it = when == LaunchkeyUse::Always || (view.enabled && when == LaunchkeyUse::Performance);
         if !use_it {
@@ -191,7 +199,7 @@ fn run(shared: &Shared, core: &Arc<AudioEngine>, press: &Sender<Control>, app: &
             if !there {
                 link = None;
             } else if use_it && link.is_none() {
-                match Link::open(press.clone(), Arc::clone(core)) {
+                match Link::open(press.clone(), Arc::clone(core), Arc::clone(&rack)) {
                     Ok(l) => link = Some(l),
                     Err(e) if state != BUSY => core.telemetry.push_midi_log(0, "SYS", "--".to_string(), format!("Launchkey: {e}")),
                     Err(_) => {}
@@ -249,9 +257,10 @@ struct Link {
     lights: Option<[u8; LIGHTS]>,
 }
 
-/// The pads, PLAY, the buttons under the faders, REC
-const LIGHTS: usize = 16 + 1 + FADERS + 1;
-const REC_LIGHT: usize = LIGHTS - 1;
+/// The pads, PLAY, the buttons under the faders, REC, PERFORMANCE or rack
+const LIGHTS: usize = 16 + 1 + FADERS + 2;
+const REC_LIGHT: usize = LIGHTS - 2;
+const SWITCH_LIGHT: usize = LIGHTS - 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RecLook {
@@ -262,7 +271,7 @@ enum RecLook {
 }
 
 impl Link {
-    fn open(press: Sender<Control>, core: Arc<AudioEngine>) -> Result<Self, String> {
+    fn open(press: Sender<Control>, core: Arc<AudioEngine>, rack: Arc<AtomicBool>) -> Result<Self, String> {
         let mut input = MidiInput::new("SYCORE-Z16").map_err(|e| e.to_string())?;
         input.ignore(Ignore::All);
         let output = MidiOutput::new("SYCORE-Z16").map_err(|e| e.to_string())?;
@@ -278,7 +287,7 @@ impl Link {
         let knobs: Arc<[AtomicU8; KNOBS]> = Arc::new(std::array::from_fn(|_| AtomicU8::new(255)));
         let (their_mode, turned) = (Arc::clone(&knob_mode), Arc::clone(&knobs));
         let steps = Arc::new(AtomicI32::new(0));
-        let mut hands = Hands::new(core, press, Arc::clone(&steps));
+        let mut hands = Hands::new(core, press, Arc::clone(&steps), rack);
         let input = input
             .connect(
                 &from,
@@ -512,6 +521,7 @@ fn read(msg: &[u8]) -> Option<Event> {
             CC_PLAY => Action::Play,
             CC_STOP => Action::Stop,
             CC_REC => Action::Rec,
+            CC_SWITCH => Action::Switch,
             _ if CC_PRESET_PREV.contains(&a) => Action::Preset(-1),
             _ if CC_PRESET_NEXT.contains(&a) => Action::Preset(1),
             CC_UP => Action::Arrow(-1),
@@ -536,6 +546,8 @@ fn perf_lights(view: &PerfView, rec: RecLook, flash: bool) -> [u8; LIGHTS] {
         Some(p) => colour(p),
         None if i == 16 => if view.playing { 127 } else { 24 },
         None if i == REC_LIGHT => rec_light(rec, flash),
+        // pink, as ● on the page
+        None if i == SWITCH_LIGHT => 57,
         None => match view.stages.get(i - 17) {
             None if view.storing && !flash => 5,
             None => 1,
@@ -573,6 +585,7 @@ fn rack_lights(view: &RackView, rec: RecLook, flash: bool) -> [u8; LIGHTS] {
         },
         None if i == 16 => if view.playing { 127 } else { 24 },
         None if i == REC_LIGHT => rec_light(rec, flash),
+        None if i == SWITCH_LIGHT => 41,
         None if i == 17 + BANK => if view.armed { 13 } else { 1 },
         // mute: lit red
         None => if view.muted[i - 17] { 5 } else { 1 },
@@ -599,6 +612,7 @@ fn light(i: usize, value: u8) -> [u8; 3] {
         0..=15 => [0x90, ROWS[i / 8] + (i % 8) as u8, value],
         16 => [0xB3, CC_PLAY, value],
         REC_LIGHT => [0xB3, CC_REC, value],
+        SWITCH_LIGHT => [0xB0, CC_SWITCH, value],
         _ => [0xB0, CC_FADER_BUTTONS + (i - 17) as u8, value],
     }
 }
@@ -659,6 +673,8 @@ mod tests {
         let l = rack_lights(&v, RecLook::Off, false);
         assert_eq!((&l[..5], l[16]), (&[5, 21, 1, 21, 0][..], 127));
         assert_eq!((l[17], l[19], l[25], l[REC_LIGHT]), (1, 5, 13, 24));
+        assert_eq!((l[SWITCH_LIGHT], perf_lights(&PerfView::default(), RecLook::Off, false)[SWITCH_LIGHT], light(SWITCH_LIGHT, 9)), (41, 57, [0xB0, 105, 9]));
+        assert_eq!((read(&[0xB0, 105, 127]), read(&[0xB0, 105, 0])), (Some(Event::Do(Action::Switch)), None));
         assert_eq!(rack_lights(&v, RecLook::Off, true)[3], 0, "it comes at the next bar: blinks");
     }
 

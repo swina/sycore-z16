@@ -7,6 +7,9 @@ Every change, newest first, with date and branch.
 - **ALWAYS** in MIDI SETTINGS: with PERFORMANCE off, the Launchkey MK4 plays the rack. Pads for the 16 parts, faders and mutes for eight
   at a time, encoders on the part shown, presets, transport, names on the display; on the DRUMS page patterns and sounds. **PERFORMANCE**
   is as before, and the default.
+- The **Function** button of the Launchkey goes from PERFORMANCE to the rack and back: it turns PERFORMANCE on and off, and is pink or blue.
+- **The keys play the part shown**, in MIDI SETTINGS (off at first): any keyboard on MIDI channel 1 plays the part that the page shows, with
+  those layered on it. What is held while the part changes, pedal and wheels too, ends where it began. Not with a PERFORMANCE or a split on.
 - What the controls do no longer depends on the keyboard: `src-tauri/src/surface.rs` and `core/src/rack_control.rs`; `launchkey.rs` has
   only its messages, lights and displays. The first step towards other keyboards.
 

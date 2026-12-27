@@ -101,17 +101,20 @@
 <text x="517" y="264" text-anchor="middle" fill="#ffbe4f" font-size="12" font-weight="700">Performance</text>
 <text x="517" y="280" text-anchor="middle" fill="#9aa7b6" font-size="12">(stopped)</text>
 <text x="972" y="174" text-anchor="start" fill="#ffbe4f" font-size="12" font-weight="700">Parts</text>
-<text x="972" y="228" text-anchor="start" fill="#ffbe4f" font-size="12" font-weight="700">Sequences,</text>
-<text x="972" y="244" text-anchor="start" fill="#9aa7b6" font-size="12">drum patterns</text>
-<rect x="1070" y="146" width="42" height="34" rx="4" fill="#1d232c" stroke="#3d4858"/>
-<text x="1091.0" y="167.0" text-anchor="middle" fill="#e7eef4" font-size="11">■</text>
-<rect x="1070" y="186" width="42" height="34" rx="4" fill="#1d232c" stroke="#3d4858"/>
-<text x="1091.0" y="207.0" text-anchor="middle" fill="#14f1b2" font-size="11">▶</text>
-<rect x="1118" y="186" width="42" height="34" rx="4" fill="#1d232c" stroke="#3d4858"/>
-<text x="1139.0" y="207.0" text-anchor="middle" fill="#ff6b6b" font-size="11">●</text>
-<text x="1091" y="138" text-anchor="middle" fill="#9aa7b6" font-size="12">Stop</text>
-<text x="1088" y="238" text-anchor="middle" fill="#9aa7b6" font-size="12">Play</text>
-<text x="1140" y="238" text-anchor="middle" fill="#9aa7b6" font-size="12">Record</text>
+<rect x="964" y="204" width="30" height="38" rx="4" fill="#f0609a" stroke="#3d4858"/>
+<text x="979.0" y="227.0" text-anchor="middle" fill="#0a1017" font-size="11">Fn</text>
+<text x="1000" y="222" text-anchor="start" fill="#ffbe4f" font-size="12" font-weight="700">Function:</text>
+<text x="1000" y="238" text-anchor="start" fill="#9aa7b6" font-size="12">PERFORMANCE / rack</text>
+<text x="752" y="268" text-anchor="middle" fill="#9aa7b6" font-size="12">Sequences, drum patterns</text>
+<rect x="1070" y="92" width="42" height="34" rx="4" fill="#1d232c" stroke="#3d4858"/>
+<text x="1091.0" y="113.0" text-anchor="middle" fill="#e7eef4" font-size="11">■</text>
+<rect x="1070" y="132" width="42" height="34" rx="4" fill="#1d232c" stroke="#3d4858"/>
+<text x="1091.0" y="153.0" text-anchor="middle" fill="#14f1b2" font-size="11">▶</text>
+<rect x="1118" y="132" width="42" height="34" rx="4" fill="#1d232c" stroke="#3d4858"/>
+<text x="1139.0" y="153.0" text-anchor="middle" fill="#ff6b6b" font-size="11">●</text>
+<text x="1091" y="84" text-anchor="middle" fill="#9aa7b6" font-size="12">Stop</text>
+<text x="1088" y="184" text-anchor="middle" fill="#9aa7b6" font-size="12">Play</text>
+<text x="1140" y="184" text-anchor="middle" fill="#9aa7b6" font-size="12">Record</text>
 <rect x="20.0" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
 <rect x="48.5" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>
 <rect x="77.0" y="312" width="27" height="96" rx="2" fill="#dfe5ea"/>

@@ -4062,6 +4062,7 @@ select:focus, input:focus { border-color: var(--amber); }
             </div>
             <div id="midi-inputs" class="midi-inputs"></div>
             <div id="midi-launchkey" class="midi-inputs" style="display:none;"></div>
+            <label id="midi-keys-box" class="mono" style="display:none;align-items:center;gap:8px;margin:8px 0;font-size:12px;cursor:pointer;" title="The keyboard on MIDI channel 1. With PERFORMANCE on, or a KEYBOARD SPLIT, those say which part it plays"><input id="midi-keys" type="checkbox" /> The keys play the part shown (MIDI channel 1), whatever its MIDI IN</label>
             <div class="param-grid-2">
               <div class="param-row">
                 <div class="param-label"><span>CLOCK AND START / STOP FROM</span></div>
@@ -12935,6 +12936,7 @@ select:focus, input:focus { border-color: var(--amber); }
       if (a.Part !== undefined) { part = a.Part; continue; }
       if (part !== null) { rackShow(part); part = null; }
       if (a === 'Arm') armSeqFromKeys();
+      else if (a === 'Performance') { if (activePage !== 'perform') switchPage('perform'); }
       else if (a.Pattern !== undefined && dmCfg) dmSelectTab(a.Pattern);
     }
     if (part !== null) rackShow(part);
@@ -13710,6 +13712,15 @@ select:focus, input:focus { border-color: var(--amber); }
         else showToast(`${input.name}: ${(MIDI_ROLES.find(([r]) => r === b.dataset.midiRole) || [])[1]}`);
       } catch (err) { showToast(String(err), true); }
     });
+    // the app only: in a DAW the track says which part plays
+    if (IS_TAURI) {
+      const keys = document.getElementById('midi-keys');
+      invoke('midi_keys_shown', { on: null }).then((on) => {
+        keys.checked = on;
+        document.getElementById('midi-keys-box').style.display = 'flex';
+      }).catch(() => {});
+      keys.addEventListener('change', () => { invoke('midi_keys_shown', { on: keys.checked }).catch((err) => showToast(String(err), true)); });
+    }
     document.getElementById('midi-launchkey').addEventListener('click', async (e) => {
       const when = e.target.closest('[data-launchkey]')?.dataset.launchkey;
       if (!when || !IS_TAURI) return;

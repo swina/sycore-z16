@@ -3489,6 +3489,7 @@ impl EngineCore {
         }
         // published by the renderer too, but it may not be running yet when the state is read back
         self.telemetry.perf_on.store((old.on & kept) | (new.on & !kept), Ordering::Relaxed);
+        self.telemetry.rack.performance.store(cfg.enabled, Ordering::Relaxed);
         *crate::lock_unpoisoned(&self.shadow_perf) = cfg;
         self.send(AudioCommand::SetPerformance { cfg: new, restore });
     }

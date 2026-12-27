@@ -62,6 +62,58 @@ pub struct MidiParser {
     held: [u128; 16],
     /// Notes held that went to a step recording: MIDI channel, note, part
     rec_held: Vec<(usize, u8, usize)>,
+    hands: Hands,
+}
+
+/// The MIDI channel of who plays the keyboard, by convention
+const KEYS: usize = 0;
+
+/// Where what is held on the keys has begun: the part they play may change meanwhile.
+struct Hands {
+    /// Parts of each note
+    notes: [u16; 128],
+    /// Parts where bend, modulation, pressure and pedal are not at rest
+    moved: [u16; 4],
+}
+
+const BEND: usize = 0;
+const WHEEL: usize = 1;
+const PRESSURE: usize = 2;
+const PEDAL: usize = 3;
+
+impl Hands {
+    /// The parts that get this value: back at rest, also those where it was moved.
+    fn moves(&mut self, what: usize, channel: usize, parts: u16, at_rest: bool) -> u16 {
+        if channel != KEYS {
+            return parts;
+        }
+        if at_rest {
+            return parts | std::mem::take(&mut self.moved[what]);
+        }
+        self.moved[what] |= parts;
+        parts
+    }
+
+    fn note_on(&mut self, channel: usize, note: u8, parts: u16) {
+        if channel == KEYS {
+            self.notes[note as usize & 127] |= parts;
+        }
+    }
+
+    fn note_off(&mut self, channel: usize, note: u8, parts: u16) -> u16 {
+        let begun = if channel == KEYS { std::mem::take(&mut self.notes[note as usize & 127]) } else { 0 };
+        if begun != 0 { begun } else { parts }
+    }
+}
+
+/// The parts that the keys play: the one shown with those layered on it, if so it is wanted.
+fn shown_parts(t: &SharedTelemetry) -> Option<u16> {
+    let rack = &t.rack;
+    if !rack.keys.load(Ordering::Relaxed) || rack.performance.load(Ordering::Relaxed) {
+        return None;
+    }
+    let shown = 1u16 << rack.part();
+    Some(t.midi_in_parts.iter().map(|m| m.load(Ordering::Relaxed)).find(|m| m & shown != 0).unwrap_or(shown))
 }
 
 /// What an input is used for.
@@ -95,6 +147,7 @@ impl MidiParser {
             role: PortRole { plays: true, clock: true },
             held: [0; 16],
             rec_held: Vec::with_capacity(REC_HELD),
+            hands: Hands { notes: [0; 128], moved: [0; 4] },
         }
     }
 
@@ -120,7 +173,7 @@ impl MidiParser {
     }
 
     pub fn handle(&mut self, msg: &[u8]) {
-        let Self { cmd_tx, pc_tx, telemetry, last_clock, smoothed_bpm, clock_ticks, bank_msb, bank_lsb, seq_cc_hi, split_cc_hi, learn_cc_hi, port, role, held, rec_held } = self;
+        let Self { cmd_tx, pc_tx, telemetry, last_clock, smoothed_bpm, clock_ticks, bank_msb, bank_lsb, seq_cc_hi, split_cc_hi, learn_cc_hi, port, role, held, rec_held, hands } = self;
         if msg.is_empty() {
             return;
         }
@@ -196,7 +249,9 @@ impl MidiParser {
         let parts = if on_split {
             telemetry.split_union.load(Ordering::Relaxed)
         } else {
-            telemetry.midi_in_parts[channel].load(Ordering::Relaxed)
+            // a DAW (port 0) says by itself which part plays
+            let shown = if channel == KEYS && *port != 0 { shown_parts(telemetry) } else { None };
+            shown.unwrap_or_else(|| telemetry.midi_in_parts[channel].load(Ordering::Relaxed))
         };
         each_part(parts, |p| telemetry.ch_activity[p].store(10000, Ordering::Relaxed));
 
@@ -252,6 +307,7 @@ impl MidiParser {
                     return;
                 }
                 if vel > 0 {
+                    hands.note_on(channel, note, parts);
                     each_part(parts, |p| {
                         let _ = cmd_tx.try_send(AudioCommand::NoteOn {
                             channel: p,
@@ -266,7 +322,7 @@ impl MidiParser {
                         format!("{} (#{:03}) Vel {}", midi_note_label(note), note, vel),
                     );
                 } else {
-                    each_part(parts, |p| {
+                    each_part(hands.note_off(channel, note, parts), |p| {
                         let _ = cmd_tx.try_send(AudioCommand::NoteOff { channel: p, note });
                     });
                     mlog!(mon, telemetry,
@@ -288,7 +344,7 @@ impl MidiParser {
                         format!("{} (#{:03}) -> KEYBOARD SPLIT", midi_note_label(note), note));
                     return;
                 }
-                each_part(parts, |p| {
+                each_part(hands.note_off(channel, note, parts), |p| {
                         let _ = cmd_tx.try_send(AudioCommand::NoteOff { channel: p, note });
                     });
                 mlog!(mon, telemetry,
@@ -313,7 +369,7 @@ impl MidiParser {
                 let msb = (msg[2] & 0x7F) as i32;
                 let raw14 = (msb << 7) | lsb;
                 let norm = ((raw14 - 8192) as f32) / 8192.0;
-                each_part(parts, |p| {
+                each_part(hands.moves(BEND, channel, parts, raw14 == 8192), |p| {
                     let _ = cmd_tx.try_send(AudioCommand::PitchBend { channel: p, value: norm });
                 });
                 mlog!(mon, telemetry,
@@ -326,7 +382,7 @@ impl MidiParser {
             0xD0 if msg.len() >= 2 => {
                 let val = msg[1] & 0x7F;
                 let pressure = (val as f32) / 127.0;
-                each_part(parts, |p| {
+                each_part(hands.moves(PRESSURE, channel, parts, val == 0), |p| {
                     let _ = cmd_tx.try_send(AudioCommand::Aftertouch { channel: p, value: pressure });
                 });
                 mlog!(mon, telemetry,
@@ -473,7 +529,7 @@ impl MidiParser {
                 match cc {
                     _ if !role.plays => {}
                     1 => {
-                        each_part(parts, |p| {
+                        each_part(hands.moves(WHEEL, channel, parts, val_u7 == 0), |p| {
                             let _ = cmd_tx.try_send(AudioCommand::ModWheel { channel: p, value: norm });
                         });
                         cc_note = "ModWheel".to_string();
@@ -497,7 +553,7 @@ impl MidiParser {
                         cc_note = if val_u7 >= 64 { "Portamento ON" } else { "Portamento OFF" }.to_string();
                     }
                     64 => {
-                        each_part(parts, |p| {
+                        each_part(hands.moves(PEDAL, channel, parts, val_u7 < 64), |p| {
                             let _ = cmd_tx.try_send(AudioCommand::Sustain { channel: p, held: val_u7 >= 64 });
                         });
                         cc_note = if val_u7 >= 64 { "Sustain ON" } else { "Sustain OFF" }.to_string();
@@ -861,6 +917,45 @@ mod tests {
         let (pc_tx, _) = unbounded();
         let tel = Arc::new(SharedTelemetry::new(true));
         (MidiParser::new(tx, pc_tx, Arc::clone(&tel)), rx, tel)
+    }
+
+    #[test]
+    fn the_keys_play_the_part_shown_and_let_go_where_they_began() {
+        let (mut p, rx, tel) = parser();
+        let play = PortRole { plays: true, clock: true };
+        p.set_port(7, play);
+        let got = || rx.try_iter().map(|c| match c {
+            AudioCommand::NoteOn { channel, note, .. } => format!("+{channel}:{note}"),
+            AudioCommand::NoteOff { channel, note } => format!("-{channel}:{note}"),
+            AudioCommand::Sustain { channel, held } => format!("pedal{channel}:{held}"),
+            AudioCommand::PitchBend { channel, value } => format!("bend{channel}:{value:.0}"),
+            _ => "?".into(),
+        }).collect::<Vec<_>>().join(" ");
+        tel.rack.part.store(4, Ordering::Relaxed);
+        p.handle(&[0x90, 60, 100]);
+        assert_eq!(got(), "+0:60", "not asked for: the part of the channel");
+        tel.rack.keys.store(true, Ordering::Relaxed);
+        p.handle(&[0x80, 60, 0]);
+        p.handle(&[0x90, 62, 100]);
+        p.handle(&[0xB0, 64, 127]);
+        p.handle(&[0xE0, 0, 127]);
+        assert_eq!(got(), "-0:60 +4:62 pedal4:true bend4:1");
+        // another part, which has one layered on it, with key, pedal and wheel still held
+        tel.midi_in_parts[8].store(1 << 8 | 1 << 9, Ordering::Relaxed);
+        tel.rack.part.store(9, Ordering::Relaxed);
+        p.handle(&[0x90, 64, 100]);
+        p.handle(&[0x90, 62, 0]);
+        p.handle(&[0xE0, 0, 64]);
+        p.handle(&[0xB0, 64, 0]);
+        assert_eq!(got(), "+8:64 +9:64 -4:62 bend4:0 bend8:0 bend9:0 pedal4:false pedal8:false pedal9:false");
+        // the other channels, a PERFORMANCE and a DAW are as always
+        p.handle(&[0x92, 40, 1]);
+        tel.rack.performance.store(true, Ordering::Relaxed);
+        p.handle(&[0x90, 65, 1]);
+        tel.rack.performance.store(false, Ordering::Relaxed);
+        p.set_port(0, play);
+        p.handle(&[0x90, 66, 1]);
+        assert_eq!(got(), "+2:40 +0:65 +0:66");
     }
 
     #[test]
