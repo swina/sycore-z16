@@ -219,7 +219,7 @@ impl Job {
 
     /// An MP3 of a master, beside its recording. Its peaks are higher than those of the master: if they
     /// go over the top it is made again, a little lower.
-    pub fn mp3(&self, made: &Path, original: &Path, kind: &str, kbps: u32) -> Result<Mp3, String> {
+    pub fn mp3(&self, made: &Path, original: &Path, kind: &str, artist: &str, kbps: u32) -> Result<Mp3, String> {
         let _busy = self.begin()?;
         let source = Source::open(made).map_err(|_| "The master is not there any more: make it again".to_string())?.rate;
         let rate = mp3::rate_for(source);
@@ -229,7 +229,7 @@ impl Job {
             let mut lowered = 0.0;
             loop {
                 let gain = 10f32.powf(-lowered as f32 / 20.0);
-                let mut out = mp3::Writer::new(&tmp, &title, rate, kbps)?;
+                let mut out = mp3::Writer::new(&tmp, &title, artist, rate, kbps)?;
                 self.read(made, rate, |f| out.push(f.map(|x| x * gain)))?;
                 out.end()?;
                 let (measures, _) = self.measure(&tmp, rate, |f| f)?;
@@ -400,7 +400,7 @@ mod tests {
         };
         let a = frames(&made);
         for kbps in [320, 128] {
-            let m = job.mp3(&made, &path, "Club", kbps).unwrap();
+            let m = job.mp3(&made, &path, "Club", "Me", kbps).unwrap();
             let name = Path::new(&m.path).file_name().unwrap().to_string_lossy().into_owned();
             assert!(name.starts_with("Take - Master Club") && name.ends_with(".mp3"), "{name}");
             assert!(m.measures.true_peak <= 0.0 && m.lowered < 3.0, "{m:?}");
@@ -412,7 +412,7 @@ mod tests {
             assert!(10.0 * (left / all).log10() < -20.0, "{kbps}: {}", 10.0 * (left / all).log10());
         }
         assert!(!made.with_extension("mp3").exists() && made.exists());
-        assert!(job.mp3(&made, &path, "Club", 100).is_err());
+        assert!(job.mp3(&made, &path, "Club", "", 100).is_err());
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 

@@ -672,11 +672,11 @@ async fn master_save(made: PathBuf, original: PathBuf, kind: String) -> Result<S
 
 /// Its MP3, beside the recording too.
 #[tauri::command]
-async fn master_mp3(made: PathBuf, original: PathBuf, kind: String, kbps: u32) -> Result<master::Mp3, String> {
+async fn master_mp3(made: PathBuf, original: PathBuf, kind: String, artist: String, kbps: u32) -> Result<master::Mp3, String> {
     if made.parent() != Some(master::temporary().as_path()) {
         return Err("This is not a master made here".to_string());
     }
-    tauri::async_runtime::spawn_blocking(move || MASTER.mp3(&made, &original, &kind, kbps)).await.map_err(|e| format!("Master task failed: {e}"))?
+    tauri::async_runtime::spawn_blocking(move || MASTER.mp3(&made, &original, &kind, &artist, kbps)).await.map_err(|e| format!("Master task failed: {e}"))?
 }
 
 #[tauri::command]

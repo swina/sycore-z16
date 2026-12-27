@@ -570,6 +570,7 @@ html, body {
 .ms-ab .hw-btn { min-width: 0; padding: 4px 2px; font-size: 10px; white-space: nowrap; }
 .ms-mp3 { display: grid; grid-template-columns: 1fr 88px; gap: 6px; }
 .ms-mp3 select { min-width: 0; padding: 4px; font-size: 11px; }
+.ms-artist input { flex: 1; min-width: 0; padding: 5px 6px; font-size: 12px; }
 .ms-title { margin-top: 14px; color: var(--amber-bright); }
 .ms-set { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ms-set label { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; min-width: 0; font-size: 10px; color: var(--text-1); }
@@ -3875,6 +3876,7 @@ select:focus, input:focus { border-color: var(--amber); }
             <button id="ms-go" class="hw-btn phosphor" disabled>MAKE THE MASTER</button>
             <button id="ms-save" class="hw-btn active" disabled title="Writes the master beside the recording, with what it is for in its name">SAVE MASTER</button>
             <div class="ms-mp3"><button id="ms-mp3" class="hw-btn" disabled title="Writes an MP3 of the master beside the recording, also after it is saved. Its peaks are checked: they don't distort">EXPORT MP3</button><select id="ms-kbps" aria-label="Quality of the MP3" title="320: the best. 192: good, and nearly half as large"><option value="320">320 kbps</option><option value="256">256 kbps</option><option value="192">192 kbps</option><option value="128">128 kbps</option></select></div>
+            <label class="ms-artist" title="Written in the MP3, with the name of the recording as title. Empty: left out">ARTIST<input id="ms-artist" type="text" maxlength="200" autocomplete="off" placeholder="in the MP3" /></label>
             <button id="ms-show" class="hw-btn" disabled>OPEN THE FOLDER</button>
             <progress id="ms-progress" max="1" value="0"></progress>
             <div id="ms-note" aria-live="polite"></div>
@@ -8121,6 +8123,7 @@ select:focus, input:focus { border-color: var(--amber); }
   const MS_FIELDS = ['loudness', 'ceiling', 'bits', 'rate', 'limiter'];
   const MS_KEY = 'sycore_z16_master';
   const MS_KBPS_KEY = 'sycore_z16_master_kbps';
+  const MS_ARTIST_KEY = 'sycore_z16_master_artist';
   let msLast = null; // the last recording
   let msFile = null; // what is known of the file chosen
   let msOut = null;
@@ -8518,7 +8521,7 @@ select:focus, input:focus { border-color: var(--amber); }
     const kbps = Number(msEl('kbps').value);
     msEl('note').textContent = 'Making the MP3…';
     try {
-      const m = await msWork('master_mp3', { made: done.path, original: file.path, kind: done.kind, kbps });
+      const m = await msWork('master_mp3', { made: done.path, original: file.path, kind: done.kind, artist: msEl('artist').value.trim(), kbps });
       msOut = m.path;
       msEl('show').disabled = false;
       const lower = m.lowered > 0.05 ? `, ${m.lowered.toFixed(1)} dB lower than the master so that its peaks don't distort` : '';
@@ -8722,6 +8725,8 @@ select:focus, input:focus { border-color: var(--amber); }
     msEl('save').addEventListener('click', msSaveMaster);
     msEl('mp3').addEventListener('click', msExportMp3);
     try { msEl('kbps').value = localStorage.getItem(MS_KBPS_KEY) || '320'; } catch (_) {}
+    try { msEl('artist').value = localStorage.getItem(MS_ARTIST_KEY) || ''; } catch (_) {}
+    msEl('artist').addEventListener('input', (e) => { try { localStorage.setItem(MS_ARTIST_KEY, e.target.value); } catch (_) {} });
     msEl('kbps').addEventListener('change', (e) => { try { localStorage.setItem(MS_KBPS_KEY, e.target.value); } catch (_) {} });
     msEl('show').addEventListener('click', async () => {
       try { await invoke('master_show', { path: msOut }); } catch (e) { showToast(String(e), true); }

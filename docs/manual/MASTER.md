@@ -99,7 +99,7 @@ Change any value and it becomes *Custom*.
 
 The master is **temporary** until **SAVE MASTER**: make as many as you like, compare, and save the one you choose. It is lost if you make another one, open another file or close the app. The button is lit only when the master you have is that of the settings on the page.
 
-**EXPORT MP3** makes an MP3 of the same master beside the recording, to send or to put on a site; also after SAVE, and in more than one quality.
+**EXPORT MP3** makes an MP3 of the same master beside the recording, to send or to put on a site; also after SAVE, and in more than one quality. The title in it is the name of the recording; **ARTIST** is what you write there, and is kept for the next ones.
 
 | | |
 |---|---|
