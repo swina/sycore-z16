@@ -4,7 +4,7 @@
 
 use crate::audio_engine::EngineCore;
 use crate::bank_manager::BankManager;
-use crate::drum_kit;
+use crate::drum_kit::{self, Kit};
 use crate::drum_machine::{DM_DEFAULT_PART, DM_TRACK_NOTES};
 use crate::performance_store;
 use crate::sequencer::SeqPattern;
@@ -48,7 +48,7 @@ fn install_pack(bank: &mut BankManager) -> Result<(), String> {
 
 /// Puts the Z16 Synth Kit on the default drum part. For parts nothing was restored on.
 pub fn load_default_kit(core: &EngineCore, app_dir: &Path) {
-    match drum_kit::build_kit(drum_kit::Kit::Synth, app_dir, &DM_TRACK_NOTES) {
+    match drum_kit::build_kit(Kit::Synth, app_dir, &DM_TRACK_NOTES) {
         Ok(kit) => {
             session::apply_channel_program(core, DM_DEFAULT_PART as usize, kit);
         }
@@ -67,18 +67,29 @@ pub fn install_demo(app_dir: &Path) -> bool {
 }
 
 fn write_demos(app_dir: &Path) -> Result<(), String> {
-    drum_kit::build_kit(drum_kit::Kit::Synth, app_dir, &DM_TRACK_NOTES)?;
     // in the packs the kit's paths start from the app's folder. As text: read as performances they
     // would take most of a first start
     let here = serde_json::to_string(&app_dir.to_string_lossy()).map_err(|e| e.to_string())?;
     let here = format!("\"sample_path\":\"{}/kits/", here.trim_matches('"'));
     let pack = ZipArchive::from_bytes(DEMOS.to_vec())?;
+    let mut ready: Vec<Kit> = Vec::new();
     for entry in &pack.entries {
         let name = entry.name.trim_end_matches(".json");
         let json = String::from_utf8(pack.read(entry)?).map_err(|e| e.to_string())?;
+        for kit in kits_in(&json) {
+            if !ready.contains(&kit) {
+                drum_kit::build_kit(kit, app_dir, &DM_TRACK_NOTES)?;
+                ready.push(kit);
+            }
+        }
         write_atomic(&performance_store::path(app_dir, name)?, json.replace("\"sample_path\":\"kits/", &here)).map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+/// The drum kits whose files a packed performance plays.
+fn kits_in(json: &str) -> impl Iterator<Item = Kit> + '_ {
+    Kit::ALL.into_iter().filter(move |k| json.contains(&format!("\"kits/{}/", k.name())))
 }
 
 /// A sequence that comes with the installation.
@@ -203,6 +214,15 @@ mod tests {
         assert!(!install_demo(&dir), "a deleted demo came back");
         assert_eq!(performance_store::list(&dir).len(), demos.len() - 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_kits_of_a_demo_are_found() {
+        let of = |s: &str| kits_in(s).collect::<Vec<_>>();
+        assert_eq!(of(r#"{"sample_path":"kits/Z16 Studio Kit/01_Kick.wav"},{"sample_path":"kits/Z16 Synth Kit/02_Snare.wav"}"#), [Kit::Synth, Kit::Studio]);
+        assert!(of(r#"{"name":"Z16 Studio Kit"}"#).is_empty());
+        let pack = ZipArchive::from_bytes(DEMOS.to_vec()).unwrap();
+        assert!(pack.entries.iter().all(|e| of(&String::from_utf8(pack.read(e).unwrap()).unwrap()).len() == 1));
     }
 
     #[test]

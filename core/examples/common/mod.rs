@@ -179,13 +179,13 @@ pub fn info(category: &str, key: &str, scale: &str, description: &str) -> PerfIn
     PerfInfo { category: category.into(), key: key.into(), scale: scale.into(), description: description.into() }
 }
 
-/// The performance without anything of this computer: the kit's samples have a path from the app's
+/// The performance without anything of this computer: the samples of a kit have a path from the app's
 /// folder, and any other sample is refused.
 pub fn pack(saved: &Path, out: &Path) {
     let mut file: performance_store::PerformanceFile = serde_json::from_str(&std::fs::read_to_string(saved).expect("read")).expect("a performance");
     for z in file.multi.channels.iter_mut().flat_map(|c| &mut c.program.zones) {
         let path = z.sample_path.replace('\\', "/");
-        let at = path.find(&format!("kits/{}/", drum_kit::Kit::Synth.name())).unwrap_or_else(|| panic!("not a sample of the synth kit: {path}"));
+        let at = drum_kit::Kit::ALL.iter().find_map(|k| path.find(&format!("kits/{}/", k.name()))).unwrap_or_else(|| panic!("not a sample of a kit: {path}"));
         z.sample_path = path[at..].to_string();
         z.preview_peaks.clear();
     }

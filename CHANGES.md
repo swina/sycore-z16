@@ -2,6 +2,10 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-27 · controller-mode — Demos with any drum kit
+
+- An installation prepares the drum kits that its demo performances use, no longer only the Synth Kit. Merged 1.0.1.
+
 ## 2026-12-27 · controller-mode — Buttons that can't be pressed look so
 
 - In the whole app a button that is off now looks off. In MASTER, **SAVE MASTER** and **EXPORT MP3** seemed ready before MAKE THE MASTER, and did
@@ -16,11 +20,6 @@ Every change, newest first, with date and branch.
 
 - `core/examples/song_demos.rs`: **Gasoline Sunset** (rock), **Postcard Summer** (pop), **Corner Pocket** (funk), **Sunday Dub** (reggae), on the Studio
   Kit, and **Tunnel Nine** (techno). Pads with the same number go round the same chords. Not in the installation yet.
-
-## 2026-12-27 · controller-mode — MASTER: a band turned up is heard louder
-
-- In **B · PREVIEW**, on a recording with its peaks near 0 dB, turning up a band turned everything down by as much: the band stayed where it was and the
-  rest went down, and **A · ORIGINAL** with it. Now nothing is turned down, and a limiter holds the peaks. The files made were right.
 
 ## 2026-12-27 · controller-mode — Recordings of the demos for the site
 
@@ -58,6 +57,12 @@ Every change, newest first, with date and branch.
   those layered on it. What is held while the part changes, pedal and wheels too, ends where it began. Not with a PERFORMANCE or a split on.
 - What the controls do no longer depends on the keyboard: `src-tauri/src/surface.rs` and `core/src/rack_control.rs`; `launchkey.rs` has
   only its messages, lights and displays. The first step towards other keyboards.
+
+## 2026-12-27 · release-1.0.1 — Version 1.0.1
+
+- **MASTER**: in **B · PREVIEW**, on a recording with its peaks near 0 dB, turning up a band of the equalizer turned everything down by as much: the
+  band stayed where it was and the rest went down, and **A · ORIGINAL** with it. Now nothing is turned down, and a limiter holds the peaks. The files
+  made were right.
 
 ## 2026-12-27 · release-1.0.0 — Version 1.0.0
 
@@ -983,7 +988,6 @@ Feedback from the first test in Ableton Live:
   position and name; EXPORT / IMPORT of the whole session (.json; duplicates skipped on
   import; commands `seq_session_export`, `seq_session_import`); session limit 100 -> 500.
   OPEN SESSION… unchanged.
-
 
 ## 2026-12-17 · main — Added Modulation Generation
 - Preset Gen: added to generation `virus_hypersaw, virus_acid, emu_vocal, emu_comb` in `index.html`
