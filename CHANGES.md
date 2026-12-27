@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-27 · controller-mode — An experimental demo
+
+- **Broken Barometer** (`core/examples/experimental_demo.rs`): loops of 5, 7, 11 and 13 steps over 16, bowed metal, glass insects, a radio between
+  stations, a bass that slides away; eight stages with a name. Not in the installation yet.
+
 ## 2026-12-27 · controller-mode — The Launchkey plays the rack too
 
 - **ALWAYS** in MIDI SETTINGS: with PERFORMANCE off, the Launchkey MK4 plays the rack. Pads for the 16 parts, faders and mutes for eight
