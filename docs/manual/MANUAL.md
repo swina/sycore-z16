@@ -178,7 +178,9 @@ The top rack strip stays visible across all pages:
 
 **`E` / `R`** load the sequence of the library before / after on the current part, from every page, as ◀ ▶ of the Step Sequencer do: among those shown in the **LIBRARY**, as filtered and sorted there. Hold the key to go through them. What was on the part is replaced: **STORE** keeps it first. In PERFORMANCE, on a part of the pads, only from the Step Sequencer page.
 
-**`S`** opens the **Step Sequencer** of the current part; once more, it goes back to the page you were on.
+**`S`** opens the **Step Sequencer** of the current part; once more, it goes back to the page you were on. From **PERFORMANCE** it opens the sequence of a pad, see [EDIT](#edit).
+
+**`O`**, on the **PERFORMANCE** page, turns [SOLO](#controls-left) on and off.
 
 **`B`** writes the tempo in the top bar.
 
@@ -733,7 +735,7 @@ Step by step, from the first PLAY to a recording: [Performance: the guide](PERFO
   - **PLAY · FADE IN**, 0–5 s: sequences and drums rise from silence.
   - **STOP · MEASURE END**, 1–8: everything plays to the end of the current measure (**1**), or of so many measures counting the current one, then stops. **STOP · FADE OUT**, 0–5 s: sequences and drums go down to silence, then stop. One or the other; neither: at once.
   - While it is stopping the button blinks: pressed again, it stops at once. The parts played from the keyboard are not faded. All this is for the button, a control learned for it and the Launchkey; the PLAY and STOP of a DAW, of a MIDI clock and of the setlist act at once.
-- **< >** select a pad. **CHANGE** (*Next bar*, *Next beat*, *Every 2 / 4 bars*, *At once*), under the filter: when what you touch while playing takes effect. **BAR** and the four dots show where you are. **EDIT** assigns the pads. **⇧** (SHIFT) generates, see below.
+- **< >** select a pad. **SOLO** (**`O`**): only the part selected is heard, and selecting another moves it there; on **DRUMS**, the drums. The part you **play from the keyboard** (MIDI channel 1) is always on and heard, also if its pad was off, so you can play over the other; with that one selected, it is alone. The others go on playing, silent, and come back in time. The mixer's mute and solo don't change: a muted part stays silent. It is not saved, and goes off with another performance or with PERFORMANCE off. A recording has what you hear. **CHANGE** (*Next bar*, *Next beat*, *Every 2 / 4 bars*, *At once*), under the filter: when what you touch while playing takes effect. **BAR** and the four dots show where you are. **EDIT** assigns the pads. **⇧** (SHIFT) generates, see below.
 
 ### Upper row: parts
 Touch = the part enters or leaves (and is selected). Each pad shows the part, the preset and its category.
@@ -766,28 +768,36 @@ A **stage** keeps a combination: which of the pads 1–8 are on, and with which 
 - Violet = stored, bright = the pads are like that now, blinking = from the next change. Blinking slowly between bright and violet = the last one recalled, with a pad changed since: touch it to go back to it, or **STORE** and touch it to keep the changes.
 - Right-click (or a long touch): MIDI Learn (STORE too), **Empty the stage** and its **Name** (*Intro*, *Drop*…), up to 24 characters: Enter keeps it, Esc calls it off. Writing the stage again with STORE leaves the name.
 - A stage remembers the **places** of the sequences (pads 9–16), not the notes: if you put another sequence there, the stage plays that one.
-- It keeps the **controllers** too: the three encoders and the volume of each pad, and the preset of the played part. They change with the sequences, at the next change; touch the active stage again to put them back after moving them. The master volume is not in it.
+- It keeps the **controllers** too: the three encoders, the pan and the volume of each pad, and the preset of the played part. They change with the sequences, at the next change; touch the active stage again to put them back after moving them. The master volume is not in it.
 - Stages stored before this version have no controllers: store them again.
 - Stages are saved with the performance: use SAVE to keep them.
 
 ### Presets of the played part
-On the part played from the keyboard (MIDI channel 1) the pads **9–16** change its sound. In EDIT, touch one and choose a preset of the active bank (list with names and categories, *Find by name* and a menu to see one category), or the sound the part has now, with your changes.
+On the part played from the keyboard (MIDI channel 1) the pads **9–16** change its sound. In EDIT, touch a free one and choose a preset of the active bank (list with names and categories, *Find by name* and a menu to see one category), or the sound the part has now, with your changes.
+
+To change the preset of a pad:
+
+1. Touch the pad, then **EDIT** (or touch it in EDIT). It has a white border, and its sound is in the display below.
+2. **▲ ▼** of the display (`Q` / `W`) put the preset before or after on the pad, and you hear it at once. A click on the **name**, or on the pad again, opens the list.
+3. **`Ctrl+Z`**, or **UNDO**, takes back one change at a time, with the sound the part had: up to 50, until another performance is loaded or PERFORMANCE is switched on or off.
+
+Changes made with the knobs are not on the pad by themselves: open the list and choose *The sound of the part as it is now*.
 
 - A touch puts the preset on **at once**, without waiting for the bar; the active one, touched again, switches the part off or on.
-- Only the sound changes: the part keeps its own sequence and SEQ.
+- **SEQ** is armed only if the preset was saved armed, and then it plays the preset's own sequence. With any other preset SEQ goes off, and only the sound changes: the part keeps the sequence it has.
 - The preset is copied in the performance: changing it in the bank, or another bank, doesn't touch it. Samples stay where they are.
 - If the part already has sequences on its pads, those stay: free them to use presets.
 
 ### SHIFT: generate
 - Tap **⇧** (it stays on until tapped again), or hold it with a finger, and touch a pad **9–16**: a new sequence is written on it, with the sequencer's GENERATE; on **DRUMS**, a new pattern, with the Drum Machine's GENERATE. **Shift + click** on a pad does the same.
-- Meanwhile the bar at the bottom has the settings: **STYLE**, **KEY** and scale, **NOTES** (how many) and **STEPS** for a part; **STYLE** and SIMPLE / COMPLEX for the drums. **UNDO** brings back what the last GENERATE replaced.
+- Meanwhile the bar at the bottom has the settings: **STYLE**, **ROOT** (the note it is built on, with its octave: `C2` for a bass, `C4` for an arpeggio) and scale, **CHORDS** (*OFF*, *CHORDS*, or *ALT*: a chord and a single note in turn), **NOTES** (how many) and **STEPS** for a part; **STYLE** and SIMPLE / COMPLEX for the drums. **UNDO** brings back what the last GENERATE replaced.
 - On a pad that is playing in loop, the new sequence takes over at the next change; a drum pattern at once. On the others it is only written: touch the pad, without SHIFT, to play it. Generated sequences are kept in the Sequence Library too.
 - **SHIFT + pad 1–8** only selects, also a part without sequences. With MIDI Learn, SHIFT is on while its note or button is held.
 
 ### Encoders and faders (under the pads, not in EDIT)
-- Under each upper pad, with the name of its part: three encoders and the **volume** of its part, with its level beside the fader. Encoders: **CUTOFF**, **RESONANCE** and, for a part with a sequence and for the drums, **DENSITY**; the parts played live have **REVERB** there. DENSITY thins that part's sequence only (on top of the general SEQ DENSITY); on the drums each track loses its weakest hits first, the pattern is not changed.
+- Under each upper pad, with the name of its part: three encoders, the **volume** of its part, with its level beside the fader, and next to it a small **PAN**. Encoders: **CUTOFF**, **RESONANCE** and, for a part with a sequence and for the drums, **DENSITY**; the parts played live have **REVERB** there. DENSITY thins that part's sequence only (on top of the general SEQ DENSITY); on the drums each track loses its weakest hits first, the pattern is not changed.
 - **Right-click** an encoder to choose what it moves: filter, amp envelope, oscillators, sends, inserts, compressor, gain, pan, density. **GAIN** is the AMP of the preset (−24…+12 dB): for a part that stays low with its volume at the top, such as the played one. The choice is kept with the pad.
-- Drag up or down (**Shift** = fine), wheel or arrow keys. Double-click a fader: 100 %. Several fingers move several controls.
+- Drag up or down (**Shift** = fine), wheel or arrow keys. Double-click a fader: 100 %; the PAN: centre. Several fingers move several controls.
 - On the **DRUMS** pad they act on the part the drums play (10). Moving cutoff or resonance switches the filter on if it was off, as in the drum kit.
 - On the left: the filter of the selected part, the **MASTER** volume and its meter.
 - These controls change the part's sound as on its own pages: the preset is marked as modified, and nothing is saved in the bank until you do it.
@@ -797,6 +807,8 @@ On the part played from the keyboard (MIDI channel 1) the pads **9–16** change
 - On **DRUMS**, touch a lower pad to see its pattern below: a click on a step switches it, **OPEN IN DRUMS** goes to the full page. Which pattern plays doesn't change. **LIBRARY…** puts there a pattern of the [Pattern Library](DRUM_MACHINE.md#pattern-library).
 - **AUTOFILL** of the pattern, beside its name: a fill by itself on the last bar of every 1–32, counted from when the pattern comes in; *Off*; or *As in DRUMS*, the AUTOFILL of that page. Each of the pads 9–16 has its own, saved with the performance, and shows it (*FILL 4*). The fill is a new one each time, or the fill pattern, as **NEW** on the DRUMS page says.
 - On a part, touch a lower pad to give it a sequence: its own as it is now, or one of the **Sequence Library**: yours, those of the factory and those on the pads of any **saved performance**, from a list with names, a small drawing of the notes, steps, rate and date (a click shows it larger, a double click chooses it). **▶** lets you hear it with the sound of the part, in loop at the current tempo, until you stop it, choose another or close the list; not while the part's own sequence is playing. The menus beside *Find by name* show only one category, or only yours, the factory's or those of one performance; under the name are the performance and the sound the sequence was made for. The sequence is copied: changing or deleting that performance doesn't touch it. The part's own sequence is put on pad 9 when the part is assigned.
+
+- **`S`**, or **SEQUENCER (S)**, opens the **Step Sequencer** on the sequence of the lower pad touched last, or of the one in use; also from the list, before choosing. On a free pad it begins empty. `S` again comes back, and what you changed is kept on that pad. The part has that sequence meanwhile: if it is playing, you hear it at once. On **DRUMS** it opens the DRUMS page on the pattern.
 
 ### MIDI Learn
 Right-click (or a long touch) on a pad, a button, an encoder or a fader opens a menu: **MIDI Learn**, then play a note or move a controller (encoders and faders: a controller only, and they follow its value); **Remove MIDI**. *MIDI* on a pad says that it has a control. Two quick notes are two touches.
@@ -857,6 +869,18 @@ Only in the app. Makes a finished file of a recording. **MASTER** in the top bar
 - **LIMITER**: **Clean** for most music; **Loud** (the one of *Club*) lowers only the peaks and not what is round them, so a high loudness costs less, but a strong bass is a little distorted.
 - You can go on playing in the meantime; **STOP** leaves no file.
 
+### NEW…
+Begins a performance from nothing. It takes the place of the one that is on, so it asks for a second click; the new one has no name until you save it.
+
+- **EMPTY**: no pads and no stages, a plain sound (*Init*) on every part, 120 BPM, no patterns in the Drum Machine, which keeps the Z16 Synth Kit on part 10. **EDIT** opens, ready to give a part to each pad. The rack is not emptied.
+- **A template**: *Berlin School*, *Ambient*, *Drum & Bass*, *EDM* or *Techno*, in the **KEY** and **SCALE** you choose. Sounds, volumes, encoders, tempo and eight drum patterns are of the style; on pad 9 of each part there is a sequence made now by GENERATE, different each time. Press **PLAY** and everything is in. The other pads are free: **⇧** and a touch fill them.
+
+The templates, as the demos, have the parts in this order, and the number of the pad is that of the part:
+
+| Pad | 1 | 2 | 3 | 4 | 5 | 6, 7 | 8 |
+|---|---|---|---|---|---|---|---|
+| | Solo, played by you (MIDI channel 1) | Bass | Chords | Arpeggio / sequence | Arpeggio / sequence | Free | Drums |
+
 ### SAVE / LOAD…
 The list has the **category**, the **tempo**, the **key** and scale and a **description** of each performance, with *Find* and a menu for the category. You write them when you save (the tempo is the current one), and they are all optional.
 
@@ -864,11 +888,11 @@ The list has the **category**, the **tempo**, the **key** and scale and a **desc
 
 Saves the performance with a name, and loads it back: the 16 parts with their sounds and mix, the pads with their sequences, Drum Machine, keyboard split, buses and tempo. **LOAD** replaces everything there is, and asks for a second click. The files are in `performances/` in the data folder, shared with the plugin. The samples stay where they are.
 
-**Berlin Night Train** is the demo, on when the app starts for the first time and in the list for everybody else (in the plugin too, to be loaded): press **PLAY**, then select a part (pads **1–4**: strings, bass, arpeggio, drums) and touch a pad **9–16** to bring it in. Six sequences each and eight drum patterns, all in C minor over the same bass note: any of them goes with any other. The fifth pad is a lead to play on the keyboard (MIDI channel 1). It is made of oscillators and of the Z16 Synth Kit only. If you delete it, it doesn't come back.
+**Berlin Night Train** is the demo, on when the app starts for the first time and in the list for everybody else (in the plugin too, to be loaded): press **PLAY**, then select a part (pad **2** bass, **3** strings, **4** arpeggio, **8** drums) and touch a pad **9–16** to bring it in. Six sequences each and eight drum patterns, all in C minor over the same bass note: any of them goes with any other. Pad **1** is a lead to play on the keyboard (MIDI channel 1). It is made of oscillators and of the Z16 Synth Kit only. If you delete it, it doesn't come back.
 
-**Still Water Hours** is a second demo, slow and suspended (56 BPM, D): clouds of chords, a drone, a distant piano, glass bells and hardly any drums. The loops have different lengths, so they never line up the same way twice. The quickest way in is a **stage**: press **PLAY** and then STAGE 1, and go on to 8 taking your time. The part to play is on pad 6, with six sounds on pads 9–16.
+**Still Water Hours** is a second demo, slow and suspended (56 BPM, D): clouds of chords, a drone, a distant piano, glass bells and hardly any drums. The loops have different lengths, so they never line up the same way twice. The quickest way in is a **stage**: press **PLAY** and then STAGE 1, and go on to 8 taking your time. The part to play is on pad 1, with six sounds on pads 9–16.
 
-The others are made the same way: chords, bass, a line, an extra, drums and the part to play on pads 1–6, eight **stages** that go from the first bars to the full arrangement and out again.
+The others are made the same way: the part to play, bass, chords, a line and an extra on pads 1–5, the drums on pad 8; eight **stages** that go from the first bars to the full arrangement and out again.
 
 | Performance | Style | |
 |---|---|---|

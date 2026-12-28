@@ -2,6 +2,51 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-28 · controller-mode — PERFORMANCE: SOLO
+
+- **SOLO**, beside **< >**: only the part selected is heard, and it goes with the selection (pads 1–8, **< >**, MIDI). The part
+  played from the keyboard is always on and heard. The other parts play on in silence, dimmed on the page. The mixer isn't touched and nothing is saved. **`O`** on the keyboard; MIDI Learn with a right-click.
+
+## 2026-12-28 · controller-mode — PERFORMANCE: PAN
+
+- Every pad has its **PAN**, a small dial beside the volume: double-click for the centre, right-click for MIDI Learn. It is in the
+  stages too (those stored before leave it as it is). The encoders are free for something else. What was learned before stays as it was.
+
+## 2026-12-28 · controller-mode — PERFORMANCE: a preset doesn't take the ARM of the one before
+
+- On the played part, after a preset saved armed, the other presets of the pads 9–16 stayed armed too, and so were they after saving, loading or turning
+  PERFORMANCE on. Now SEQ is armed only with a preset saved armed, which brings its own sequence. Performances saved before are put right when loaded.
+
+## 2026-12-28 · controller-mode — PERFORMANCE: the preset of a pad changed from the display
+
+- In EDIT, on the played part, a touch on a pad 9–16 chooses it (white border) and its sound is in the display. There **▲ ▼**, `Q` / `W` and the name change
+  the preset **of the pad**: before, only the part's. The pad touched again, or a free one, opens the list.
+- **Ctrl+Z**, or **UNDO** in the bar, takes back the presets changed on the pads, one at a time, with the sound the part had.
+
+## 2026-12-28 · controller-mode — PERFORMANCE: S opens the sequence of a pad
+
+- **S** on the page, in EDIT and in the list of the sequences (also **SEQUENCER (S)**) opens the Step Sequencer on the sequence of the lower pad; on a
+  free one, an empty sequence. **S** again comes back, and the changes are kept on the pad: before, they were only on the part.
+
+## 2026-12-28 · controller-mode — PERFORMANCE: ROOT and CHORDS in GENERATE
+
+- The bar of **⇧** has **ROOT**, the note with its octave (`C2`, `D#3`), in place of KEY, and **CHORDS** (OFF, CHORDS, ALT). Before, octave and chords
+  could only be changed in the Step Sequencer.
+
+## 2026-12-28 · controller-mode — PERFORMANCE: NEW…, and one order of the pads
+
+- **NEW…** beside SAVE / LOAD…: an **EMPTY** performance (no pads, *Init* on every part; EDIT opens, and the rack keeps its sounds), or one from a
+  **template**: Berlin School, Ambient, Drum & Bass, EDM, Techno, in the key and scale chosen. Sounds, mix, encoders and drum patterns come from the
+  demos (`packs/Templates.zip`, `more_demos.rs --templates`), the first sequence of each part from GENERATE. It has no name until it is saved. In
+  the plugin too.
+- **One order for the pads**, of the templates and of the 19 demos: 1 solo, 2 bass, 3 chords, 4 and 5 arpeggios and sequences, 8 drums, each on the
+  part with the same number. In the demos only the places changed. Performances already saved or installed stay as they are.
+- After loading a performance, the settings and the UNDO of SHIFT + pad are no longer those of the one before.
+
+## 2026-12-28 · controller-mode — Plan for other keyboards
+
+- `docs/plan/OTHER_KEYBOARDS.md`: how other MIDI keyboards will get the controls of the Launchkey. Only the plan, for a later version.
+
 ## 2026-12-27 · controller-mode — Demos with any drum kit
 
 - An installation prepares the drum kits that its demo performances use, no longer only the Synth Kit. Merged 1.0.1.

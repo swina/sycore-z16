@@ -477,6 +477,16 @@ fn run(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> Result<Opt
             inst.set_drum(file.drum);
             rack()?
         }
+        "performance_templates" => ok(crate::factory::templates()?)?,
+        "performance_new" => {
+            let template: Option<String> = arg(a, "template")?;
+            let file = crate::factory::new_performance(core, &inst.app_dir, template.as_deref(), &bank())?;
+            session::load_performance_multi(core, "", file.multi);
+            inst.set_split(file.split);
+            session::cue_drums(core, &file.drum);
+            inst.set_drum(file.drum);
+            rack()?
+        }
         "performance_delete" => {
             performance_store::delete(&inst.app_dir, &arg::<String>(a, "name")?)?;
             Value::Null

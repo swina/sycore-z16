@@ -26,8 +26,8 @@ The **PERFORMANCE** page (`F2`) turns the parts of SY.CORE Z-16 into something t
 1. Press `F2`. If **●** is not lit, touch it: PERFORMANCE is on.
 2. **SAVE / LOAD…**, choose **Berlin Night Train**, **LOAD**, and once more to confirm.
 3. Press **▶**. Nothing sounds yet: at the beginning no part is armed.
-4. Touch pad **4** (drums), then pad **9**. It blinks, and the drums enter at the next bar.
-5. Touch pad **2** (bass), then one of the pads **9–14**. Go on with **1** (strings) and **3** (arpeggio). Any sequence goes with any other.
+4. Touch pad **8** (drums), then pad **9**. It blinks, and the drums enter at the next bar.
+5. Touch pad **2** (bass), then one of the pads **9–14**. Go on with **3** (strings) and **4** (arpeggio). Any sequence goes with any other.
 6. Touch a lit lower pad again: that part leaves at the next bar.
 7. Touch a lower pad **twice, quickly**: it plays a single time, then all is as before.
 8. Play the lead on the keyboard, on MIDI channel 1.
@@ -64,6 +64,10 @@ With **Still Water Hours**, or one of the other demos, there is a quicker way in
 
 ## Build your own
 
+**The quick way: NEW…** Choose a style, a key and a scale, **CREATE**, and press **▶**: solo, bass, chords, two sequences and drums are there, with sounds that go together. Change what you like, and fill the other lower pads with [⇧](#new-ideas-while-it-runs).
+
+**From nothing: NEW…**, **EMPTY**, **CREATE**. Then:
+
 1. **Sounds.** Load a preset on each part you want: one for the bass, one for the chords, and so on.
 2. **EDIT.** Touch a free upper pad and choose its part, or **DRUMS**. The part's own sequence goes on pad 9.
 3. **Sequences.** With that pad selected, touch a lower one and choose from the **Sequence Library**: yours, the 450 of the factory, or those of any saved performance. **▶** beside a name lets you hear it with the sound of the part.
@@ -75,7 +79,7 @@ Some advice:
 
 - **One key for all.** Sequences of the same key and scale go together whatever you touch. The library can be searched by key.
 - **From sparse to full.** Put the calmest sequence of a part on pad 9 and the busiest at the end: your fingers will know where to go.
-- **Order of the pads.** Drums, bass, chords, line, extra, and the part you play: the same order in every performance is one thing less to think of.
+- **Order of the pads.** Solo on 1, bass on 2, chords on 3, arpeggios and sequences on 4 and 5, drums on 8, each on the part with the same number: demos and templates are so, and the same order in every performance is one thing less to think of.
 - **Fills.** In EDIT, each drum pattern can have its **AUTOFILL**: a fill by itself every 4 or 8 bars.
 
 A sequence made in the Step Sequencer goes in the library with **STORE** there; it isn't tied to the preset, and can be put on any part.
@@ -104,7 +108,7 @@ An arrangement that works nearly always: drums or a pad alone, then the bass, th
 
 ## The part you play
 
-The part on **MIDI channel 1** is yours, from the keyboard. Its lower pads are not sequences but **presets**: in EDIT choose up to eight sounds, and in the performance a touch changes sound **at once**.
+The part on **MIDI channel 1** is yours, from the keyboard. Its lower pads are not sequences but **presets**: in EDIT choose up to eight sounds, and in the performance a touch changes sound **at once**. To change one: touch it, **EDIT**, then **▲ ▼** or the name in the display; `Ctrl+Z` goes back.
 
 `Q` / `W` load the preset before and after on the part shown in the top bar. On a part that has sequences on its pads only the sound changes.
 
@@ -112,7 +116,7 @@ If your part stays under the others with its volume at the top, right-click one 
 
 ## New ideas while it runs
 
-1. Tap **⇧**. At the bottom are style, key, how many notes and how many steps.
+1. Tap **⇧**. At the bottom are style, root note, scale, chords or single notes, how many notes and how many steps.
 2. Touch a lower pad: a new sequence is written on it (on DRUMS, a new pattern). If the pad was playing, the new one takes over at the next change.
 3. You don't like it? Touch it again for another, or **UNDO**.
 4. Tap **⇧** to end.

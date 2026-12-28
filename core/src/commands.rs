@@ -245,6 +245,15 @@ pub fn dispatch(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> R
             session::perf_assign_preset(core, &inst.bank, arg(a, "pad")?, arg(a, "slot")?, arg(a, "presetIndex")?)?;
             return ok(core.performance());
         }
+        "perf_edit_pad" => {
+            session::perf_edit_pad(core, &inst.bank, arg(a, "pad")?, arg(a, "slot")?, arg(a, "sound")?)?;
+            return ok(core.performance());
+        }
+        "perf_show_preset" => {
+            session::perf_show_preset(core, arg(a, "pad")?, arg(a, "slot")?);
+            return ok(core.performance());
+        }
+        "perf_undo_pad" => return ok(session::perf_undo_pad(core)),
         "perf_press" => session::perf_press(core, arg(a, "action")?),
         "drum_patterns_load" => return Ok(inst.drum_patterns.load()),
         "drum_audition" => session::audition_drums(core, &lock_unpoisoned(&inst.drum), arg(a, "pattern")?),

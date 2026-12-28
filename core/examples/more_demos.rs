@@ -1,6 +1,7 @@
 //! Twelve more demo performances: four Berlin School, four drum & bass, two EDM, two ambient.
 //!   cargo run --release --example more_demos -- <app folder> [folder for the WAV files]
-//! `--pack <app folder>` puts every demo saved there in `packs/Demo_Performances.zip`.
+//! `--pack <app folder>` puts every demo saved there in `packs/Demo_Performances.zip`; `--templates <app folder>`
+//! makes `packs/Templates.zip` from some of them.
 //! The notes are written in C and moved to the key of each demo. Original notes, oscillators and the
 //! synthesized kit only; bass and lines use few notes that fit every chord.
 
@@ -1081,6 +1082,9 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().is_some_and(|a| a == "--pack") {
         return pack_all(Path::new(args.get(1).expect("app folder")));
+    }
+    if args.first().is_some_and(|a| a == "--templates") {
+        return pack_templates(Path::new(args.get(1).expect("app folder")));
     }
     let app_dir = Path::new(args.first().expect("app folder"));
     let demos: [fn() -> Demo; 12] = [

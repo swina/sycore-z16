@@ -120,6 +120,43 @@ pub const CYMBAL: usize = 7;
 pub const RIM: usize = 8;
 pub const SHAKER: usize = 10;
 
+/// The order of the pads that every performance has, the number of the pad being that of the part: solo, bass,
+/// chords, two of arpeggios and sequences, and the drums on pad 8. The demos are composed with the chords
+/// first, on part 4, and the line on part 3. Done once: a performance in order stays as it is.
+pub fn arrange(m: &mut MultiSetup) {
+    let perf = m.performance.as_mut().expect("a performance");
+    if perf.pads[0].as_ref().is_some_and(|p| p.part == 0) {
+        return;
+    }
+    // where a part goes: its pad, and the part it becomes
+    let to = |part: u8| match part {
+        0 | 1 | 4 => (part as usize, part),
+        3 => (2, 2),
+        2 => (3, 3),
+        PERF_DRUMS => (7, PERF_DRUMS),
+        _ => panic!("part {part} has no place"),
+    };
+    let from: Vec<Option<usize>> = perf.pads.iter().map(|p| p.as_ref().map(|p| to(p.part).0)).collect();
+    perf.selected = from[perf.selected as usize].unwrap_or(0) as u8;
+    let mut pads = vec![None; PERF_PADS];
+    for mut p in perf.pads.drain(..).flatten() {
+        let (pad, part) = to(p.part);
+        p.part = part;
+        pads[pad] = Some(p);
+    }
+    perf.pads = pads;
+    for stage in perf.stages.iter_mut().flatten() {
+        let (mut pads, mut values) = (vec![None; PERF_PADS], vec![Vec::new(); PERF_PADS]);
+        for (i, at) in from.iter().enumerate() {
+            let Some(at) = *at else { continue };
+            pads[at] = stage.pads.get(i).copied().flatten().map(|p| StagePad { part: to(p.part).1, ..p });
+            values[at] = stage.values.get_mut(i).map(std::mem::take).unwrap_or_default();
+        }
+        (stage.pads, stage.values) = (pads, values);
+    }
+    m.channels.swap(2, 3);
+}
+
 /// Composes with `compose(app folder, a scratch instance)`, saves in the app folder and measures the
 /// `groups` (name, pads on, sequences each has) over `bars` bars.
 pub fn run(name: &str, bars: usize, groups: &[(&str, &[u8], usize)], compose: impl FnOnce(&Path, &HostInstance) -> (MultiSetup, DrumConfig)) {
@@ -129,7 +166,9 @@ pub fn run(name: &str, bars: usize, groups: &[(&str, &[u8], usize)], compose: im
     let inst = HostInstance::new(&tmp.join("compose"));
     let (multi, drum) = compose(app_dir, &inst);
     drop(inst);
-    performance_store::save(app_dir, name, multi.clone(), Default::default(), drum.clone()).expect("save");
+    let mut saved = multi.clone();
+    arrange(&mut saved);
+    performance_store::save(app_dir, name, saved, Default::default(), drum.clone()).expect("save");
     println!("saved: {}", app_dir.join("performances").join(format!("{name}.json")).display());
     println!("{:<22}{:>8}{:>8}{:>8}{:>8}{:>8}", "", "peak dB", "RMS dB", "<150 %", ">3k %", "voices");
     // every group has its own engine: they are measured together
@@ -182,7 +221,16 @@ pub fn info(category: &str, key: &str, scale: &str, description: &str) -> PerfIn
 /// The performance without anything of this computer: the samples of a kit have a path from the app's
 /// folder, and any other sample is refused.
 pub fn pack(saved: &Path, out: &Path) {
-    let mut file: performance_store::PerformanceFile = serde_json::from_str(&std::fs::read_to_string(saved).expect("read")).expect("a performance");
+    let mut file = read(saved);
+    arrange(&mut file.multi);
+    write_packed(file, out);
+}
+
+fn read(saved: &Path) -> performance_store::PerformanceFile {
+    serde_json::from_str(&std::fs::read_to_string(saved).expect("read")).expect("a performance")
+}
+
+fn write_packed(mut file: performance_store::PerformanceFile, out: &Path) {
     for z in file.multi.channels.iter_mut().flat_map(|c| &mut c.program.zones) {
         let path = z.sample_path.replace('\\', "/");
         let at = drum_kit::Kit::ALL.iter().find_map(|k| path.find(&format!("kits/{}/", k.name()))).unwrap_or_else(|| panic!("not a sample of a kit: {path}"));
@@ -237,7 +285,7 @@ use z16_core::bank_manager::PerfPresetSound;
 use z16_core::drum_machine::DM_TRACK_NOTES;
 use z16_core::modulation_matrix::SeqPRoute;
 use z16_core::perf_controls::{self, PerfParam};
-use z16_core::performance::{PerfConfig, PerfInfo, PerfPad, PerfPreset, PerfQuant, PerfStage, StagePad, PERF_DRUMS};
+use z16_core::performance::{PerfConfig, PerfInfo, PerfPad, PerfPreset, PerfQuant, PerfStage, StagePad, PERF_DRUMS, PERF_PADS};
 use z16_core::sequencer::SeqTriggerMode;
 use z16_core::voice_engine::SynthWaveform;
 use z16_core::zplane_filter::FilterModel;
@@ -412,20 +460,85 @@ const PACKED: [&str; 19] = [
 
 /// Makes the pack from the performances saved in an app folder.
 pub fn pack_all(app_dir: &Path) {
+    zip_all("Demo_Performances.zip", &PACKED, |name, file| pack(&app_dir.join("performances").join(format!("{name}.json")), file));
+}
+
+fn zip_all(pack: &str, names: &[&str], write: impl Fn(&str, &Path)) {
     let tmp = std::env::temp_dir().join(format!("z16_demo_pack_{}", std::process::id()));
     std::fs::create_dir_all(&tmp).unwrap();
-    let items: Vec<_> = PACKED
+    let items: Vec<_> = names
         .iter()
         .map(|name| {
             let file = tmp.join(format!("{name}.json"));
-            pack(&app_dir.join("performances").join(format!("{name}.json")), &file);
+            write(name, &file);
             (format!("{name}.json"), file)
         })
         .collect();
-    let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packs/Demo_Performances.zip");
+    let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packs").join(pack);
     z16_core::zip_writer::write_zip(&out, &items).expect("zip");
     println!("packed: {} ({} bytes)", out.display(), std::fs::metadata(&out).unwrap().len());
     let _ = std::fs::remove_dir_all(&tmp);
+}
+
+/// How the generator of the page writes the first sequence of a part of a template: style, steps, rate,
+/// octave, how many octaves more, notes %, and whether they are chords.
+type Recipe = (&'static str, u8, SeqRate, u8, u8, u8, bool);
+
+struct Template {
+    name: &'static str,
+    description: &'static str,
+    /// The demo that has its sounds
+    from: &'static str,
+    /// The pattern of the drums to begin with
+    drums: u8,
+    /// Bass, chords, and the two of arpeggios and sequences
+    recipes: [Recipe; 4],
+}
+
+use SeqRate::{Div1_1, Div1_16, Div1_2, Div1_8};
+const TEMPLATES: [Template; 5] = [
+    Template { name: "Berlin School", description: "Rolling bass, climbing arpeggios, slow strings", from: "Radio Telescope", drums: 1, recipes: [
+        ("Berlin School", 16, Div1_16, 2, 0, 100, false), ("Ambient", 16, Div1_2, 3, 0, 100, true), ("Arpeggio", 16, Div1_16, 4, 1, 100, false), ("Ambient", 16, Div1_8, 5, 0, 25, false)] },
+    Template { name: "Ambient", description: "Wide chords, an anchor below, few notes far away", from: "Cloud Harbour", drums: 0, recipes: [
+        ("Ambient", 8, Div1_1, 2, 0, 50, false), ("Ambient", 16, Div1_1, 3, 0, 100, true), ("Ambient", 16, Div1_8, 4, 1, 45, false), ("Ambient", 32, Div1_8, 5, 0, 20, false)] },
+    Template { name: "Drum & Bass", description: "Rough bass and broken beats under wide chords", from: "Concrete Rain", drums: 0, recipes: [
+        ("Drum&Bass", 16, Div1_16, 1, 0, 45, false), ("Ambient", 16, Div1_1, 3, 0, 100, true), ("Arpeggio", 16, Div1_16, 4, 1, 100, false), ("Drum&Bass", 32, Div1_8, 4, 1, 15, false)] },
+    Template { name: "EDM", description: "Chords that breathe with the kick, offbeat bass, a hook", from: "Skyline Lift", drums: 2, recipes: [
+        ("Offbeat", 16, Div1_16, 1, 0, 100, false), ("EDM", 16, Div1_2, 3, 0, 100, true), ("Arpeggio", 16, Div1_16, 4, 1, 100, false), ("EDM", 32, Div1_16, 4, 1, 35, false)] },
+    Template { name: "Techno", description: "A floor that rumbles, chord stabs, an acid line", from: "Tunnel Nine", drums: 2, recipes: [
+        ("Offbeat", 16, Div1_16, 1, 0, 100, false), ("Minimal", 64, Div1_16, 3, 0, 19, true), ("Acid", 16, Div1_16, 2, 1, 75, false), ("Minimal", 16, Div1_16, 5, 0, 25, false)] },
+];
+
+/// Makes `packs/Templates.zip` from the demos saved in an app folder: sounds, mix, drums and encoders, the
+/// sounds of the solo; no sequences and no stages. The page writes the sequences, new each time.
+pub fn pack_templates(app_dir: &Path) {
+    zip_all("Templates.zip", &TEMPLATES.map(|t| t.name), |name, out| {
+        let t = TEMPLATES.iter().find(|t| t.name == name).unwrap();
+        let mut file = read(&app_dir.join("performances").join(format!("{}.json", t.from)));
+        arrange(&mut file.multi);
+        let m = &mut file.multi;
+        m.name = String::new();
+        let perf = m.performance.as_mut().unwrap();
+        (perf.name, perf.selected, perf.stages) = (String::new(), 0, Vec::new());
+        (perf.info.category, perf.info.description) = (t.name.into(), t.description.into());
+        for (part, (style, length, rate, octave, more, density, chords)) in (1..).zip(t.recipes) {
+            let pad = perf.pads[part].as_mut().expect("a part is missing");
+            (pad.on, pad.slot, pad.seqs) = (false, None, Vec::new());
+            let e = &mut m.channels[part];
+            e.mix.seq_enabled = false;
+            let q = &mut e.program.sequence;
+            (q.length, q.rate, q.steps) = (length, rate, Vec::new());
+            q.gen = serde_json::json!({
+                "style": style, "key": perf.info.key, "scale": perf.info.scale, "octave": octave, "octaveRange": more, "density": density,
+                "chords": if chords { "chords" } else { "off" }, "arpMode": "updown",
+            });
+            q.normalize();
+        }
+        let drums = perf.pads[7].as_mut().expect("the drums are missing");
+        (drums.on, drums.slot) = (false, None);
+        (file.drum.active, file.drum.preset_name, file.drum.style) = (t.drums, String::new(), t.name.replace(" & ", "&"));
+        write_packed(file, out);
+    });
 }
 
 /// Makes several demos together and prints their reports.
@@ -573,6 +686,7 @@ pub fn make(app_dir: &Path, wav: Option<&Path>, kit: drum_kit::Kit, demo: Demo) 
     let mut m = b.multi;
     m.performance.as_mut().unwrap().stages = stages.into_iter().map(Some).collect();
     m.perf_presets = voices.into_iter().enumerate().map(|(i, program)| PerfPresetSound { id: i as u32 + 1, program }).collect();
+    arrange(&mut m);
     performance_store::save(app_dir, demo.name, m, Default::default(), b.drum).expect("save");
     drop(inst);
     let _ = std::fs::remove_dir_all(&tmp);

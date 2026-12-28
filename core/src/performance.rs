@@ -68,10 +68,13 @@ pub const PA_COUNT: u8 = PA_PAD + (PERF_PADS + PERF_SLOTS) as u8;
 pub const PERF_STAGES: usize = 8;
 pub const PA_STAGE: u8 = 100;
 pub const PA_STORE: u8 = PA_STAGE + PERF_STAGES as u8;
+/// SOLO: only the part of the selected pad is heard
+pub const PA_SOLO: u8 = PA_STORE + 1;
 
 pub fn action_name(a: u8) -> String {
     match a {
         PA_STORE => "PERFORM STORE STAGE".into(),
+        PA_SOLO => "PERFORM SOLO".into(),
         a if a >= PA_STAGE => format!("PERFORM STAGE {}", a - PA_STAGE + 1),
         PA_PLAY => "PERFORM PLAY/STOP".into(),
         PA_ENABLE => "PERFORMANCE ON/OFF".into(),
@@ -163,6 +166,11 @@ impl PerfPad {
 
     pub fn has_presets(&self) -> bool {
         self.presets.iter().any(Option::is_some)
+    }
+
+    /// Played from the keyboard, as the page says (`perfPlayed`). `keys`: the parts on MIDI channel 1.
+    pub fn is_played(&self, keys: u32) -> bool {
+        self.part != PERF_DRUMS && (self.has_presets() || (!self.has_sequences() && keys & (1 << self.part) != 0))
     }
 }
 

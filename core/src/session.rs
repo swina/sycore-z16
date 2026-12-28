@@ -273,6 +273,7 @@ fn apply_setup(audio: &EngineCore, setup: MultiSetup, exact: bool) {
     // files saved before the PERFORMANCE page leave it as it is, a project goes back to none
     if let Some(p) = setup.performance.or(exact.then(Default::default)) {
         *lock_unpoisoned(&audio.perf_presets) = setup.perf_presets;
+        lock_unpoisoned(&audio.perf_undo).clear();
         *lock_unpoisoned(&audio.perf_wait) = None;
         audio.telemetry.perf_stage_next.store(255, Ordering::Relaxed);
         audio.telemetry.perf_stage.store(255, Ordering::Relaxed);
@@ -371,7 +372,11 @@ pub fn perf_assign_preset(audio: &EngineCore, bank: &Mutex<BankManager>, pad: us
     let part = cfg.pads.get(pad).and_then(|p| p.as_ref()).map(|p| p.part).filter(|p| *p != PERF_DRUMS && slot < PERF_SLOTS).ok_or("No part on this pad")?;
     let program = match preset {
         Some(i) => lock_unpoisoned(bank).load_preset_by_index(i)?,
-        None => lock_unpoisoned(&audio.shadow_channels)[part as usize].program.clone(),
+        None => {
+            let ch = &mut lock_unpoisoned(&audio.shadow_channels)[part as usize];
+            ch.program.seq_armed = ch.mix.seq_enabled; // as SAVE does
+            ch.program.clone()
+        }
     };
     let mut sounds = lock_unpoisoned(&audio.perf_presets);
     let id = sounds.iter().map(|p| p.id).max().unwrap_or(0) + 1;
@@ -393,21 +398,122 @@ pub fn perf_assign_preset(audio: &EngineCore, bank: &Mutex<BankManager>, pad: us
     Ok(())
 }
 
-/// Gives a part the sound of its pad 9-16. Only the sound: sequence and SEQ stay the part's.
+/// What EDIT puts on a preset pad.
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+pub enum PadSound {
+    /// A preset of the active bank
+    Bank(usize),
+    /// The sound the part has now
+    Own,
+    Free,
+}
+
+/// A preset pad and its part before an edit.
+#[derive(Debug, Clone)]
+pub struct PadSoundUndo {
+    pad: usize,
+    part: u8,
+    slot: usize,
+    preset: Option<crate::performance::PerfPreset>,
+    chosen: Option<u8>,
+    program: ChannelProgram,
+    armed: bool,
+}
+
+const PAD_UNDOS: usize = 50;
+
+/// EDIT: changes a preset pad, and the part takes the new sound. [`perf_undo_pad`] goes back.
+pub fn perf_edit_pad(audio: &EngineCore, bank: &Mutex<BankManager>, pad: usize, slot: usize, sound: PadSound) -> Result<(), String> {
+    use crate::performance::{PERF_DRUMS, PERF_SLOTS};
+    let cfg = audio.performance();
+    let was = cfg.pads.get(pad).and_then(|p| p.as_ref()).filter(|p| p.part != PERF_DRUMS && slot < PERF_SLOTS).ok_or("No part on this pad")?;
+    let (program, armed) = {
+        let ch = &lock_unpoisoned(&audio.shadow_channels)[was.part as usize];
+        (ch.program.clone(), ch.mix.seq_enabled)
+    };
+    let undo = PadSoundUndo {
+        pad,
+        part: was.part,
+        slot,
+        preset: was.presets.get(slot).cloned().flatten(),
+        chosen: was.slot,
+        program,
+        armed,
+    };
+    match sound {
+        PadSound::Bank(i) => {
+            perf_assign_preset(audio, bank, pad, slot, Some(i))?;
+            perf_show_preset(audio, pad, slot);
+            audio.telemetry.ch_preset_idx[was.part as usize].store(i as u32, Ordering::Relaxed);
+        }
+        PadSound::Own => perf_assign_preset(audio, bank, pad, slot, None)?,
+        PadSound::Free => set_pad_preset(audio, pad, slot, None, was.slot.filter(|s| *s as usize != slot)),
+    }
+    let mut undos = lock_unpoisoned(&audio.perf_undo);
+    if undos.len() == PAD_UNDOS {
+        undos.remove(0);
+    }
+    undos.push(undo);
+    Ok(())
+}
+
+/// EDIT: the part takes the sound of a preset pad. Unlike a press, it never switches the part.
+pub fn perf_show_preset(audio: &EngineCore, pad: usize, slot: usize) {
+    if let Some(p) = audio.performance().pads.get(pad).and_then(|p| p.as_ref()) {
+        put_pad_preset(audio, pad, p, slot as u8);
+    }
+}
+
+/// Takes back the last [`perf_edit_pad`]: the pad, and the sound the part had. The pad and slot, if there was one.
+pub fn perf_undo_pad(audio: &EngineCore) -> Option<(usize, usize)> {
+    let cfg = audio.performance();
+    loop {
+        let u = lock_unpoisoned(&audio.perf_undo).pop()?;
+        if cfg.pads[u.pad].as_ref().is_none_or(|p| p.part != u.part) {
+            continue; // the pad has another part since
+        }
+        set_pad_preset(audio, u.pad, u.slot, u.preset, u.chosen);
+        put_part_sound(audio, u.part as usize, u.program, true, u.armed);
+        return Some((u.pad, u.slot));
+    }
+}
+
+fn set_pad_preset(audio: &EngineCore, pad: usize, slot: usize, preset: Option<crate::performance::PerfPreset>, chosen: Option<u8>) {
+    audio.edit_performance(|c| {
+        if let Some(p) = &mut c.pads[pad] {
+            p.presets.resize(crate::performance::PERF_SLOTS, None);
+            p.presets[slot] = preset;
+            p.slot = chosen;
+        }
+    });
+    audio.telemetry.perf_rev.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Gives a part the preset of its pad 9-16. SEQ is armed only if the preset is, and then with its own
+/// sequence; otherwise the part's sequence stays, disarmed.
 fn put_pad_preset(audio: &EngineCore, i: usize, pad: &crate::performance::PerfPad, slot: u8) {
     let Some(Some(p)) = pad.presets.get(slot as usize) else { return };
-    let Some(mut program) = lock_unpoisoned(&audio.perf_presets).iter().find(|s| s.id == p.id).map(|s| s.program.clone()) else { return };
-    let part = pad.part as usize;
-    let mix = {
+    let Some(program) = lock_unpoisoned(&audio.perf_presets).iter().find(|s| s.id == p.id).map(|s| s.program.clone()) else { return };
+    let armed = program.seq_armed;
+    let own = armed && program.sequence.steps.iter().any(|s| s.active);
+    put_part_sound(audio, pad.part as usize, program, own, armed);
+    choose_slot(audio, i, Some(slot));
+}
+
+/// `own`: with the sequence of the program, not the one the part has.
+fn put_part_sound(audio: &EngineCore, part: usize, mut program: ChannelProgram, own: bool, armed: bool) {
+    if !own {
         let ch = &lock_unpoisoned(&audio.shadow_channels)[part];
         program.sequence = ch.program.sequence.clone();
         program.seq_inherited = ch.program.seq_inherited;
+    }
+    put_channel_program(audio, part, &program);
+    let mix = {
+        let ch = &mut lock_unpoisoned(&audio.shadow_channels)[part];
+        ch.mix.seq_enabled = armed;
         ch.mix
     };
-    put_channel_program(audio, part, &program);
-    let mix = ChannelMix { aux_a_send: program.fx.master_fx1_send.clamp(0.0, 1.0), aux_b_send: program.fx.master_fx2_send.clamp(0.0, 1.0), ..mix };
     audio.send(AudioCommand::SetChannelMix { channel: part, mix });
-    choose_slot(audio, i, Some(slot));
     audio.telemetry.perf_seq_rev.fetch_add(1, Ordering::Relaxed);
     audio.telemetry.perf_ctl_rev.fetch_add(1, Ordering::Relaxed);
 }
@@ -605,6 +711,13 @@ pub fn perf_press(audio: &EngineCore, action: u8) {
             Some(switch) => switch(!cfg.enabled),
             None => audio.set_performance(PerfConfig { enabled: !cfg.enabled, ..cfg }, false),
         },
+        PA_SOLO => {
+            if !cfg.enabled {
+                return;
+            }
+            t.perf_solo.fetch_xor(true, Ordering::Relaxed);
+            audio.solo_selected();
+        }
         PA_CHANGE => audio.set_performance(PerfConfig { quant: cfg.quant.next(), ..cfg }, false),
         PA_STORE => {
             t.perf_store.fetch_xor(true, Ordering::Relaxed);
@@ -663,6 +776,17 @@ pub fn name_performance(audio: &EngineCore, name: &str, info: Option<crate::perf
     });
 }
 
+/// A performance about to go on: the parts played from preset pads have SEQ as their preset has it: files
+/// written when a pad left it as the preset before had it. Those with sequences on the pads are not touched.
+pub fn arm_as_presets(setup: &mut MultiSetup) {
+    let Some(p) = &setup.performance else { return };
+    for pad in p.pads.iter().flatten().filter(|p| p.has_presets() && !p.has_sequences()) {
+        if let Some(ch) = setup.channels.get_mut(pad.part as usize) {
+            ch.mix.seq_enabled = ch.program.seq_armed;
+        }
+    }
+}
+
 /// Before a saved performance is put on: everything stops.
 pub fn load_performance_multi(audio: &EngineCore, name: &str, mut multi: MultiSetup) {
     audio.send(AudioCommand::SeqTransport { play: false });
@@ -670,6 +794,7 @@ pub fn load_performance_multi(audio: &EngineCore, name: &str, mut multi: MultiSe
         p.name = name.to_string();
         p.disarm();
     }
+    arm_as_presets(&mut multi);
     restore_multi_setup(audio, multi);
     audio.telemetry.perf_rev.fetch_add(1, Ordering::Relaxed);
 }

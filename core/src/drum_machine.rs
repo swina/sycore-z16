@@ -344,10 +344,23 @@ pub const DL_PERF: u8 = DL_SEQ_ARM + 1;
 /// Its encoders and sliders (CC only, they take the value): this + the control number
 pub const DL_CTL: u8 = DL_PERF + crate::performance::PA_COUNT;
 /// Its SHIFT, on while the control is held
-pub const DL_SHIFT: u8 = DL_CTL + crate::perf_controls::CTL_COUNT;
+pub const DL_SHIFT: u8 = DL_CTL + crate::perf_controls::CTL_PAN;
 /// Its stages 1-8, then STORE
 pub const DL_STAGE: u8 = DL_SHIFT + 1;
-pub const DL_ACTIONS: u8 = DL_STAGE + crate::performance::PERF_STAGES as u8 + 1;
+/// The pans of its pads (CC only): last, so that what was learned before keeps its number
+pub const DL_PAN: u8 = DL_STAGE + crate::performance::PERF_STAGES as u8 + 1;
+/// Its SOLO
+pub const DL_SOLO: u8 = DL_PAN + crate::performance::PERF_PADS as u8;
+pub const DL_ACTIONS: u8 = DL_SOLO + 1;
+
+/// The encoder or slider of the PERFORMANCE page that an action moves.
+pub fn learned_ctl(action: u8) -> Option<u8> {
+    match action {
+        DL_CTL..DL_SHIFT => Some(action - DL_CTL),
+        DL_PAN..DL_SOLO => Some(action - DL_PAN + crate::perf_controls::CTL_PAN),
+        _ => None,
+    }
+}
 /// `DmLearn::channel`: any MIDI channel
 pub const DL_ANY_CH: u8 = 16;
 

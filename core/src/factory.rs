@@ -3,13 +3,16 @@
 //! synthesis and the kit is rendered by `drum_kit`.
 
 use crate::audio_engine::EngineCore;
-use crate::bank_manager::BankManager;
+use crate::audio_engine::BusMatrixConfig;
+use crate::bank_manager::{BankManager, MultiChannelEntry, MultiSetup};
 use crate::drum_kit::{self, Kit};
-use crate::drum_machine::{DM_DEFAULT_PART, DM_TRACK_NOTES};
-use crate::performance_store;
+use crate::drum_machine::{DrumConfig, DM_DEFAULT_PART, DM_TRACK_NOTES};
+use crate::performance::PerfConfig;
+use crate::performance_store::{self, PerformanceFile, Summary};
 use crate::sequencer::SeqPattern;
 use crate::session;
 use crate::shared_file::write_atomic;
+use crate::voice_engine::{ChannelProgram, ChannelRuntime};
 use crate::zip_reader::ZipArchive;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -18,6 +21,9 @@ const PACK: &[u8] = include_bytes!("../../packs/Z-16_Factory_2026.z16");
 
 /// The demo performances (`examples/more_demos.rs --pack`): one JSON file each, as the app saves them
 pub(crate) const DEMOS: &[u8] = include_bytes!("../../packs/Demo_Performances.zip");
+/// What a new performance may begin from (`examples/more_demos.rs --templates`): as the demos, without
+/// sequences and stages
+const TEMPLATES: &[u8] = include_bytes!("../../packs/Templates.zip");
 /// The one that is on at the first start
 pub const DEMO_NAME: &str = "Berlin Night Train";
 
@@ -67,10 +73,6 @@ pub fn install_demo(app_dir: &Path) -> bool {
 }
 
 fn write_demos(app_dir: &Path) -> Result<(), String> {
-    // in the packs the kit's paths start from the app's folder. As text: read as performances they
-    // would take most of a first start
-    let here = serde_json::to_string(&app_dir.to_string_lossy()).map_err(|e| e.to_string())?;
-    let here = format!("\"sample_path\":\"{}/kits/", here.trim_matches('"'));
     let pack = ZipArchive::from_bytes(DEMOS.to_vec())?;
     let mut ready: Vec<Kit> = Vec::new();
     for entry in &pack.entries {
@@ -82,9 +84,58 @@ fn write_demos(app_dir: &Path) -> Result<(), String> {
                 ready.push(kit);
             }
         }
-        write_atomic(&performance_store::path(app_dir, name)?, json.replace("\"sample_path\":\"kits/", &here)).map_err(|e| e.to_string())?;
+        write_atomic(&performance_store::path(app_dir, name)?, at_home(&json, app_dir)?).map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+/// In the packs the kit's paths start from the app's folder. As text: read as performances they would
+/// take most of a first start.
+fn at_home(json: &str, app_dir: &Path) -> Result<String, String> {
+    let here = serde_json::to_string(&app_dir.to_string_lossy()).map_err(|e| e.to_string())?;
+    Ok(json.replace("\"sample_path\":\"kits/", &format!("\"sample_path\":\"{}/kits/", here.trim_matches('"'))))
+}
+
+/// The templates of a new performance: name, tempo, and the key they begin with.
+pub fn templates() -> Result<Vec<Summary>, String> {
+    let pack = ZipArchive::from_bytes(TEMPLATES.to_vec())?;
+    pack.entries
+        .iter()
+        .map(|entry| {
+            let file: PerformanceFile = serde_json::from_slice(&pack.read(entry)?).map_err(|e| e.to_string())?;
+            Ok(Summary { name: entry.name.trim_end_matches(".json").to_string(), bpm: Some(file.multi.bpm), info: file.multi.performance.unwrap_or_default().info })
+        })
+        .collect()
+}
+
+/// A performance to begin from, without a name: a template, or (`None`) an empty one. Empty means no pads,
+/// no stages, a plain sound on every part and the Synth Kit on that of the drums, so that they are heard
+/// when a pattern is written.
+pub fn new_performance(core: &EngineCore, app_dir: &Path, template: Option<&str>, bank: &BankManager) -> Result<PerformanceFile, String> {
+    let Some(name) = template else {
+        let mix = ChannelRuntime::default().mix;
+        let init = ChannelProgram { name: "Init".to_string(), category: "Init".to_string(), ..ChannelProgram::default() };
+        let now = session::current_setup(core, ""); // the CC of the macros are of the hardware: they stay
+        let mut channels: Vec<_> = now.channels.iter().map(|_| MultiChannelEntry { program: init.clone(), mix }).collect();
+        channels[DM_DEFAULT_PART as usize].program = drum_kit::build_kit(Kit::Synth, app_dir, &DM_TRACK_NOTES)?;
+        for c in &mut channels {
+            (c.mix.aux_a_send, c.mix.aux_b_send) = (c.program.fx.master_fx1_send, c.program.fx.master_fx2_send);
+        }
+        let performance = Some(PerfConfig { enabled: true, ..PerfConfig::default() });
+        let multi = MultiSetup { bpm: 120.0, channels, bus_config: BusMatrixConfig::default(), performance, perf_presets: Vec::new(), ..now };
+        let mut drum = DrumConfig::default(); // it has a beat to begin with
+        drum.patterns.iter_mut().for_each(|p| *p = Default::default());
+        return Ok(PerformanceFile { version: performance_store::VERSION, multi, split: Default::default(), drum });
+    };
+    let pack = ZipArchive::from_bytes(TEMPLATES.to_vec())?;
+    let entry = pack.entries.iter().find(|e| e.name.trim_end_matches(".json") == name).ok_or_else(|| format!("No template '{name}'"))?;
+    let json = String::from_utf8(pack.read(entry)?).map_err(|e| e.to_string())?;
+    for kit in kits_in(&json) {
+        drum_kit::build_kit(kit, app_dir, &DM_TRACK_NOTES)?;
+    }
+    let mut file: PerformanceFile = serde_json::from_str(&at_home(&json, app_dir)?).map_err(|e| e.to_string())?;
+    file.multi = bank.hydrate_multi_setup(file.multi, &bank.base_dir);
+    Ok(file)
 }
 
 /// The drum kits whose files a packed performance plays.
@@ -159,6 +210,52 @@ pub fn load_demo(core: &EngineCore, app_dir: &Path, bank: &BankManager) -> Resul
 mod tests {
     use super::*;
 
+    /// Solo, bass, chords, two of arpeggios and sequences, drums: the number of the pad is that of the part.
+    const ORDER: [Option<u8>; 8] = [Some(0), Some(1), Some(2), Some(3), Some(4), None, None, Some(crate::performance::PERF_DRUMS)];
+
+    #[test]
+    fn a_new_performance_is_empty_or_as_its_template() {
+        let dir = std::env::temp_dir().join("sycore_new_performance_test");
+        let _ = std::fs::remove_dir_all(&dir);
+        let bank = open_banks(&dir);
+        let core = EngineCore::new(bank.build_initial_channels(), true);
+        core.telemetry.macro_ccs[3].store(77, std::sync::atomic::Ordering::Relaxed);
+        let ready = |f: &PerformanceFile| {
+            let kit = &f.multi.channels[DM_DEFAULT_PART as usize].program;
+            assert!(!kit.zones.is_empty() && kit.zones.iter().all(|z| z.sample.is_some()), "the kit is silent");
+            f.multi.performance.clone().unwrap()
+        };
+
+        let empty = new_performance(&core, &dir, None, &bank).unwrap();
+        let perf = ready(&empty);
+        assert!(perf.enabled && perf.name.is_empty() && perf.pads.iter().all(Option::is_none) && perf.stages.iter().all(Option::is_none));
+        assert!(empty.multi.channels.iter().enumerate().all(|(i, c)| i == DM_DEFAULT_PART as usize || (c.program.name == "Init" && c.program.zones.is_empty())));
+        assert!(empty.drum.patterns.iter().flat_map(|p| p.steps.iter().flatten()).all(|s| !s.on));
+        assert_eq!(empty.multi.macros[3].cc, 77);
+
+        let all = templates().unwrap();
+        assert_eq!(all.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["Berlin School", "Ambient", "Drum & Bass", "EDM", "Techno"]);
+        for t in all {
+            assert!(t.bpm.is_some_and(|b| b > 30.0) && !t.info.key.is_empty() && !t.info.scale.is_empty() && t.info.category == t.name);
+            let file = new_performance(&core, &dir, Some(&t.name), &bank).unwrap();
+            let perf = ready(&file);
+            assert_eq!(perf.pads.iter().map(|p| p.as_ref().map(|p| p.part)).collect::<Vec<_>>(), ORDER);
+            assert!(perf.name.is_empty() && perf.stages.iter().all(Option::is_none));
+            let solo = perf.pads[0].as_ref().unwrap();
+            assert_eq!((solo.presets.iter().flatten().count(), file.multi.perf_presets.len(), solo.on), (6, 6, true));
+            for i in 1..5 {
+                let (pad, c) = (perf.pads[i].as_ref().unwrap(), &file.multi.channels[i]);
+                assert!(!pad.on && pad.seqs.iter().all(Option::is_none) && !c.mix.seq_enabled);
+                let q = &c.program.sequence;
+                assert!(q.steps.iter().all(|s| !s.active) && q.gen["style"].is_string());
+                assert_eq!(q.gen["chords"] == "chords", i == 2);
+            }
+            assert!(file.drum.patterns[file.drum.active as usize].steps.iter().flatten().any(|s| s.on));
+        }
+        assert!(new_performance(&core, &dir, Some("Polka"), &bank).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn the_demo_is_installed_once_and_plays_on_any_computer() {
         let dir = std::env::temp_dir().join("sycore_demo_test");
@@ -175,6 +272,7 @@ mod tests {
             let perf = demo.multi.performance.unwrap();
             assert_eq!(&perf.name, name);
             assert!(!perf.info.category.is_empty() && !perf.info.description.is_empty() && !perf.info.key.is_empty());
+            assert_eq!(perf.pads.iter().map(|p| p.as_ref().map(|p| p.part)).collect::<Vec<_>>(), ORDER);
             let voices: Vec<u32> = perf.pads.iter().flatten().flat_map(|p| p.presets.iter().flatten()).map(|p| p.id).collect();
             assert_eq!(voices, demo.multi.perf_presets.iter().map(|p| p.id).collect::<Vec<_>>());
             assert_eq!(voices.len(), 6);
@@ -205,7 +303,7 @@ mod tests {
         let seqs = performance_store::sequences(&dir);
         assert_eq!(seqs.len(), 18 + (demos.len() - 1) * 24);
         let berlin: Vec<_> = seqs.iter().filter(|s| s.performance == DEMO_NAME).collect();
-        assert_eq!((berlin.len(), berlin[6].part, berlin[6].sound.as_str(), berlin[6].seq.name.as_str()), (18, 1, "Engine Room Bass", "Night Engine"));
+        assert_eq!((berlin.len(), berlin[0].part, berlin[0].sound.as_str(), berlin[0].seq.name.as_str()), (18, 1, "Engine Room Bass", "Night Engine"));
         std::fs::write(performance_store::dir(&dir).join("Broken.json"), "{").unwrap();
         assert_eq!(performance_store::sequences(&dir).len(), 18 + (demos.len() - 1) * 24);
         performance_store::delete(&dir, "Broken").unwrap();

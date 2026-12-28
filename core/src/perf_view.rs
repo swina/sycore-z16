@@ -188,16 +188,16 @@ mod tests {
         use PadLook::*;
         let looks = |v: &PerfView| v.pads.map(|p| p.look);
         let v = view(&core);
-        assert!(v.enabled && !v.playing && v.pads[0].selected);
+        assert!(v.enabled && !v.playing && v.pads[2].selected);
         // nothing armed at the beginning, only the lead for the keyboard
-        assert_eq!(looks(&v), [Off, Off, Off, Off, Ready, Free, Free, Free, Filled, Filled, Filled, Filled, Filled, Filled, Free, Free]);
+        assert_eq!(looks(&v), [Ready, Off, Off, Off, Free, Free, Free, Off, Filled, Filled, Filled, Filled, Filled, Filled, Free, Free]);
         let mut cfg = core.performance();
         cfg.pads.iter_mut().flatten().for_each(|p| p.on = true);
         core.set_performance(cfg, true);
-        assert_eq!(looks(&view(&core)), [Ready, Ready, Ready, Ready, Ready, Free, Free, Free, Loop, Filled, Filled, Filled, Filled, Filled, Free, Free]);
+        assert_eq!(looks(&view(&core)), [Ready, Ready, Ready, Ready, Free, Free, Free, Ready, Loop, Filled, Filled, Filled, Filled, Filled, Free, Free]);
 
         // the drums selected: the patterns; a part about to leave blinks with its sequence
-        session::perf_select(&core, 3);
+        session::perf_select(&core, 7);
         core.telemetry.dm_pattern.store(2, Ordering::Relaxed);
         assert_eq!(looks(&view(&core))[8..], [Filled, Filled, Loop, Filled, Filled, Filled, Filled, Filled]);
         let t = &core.telemetry;

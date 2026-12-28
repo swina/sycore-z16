@@ -485,6 +485,76 @@ mod tests {
     const PLAY: AudioCommand = AudioCommand::SeqTransport { play: true };
 
     #[test]
+    fn solo_follows_the_selected_pad() {
+        use crate::performance::PA_SOLO;
+        let dir = temp("perf_solo");
+        let mut rig = perf_rig(&dir, [SeqTriggerMode::Transport; 2], &[(0, true), (1, true), (PERF_DRUMS, false)]);
+        let core = Arc::clone(&rig.inst.core);
+        let mut cfg = core.performance();
+        let some = |c: usize| vec![Some(PerfSeq { name: "A".into(), sequence: lock_unpoisoned(&core.shadow_channels)[c].program.sequence.clone() })];
+        cfg.pads[0].as_mut().unwrap().seqs = some(0);
+        cfg.pads[1].as_mut().unwrap().seqs = some(1);
+        core.set_performance(cfg, false);
+        core.send(PLAY);
+        // peaks of the two parts in a bar
+        let heard = |rig: &mut Rig| {
+            rig.frames(20_000); // the meters fall slowly
+            let mut on = [false; 2];
+            for _ in 0..200 {
+                rig.frames(512);
+                (0..2).for_each(|c| on[c] |= core.telemetry.ch_peaks[c].load(Ordering::Relaxed) > 0);
+            }
+            on
+        };
+        let mixes = || lock_unpoisoned(&core.shadow_channels).iter().map(|c| c.mix.solo || c.mix.mute).collect::<Vec<_>>();
+        let was = mixes();
+        assert_eq!(heard(&mut rig), [true, true]);
+        session::perf_press(&core, PA_SOLO);
+        assert_eq!(heard(&mut rig), [true, false]);
+        session::perf_press(&core, PA_PAD + 1);
+        assert_eq!(heard(&mut rig), [false, true]);
+        session::perf_select(&core, 2); // the drums
+        assert_eq!(heard(&mut rig), [false, false]);
+        session::perf_press(&core, PA_SOLO);
+        assert_eq!((heard(&mut rig), mixes()), ([true, true], was));
+        // the part played from the keyboard is always heard, and alone when it is the one selected
+        let mut cfg = core.performance();
+        cfg.pads[0].as_mut().unwrap().seqs.clear();
+        core.set_performance(cfg, false);
+        session::perf_press(&core, PA_SOLO);
+        core.send(AudioCommand::NoteOn { channel: 0, note: 60, velocity: 100 });
+        assert_eq!(heard(&mut rig), [true, false], "the drums are selected: they, and the keyboard");
+        session::perf_press(&core, PA_PAD + 1);
+        assert_eq!(heard(&mut rig), [true, true]);
+        session::perf_select(&core, 0);
+        assert_eq!(heard(&mut rig), [true, false]);
+        // also with its pad off, as long as SOLO is on
+        core.send(AudioCommand::NoteOff { channel: 0, note: 60 });
+        let mut cfg = core.performance();
+        cfg.pads[0] = None;
+        core.set_performance(cfg.clone(), false);
+        cfg.pads[0] = Some(PerfPad { part: 0, on: false, slot: None, seqs: Vec::new(), presets: Vec::new(), params: PerfParam::DEFAULTS });
+        cfg.selected = 1;
+        core.set_performance(cfg, false);
+        assert_eq!(heard(&mut rig), [false, true]);
+        let key = |on| core.send(if on { AudioCommand::NoteOn { channel: 0, note: 60, velocity: 100 } } else { AudioCommand::NoteOff { channel: 0, note: 60 } });
+        key(true);
+        assert_eq!(heard(&mut rig), [true, true]);
+        key(false);
+        session::perf_press(&core, PA_SOLO);
+        key(true);
+        assert_eq!(heard(&mut rig), [false, true], "SOLO off: the pad is off again");
+        session::perf_press(&core, PA_SOLO);
+        // it goes with the PERFORMANCE
+        core.set_performance(PerfConfig { enabled: false, ..core.performance() }, false);
+        assert!(!core.telemetry.perf_solo.load(Ordering::Relaxed));
+        session::perf_press(&core, PA_SOLO);
+        assert!(!core.telemetry.perf_solo.load(Ordering::Relaxed), "off: no SOLO to forget on");
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn performance_play_starts_every_armed_part_together() {
         let dir = temp("perf_play");
         let mut rig = perf_rig(&dir, [SeqTriggerMode::Key, SeqTriggerMode::Manual], &[(0, true), (1, true)]);
@@ -1073,6 +1143,79 @@ mod tests {
     }
 
     #[test]
+    fn edit_changes_a_preset_pad_and_undo_brings_it_back() {
+        use session::PadSound;
+        let dir = temp("perf_edit_pad");
+        let rig = slot_rig(&dir, true);
+        let core = Arc::clone(&rig.inst.core);
+        let bank = Arc::clone(&rig.inst.bank);
+        let mut cfg = core.performance();
+        cfg.pads[2] = Some(PerfPad { part: 3, on: false, slot: None, seqs: Vec::new(), presets: Vec::new(), params: PerfParam::DEFAULTS });
+        cfg.selected = 2;
+        core.set_performance(cfg, false);
+        lock_unpoisoned(&core.shadow_channels)[3].program.name = "First".into();
+        let name = |i| lock_unpoisoned(&bank).load_preset_by_index(i).unwrap().name;
+        let part = || lock_unpoisoned(&core.shadow_channels)[3].program.name.clone();
+        let pad = || {
+            let p = core.performance().pads[2].clone().unwrap();
+            let names: Vec<_> = p.presets.iter().take(3).map(|q| q.as_ref().map(|q| q.name.clone())).collect();
+            (names, p.slot)
+        };
+        let edit = |slot, sound| session::perf_edit_pad(&core, &bank, 2, slot, sound).unwrap();
+        edit(0, PadSound::Own);
+        let sequence = lock_unpoisoned(&core.shadow_channels)[3].program.sequence.clone();
+        edit(1, PadSound::Bank(5));
+        assert_eq!((part(), pad()), (name(5), (vec![Some("First".into()), Some(name(5)), None], Some(1))));
+        assert_eq!(lock_unpoisoned(&core.shadow_channels)[3].program.sequence, sequence, "only the sound");
+        edit(1, PadSound::Bank(6));
+        // another pad shown: the part follows, and nothing is switched on
+        let on = core.telemetry.perf_on.load(Ordering::Relaxed);
+        session::perf_show_preset(&core, 2, 0);
+        assert_eq!((part(), pad().1, core.telemetry.perf_on.load(Ordering::Relaxed)), ("First".into(), Some(0), on));
+        edit(0, PadSound::Free);
+        assert_eq!(pad(), (vec![None, Some(name(6)), None], None));
+
+        assert_eq!(session::perf_undo_pad(&core), Some((2, 0)));
+        assert_eq!((part(), pad()), ("First".into(), (vec![Some("First".into()), Some(name(6)), None], Some(0))));
+        assert_eq!(session::perf_undo_pad(&core), Some((2, 1)));
+        assert_eq!((part(), pad()), (name(5), (vec![Some("First".into()), Some(name(5)), None], Some(1))));
+        assert_eq!(session::perf_undo_pad(&core), Some((2, 1)));
+        assert_eq!((part(), pad()), ("First".into(), (vec![Some("First".into()), None, None], Some(0))));
+        // SEQ is of the preset, not left by the one before; an armed one brings its sequence
+        let seq = || {
+            let ch = &lock_unpoisoned(&core.shadow_channels)[3];
+            (ch.mix.seq_enabled, ch.program.sequence.steps.iter().position(|s| s.active))
+        };
+        let own = |step: usize, armed: bool| {
+            let mut chs = lock_unpoisoned(&core.shadow_channels);
+            let ch = &mut chs[3];
+            ch.program.sequence = Default::default();
+            ch.program.sequence.normalize();
+            ch.program.sequence.steps[step].active = true;
+            ch.mix.seq_enabled = armed;
+        };
+        own(2, true);
+        edit(0, PadSound::Own);
+        own(7, false);
+        edit(1, PadSound::Own);
+        session::perf_show_preset(&core, 2, 0);
+        assert_eq!(seq(), (true, Some(2)));
+        session::perf_show_preset(&core, 2, 1);
+        assert_eq!(seq(), (false, Some(2)), "it took the arm of the preset before");
+        session::perf_show_preset(&core, 2, 0);
+        edit(0, PadSound::Bank(5));
+        assert!(!seq().0);
+        session::perf_undo_pad(&core);
+        assert_eq!(seq(), (true, Some(2)), "undo: armed as it was");
+        // a pad with another part since is left alone
+        let mut cfg = core.performance();
+        cfg.pads[2] = None;
+        core.set_performance(cfg, false);
+        assert_eq!(session::perf_undo_pad(&core), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn presets_on_the_played_part_and_controllers_in_a_stage() {
         use crate::performance::{PA_STAGE, PA_STORE};
         let dir = temp("perf_presets");
@@ -1115,12 +1258,16 @@ mod tests {
         perf_controls::set(&core, ctl(2, 0), 0.25);
         perf_controls::set(&core, ctl(2, 3), 0.5);
         perf_controls::set(&core, ctl(0, 1), 0.8);
+        perf_controls::set(&core, perf_controls::CTL_PAN + 2, 0.2);
+        assert!((lock_unpoisoned(&core.shadow_channels)[3].mix.pan + 0.6).abs() < 0.01);
         press(&mut rig, PA_STORE);
         press(&mut rig, PA_STAGE);
         press(&mut rig, SLOT_1);
         assert_eq!(now().0, "First");
         perf_controls::set(&core, ctl(2, 3), 0.1);
         perf_controls::set(&core, ctl(0, 1), 0.2);
+        perf_controls::set(&core, perf_controls::CTL_PAN + 2, 0.5);
+        assert_eq!(perf_controls::all(&core).pads[2].as_ref().unwrap().ctls[4].text, "C");
         let read = |pad: usize, k: usize| perf_controls::all(&core).pads[pad].as_ref().unwrap().ctls[k].value;
         // playing: on the bar, not before
         core.send(PLAY);
@@ -1135,6 +1282,7 @@ mod tests {
         std::thread::sleep(Duration::from_millis(60)); // or the instance's own thread had it
         assert_eq!((now().0, core.telemetry.perf_stage_next.load(Ordering::Relaxed)), (other.name.clone(), 255));
         let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+        assert!(near(read(2, 4), 0.2), "the stage has the pan");
         assert!(near(read(2, 0), 0.25) && near(read(2, 3), 0.5) && near(read(0, 1), 0.8), "{} {} {}", read(2, 0), read(2, 3), read(0, 1));
 
         // eight encoders of a controller: those of the pad, then others; or one for each pad

@@ -709,7 +709,7 @@ fn drum_learn_handle(
     raw_hex: &str,
     port: u32,
 ) -> bool {
-    use crate::drum_machine::{DmLearn, DL_ANY_CH, DL_CTL, DL_FILL, DL_PATTERN_A, DL_PERF, DL_PLAY, DL_REPEAT, DL_SEQ_ARM, DL_SHIFT, DL_STAGE};
+    use crate::drum_machine::{learned_ctl, DmLearn, DL_ANY_CH, DL_FILL, DL_PATTERN_A, DL_PERF, DL_PLAY, DL_REPEAT, DL_SEQ_ARM, DL_SHIFT, DL_STAGE};
     if msg.len() < 3 {
         return false;
     }
@@ -727,7 +727,7 @@ fn drum_learn_handle(
     };
     let armed = telemetry.dm_learn_armed.load(Ordering::Relaxed);
     let moved = press || kind == 1; // any CC value is learned
-    let learnable = kind == 1 || (armed != DL_SEQ_ARM as i32 && !(DL_CTL as i32..DL_SHIFT as i32).contains(&armed));
+    let learnable = kind == 1 || (armed != DL_SEQ_ARM as i32 && u8::try_from(armed).ok().and_then(learned_ctl).is_none());
     if armed >= 0 && moved && learnable && !(kind == 1 && (number == 0 || number == 32 || number >= 120)) {
         telemetry.dm_learn_armed.store(-1, Ordering::Relaxed);
         if let Ok(mut map) = telemetry.dm_learn.lock() {
@@ -753,19 +753,22 @@ fn drum_learn_handle(
         let value = if kind == 1 { format!("CC#{:02} = {} ", number, msg[2] & 0x7F) } else { String::new() };
         telemetry.push_midi_log((channel + 1) as u8, what, raw_hex.to_string(), format!("{value}-> {}", drum_action_name(action)));
     }
-    if action >= DL_STAGE {
+    if let Some(ctl) = learned_ctl(action) {
+        // only the first value rings: the control thread takes the latest there is
+        if kind == 1 && telemetry.perf_ctl[ctl as usize].swap((msg[2] & 0x7F) + 1, Ordering::AcqRel) == 0 && ctl_tx.try_send(Control::PerformValue(ctl)).is_err() {
+            telemetry.perf_ctl[ctl as usize].store(0, Ordering::Release);
+        }
+    } else if action == crate::drum_machine::DL_SOLO {
+        if press {
+            let _ = ctl_tx.try_send(Control::Perform(crate::performance::PA_SOLO));
+        }
+    } else if action >= DL_STAGE {
         if press {
             let _ = ctl_tx.try_send(Control::Perform(crate::performance::PA_STAGE + (action - DL_STAGE)));
         }
     } else if action == DL_SHIFT {
         if press || release {
             telemetry.perf_shift.store(press, Ordering::Relaxed);
-        }
-    } else if action >= DL_CTL {
-        let ctl = action - DL_CTL;
-        // only the first value rings: the control thread takes the latest there is
-        if kind == 1 && telemetry.perf_ctl[ctl as usize].swap((msg[2] & 0x7F) + 1, Ordering::AcqRel) == 0 && ctl_tx.try_send(Control::PerformValue(ctl)).is_err() {
-            telemetry.perf_ctl[ctl as usize].store(0, Ordering::Release);
         }
     } else if press && action >= DL_PERF {
         let _ = ctl_tx.try_send(Control::Perform(action - DL_PERF));
@@ -788,11 +791,14 @@ fn drum_learn_handle(
 }
 
 fn drum_action_name(a: u8) -> String {
-    use crate::drum_machine::{DL_CTL, DL_FILL, DL_PATTERN_A, DL_PERF, DL_PLAY, DL_REPEAT, DL_SEQ_ARM};
+    use crate::drum_machine::{DL_FILL, DL_PATTERN_A, DL_PERF, DL_PLAY, DL_REPEAT, DL_SEQ_ARM};
+    if let Some(ctl) = crate::drum_machine::learned_ctl(a) {
+        return crate::perf_controls::control_name(ctl);
+    }
     match a {
+        crate::drum_machine::DL_SOLO => crate::performance::action_name(crate::performance::PA_SOLO),
         crate::drum_machine::DL_SHIFT => "PERFORM SHIFT".into(),
         a if a >= crate::drum_machine::DL_STAGE => crate::performance::action_name(crate::performance::PA_STAGE + (a - crate::drum_machine::DL_STAGE)),
-        a if a >= DL_CTL => crate::perf_controls::control_name(a - DL_CTL),
         a if a >= DL_PERF => crate::performance::action_name(a - DL_PERF),
         DL_PLAY => "DRUM PLAY/STOP".to_string(),
         DL_FILL => "DRUM FILL".to_string(),
@@ -850,6 +856,29 @@ mod tests {
         }
         assert_eq!(ctl.try_iter().collect::<Vec<_>>(), [Control::PerformValue(5)]);
         assert_eq!(tel.perf_ctl[5].load(Ordering::Relaxed), 91);
+    }
+
+    #[test]
+    fn a_learned_pan_comes_after_what_was_learned_before() {
+        use crate::drum_machine::{DL_ACTIONS, DL_CTL, DL_PAN, DL_SHIFT, DL_SOLO, DL_STAGE};
+        // these numbers are in the saved files
+        assert_eq!([DL_CTL, DL_SHIFT, DL_STAGE, DL_PAN, DL_SOLO, DL_ACTIONS], [34, 67, 68, 77, 85, 86]);
+        let (tx, _rx) = unbounded();
+        let (ctl_tx, ctl) = unbounded();
+        let tel = Arc::new(SharedTelemetry::new(true));
+        let mut p = MidiParser::new(tx, ctl_tx, Arc::clone(&tel));
+        tel.dm_learn_armed.store((DL_PAN + 2) as i32, Ordering::Relaxed);
+        p.handle(&[0x90, 60, 100]); // not a note
+        p.handle(&[0xB0, 22, 3]);
+        p.handle(&[0xB0, 22, 90]);
+        let pan = crate::perf_controls::CTL_PAN + 2;
+        assert_eq!(ctl.try_iter().collect::<Vec<_>>(), [Control::PerformValue(pan)]);
+        assert_eq!((tel.perf_ctl[pan as usize].load(Ordering::Relaxed), drum_action_name(DL_PAN + 2)), (91, "PERFORM PAN 3".into()));
+        tel.dm_learn_armed.store(DL_SOLO as i32, Ordering::Relaxed);
+        p.handle(&[0x90, 50, 100]);
+        p.handle(&[0x80, 50, 0]);
+        p.handle(&[0x90, 50, 100]);
+        assert_eq!(ctl.try_iter().collect::<Vec<_>>(), [Control::Perform(crate::performance::PA_SOLO)]);
     }
 
     #[test]

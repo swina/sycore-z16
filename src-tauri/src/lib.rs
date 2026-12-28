@@ -219,6 +219,31 @@ async fn perf_assign_preset(app: AppHandle, pad: usize, slot: usize, preset_inde
     .map_err(|e| format!("Preset task failed: {}", e))?
 }
 
+/// EDIT: changes a preset pad, and its part with it.
+#[tauri::command]
+async fn perf_edit_pad(app: AppHandle, pad: usize, slot: usize, sound: session::PadSound) -> Result<PerfConfig, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        session::perf_edit_pad(&state.audio, &state.bank, pad, slot, sound)?;
+        Ok(state.audio.performance())
+    })
+    .await
+    .map_err(|e| format!("Preset task failed: {}", e))?
+}
+
+/// EDIT: the part takes the sound of a preset pad.
+#[tauri::command]
+fn perf_show_preset(state: State<'_, AppState>, pad: usize, slot: usize) -> PerfConfig {
+    session::perf_show_preset(&state.audio, pad, slot);
+    state.audio.performance()
+}
+
+/// Takes back the last `perf_edit_pad`: the pad and slot, if there was one.
+#[tauri::command]
+fn perf_undo_pad(state: State<'_, AppState>) -> Option<(usize, usize)> {
+    session::perf_undo_pad(&state.audio)
+}
+
 /// A control of the page pressed (`performance::PA_*`).
 #[tauri::command]
 fn perf_press(state: State<'_, AppState>, action: u8) {
@@ -329,6 +354,30 @@ fn put_performance(state: &AppState, name: &str, mut file: performance_store::Pe
     store_split(state, file.split)?;
     session::cue_drums(&state.audio, &file.drum);
     store_drum(state, file.drum)?;
+    Ok(())
+}
+
+/// Puts on a performance to begin from. An empty one doesn't empty the rack: if that was still a copy of the
+/// performance, it keeps the sounds it has now.
+fn new_performance(state: &AppState, template: Option<&str>) -> Result<(), String> {
+    let file = z16_core::factory::new_performance(&state.audio, &state.default_data_dir, template, &lock_unpoisoned(&state.bank))?;
+    if template.is_none() && state.audio.performance_on() {
+        let mut other = lock_unpoisoned(&state.other_side);
+        if other.as_ref().is_none_or(|rack| rack.follows) {
+            let rack = this_side(state).kept();
+            write_other_side(state, Some(&rack));
+            *other = Some(rack);
+        }
+    }
+    put_performance(state, "", file)?;
+    if template.is_none() {
+        let mut other = lock_unpoisoned(&state.other_side);
+        if let Some(rack) = other.take_if(|rack| rack.follows) {
+            let rack = rack.kept();
+            write_other_side(state, Some(&rack));
+            *other = Some(rack);
+        }
+    }
     Ok(())
 }
 
@@ -528,6 +577,24 @@ async fn performance_load(app: AppHandle, name: String) -> Result<FullRackState,
     })
     .await
     .map_err(|e| format!("Performance load task failed: {}", e))?
+}
+
+/// What a new performance may begin from.
+#[tauri::command]
+fn performance_templates() -> Result<Vec<performance_store::Summary>, String> {
+    z16_core::factory::templates()
+}
+
+/// A new performance, without a name: from a template, or empty (`None`).
+#[tauri::command]
+async fn performance_new(app: AppHandle, template: Option<String>) -> Result<FullRackState, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        new_performance(&state, template.as_deref())?;
+        Ok(snapshot_rack_parts(&state.audio, &state.bank, &state.default_data_dir))
+    })
+    .await
+    .map_err(|e| format!("New performance task failed: {}", e))?
 }
 
 #[tauri::command]
@@ -3231,6 +3298,9 @@ pub fn run() {
                         if let Some(p) = &mut setup.performance {
                             p.disarm();
                         }
+                        if setup.performance.as_ref().is_some_and(|p| p.enabled) {
+                            session::arm_as_presets(&mut setup);
+                        }
                         apply_multi_setup(&audio, setup);
                     }
                     Err(e) => eprintln!("Could not restore last session: {}", e),
@@ -3248,6 +3318,9 @@ pub fn run() {
                 s.setup = lock_unpoisoned(&bank).hydrate_multi_setup(s.setup, &default_data_dir);
                 if let Some(p) = &mut s.setup.performance {
                     p.disarm();
+                }
+                if s.setup.performance.as_ref().is_some_and(|p| p.enabled) {
+                    session::arm_as_presets(&mut s.setup);
                 }
                 s
             });
@@ -3369,6 +3442,9 @@ pub fn run() {
             perf_set,
             perf_press,
             perf_assign_preset,
+            perf_edit_pad,
+            perf_show_preset,
+            perf_undo_pad,
             perf_select,
             seq_audition,
             perf_shift,
@@ -3379,6 +3455,8 @@ pub fn run() {
             performance_save,
             performance_sounds_to_bank,
             performance_load,
+            performance_templates,
+            performance_new,
             performance_delete,
             rec_start,
             rec_stop,

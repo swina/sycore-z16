@@ -1,4 +1,4 @@
-//! PERFORMANCE, below the pads: three encoders and a volume slider for each pad, and the master volume.
+//! PERFORMANCE, below the pads: three encoders, a pan and a volume slider for each pad, and the master volume.
 //! Moved on the screen or by a learned MIDI controller, always as 0..1; here is what each one means.
 
 use crate::audio_engine::{AudioCommand, EngineCore};
@@ -15,12 +15,17 @@ pub const ENCODERS: usize = 3;
 pub const PAD_CTLS: usize = ENCODERS + 1;
 /// Control numbers: pad * PAD_CTLS + control, then the master volume
 pub const CTL_MASTER: u8 = (PERF_PADS * PAD_CTLS) as u8;
-pub const CTL_COUNT: u8 = CTL_MASTER + 1;
+/// After it the pans of the eight pads
+pub const CTL_PAN: u8 = CTL_MASTER + 1;
+pub const CTL_COUNT: u8 = CTL_PAN + PERF_PADS as u8;
 
 pub(crate) const LEVEL_MAX: f32 = 1.4;
 
 pub fn control_name(ctl: u8) -> String {
-    if ctl >= CTL_MASTER {
+    if ctl >= CTL_PAN {
+        return format!("PERFORM PAN {}", ctl - CTL_PAN + 1);
+    }
+    if ctl == CTL_MASTER {
         return "PERFORM MASTER VOLUME".into();
     }
     let (pad, k) = (ctl as usize / PAD_CTLS + 1, ctl as usize % PAD_CTLS);
@@ -220,7 +225,7 @@ pub struct Shown {
 #[derive(Debug, Clone, Serialize)]
 pub struct PadControls {
     pub part: usize,
-    /// Encoders 1-3, volume
+    /// Encoders 1-3, volume, pan
     pub ctls: Vec<Shown>,
     pub filter: ZPlaneParams,
     pub mix: ChannelMix,
@@ -261,6 +266,8 @@ fn pad_controls(audio: &EngineCore, cfg: &PerfConfig, pad: usize) -> Option<PadC
         })
         .collect();
     ctls.push(volume(ch.mix.level));
+    let pan = read(ch, PerfParam::Pan);
+    ctls.push(Shown { param: Some(PerfParam::Pan), value: pan, text: text(PerfParam::Pan, pan) });
     let p = &ch.program;
     Some(PadControls { part, ctls, filter: p.filter, mix: ch.mix, fx: p.fx, synth: p.synth, env1: p.env1 })
 }
@@ -363,7 +370,7 @@ pub fn set_knob(audio: &EngineCore, page: KnobPage, i: usize, value: f32) {
     audio.telemetry.perf_ctl_rev.fetch_add(1, Ordering::Relaxed);
 }
 
-/// Encoders and volumes of the pads, for a stage.
+/// Encoders, volumes and pans of the pads, for a stage.
 pub fn snapshot(audio: &EngineCore) -> Vec<Vec<StageValue>> {
     all(audio).pads.into_iter().map(|p| p.map_or_else(Vec::new, |p| p.ctls.iter().map(|c| StageValue { param: c.param, value: c.value }).collect())).collect()
 }
@@ -409,8 +416,14 @@ pub fn set(audio: &EngineCore, ctl: u8, value: f32) {
         };
         return audio.send(AudioCommand::SetBusConfig(cfg));
     }
-    let (pad, k) = (ctl as usize / PAD_CTLS, ctl as usize % PAD_CTLS);
     let cfg = audio.performance();
+    if ctl >= CTL_PAN {
+        if let Some((part, _)) = target(audio, &cfg, (ctl - CTL_PAN) as usize) {
+            write(audio, part, &mut lock_unpoisoned(&audio.shadow_channels)[part], PerfParam::Pan, v);
+        }
+        return;
+    }
+    let (pad, k) = (ctl as usize / PAD_CTLS, ctl as usize % PAD_CTLS);
     let Some((part, params)) = target(audio, &cfg, pad) else { return };
     if params.get(k) == Some(&PerfParam::Density) && is_drums(&cfg, pad) {
         audio.telemetry.perf_drum_density.store((v * 1000.0).round() as u32, Ordering::Relaxed);

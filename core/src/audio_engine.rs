@@ -165,6 +165,12 @@ pub struct SharedTelemetry {
     pub perf_preset: std::sync::atomic::AtomicI32,
     /// SHIFT of the page; a sequence pad pressed with it: presses counted * 8 + pad (0..=7)
     pub perf_shift: AtomicBool,
+    /// SOLO of the PERFORMANCE page: not saved, and the mixer's own is not touched
+    pub perf_solo: AtomicBool,
+    /// What it lets through: a bit for the part, `PERF_DRUMS` for those of the drums; 0 = everything
+    perf_solo_parts: AtomicU32,
+    /// Those of them played from the keyboard: with SOLO they answer to it also with their pad off
+    perf_solo_played: AtomicU32,
     /// STORE pressed: the next stage pressed is written
     pub perf_store: AtomicBool,
     /// Stage that comes at the next change (255 = none)
@@ -246,6 +252,9 @@ impl SharedTelemetry {
             perf_rec: AtomicU32::new(0),
             perf_preset: Default::default(),
             perf_shift: AtomicBool::new(false),
+            perf_solo: AtomicBool::new(false),
+            perf_solo_parts: AtomicU32::new(0),
+            perf_solo_played: AtomicU32::new(0),
             perf_store: AtomicBool::new(false),
             perf_stage_next: AtomicU8::new(255),
             perf_stage: AtomicU8::new(255),
@@ -382,6 +391,7 @@ impl SharedTelemetry {
                 preset: self.perf_preset.load(Ordering::Relaxed),
                 ctl_rev: self.perf_ctl_rev.load(Ordering::Relaxed),
                 shift: self.perf_shift.load(Ordering::Relaxed),
+                solo: self.perf_solo.load(Ordering::Relaxed),
                 store: self.perf_store.load(Ordering::Relaxed),
                 stage_next: self.perf_stage_next.load(Ordering::Relaxed),
                 stage: self.perf_stage.load(Ordering::Relaxed),
@@ -471,6 +481,7 @@ pub struct PerfTelemetry {
     pub edit: u32,
     pub ctl_rev: u32,
     pub shift: bool,
+    pub solo: bool,
     pub store: bool,
     pub stage_next: u8,
     pub stage: u8,
@@ -2484,7 +2495,7 @@ impl RtDspState {
 
     /// Note on, through LATCH when it is on.
     fn latch_note_on(&mut self, ch: usize, note: u8, velocity: u8) {
-        if self.perf.silences(ch) {
+        if self.perf.silences(ch) && self.telemetry.perf_solo_played.load(Ordering::Relaxed) & (1 << ch) == 0 {
             return;
         }
         let mix = self.ch_ctrl[ch].mix;
@@ -2716,13 +2727,28 @@ impl RtDspState {
         }
     }
 
+    /// The parts that SOLO lets through: that of the PERFORMANCE page, else the mixer's.
+    fn heard(&self) -> u16 {
+        let solo = self.telemetry.perf_solo_parts.load(Ordering::Relaxed);
+        if solo & (1 << PERF_DRUMS) != 0 {
+            return self.dm.tracks.iter().fold(solo as u16, |m, t| m | 1 << t.part.min(15));
+        }
+        if solo != 0 {
+            return solo as u16;
+        }
+        match self.ch_ctrl.iter().enumerate().filter(|(_, c)| c.mix.solo).fold(0, |m, (i, _)| m | 1u16 << i) {
+            0 => u16::MAX,
+            m => m,
+        }
+    }
+
     /// Renders up to `MAX_CHUNK_FRAMES` frames using multi-core voice shards + idle-sleeping FX/channels.
     fn render_chunk(
         &mut self,
         out_chunk: &mut [f32],
         frames: usize,
         num_hw: usize,
-        any_solo: bool,
+        heard: u16,
         idle_sleep: bool,
         ch_peaks: &mut [f32; NUM_CHANNELS],
         bus_peaks_l: &mut [f32; NUM_STEREO_BUSES],
@@ -2858,7 +2884,7 @@ impl RtDspState {
             let lim_was_running = std::mem::replace(&mut self.limiters[c].running, false);
 
             let mix = self.ch_ctrl[c].mix;
-            if mix.mute || (any_solo && !mix.solo) {
+            if mix.mute || heard & (1 << c) == 0 {
                 continue;
             }
 
@@ -3241,7 +3267,7 @@ impl RtDspState {
             return;
         }
 
-        let any_solo = self.ch_ctrl.iter().any(|c| c.mix.solo);
+        let heard = self.heard();
         let idle_sleep = self.telemetry.idle_sleep_enabled.load(Ordering::Relaxed);
         let mut ch_peaks = [0.0f32; NUM_CHANNELS];
         let mut bus_peaks_l = [0.0f32; NUM_STEREO_BUSES];
@@ -3265,7 +3291,7 @@ impl RtDspState {
                 &mut output[sample_start..sample_end],
                 chunk_frames,
                 num_hw,
-                any_solo,
+                heard,
                 idle_sleep,
                 &mut ch_peaks,
                 &mut bus_peaks_l,
@@ -3369,6 +3395,8 @@ pub struct EngineCore {
     /// What a part played before the sequence now waiting, with its slot (to call it off)
     /// Sounds of the presets on the pads (`PerfPad::presets`)
     pub(crate) perf_presets: Mutex<Vec<crate::bank_manager::PerfPresetSound>>,
+    /// What EDIT replaced on those pads, the last at the end
+    pub(crate) perf_undo: Mutex<Vec<crate::session::PadSoundUndo>>,
     /// A stage recalled: its sounds and encoders wait for the change
     pub(crate) perf_wait: Mutex<Option<crate::session::StageWait>>,
     pub(crate) perf_before: Mutex<[Option<(Option<u8>, SeqPattern)>; NUM_CHANNELS]>,
@@ -3434,6 +3462,7 @@ impl EngineCore {
             dm_gc_tx,
             seq_gc_tx,
             perf_presets: Mutex::default(),
+            perf_undo: Mutex::default(),
             perf_wait: Mutex::default(),
             perf_before: Mutex::new(std::array::from_fn(|_| None)),
             perf_last: Mutex::new(None),
@@ -3493,13 +3522,29 @@ impl EngineCore {
         // published by the renderer too, but it may not be running yet when the state is read back
         self.telemetry.perf_on.store((old.on & kept) | (new.on & !kept), Ordering::Relaxed);
         self.telemetry.rack.performance.store(cfg.enabled, Ordering::Relaxed);
+        if restore || !cfg.enabled {
+            self.telemetry.perf_solo.store(false, Ordering::Relaxed); // another performance, or the rack
+        }
         *crate::lock_unpoisoned(&self.shadow_perf) = cfg;
+        self.solo_selected();
         self.send(AudioCommand::SetPerformance { cfg: new, restore });
     }
 
     /// Changes what the engine doesn't need to know (the pad selected, the sequence chosen).
     pub(crate) fn edit_performance(&self, edit: impl FnOnce(&mut PerfConfig)) {
         edit(&mut crate::lock_unpoisoned(&self.shadow_perf));
+        self.solo_selected();
+    }
+
+    /// SOLO goes with the pad selected. The part played from the keyboard is always heard: one plays over the other.
+    pub(crate) fn solo_selected(&self) {
+        let cfg = crate::lock_unpoisoned(&self.shadow_perf);
+        let part = cfg.pads.get(cfg.selected as usize).and_then(|p| p.as_ref()).filter(|_| cfg.enabled && self.telemetry.perf_solo.load(Ordering::Relaxed)).map(|p| p.part);
+        // not from `shadow_channels`: who calls may hold it
+        let keys = self.telemetry.midi_in_parts[0].load(Ordering::Relaxed) as u32;
+        let played = cfg.pads.iter().flatten().filter(|p| p.is_played(keys)).fold(0u32, |m, p| m | 1 << p.part);
+        self.telemetry.perf_solo_parts.store(part.map_or(0, |p| 1 << p | played), Ordering::Relaxed);
+        self.telemetry.perf_solo_played.store(part.map_or(0, |_| played), Ordering::Relaxed);
     }
 
     fn rt_restore(&self) -> RtRestore {

@@ -36,6 +36,11 @@ impl Side {
         Self { follows: true, ..self }
     }
 
+    /// A rack of its own, also if it was a copy.
+    pub fn kept(self) -> Self {
+        Self { follows: false, ..self }
+    }
+
     /// The same sounds, mixer, split and drums. Not what changes by only playing: tempo, sequencers
     /// armed, pattern chosen.
     pub fn sounds_like(&self, other: &Side) -> bool {
@@ -110,6 +115,23 @@ mod tests {
     use crate::lock_unpoisoned;
     use crate::performance::PerfPad;
     use crate::voice_engine::{ChannelProgram, ChannelRuntime};
+
+    #[test]
+    fn a_loaded_performance_arms_a_played_part_only_if_its_preset_is() {
+        use crate::performance::{PerfPreset, PerfSeq};
+        let core = EngineCore::new(std::array::from_fn(|_| ChannelRuntime::default()), false);
+        let pad = |part: u8| PerfPad { part, on: true, slot: Some(0), seqs: Vec::new(), presets: Vec::new(), params: crate::perf_controls::PerfParam::DEFAULTS };
+        let played = |part| Some(PerfPad { presets: vec![Some(PerfPreset { id: 1, name: "Solo".into(), category: String::new() })], ..pad(part) });
+        let sequenced = Some(PerfPad { seqs: vec![Some(PerfSeq { name: "Bass".into(), sequence: Default::default() })], ..pad(2) });
+        core.set_performance(PerfConfig { enabled: true, pads: vec![played(0), played(1), sequenced], ..PerfConfig::default() }, true);
+        for (part, preset_armed) in [(0, false), (1, true), (2, false)] {
+            session::apply_channel_program(&core, part, ChannelProgram { seq_armed: preset_armed, ..Default::default() });
+            lock_unpoisoned(&core.shadow_channels)[part].mix.seq_enabled = true;
+        }
+        let armed = || [0, 1, 2].map(|c| lock_unpoisoned(&core.shadow_channels)[c].mix.seq_enabled);
+        session::load_performance_multi(&core, "x", session::current_setup(&core, "x"));
+        assert_eq!(armed(), [false, true, true]);
+    }
 
     #[test]
     fn each_side_is_found_as_it_was_left() {
