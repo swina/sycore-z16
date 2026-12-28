@@ -27,6 +27,8 @@ hound = "3.5"
 symphonia = { version = "0.5", default-features = false, features = ["mp3", "wav", "pcm", "flac"] }
 # MP3 of a master: LAME, its C source is inside (LGPL)
 mp3lame-encoder = "0.3"
+# not 0.2.1: it asks the compiler for the kind of CPU, and on Intel Macs Rust links without that function
+mp3lame-sys = "=0.2.0"
 # The engine: DSP, MIDI parser, presets / banks, importers
 z16-core = { path = "../core" }
 # Universal Bridge (DAW plugin <-> standalone), shared-memory protocol

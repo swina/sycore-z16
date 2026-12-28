@@ -6,6 +6,7 @@ Every change, newest first, with date and branch.
 
 - Seven more in the installation: the five **songs**, **Broken Barometer** and **Night Running**. The others are as they were adjusted by playing them:
   levels, sounds and stages; **Berlin Night Train** has stages now. The factory has 604 sequences and 208 drum patterns. Release notes updated.
+- The library of the MP3 (`mp3lame-sys`) goes back to 0.2.0: with 0.2.1 the app could not be linked for Intel Macs.
 
 ## 2026-12-29 · controller-mode — Release workflow ready to sign for Windows
 

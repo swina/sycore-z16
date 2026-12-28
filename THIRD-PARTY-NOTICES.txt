@@ -187,7 +187,7 @@ GNU General Public License v3. ASIO is a trademark and software of Steinberg Med
   miniz_oxide 0.9.1  -  MIT OR Zlib OR Apache-2.0  -  https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
   mio 1.2.6  -  MIT  -  https://github.com/tokio-rs/mio
   mp3lame-encoder 0.3.0  -  LGPL-3.0  -  https://github.com/DoumanAsh/mp3lame-encoder
-  mp3lame-sys 0.2.1  -  LGPL-3.0  -  https://github.com/DoumanAsh/mp3lame-sys
+  mp3lame-sys 0.2.0  -  LGPL-3.0  -  https://github.com/DoumanAsh/mp3lame-sys
   muda 0.22.2  -  Apache-2.0 OR MIT  -  https://github.com/tauri-apps/muda
   multiversion_no_op 1.0.0  -  Apache-2.0 OR MIT  -  https://github.com/hsivonen/multiversion_no_op
   new_debug_unreachable 1.0.6  -  MIT  -  https://github.com/mbrubeck/rust-debug-unreachable
@@ -8092,7 +8092,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ====================================================================================================
-mp3lame-encoder 0.3.0, mp3lame-sys 0.2.1
+mp3lame-encoder 0.3.0, mp3lame-sys 0.2.0
 ====================================================================================================
 
 GNU LESSER GENERAL PUBLIC LICENSE
