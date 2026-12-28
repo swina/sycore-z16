@@ -3001,7 +3001,7 @@ dependencies = [
 
 [[package]]
 name = "z16-core"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "claxon",
  "crossbeam-channel",
@@ -3013,7 +3013,7 @@ dependencies = [
 
 [[package]]
 name = "z16-plugin"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "clap-sys",
  "libloading",

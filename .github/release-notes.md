@@ -1,23 +1,19 @@
-16-channel multitimbral sampler and synthesizer with morphing filters, step sequencers and drum machine. As a standalone app, and on Windows also as a VST3 / CLAP plugin. **The first complete version**: from the sound to the finished track, without leaving the program.
+16-channel multitimbral sampler and synthesizer with morphing filters, step sequencers and drum machine. As a standalone app, and on Windows also as a VST3 / CLAP plugin. **The first public release**: from the sound to the finished track, without leaving the program.
 
-**1.0.1** corrects the listening of the **Master** page: a band of the equalizer turned up is now heard louder, where before all the rest went down. The files it made were right.
+## What is in it
 
-## New since 0.9.0
-
-- **Performance**: a page to play live, with a general PLAY, 16 touch pads, sequences and presets on the pads, eight stages with their names, fade in, fade out and stop at the end of the measure. 19 demo performances, with thirty new keys, bells and plucks to play.
-- **Master** (app): from a recording to a file to publish. Loudness for streaming, clubs or CD, true-peak limiter, equalizer on the spectrum with a live view, compressor in three bands, and A / B against the original at the same loudness.
-- **REC** (app): what you hear in a 24-bit WAV, or in 32-bit float before the limiter, for a master.
-- **Sequence Library**: yours and 450 of the factory, with search, categories, listening, MIDI files in and out. A new Step Sequencer panel, with **recording from the keyboard**.
-- **Pattern Library** for the drums: yours and about 150 of the factory, MIDI in and out, and **VARIATION**, which makes new patterns from any of them.
-- **Two new drum kits**, acoustic and percussion, beside the electronic one.
+- **Sounds**: 16 parts and 128 voices, synthesis and samples (`.E4B`, `.SF2`, `.SFZ`, `.WAV`, `.FLAC`), morphing filters, modulation matrix, effects, compressor. Eight stereo outputs.
+- **Performance**: a page to play live, with a general PLAY and 16 touch pads: parts above, their sequences and sounds below. Eight **stages** with their names bring back a whole combination in time. Encoders, volume and **PAN** for each part, **SOLO**, fade in, fade out and stop at the end of the measure.
+- **26 demo performances**, from Berlin School to rock, funk, reggae and techno, and **NEW…** to begin your own: empty, or from a template in the key you choose.
+- **A sequencer for each part**, with a generator and recording from the keyboard, and a **Sequence Library**: yours and 600 of the factory, with search, listening, MIDI files in and out.
+- **Drum Machine** with three kits (electronic, acoustic, percussion) and a **Pattern Library**: yours and about 200 of the factory, MIDI in and out, and **VARIATION**, which makes new patterns from any of them.
+- **REC** and **Master** (app): what you hear in a 24-bit WAV, then a file to publish: loudness for streaming, clubs or CD, true-peak limiter, equalizer, compressor in three bands, A / B against the original at the same loudness, and **MP3**.
 - **Setlist** (app): MP3, WAV and FLAC tracks with a crossfade, each with its performance.
-- **Novation Launchkey MK4** (app) without any MIDI Learn: pads, faders, encoders, display, Record, presets and performances.
-- Several MIDI inputs with a role each, a compressor.
-- **Without the mouse**: a key for each page (F1–F12), **Q** / **W** for the presets, **A** arms the sequencer, **T** what starts it, **K** STAY / FOLLOW, **S** opens it, **B** the tempo, **Ctrl+S** saves.
-- **New guides**: [Performance](https://github.com/swina/sycore-z16/blob/v1.0.1/docs/manual/PERFORMANCE.md), [Launchkey](https://github.com/swina/sycore-z16/blob/v1.0.1/docs/manual/LAUNCHKEY.md), [Master](https://github.com/swina/sycore-z16/blob/v1.0.1/docs/manual/MASTER.md).
-- **Changed**: a preset that plays samples is now silent on the keys its zones don't cover; the oscillators were heard there.
+- **Novation Launchkey MK4** (app) without any MIDI Learn: it plays the performance, and the rack too. MIDI Learn for any other controller.
+- **Without the mouse**: a key for each page (F1–F12), **Q** / **W** for the presets, **S** the sequencer, **O** solo, **Ctrl+S** saves, and more in the manual.
+- **Guides**: [Performance](https://github.com/swina/sycore-z16/blob/v1.1.0/docs/manual/PERFORMANCE.md), [Launchkey](https://github.com/swina/sycore-z16/blob/v1.1.0/docs/manual/LAUNCHKEY.md), [Drum Machine](https://github.com/swina/sycore-z16/blob/v1.1.0/docs/manual/DRUM_MACHINE.md), [Master](https://github.com/swina/sycore-z16/blob/v1.1.0/docs/manual/MASTER.md).
 
-Everything is in `CHANGES.md` and in the [manual](https://github.com/swina/sycore-z16/blob/v1.0.1/docs/manual/MANUAL.md).
+Everything is in the [manual](https://github.com/swina/sycore-z16/blob/v1.1.0/docs/manual/MANUAL.md), and every change in `CHANGES.md`. If you tried an earlier build, the demos you have stay as they are: the new ones come with a new installation.
 
 ## Download
 
