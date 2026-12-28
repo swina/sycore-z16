@@ -1,5 +1,7 @@
 ; SY.CORE Z-16 for Windows: standalone app, VST3 and CLAP, each optional.
 ; Built by build-windows.ps1:  makensis /DVERSION=x.y.z /DOUT=<setup.exe> windows.nsi
+; /DUNINST_OUT=<file> also writes the uninstaller there, to be signed; /DUNINST_IN=<file> puts that one
+; in the setup, instead of a new one that would have no signature.
 ; /DTEST_ROOT=<folder> makes a test setup: no administrator, everything under that folder.
 
 Unicode true
@@ -14,6 +16,9 @@ Unicode true
 
 Name "${PRODUCT} ${VERSION}"
 OutFile "${OUT}"
+!ifdef UNINST_OUT
+  !uninstfinalize 'cmd /c copy /y "%1" "${UNINST_OUT}"' = 0
+!endif
 SetCompressor /SOLID lzma
 BrandingText "SY.CORE Audio Instruments"
 VIProductVersion "${VERSION}.0"
@@ -107,7 +112,11 @@ Section "-Common"
   SetOutPath "$INSTDIR"
   File "/oname=LICENSE.txt" "${ROOT}\LICENSE"
   File "${ROOT}\THIRD-PARTY-NOTICES.txt"
-  WriteUninstaller "$INSTDIR\uninstall.exe"
+  !ifdef UNINST_IN
+    File "/oname=uninstall.exe" "${UNINST_IN}"
+  !else
+    WriteUninstaller "$INSTDIR\uninstall.exe"
+  !endif
   WriteRegStr ${HIVE} "${UNINST}" "DisplayName" "${PRODUCT}"
   WriteRegStr ${HIVE} "${UNINST}" "DisplayVersion" "${VERSION}"
   WriteRegStr ${HIVE} "${UNINST}" "Publisher" "SY.CORE Audio Instruments"

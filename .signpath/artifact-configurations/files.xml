@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slug "files": what goes inside the Windows setup. The plugins come as .dll and get their names back after signing. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" />
+  </parameters>
+  <zip-file>
+    <pe-file path="app.exe" product-name="SY.CORE Z-16" product-version="${version}">
+      <authenticode-sign hash-algorithm="sha256" description="SY.CORE Z-16" description-url="https://github.com/swina/sycore-z16" />
+    </pe-file>
+    <pe-file path="vst3.dll" product-name="SY.CORE Z-16" product-version="${version}">
+      <authenticode-sign hash-algorithm="sha256" description="SY.CORE Z-16" description-url="https://github.com/swina/sycore-z16" />
+    </pe-file>
+    <pe-file path="clap.dll" product-name="SY.CORE Z-16" product-version="${version}">
+      <authenticode-sign hash-algorithm="sha256" description="SY.CORE Z-16" description-url="https://github.com/swina/sycore-z16" />
+    </pe-file>
+    <pe-file path="uninstall.exe" product-name="SY.CORE Z-16" product-version="${version}">
+      <authenticode-sign hash-algorithm="sha256" description="SY.CORE Z-16" description-url="https://github.com/swina/sycore-z16" />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

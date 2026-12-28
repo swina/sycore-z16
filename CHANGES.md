@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-29 · controller-mode — Release workflow ready to sign for Windows
+
+- `release.yml` can have app, plugins, uninstaller and setup signed by **SignPath**. It is off until the project is accepted and the repository has its
+  settings: `docs/dev/RELEASING.md` says how. `build-windows.ps1` has `-ToSign` and `-Signed`; the plugins have name and version in their properties.
+
 ## 2026-12-28 · controller-mode — PERFORMANCE: SOLO
 
 - **SOLO**, beside **< >**: only the part selected is heard, and it goes with the selection (pads 1–8, **< >**, MIDI). The part

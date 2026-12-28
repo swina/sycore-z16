@@ -11,6 +11,10 @@ on:
         description: 'Windows app with ASIO'
         type: boolean
         default: true
+      sign:
+        description: 'Try the Windows signature (SignPath, test certificate)'
+        type: boolean
+        default: false
   push:
     tags: ['v*']
 
@@ -46,6 +50,14 @@ jobs:
     needs: check
     # Visual Studio 2022: windows-latest has a newer one than its clang can read (ASIO bindings)
     runs-on: windows-2022
+    # signing waits for an approval, twice
+    timeout-minutes: 350
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      # Only where SignPath is set up (docs/dev/RELEASING.md): without it the files are not signed.
+      # A tag has the real certificate, a run by hand the test one.
+      SIGN: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' && (github.ref_type == 'tag' || inputs.sign == true) }}
+      SIGN_POLICY: ${{ github.ref_type == 'tag' && 'release-signing' || 'test-signing' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -77,17 +89,85 @@ jobs:
         shell: pwsh
         env:
           ASIO: ${{ github.event_name == 'push' || inputs.asio }}
-        run: ./installer/build-windows.ps1 -Asio:($env:ASIO -eq 'true')
+        run: |
+          $sign = if ($env:SIGN -eq 'true') { @{ ToSign = 'to-sign' } } else { @{} }
+          ./installer/build-windows.ps1 -Asio:($env:ASIO -eq 'true') @sign
+
+      # Signed in two steps: first app, plugins and uninstaller, then the setup made with them
+      - name: Files to sign
+        id: files
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-files
+          path: to-sign/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Sign app, plugins and uninstaller
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: sycore-z16
+          signing-policy-slug: ${{ env.SIGN_POLICY }}
+          artifact-configuration-slug: files
+          github-artifact-id: ${{ steps.files.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: signed-files
+          parameters: |
+            version: ${{ toJSON(env.VERSION) }}
+      - name: Setup with the signed files
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: ./installer/build-windows.ps1 -SkipBuild -Signed signed-files
+      - name: Setup to sign
+        id: setup
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-setup
+          path: dist/*-setup.exe
+          if-no-files-found: error
+          retention-days: 7
+      - name: Sign the setup
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: sycore-z16
+          signing-policy-slug: ${{ env.SIGN_POLICY }}
+          artifact-configuration-slug: setup
+          github-artifact-id: ${{ steps.setup.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: signed-setup
+          parameters: |
+            version: ${{ toJSON(env.VERSION) }}
+      - name: Check the signatures
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: |
+          Copy-Item signed-setup/*-setup.exe dist/ -Force
+          $files = @(Get-ChildItem dist/*-setup.exe) + @(Get-ChildItem signed-files -File)
+          foreach ($f in $files) {
+            $s = Get-AuthenticodeSignature $f.FullName
+            "$($f.Name): $($s.Status) $($s.SignerCertificate.Subject)"
+            if (-not $s.SignerCertificate) { throw "$($f.Name) is not signed" }
+            # the test certificate is not trusted by Windows
+            if ($env:GITHUB_REF_TYPE -eq 'tag' -and $s.Status -ne 'Valid') { throw "$($f.Name): $($s.StatusMessage)" }
+          }
+
       - name: Zip the plugins
         shell: pwsh
-        env:
-          VERSION: ${{ needs.check.outputs.version }}
         run: |
           Copy-Item LICENSE, THIRD-PARTY-NOTICES.txt plugin/target/bundled/
           Compress-Archive -Path 'plugin/target/bundled/*' -DestinationPath "dist/SYCORE-Z16-$env:VERSION-windows-x64-plugins.zip"
       - uses: actions/upload-artifact@v7
         with:
-          name: windows
+          name: release-windows
           path: |
             dist/*.exe
             dist/*.zip
@@ -150,7 +230,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ runner.os }}
+          name: release-${{ runner.os }}
           path: dist/*
           if-no-files-found: error
 
@@ -166,6 +246,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: files
+          pattern: release-* # not what was sent to be signed
           merge-multiple: true
       - name: Create the draft
         env:

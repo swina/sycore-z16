@@ -2,7 +2,9 @@
 #   powershell -ExecutionPolicy Bypass -File installer\build-windows.ps1 [-Asio] [-SkipBuild]
 # -Asio: with ASIO support; needs the Steinberg SDK in src-tauri\vendor\asio_sdk (or CPAL_ASIO_DIR)
 # and LLVM. -SkipBuild: only the setup, from what is already built.
-param([switch]$Asio, [switch]$SkipBuild, [string]$TestRoot)
+# To sign: -ToSign <folder> puts there the files to be signed; -Signed <folder> takes them back, signed,
+# and makes the setup (and leaves them where the plugins are zipped from).
+param([switch]$Asio, [switch]$SkipBuild, [string]$TestRoot, [string]$ToSign, [string]$Signed)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $version = (Get-Content "$root\src-tauri\tauri.conf.json" -Raw | ConvertFrom-Json).version
@@ -40,6 +42,18 @@ $makensis = @(
     Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if (-not $makensis) { throw 'NSIS not found: choco install nsis' }
 
+# what goes in the setup, with the names it has while it is signed
+$bundled = "$root\plugin\target\bundled"
+$files = [ordered]@{
+    'app.exe'  = "$root\src-tauri\target\release\sycore-z16.exe"
+    'vst3.dll' = "$bundled\SY.CORE Z-16.vst3\Contents\x86_64-win\SY.CORE Z-16.vst3"
+    'clap.dll' = "$bundled\SY.CORE Z-16.clap"
+}
+if ($Signed) {
+    $Signed = (Resolve-Path $Signed).Path
+    foreach ($f in $files.Keys) { Copy-Item "$Signed\$f" $files[$f] -Force }
+}
+
 New-Item -ItemType Directory -Force "$root\dist" | Out-Null
 $out = "$root\dist\SYCORE-Z16-$version-windows-x64-setup.exe"
 $defines = @('/V2', '/INPUTCHARSET', 'UTF8', "/DVERSION=$version")
@@ -47,5 +61,19 @@ if ($TestRoot) {
     $out = "$root\dist\test-setup.exe"
     $defines += "/DTEST_ROOT=$TestRoot"
 }
+if ($Signed) { $defines += "/DUNINST_IN=$Signed\uninstall.exe" }
+if ($ToSign) {
+    $ToSign = (New-Item -ItemType Directory -Force $ToSign).FullName
+    foreach ($f in $files.Keys) { Copy-Item $files[$f] "$ToSign\$f" -Force }
+    # NSIS writes the uninstaller while it makes a setup: this one is thrown away
+    $out = "$root\dist\unsigned.tmp"
+    $defines += "/DUNINST_OUT=$ToSign\uninstall.exe"
+}
 Invoke-Checked $PSScriptRoot $makensis ($defines + @("/DOUT=$out", 'windows.nsi'))
-Write-Host "Created $out"
+if ($ToSign) {
+    Remove-Item $out
+    if (-not (Test-Path "$ToSign\uninstall.exe")) { throw 'The uninstaller was not written' }
+    Write-Host "To be signed: $ToSign"
+} else {
+    Write-Host "Created $out"
+}

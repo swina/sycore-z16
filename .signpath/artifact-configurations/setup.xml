@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Slug "setup": the Windows setup, made with the files already signed. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" />
+  </parameters>
+  <zip-file>
+    <pe-file path="SYCORE-Z16-${version}-windows-x64-setup.exe" product-name="SY.CORE Z-16" product-version="${version}">
+      <authenticode-sign hash-algorithm="sha256" description="SY.CORE Z-16 Setup" description-url="https://github.com/swina/sycore-z16" />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
