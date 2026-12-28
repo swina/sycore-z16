@@ -450,12 +450,14 @@ fn power(x: &[f32]) -> f32 {
 }
 
 /// Every demo of a new installation, in `packs/Demo_Performances.zip`.
-const PACKED: [&str; 19] = [
+const PACKED: [&str; 26] = [
     "Berlin Night Train", "Radio Telescope", "Autumn Motorway", "Crystal Observatory", "Phase Garden",
     "Concrete Rain", "Glass Elevator", "Iron Swarm", "Jungle Paper", "Midnight Ferry",
     "Skyline Lift", "Neon Parade", "Afterglow Avenue",
     "Still Water Hours", "Cloud Harbour", "Snow on Antennas", "Deep Greenhouse",
-    "Rust Cathedral", "Soft Circuits",
+    "Rust Cathedral", "Soft Circuits", "Tunnel Nine", "Broken Barometer",
+    "Gasoline Sunset", "Postcard Summer", "Corner Pocket", "Sunday Dub",
+    "Night Running",
 ];
 
 /// Makes the pack from the performances saved in an app folder.

@@ -83,7 +83,7 @@ The playing pattern has a green bar under its tab.
 
 ## Pattern Library
 
-Every pattern in one place, to use it again anywhere: **yours** (up to 500), about 150 of the **factory**, made for the demo performances, and those in your **saved performances** and drum **presets**. The bar over the grid works on what the grid shows, the selected pattern or the fill:
+Every pattern in one place, to use it again anywhere: **yours** (up to 500), about 200 of the **factory**, made for the demo performances, and those in your **saved performances** and drum **presets**. The bar over the grid works on what the grid shows, the selected pattern or the fill:
 
 | Control | What it does |
 |---|---|

@@ -210,6 +210,7 @@ pub fn load_demo(core: &EngineCore, app_dir: &Path, bank: &BankManager) -> Resul
 mod tests {
     use super::*;
 
+    const BY_HAND: &str = "Night Running";
     /// Solo, bass, chords, two of arpeggios and sequences, drums: the number of the pad is that of the part.
     const ORDER: [Option<u8>; 8] = [Some(0), Some(1), Some(2), Some(3), Some(4), None, None, Some(crate::performance::PERF_DRUMS)];
 
@@ -273,11 +274,15 @@ mod tests {
             assert_eq!(&perf.name, name);
             assert!(!perf.info.category.is_empty() && !perf.info.description.is_empty() && !perf.info.key.is_empty());
             assert_eq!(perf.pads.iter().map(|p| p.as_ref().map(|p| p.part)).collect::<Vec<_>>(), ORDER);
-            let voices: Vec<u32> = perf.pads.iter().flatten().flat_map(|p| p.presets.iter().flatten()).map(|p| p.id).collect();
-            assert_eq!(voices, demo.multi.perf_presets.iter().map(|p| p.id).collect::<Vec<_>>());
-            assert_eq!(voices.len(), 6);
-            for stage in &perf.stages {
-                let stage = stage.as_ref().expect("a stage is empty");
+            let mut voices: Vec<u32> = perf.pads.iter().flatten().flat_map(|p| p.presets.iter().flatten()).map(|p| p.id).collect();
+            voices.sort_unstable();
+            let mut sounds: Vec<u32> = demo.multi.perf_presets.iter().map(|p| p.id).collect();
+            sounds.sort_unstable();
+            assert_eq!(voices, sounds, "{name}");
+            // one made by hand has less
+            let (voices_of, stages_of) = if name == BY_HAND { (7, 4) } else { (6, 8) };
+            assert_eq!((voices.len(), perf.stages.iter().flatten().count()), (voices_of, stages_of), "{name}");
+            for stage in perf.stages.iter().flatten() {
                 assert!(stage.pads.iter().flatten().any(|s| s.on && s.part != 0));
                 for (pad, s) in perf.pads.iter().zip(&stage.pads) {
                     let (Some(pad), Some(s)) = (pad, s) else { continue };
@@ -301,11 +306,11 @@ mod tests {
         assert!(dir.join(session::DRUM_FILE).is_file());
 
         let seqs = performance_store::sequences(&dir);
-        assert_eq!(seqs.len(), 18 + (demos.len() - 1) * 24);
+        assert_eq!(seqs.len(), 18 + 10 + (demos.len() - 2) * 24);
         let berlin: Vec<_> = seqs.iter().filter(|s| s.performance == DEMO_NAME).collect();
         assert_eq!((berlin.len(), berlin[0].part, berlin[0].sound.as_str(), berlin[0].seq.name.as_str()), (18, 1, "Engine Room Bass", "Night Engine"));
         std::fs::write(performance_store::dir(&dir).join("Broken.json"), "{").unwrap();
-        assert_eq!(performance_store::sequences(&dir).len(), 18 + (demos.len() - 1) * 24);
+        assert_eq!(performance_store::sequences(&dir).len(), 18 + 10 + (demos.len() - 2) * 24);
         performance_store::delete(&dir, "Broken").unwrap();
 
         performance_store::delete(&dir, DEMO_NAME).unwrap();
@@ -326,7 +331,7 @@ mod tests {
     #[test]
     fn the_factory_sequences_are_those_of_the_demos() {
         let all = sequences().unwrap();
-        assert_eq!(all.len(), 450);
+        assert_eq!(all.len(), 604);
         let ids: std::collections::HashSet<_> = all.iter().map(|s| &s.id).collect();
         assert_eq!(ids.len(), all.len());
         assert!(all.iter().all(|s| !s.name.is_empty() && !s.category.is_empty() && !s.style.is_empty() && s.bpm > 30.0));

@@ -43,6 +43,7 @@ With **Still Water Hours**, or one of the other demos, there is a quicker way in
 | **▶ / ■** | Starts and stops drums and sequences together |
 | **●** | PERFORMANCE on / off. Off, the app works as without this page |
 | **< >** | The pad before / after |
+| **SOLO** (`O`) | Only the selected part is heard, with the one you play |
 | **PLAY · FADE IN**, **STOP · MEASURE END**, **FADE OUT** | [How it begins and ends](#beginning-and-ending-well) |
 | **⇧** | SHIFT: [generates](#new-ideas-while-it-runs) |
 | **EDIT** | Assigns parts and sequences to the pads |
@@ -60,7 +61,7 @@ With **Still Water Hours**, or one of the other demos, there is a quicker way in
 | Green | Playing |
 | Red | Selected; dark red if it is off |
 
-**Under each pad**, with the name of its part: three encoders and its volume. Drag up and down (`Shift` = fine), double-click a fader for 100 %. **Right-click** an encoder to choose what it moves. **DENSITY** is the one to try live: turned down, the sequence loses its weakest notes first and never its shape.
+**Under each pad**, with the name of its part: three encoders, its volume and a small **PAN**. Drag up and down (`Shift` = fine), double-click a fader for 100 %. **Right-click** an encoder to choose what it moves. **DENSITY** is the one to try live: turned down, the sequence loses its weakest notes first and never its shape.
 
 ## Build your own
 
@@ -70,8 +71,8 @@ With **Still Water Hours**, or one of the other demos, there is a quicker way in
 
 1. **Sounds.** Load a preset on each part you want: one for the bass, one for the chords, and so on.
 2. **EDIT.** Touch a free upper pad and choose its part, or **DRUMS**. The part's own sequence goes on pad 9.
-3. **Sequences.** With that pad selected, touch a lower one and choose from the **Sequence Library**: yours, the 450 of the factory, or those of any saved performance. **▶** beside a name lets you hear it with the sound of the part.
-4. Do the same for the others. On **DRUMS**, touch a lower pad and **LIBRARY…** under it: about 150 patterns to begin from. Leave **EDIT** by touching it again.
+3. **Sequences.** With that pad selected, touch a lower one and choose from the **Sequence Library**: yours, the 600 of the factory, or those of any saved performance. **▶** beside a name lets you hear it with the sound of the part.
+4. Do the same for the others. On **DRUMS**, touch a lower pad and **LIBRARY…** under it: about 200 patterns to begin from. Leave **EDIT** by touching it again.
 5. Touch **▶**, bring in the parts, and set volumes and encoders.
 6. **SAVE / LOAD…**, write a name, **SAVE**.
 

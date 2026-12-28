@@ -191,8 +191,17 @@ mod tests {
         assert!(v.enabled && !v.playing && v.pads[2].selected);
         // nothing armed at the beginning, only the lead for the keyboard
         assert_eq!(looks(&v), [Ready, Off, Off, Off, Free, Free, Free, Off, Filled, Filled, Filled, Filled, Filled, Filled, Free, Free]);
+        // no stages, and every part on its first sequence, whatever the demo was saved with
         let mut cfg = core.performance();
-        cfg.pads.iter_mut().flatten().for_each(|p| p.on = true);
+        cfg.stages.fill(None);
+        for p in cfg.pads.iter_mut().flatten() {
+            p.on = true;
+            if let Some(Some(q)) = p.seqs.first() {
+                p.slot = Some(0);
+                crate::lock_unpoisoned(&core.shadow_channels)[p.part as usize].program.sequence = q.sequence.clone();
+            }
+        }
+        core.telemetry.dm_pattern.store(0, Ordering::Relaxed);
         core.set_performance(cfg, true);
         assert_eq!(looks(&view(&core)), [Ready, Ready, Ready, Ready, Free, Free, Free, Ready, Loop, Filled, Filled, Filled, Filled, Filled, Free, Free]);
 

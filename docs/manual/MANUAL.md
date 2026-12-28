@@ -347,7 +347,7 @@ The **keyboard** icon in the top bar starts the recording, one step at a time, f
 
 ### Sequence Library
 
-All the sequences in one place: **yours** (`seq_session.json`, up to 500), the **450 of the factory**, made for the demo performances and always there, and those on the pads of your **saved performances**. Every GENERATE is kept among yours; **STORE** keeps the edited sequence. When yours are 500, the oldest generated ones make room; what you stored, renamed or imported is never removed.
+All the sequences in one place: **yours** (`seq_session.json`, up to 500), the **600 of the factory**, made for the demo performances and always there, and those on the pads of your **saved performances**. Every GENERATE is kept among yours; **STORE** keeps the edited sequence. When yours are 500, the oldest generated ones make room; what you stored, renamed or imported is never removed.
 
 - **`◀` / `▶`** — Walk through the library as it is filtered and sorted in its window: each press loads the previous / next sequence on the current part at once; the label shows its position (its name if you stay on it).
 - **LIBRARY…** — Opens the window:
@@ -888,7 +888,7 @@ The list has the **category**, the **tempo**, the **key** and scale and a **desc
 
 Saves the performance with a name, and loads it back: the 16 parts with their sounds and mix, the pads with their sequences, Drum Machine, keyboard split, buses and tempo. **LOAD** replaces everything there is, and asks for a second click. The files are in `performances/` in the data folder, shared with the plugin. The samples stay where they are.
 
-**Berlin Night Train** is the demo, on when the app starts for the first time and in the list for everybody else (in the plugin too, to be loaded): press **PLAY**, then select a part (pad **2** bass, **3** strings, **4** arpeggio, **8** drums) and touch a pad **9–16** to bring it in. Six sequences each and eight drum patterns, all in C minor over the same bass note: any of them goes with any other. Pad **1** is a lead to play on the keyboard (MIDI channel 1). It is made of oscillators and of the Z16 Synth Kit only. If you delete it, it doesn't come back.
+**Berlin Night Train** is the demo, on when the app starts for the first time and in the list for everybody else (in the plugin too, to be loaded): press **PLAY**, then select a part (pad **2** bass, **3** strings, **4** arpeggio, **8** drums) and touch a pad **9–16** to bring it in. Six sequences each and eight drum patterns, all in C minor over the same bass note: any of them goes with any other. Pad **1** is the part to play on the keyboard (MIDI channel 1), with two sounds on pads **9–10**. Six **stages** are ready too. It is made of oscillators and of the Z16 Synth Kit only. If you delete it, it doesn't come back.
 
 **Still Water Hours** is a second demo, slow and suspended (56 BPM, D): clouds of chords, a drone, a distant piano, glass bells and hardly any drums. The loops have different lengths, so they never line up the same way twice. The quickest way in is a **stage**: press **PLAY** and then STAGE 1, and go on to 8 taking your time. The part to play is on pad 1, with six sounds on pads 9–16.
 
@@ -907,12 +907,21 @@ The others are made the same way: the part to play, bass, chords, a line and an 
 | **Phase Garden** | Berlin School | 116 BPM, E minor, loops of 5, 7, 9 and 11 steps |
 | **Glass Elevator** | Drum & Bass | 172 BPM, A minor, liquid |
 | **Iron Swarm** | Drum & Bass | 176 BPM, E minor, hard |
-| **Jungle Paper** | Drum & Bass | 166 BPM, G minor, chopped breaks |
+| **Jungle Paper** | Drum & Bass | 120 BPM, G minor, chopped breaks |
 | **Midnight Ferry** | Drum & Bass | 170 BPM, C minor, half-time |
 | **Neon Parade** | EDM | 126 BPM, F minor |
 | **Afterglow Avenue** | EDM | 122 BPM, D minor |
 | **Snow on Antennas** | Ambient | 60 BPM, E major |
 | **Deep Greenhouse** | Ambient | 66 BPM, G dorian |
+| **Tunnel Nine** | Techno | 133 BPM, F minor |
+| **Broken Barometer** | Experimental | 92 BPM, C hungarian minor |
+| **Gasoline Sunset** | Rock | 132 BPM, E minor, with the acoustic kit |
+| **Postcard Summer** | Pop | 104 BPM, C major, with the acoustic kit |
+| **Corner Pocket** | Funk | 106 BPM, D dorian, with the acoustic kit |
+| **Sunday Dub** | Reggae | 76 BPM, A minor, with the acoustic kit |
+| **Night Running** | Berlin School | 100 BPM, A minor, played live: four stages, seven sounds for the part to play |
+
+In the rock, pop, funk, reggae and techno ones, the pads with the same number go round the same chords.
 
 The performance in use is also kept with the session, in the Multi-Setups and in the DAW project. In the plugin the DAW's PLAY starts it too, and bars are counted from where it starts: begin on a bar.
 

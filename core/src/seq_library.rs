@@ -340,7 +340,7 @@ mod tests {
                 assert!(x.start.abs_diff(y.start) <= 4 && x.note == y.note, "{} / {}: {x:?} {y:?}", f.performance, f.name);
             }
         }
-        assert_eq!(all.len(), 450);
+        assert_eq!(all.len(), 604);
     }
 
     #[test]
