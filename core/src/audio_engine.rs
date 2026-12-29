@@ -168,6 +168,8 @@ pub struct SharedTelemetry {
     /// Presets forward less presets back asked by a controller for the selected part: the page, that has
     /// the list, loads them
     pub perf_preset: std::sync::atomic::AtomicI32,
+    /// The same for the performances, from a keyboard without a display of ours: the page shows the choice
+    pub perf_browse: std::sync::atomic::AtomicI32,
     /// SHIFT of the page; a sequence pad pressed with it: presses counted * 8 + pad (0..=7)
     pub perf_shift: AtomicBool,
     /// SOLO of the PERFORMANCE page: not saved, and the mixer's own is not touched
@@ -271,6 +273,7 @@ impl SharedTelemetry {
             perf_loads: AtomicU32::new(0),
             perf_rec: AtomicU32::new(0),
             perf_preset: Default::default(),
+            perf_browse: Default::default(),
             perf_shift: AtomicBool::new(false),
             perf_solo: AtomicBool::new(false),
             perf_solo_parts: AtomicU32::new(0),
@@ -409,6 +412,7 @@ impl SharedTelemetry {
                 loads: self.perf_loads.load(Ordering::Relaxed),
                 rec: self.perf_rec.load(Ordering::Relaxed),
                 preset: self.perf_preset.load(Ordering::Relaxed),
+                browse: self.perf_browse.load(Ordering::Relaxed),
                 ctl_rev: self.perf_ctl_rev.load(Ordering::Relaxed),
                 macro_rev: self.macro_rev.load(Ordering::Relaxed),
                 shift: self.perf_shift.load(Ordering::Relaxed),
@@ -489,6 +493,7 @@ pub struct PerfTelemetry {
     pub loads: u32,
     pub rec: u32,
     pub preset: i32,
+    pub browse: i32,
     pub on: u32,
     pub pending: u32,
     pub playing: bool,

@@ -427,11 +427,21 @@ pub fn knobs(audio: &EngineCore, page: KnobPage) -> [Option<Knob>; KNOBS] {
     std::array::from_fn(|i| {
         let (pad, part, drums, param) = knob_target(audio, page, i)?;
         let ch = &lock_unpoisoned(&audio.shadow_channels)[part];
-        let value = if drums && param == PerfParam::Density { audio.telemetry.perf_drum_density.load(Ordering::Relaxed) as f32 / 1000.0 } else { read(audio, part, ch, param) };
+        let value = knob_read(audio, part, ch, drums, param);
         let name = param.name_on(ch);
         let part = if drums { "Drum Machine".to_string() } else { ch.program.name.clone() };
         Some(Knob { pad, param, name, value, text: text(param, value), part })
     })
+}
+
+/// Where an encoder is, 0..1; `None`: it moves nothing.
+pub fn knob_value(audio: &EngineCore, page: KnobPage, i: usize) -> Option<f32> {
+    let (_, part, drums, param) = knob_target(audio, page, i)?;
+    Some(knob_read(audio, part, &lock_unpoisoned(&audio.shadow_channels)[part], drums, param))
+}
+
+fn knob_read(audio: &EngineCore, part: usize, ch: &ChannelRuntime, drums: bool, param: PerfParam) -> f32 {
+    if drums && param == PerfParam::Density { audio.telemetry.perf_drum_density.load(Ordering::Relaxed) as f32 / 1000.0 } else { read(audio, part, ch, param) }
 }
 
 pub fn set_knob(audio: &EngineCore, page: KnobPage, i: usize, value: f32) {

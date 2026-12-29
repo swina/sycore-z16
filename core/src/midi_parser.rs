@@ -172,6 +172,25 @@ impl MidiParser {
         self.telemetry.midi_in_muted.load(Ordering::Relaxed)
     }
 
+    /// A learned control, or one is being learned: MIDI Learn comes before the profile of a keyboard. Not
+    /// the MIDI A-P, whose controllers are there without asking.
+    pub fn learned(&self, msg: &[u8]) -> bool {
+        let t = &self.telemetry;
+        let &[status, number, _] = msg else { return false };
+        let (note, channel) = (matches!(status & 0xF0, 0x80 | 0x90), status & 0x0F);
+        if !note && status & 0xF0 != 0xB0 {
+            return false;
+        }
+        let armed = [&t.dm_learn_armed, &t.seq_learn_armed, &t.split_learn_armed, &t.learn_armed_macro].iter().any(|a| a.load(Ordering::Relaxed) >= 0);
+        if armed || t.seq_density_learn.load(Ordering::Relaxed) {
+            return true;
+        }
+        let kind = if note { SeqTriggerKind::Note } else { SeqTriggerKind::Cc };
+        seq_trigger_mask(t, kind, number, channel as usize) != 0
+            || (!note && (t.seq_density_cc.load(Ordering::Relaxed) == number || t.split_ccs.iter().any(|c| c.load(Ordering::Relaxed) == number)))
+            || (t.dm_learn_any.load(Ordering::Relaxed) && crate::lock_unpoisoned(&t.dm_learn).iter().any(|l| l.matches(!note as u8, number, channel, self.port)))
+    }
+
     pub fn handle(&mut self, msg: &[u8]) {
         let Self { cmd_tx, pc_tx, telemetry, last_clock, smoothed_bpm, clock_ticks, bank_msb, bank_lsb, seq_cc_hi, split_cc_hi, learn_cc_hi, port, role, held, rec_held, hands } = self;
         if msg.is_empty() {
@@ -827,6 +846,16 @@ mod tests {
         p.handle(&[0x99, 36, 100]);
         p.handle(&[0x89, 36, 0]);
         assert_eq!(ctl.try_iter().collect::<Vec<_>>(), [Control::Perform(crate::performance::PA_PAD)]);
+    }
+
+    #[test]
+    fn it_says_which_messages_were_learned() {
+        let (mut p, _rx, tel) = parser();
+        assert!(!p.learned(&[0xB0, 21, 5]) && !p.learned(&[0x90, 40, 5]));
+        tel.dm_learn_armed.store(DL_PLAY as i32, Ordering::Relaxed);
+        assert!(p.learned(&[0x99, 40, 5]) && !p.learned(&[0xF8]));
+        p.handle(&[0x99, 40, 5]);
+        assert!(p.learned(&[0x99, 40, 5]) && p.learned(&[0x89, 40, 0]) && !p.learned(&[0x90, 40, 5]) && !p.learned(&[0xB9, 40, 5]));
     }
 
     #[test]
