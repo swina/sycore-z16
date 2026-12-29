@@ -509,6 +509,13 @@ html, body {
 .pf-stages .stored { color: #d9c2ff; border-color: #7a5bb0; background: rgba(140,100,220,0.16); }
 .pf-stages .current { color: #1a0a24; border-color: #f0a6ff; background: #e08af5; font-weight: 700; }
 .pf-stages .coming { color: #1a0a24; border-color: #f0a6ff; background: #e08af5; animation: pf-blink 0.5s steps(2, jump-none) infinite; }
+/* the preset of the pad was changed and not saved: slowly, as the stages */
+.pf-pad.unsaved { animation: pf-unsaved 1.2s steps(1, end) infinite; }
+@keyframes pf-unsaved { 0% { filter: none; } 50% { filter: brightness(0.55); } }
+#pr-canvas { display: block; width: 100%; height: 56vh; min-height: 300px; border: 1px solid #222c38; border-radius: 3px; touch-action: none; outline: none; }
+.pr-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; font-family: var(--font-mono); font-size: 12px; color: var(--text-1); }
+.pr-bar label { display: flex; align-items: center; gap: 5px; }
+.pr-bar input { width: 58px; }
 /* a take: a dot; recording: red */
 .pf-stages .take::after { content: " ●"; color: #ff5c66; }
 .pf-stages .take.mute::after { content: " ○"; }
@@ -3999,7 +4006,7 @@ select:focus, input:focus { border-color: var(--amber); }
           <div id="pf-strips" class="pf-strips"></div>
           <div class="pf-two pf-stage-row">
             <button id="pf-store" class="hw-btn" data-pf-stage="8" title="STORE, then a stage: keeps there which parts are on and with which sequences">STORE</button>
-            <button id="pf-take" class="hw-btn" data-pf-act="110" aria-pressed="false" title="REC TAKE: what you play on the keyboard is recorded for the stage that is on, and for each one you go to; it comes back with the stage. From the next bar, or with PLAY. Again: ends with the bar">&#9679; TAKE</button>
+            <button id="pf-take" class="hw-btn" data-pf-act="110" aria-pressed="false" aria-keyshortcuts="C" title="REC TAKE (C): what you play on the keyboard is recorded for the stage that is on, and for each one you go to; it comes back with the stage. From the next bar, or with PLAY. Again: ends with the bar">&#9679; TAKE</button>
           </div>
           <div id="pf-stages" class="pf-stages pf-stage-row"></div>
         </div>
@@ -4681,6 +4688,28 @@ select:focus, input:focus { border-color: var(--amber); }
         <button id="kb-remove" class="hw-btn danger"></button>
         <button id="kb-save" class="hw-btn phosphor">SAVE</button>
       </div>
+    </div>
+  </div>
+</div>
+<div id="modal-pr" class="modal-backdrop">
+  <div class="modal-card" style="width:1500px;max-width:97vw;" role="dialog" aria-modal="true" aria-label="Piano roll of the take">
+    <div class="modal-head"><span class="modal-title">TAKE · PIANO ROLL</span><button id="pr-close" class="hw-btn" style="padding:6px 14px;">CLOSE</button></div>
+    <div class="modal-body">
+      <div class="pr-bar">
+        <label>STAGE <select id="pr-stage"></select></label>
+        <button id="pr-play" class="hw-btn" title="PLAY / STOP of the performance (Space)">&#9654; / &#9632;</button>
+        <label>BARS <input id="pr-bars" type="number" min="1" max="64" /></label>
+        <label>GRID <select id="pr-grid"></select></label>
+        <button id="pr-quantize" class="hw-btn" title="The beginnings of the notes go on the grid: of the selected ones, or of all">QUANTIZE</button>
+        <button id="pr-undo" class="hw-btn" title="Ctrl+Z">UNDO</button><button id="pr-redo" class="hw-btn" title="Ctrl+Y">REDO</button>
+        <button id="pr-out" class="hw-btn" title="Ctrl + wheel" aria-label="Zoom out">&minus;</button><button id="pr-in" class="hw-btn" title="Ctrl + wheel" aria-label="Zoom in">+</button>
+        <button id="pr-clear" class="hw-btn" title="Takes away bend, wheel, pressure and pedal; the notes and the presets stay">CLEAR CONTROLLERS</button>
+        <span style="flex:1;"></span>
+        <button id="pr-import" class="hw-btn" title="The notes of a MIDI file (.mid) in place of these">IMPORT MIDI</button>
+        <button id="pr-export" class="hw-btn" title="As it is heard, in a MIDI file (.mid)">EXPORT MIDI</button>
+      </div>
+      <canvas id="pr-canvas" tabindex="0" aria-label="Notes of the take"></canvas>
+      <div id="pr-info" class="mono" style="margin-top:7px;font-size:11px;color:var(--text-1);"></div>
     </div>
   </div>
 </div>
@@ -6981,6 +7010,7 @@ select:focus, input:focus { border-color: var(--amber); }
     if (p.rec !== pfRevs.rec) { pfRevs.rec = p.rec; recToggle(); }
     if (p.preset !== pfRevs.preset) { pfPresetSteps += p.preset - pfRevs.preset; pfRevs.preset = p.preset; perfStepPreset(); }
     if (p.takes_rev !== pfTakesRev) { pfTakesRev = p.takes_rev; perfTakesLoad(); }
+    prTick(p);
     if (p.browse !== pfRevs.browse) { const by = p.browse - pfRevs.browse; pfRevs.browse = p.browse; perfBrowse(by); }
     if (p.loads !== pfRevs.loads) { pfRevs.loads = p.loads; pfRevs.rev = p.rev; perfLoadedElsewhere(); }
     if (p.rev !== pfRevs.rev) { pfRevs.rev = p.rev; perfLoad(); }
@@ -7123,7 +7153,7 @@ select:focus, input:focus { border-color: var(--amber); }
     renderPerfGen();
     if (activePage === 'perform' && !pfEdit) perfCtlLoad();
     bar.innerHTML = pad
-      ? `<b>PAD ${pfCfg.selected + 1} · ${perfCode(pad.part)} · ${escapeHtml(perfName(pad.part))}${perfEditedSlot() === null ? '' : ` · PRESET PAD ${pad.slot + 9}`}</b>${perfPlayed(pad) ? `<button type="button" class="hw-btn" data-pf-bar="undo" title="Takes back the last preset changed on a pad (Ctrl+Z)" aria-keyshortcuts="Control+Z" ${pfPadUndos ? '' : 'disabled'}>UNDO</button>` : ''}<button type="button" class="hw-btn" data-pf-bar="seq" title="The sequence of the lower pad touched last, or of the one in use (S)">${pad.part === PF_DRUMS ? 'OPEN IN DRUMS' : 'SEQUENCER'} (S)</button><button type="button" class="hw-btn" data-pf-bar="change">CHANGE PART</button><button type="button" class="hw-btn danger" data-pf-bar="free">FREE THE PAD</button>`
+      ? `<b>PAD ${pfCfg.selected + 1} · ${perfCode(pad.part)} · ${escapeHtml(perfName(pad.part))}${perfEditedSlot() === null ? '' : ` · PRESET PAD ${pad.slot + 9}`}</b>${perfPlayed(pad) ? `<button type="button" class="hw-btn" data-pf-bar="undo" title="Takes back the last preset changed on a pad (Ctrl+Z)" aria-keyshortcuts="Control+Z" ${pfPadUndos ? '' : 'disabled'}>UNDO</button><button type="button" class="hw-btn" data-pf-bar="roll" title="What you played on the stages: notes, quantize, MIDI files">TAKES · PIANO ROLL</button>` : ''}<button type="button" class="hw-btn" data-pf-bar="seq" title="The sequence of the lower pad touched last, or of the one in use (S)">${pad.part === PF_DRUMS ? 'OPEN IN DRUMS' : 'SEQUENCER'} (S)</button><button type="button" class="hw-btn" data-pf-bar="change">CHANGE PART</button><button type="button" class="hw-btn danger" data-pf-bar="free">FREE THE PAD</button>`
       : `<b>PAD ${pfCfg.selected + 1} · FREE</b><button type="button" class="hw-btn phosphor" data-pf-bar="change">ASSIGN A PART</button>`;
     // only for who begins: the rest is in the tooltips and in the manual
     document.getElementById('pf-legend').textContent = pfCfg.pads.some(Boolean) || pfEdit ? '' : 'EDIT assigns the parts to the pads.';
@@ -7242,13 +7272,17 @@ select:focus, input:focus { border-color: var(--amber); }
       const isOn = pfHas(on, pad.part) || !pfCfg.enabled;
       const moves = pfHas(pending, pad.part); // the part enters or leaves, and its sequence with it
       const lit = single || (chosen && (isOn || moves));
-      paint(el, `${waits || (lit && moves) ? 'orange waits' : lit ? 'orange' : 'filled'}${lrn}`);
+      const unsaved = played && chosen && pfHas(pfTel.unsaved || 0, pad.part);
+      paint(el, `${waits || (lit && moves) ? 'orange waits' : lit ? 'orange' : 'filled'}${unsaved ? ' unsaved' : ''}${lrn}`);
+      const says = unsaved ? 'Changed since: SAVE the preset, or STORE the stage, to keep it here. Touching another pad and back, the change is lost' : '';
+      if (el.title !== says) el.title = says;
       const kind = drums && chosen && dmTel?.playing && dmTel.fill === 2 ? 'FILL' : single ? '1×' : played ? 'ON' : 'LOOP';
       set(el.querySelector('[data-state]'), waits || (lit && moves && !isOn) ? `${kind} IN ${left}` : lit && moves ? `OUT ${left}` : lit ? kind : chosen ? 'OFF' : '');
     }
     updateStages();
     document.querySelectorAll('#view-perform [data-pf-act], #pf-quant').forEach((b) => {
-      b.classList.toggle('pf-learning', dmLearnArmed === DL_PERF + Number(b.dataset.pfAct ?? b.dataset.pfLearn));
+      const act = Number(b.dataset.pfAct ?? b.dataset.pfLearn);
+      b.classList.toggle('pf-learning', dmLearnArmed === ({ [PA_SOLO]: DL_SOLO, [PA_TAKE]: DL_TAKE }[act] ?? DL_PERF + act));
     });
     document.getElementById('pf-shift').classList.toggle('pf-learning', dmLearnArmed === DL_CTL + 33);
     document.querySelectorAll('#pf-live [data-pf-ctl]').forEach((el) => el.classList.toggle('pf-learning', dmLearnArmed === pfCtlLearn(Number(el.dataset.pfCtl))));
@@ -7326,6 +7360,427 @@ select:focus, input:focus { border-color: var(--amber); }
     if (n < PF_STORE && pfTel.store) showToast(`Stage ${n + 1} stored`);
     else if (n < PF_STORE && !pfCfg.enabled) { showToast('PERFORMANCE is off (●)', true); return; }
     perfPress(PA_STAGE + n);
+  }
+
+  // ---------- PIANO ROLL of the take of a stage (core/src/takes.rs): 960 ticks a quarter
+  const PR_BAR = 3840, PR_BARS = 64, PR_ROW = 13, PR_KEYS = 46, PR_TOP = 34, PR_VEL = 58;
+  const PR_GRIDS = [['1/4', 960], ['1/8', 480], ['1/8T', 320], ['1/16', 240], ['1/16T', 160], ['1/32', 120], ['OFF', 1]];
+  // { stage, part, bars, notes: [{ at, len, n, v, sel }], other: [[at, what]], undo, redo, first, rev, sent, x, y, zoom, drag }
+  let pr = null;
+
+  function prModel(take) {
+    const open = {}, notes = [], other = [];
+    for (const [at, w] of take.events) {
+      if (w.On) { const n = { at, len: 1, n: w.On[0], v: w.On[1], sel: false }; open[n.n] = n; notes.push(n); }
+      else if (w.Off !== undefined) { const n = open[w.Off]; if (n) { n.len = Math.max(1, at - n.at); delete open[w.Off]; } }
+      else other.push([at, w]);
+    }
+    return { part: take.part, bars: take.bars, notes, other };
+  }
+
+  /** As it is saved: a note ends where the next one of the same key begins, or with the take. */
+  function prTake(m) {
+    const end = m.bars * PR_BAR;
+    const next = {};
+    const events = m.other.filter(([at]) => at < end).map((e) => [...e]);
+    [...m.notes].sort((a, b) => b.at - a.at).forEach((n) => {
+      if (n.at >= end || next[n.n] === n.at) return; // the same note twice at once is one
+      const off = Math.min(end, n.at + n.len, next[n.n] ?? end);
+      events.push([n.at, { On: [n.n, n.v] }], [off, { Off: n.n }]);
+      next[n.n] = n.at;
+    });
+    const order = ([, w]) => (w.Off !== undefined ? 0 : w.On ? 2 : 1);
+    events.sort((a, b) => a[0] - b[0] || order(a) - order(b));
+    return { part: m.part, bars: m.bars, events };
+  }
+
+  const prCopy = () => ({ bars: pr.bars, notes: pr.notes.map((n) => ({ ...n })), other: pr.other });
+  const prGrid = () => Number(document.getElementById('pr-grid').value) || 1;
+  const prSnap = (t) => { const g = prGrid(); return Math.floor(t / g) * g; };
+  const prSelected = () => pr.notes.filter((n) => n.sel);
+
+  /** Before a change: UNDO comes back here. */
+  function prMark() {
+    pr.undo.push(prCopy());
+    if (pr.undo.length > 100) pr.undo.shift();
+    pr.redo = [];
+  }
+
+  /** After it: the stage plays it at once, also while it goes. One at a time, the last there is. */
+  async function prSend() {
+    const p = pr;
+    prDraw();
+    prBar();
+    p.want = true;
+    if (p.busy) return;
+    p.busy = true;
+    try {
+      while (p.want) {
+        p.want = false;
+        const take = prTake(p);
+        const shown = await invoke('perf_take_put', { stage: p.stage, take, first: p.first });
+        [p.first, p.rev, p.sent] = [false, shown.rev, JSON.stringify(take)];
+        pfTakes = shown;
+      }
+    } catch (e) { showToast(String(e), true); } finally { p.busy = false; }
+    updatePerf();
+  }
+
+  function prStep(from, to) {
+    if (!pr[from].length) return;
+    pr[to].push(prCopy());
+    Object.assign(pr, pr[from].pop());
+    prSend();
+  }
+
+  async function prOpen(stage) {
+    if (!IS_TAURI) { showToast('The takes are in the desktop build'); return; }
+    if (!pfCfg.stages?.[stage]) { showToast('A take is of a stage: STORE it first', true); return; }
+    let t = null;
+    try { t = await invoke('perf_take_get', { stage }); } catch (e) { showToast(String(e), true); return; }
+    const part = t?.take.part ?? pfCfg.pads.find((p) => p && perfPlayed(p))?.part;
+    if (part === undefined) { showToast('No pad has a part played from the keyboard (MIDI channel 1)', true); return; }
+    const m = t ? prModel(t.take) : { part, bars: 4, notes: [], other: [] };
+    pr = { ...m, stage, undo: [], redo: [], first: true, rev: pfTakesRev ?? 0, sent: t && JSON.stringify(t.take), x: 0, y: 60, zoom: 0, drag: null, len: 0 };
+    document.getElementById('modal-pr').classList.add('open');
+    document.getElementById('pr-stage').innerHTML = pfCfg.stages.map((s, n) => (s ? `<option value="${n}">${n + 1}${s.name ? ` · ${escapeHtml(s.name)}` : ''}${pfTakes.takes[n] ? ' ●' : ''}</option>` : '')).join('');
+    document.getElementById('pr-stage').value = String(stage);
+    prFit();
+    prBar();
+    prDraw();
+    document.getElementById('pr-canvas').focus();
+  }
+
+  function prClose() {
+    pr = null;
+    document.getElementById('modal-pr').classList.remove('open');
+  }
+
+  /** All the bars, up to eight, and the notes in the middle. */
+  function prFit() {
+    const { w, h } = prSize();
+    pr.zoom = Math.max(0.005, (w - PR_KEYS) / (Math.min(8, pr.bars) * PR_BAR));
+    const ns = pr.notes.map((n) => n.n);
+    const mid = ns.length ? (Math.min(...ns) + Math.max(...ns)) / 2 : 60;
+    pr.x = 0;
+    pr.y = prClampY(Math.round(mid + prRows(h) / 2));
+  }
+
+  function prSize() {
+    const c = document.getElementById('pr-canvas');
+    return { w: c.clientWidth || 900, h: c.clientHeight || 420 };
+  }
+  const prRows = (h) => (h - PR_TOP - PR_VEL) / PR_ROW;
+  /** The key of the highest row. */
+  const prClampY = (y) => Math.max(Math.ceil(prRows(prSize().h)) - 1, Math.min(127, y));
+  const prX = (t) => PR_KEYS + (t - pr.x) * pr.zoom;
+  const prT = (x) => (x - PR_KEYS) / pr.zoom + pr.x;
+  const prY = (n) => PR_TOP + (pr.y - n) * PR_ROW;
+  const prN = (y) => pr.y - Math.floor((y - PR_TOP) / PR_ROW);
+  function prClampX() {
+    const seen = (prSize().w - PR_KEYS) / pr.zoom;
+    pr.x = Math.max(0, Math.min(pr.x, pr.bars * PR_BAR - seen));
+  }
+
+  /** The buttons and the line below. */
+  function prBar() {
+    const el = (id) => document.getElementById(id);
+    if (document.activeElement !== el('pr-bars')) el('pr-bars').value = String(pr.bars);
+    el('pr-undo').disabled = !pr.undo.length;
+    el('pr-redo').disabled = !pr.redo.length;
+    el('pr-export').disabled = !pr.notes.length;
+    el('pr-clear').disabled = !pr.other.length;
+    const sel = prSelected().length;
+    const q = pfTakes.takes[pr.stage]?.quantize;
+    el('pr-quantize').textContent = sel ? `QUANTIZE ${sel}` : 'QUANTIZE ALL';
+    el('pr-info').textContent = `${pr.notes.length} notes${sel ? `, ${sel} selected` : ''}${q ? ` · it plays quantized at 1/${16 / q} (menu of the stage): here is what was recorded` : ''} · click: add · drag: move, or its end · drag on an empty place: select · Del, Ctrl+A, Ctrl+Z, arrows`;
+  }
+
+  function prDraw() {
+    if (!pr) return;
+    const c = document.getElementById('pr-canvas'), { w, h } = prSize(), dpr = window.devicePixelRatio || 1;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    const g = c.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = '#05070a';
+    g.fillRect(0, 0, w, h);
+    const bottom = h - PR_VEL, end = pr.bars * PR_BAR;
+    g.save();
+    g.beginPath(); g.rect(PR_KEYS, 0, w - PR_KEYS, h); g.clip();
+    for (let n = pr.y; prY(n) < bottom; n--) {
+      if ([1, 3, 6, 8, 10].includes(((n % 12) + 12) % 12)) { g.fillStyle = '#0b0f15'; g.fillRect(PR_KEYS, prY(n), w, PR_ROW); }
+      if (n % 12 === 0) { g.fillStyle = '#263242'; g.fillRect(PR_KEYS, prY(n) + PR_ROW - 1, w, 1); }
+    }
+    const step = [prGrid(), 960, PR_BAR].find((s) => s * pr.zoom >= 7) || PR_BAR;
+    for (let t = Math.floor(pr.x / step) * step; prX(t) < w && t <= end; t += step) {
+      g.fillStyle = t % PR_BAR === 0 ? '#4b5b70' : t % 960 === 0 ? '#263242' : '#151c26';
+      g.fillRect(prX(t), t % PR_BAR === 0 ? 0 : PR_TOP, 1, h);
+      if (t % PR_BAR === 0 && t < end) { g.fillStyle = '#93a4ba'; g.font = '11px monospace'; g.fillText(String(t / PR_BAR + 1), prX(t) + 4, 12); }
+    }
+    // the pedal as a line, the presets with their pad, bend and wheels as dots
+    let down = null;
+    const pedal = (from, to) => { g.fillStyle = '#7a5bb0'; g.fillRect(prX(from), 26, Math.max(2, (to - from) * pr.zoom), 4); };
+    pr.other.forEach(([at, o]) => {
+      if (o.Pedal === true) down ??= at;
+      else if (o.Pedal === false) { if (down !== null) pedal(down, at); down = null; }
+      else if (o.Preset !== undefined) { g.fillStyle = '#ff9f1c'; g.font = '10px monospace'; g.fillText(`P${o.Preset + 9}`, prX(at) + 2, 23); g.fillRect(prX(at), 14, 1, 12); }
+      else { g.fillStyle = '#3f7fa8'; g.fillRect(prX(at), 20, 2, 3); }
+    });
+    if (down !== null) pedal(down, end);
+    g.save();
+    g.beginPath(); g.rect(PR_KEYS, PR_TOP, w, bottom - PR_TOP); g.clip();
+    pr.notes.forEach((n) => {
+      g.fillStyle = n.sel ? '#ffd166' : `rgba(20,241,178,${0.35 + (n.v / 127) * 0.65})`;
+      g.fillRect(prX(n.at), prY(n.n) + 1, Math.max(3, n.len * pr.zoom - 1), PR_ROW - 2);
+    });
+    g.restore();
+    g.fillStyle = '#0a0e13';
+    g.fillRect(PR_KEYS, bottom, w, PR_VEL);
+    pr.notes.forEach((n) => {
+      const v = (n.v / 127) * (PR_VEL - 6);
+      g.fillStyle = n.sel ? '#ffd166' : '#14b88a';
+      g.fillRect(prX(n.at), h - v, 4, v);
+    });
+    if (pr.drag?.box) { const b = pr.drag.box; g.strokeStyle = '#ffd166'; g.strokeRect(Math.min(b.x0, b.x1), Math.min(b.y0, b.y1), Math.abs(b.x1 - b.x0), Math.abs(b.y1 - b.y0)); }
+    g.fillStyle = 'rgba(0,0,0,0.55)';
+    g.fillRect(prX(end), 0, w, h);
+    if (pr.head != null) { g.fillStyle = '#ff5c66'; g.fillRect(prX(pr.head), 0, 2, h); }
+    g.restore();
+    for (let n = pr.y; prY(n) < bottom; n--) {
+      const black = [1, 3, 6, 8, 10].includes(((n % 12) + 12) % 12);
+      g.fillStyle = black ? '#1a212b' : '#c9d3df';
+      g.fillRect(0, prY(n), PR_KEYS - 4, PR_ROW - 1);
+      if (n % 12 === 0) { g.fillStyle = '#0a0d11'; g.font = '10px monospace'; g.fillText(midiNoteName(n), 6, prY(n) + PR_ROW - 3); }
+    }
+    g.fillStyle = '#05070a'; g.fillRect(0, 0, PR_KEYS, PR_TOP); g.fillRect(0, bottom, PR_KEYS, PR_VEL);
+    g.fillStyle = '#93a4ba'; g.font = '10px monospace'; g.fillText('VEL', 8, bottom + 16);
+  }
+
+  /** From the telemetry: the line that moves; and a recording just made on the stage that is open. */
+  function prTick(p) {
+    if (!pr) return;
+    const head = p.playing && p.stage === pr.stage && p.stage_next === 255 && p.take_pos < 0xFFFFFFFF ? p.take_pos : null;
+    if (head !== pr.head) { pr.head = head; prDraw(); }
+    if (p.takes_rev > pr.rev && !pr.busy && !pr.drag) {
+      const was = pr;
+      was.rev = p.takes_rev;
+      invoke('perf_take_get', { stage: was.stage }).then((t) => {
+        if (pr !== was || was.busy || was.drag) return;
+        const now = t && JSON.stringify(t.take);
+        if (now !== was.sent) {
+          prMark();
+          Object.assign(was, t ? prModel(t.take) : { notes: [], other: [] }, { sent: now, first: true });
+          prFit();
+        }
+        prBar();
+        prDraw();
+      }).catch(() => {});
+    }
+  }
+
+  function prHear(n) {
+    const note = n.n;
+    const play = (noteOn) => invoke('channel_trigger_note', { channel: pr?.part ?? n.part, note, velocity: noteOn ? n.v : 0, noteOn, direct: true }).catch(() => {});
+    n = { ...n, part: pr.part };
+    play(true);
+    setTimeout(() => play(false), 220);
+  }
+
+  const prAt = (x, y) => [...pr.notes].reverse().find((n) => y >= prY(n.n) && y < prY(n.n) + PR_ROW && x >= prX(n.at) - 1 && x <= prX(n.at) + Math.max(7, n.len * pr.zoom));
+
+  function prDown(x, y, more) {
+    const { h } = prSize();
+    if (x < PR_KEYS) { if (y > PR_TOP && y < h - PR_VEL) prHear({ n: prN(y), v: 100 }); return; }
+    if (y >= h - PR_VEL) { prMark(); pr.drag = { vel: true, x }; prVelocity(x, y); return; }
+    if (y < PR_TOP) return;
+    const hit = prAt(x, y);
+    if (!hit) { pr.drag = { box: { x0: x, y0: y, x1: x, y1: y }, more, moved: false }; return; }
+    if (more) { hit.sel = !hit.sel; prBar(); prDraw(); return; }
+    if (!hit.sel) pr.notes.forEach((n) => { n.sel = n === hit; });
+    prMark();
+    const size = x > prX(hit.at) + Math.max(7, hit.len * pr.zoom) - 6;
+    pr.drag = { hit, size, x, y, was: prSelected().map((n) => ({ n, at: n.at, len: n.len, key: n.n })), moved: false };
+    if (!size) prHear(hit);
+    prBar();
+    prDraw();
+  }
+
+  function prVelocity(x, y) {
+    const { h } = prSize();
+    const v = Math.max(1, Math.min(127, Math.round(((h - y) / (PR_VEL - 6)) * 127)));
+    const lo = Math.min(x, pr.drag.x) - 5, hi = Math.max(x, pr.drag.x) + 5;
+    const near = pr.notes.filter((n) => prX(n.at) >= lo - 2 && prX(n.at) <= hi);
+    const sel = near.filter((n) => n.sel);
+    (sel.length ? sel : near).forEach((n) => { n.v = v; pr.drag.moved = true; });
+    pr.drag.x = x;
+    prDraw();
+  }
+
+  function prMove(x, y) {
+    const d = pr.drag;
+    if (!d) return;
+    if (d.vel) { prVelocity(x, y); return; }
+    if (d.box) {
+      Object.assign(d.box, { x1: x, y1: y });
+      d.moved ||= Math.abs(x - d.box.x0) + Math.abs(y - d.box.y0) > 5;
+      if (d.moved) prDraw();
+      return;
+    }
+    const g = prGrid(), end = pr.bars * PR_BAR;
+    const by = (x - d.x) / pr.zoom;
+    if (!d.moved && Math.abs(x - d.x) + Math.abs(y - d.y) < 4) return;
+    d.moved = true;
+    const mine = d.was.find((w) => w.n === d.hit);
+    if (d.size) {
+      const len = Math.max(g > 1 ? g : 10, Math.round((mine.at + mine.len + by) / g) * g - mine.at) - mine.len;
+      d.was.forEach((w) => { w.n.len = Math.max(10, Math.min(end - w.at, w.len + len)); });
+    } else {
+      // the one held goes on the grid, the others with it; none goes out
+      let dt = Math.round((mine.at + by) / g) * g - mine.at;
+      if (Math.abs(x - d.x) < 4) dt = 0;
+      let dn = Math.round((d.y - y) / PR_ROW);
+      dt = Math.max(-Math.min(...d.was.map((w) => w.at)), Math.min(dt, end - 1 - Math.max(...d.was.map((w) => w.at))));
+      dn = Math.max(-Math.min(...d.was.map((w) => w.key)), Math.min(dn, 127 - Math.max(...d.was.map((w) => w.key))));
+      const key = d.hit.n;
+      d.was.forEach((w) => { w.n.at = w.at + dt; w.n.n = w.key + dn; });
+      if (d.hit.n !== key) prHear(d.hit);
+    }
+    prDraw();
+  }
+
+  function prUp() {
+    const d = pr?.drag;
+    if (!d) return;
+    pr.drag = null;
+    if (d.box) {
+      const { x0, y0, x1, y1 } = d.box;
+      if (d.moved) {
+        const [a, b] = [Math.min(x0, x1), Math.max(x0, x1)], [hi, lo] = [prN(Math.min(y0, y1)), prN(Math.max(y0, y1))];
+        pr.notes.forEach((n) => {
+          const inside = n.n <= hi && n.n >= lo && prX(n.at + n.len) >= a && prX(n.at) <= b;
+          n.sel = inside || Boolean(d.more && n.sel);
+        });
+      } else if (prSelected().length && !d.more) pr.notes.forEach((n) => { n.sel = false; }); // the first click only lets go
+      else {
+        const at = prSnap(prT(x0)), n = prN(y0);
+        if (at >= 0 && at < pr.bars * PR_BAR && n >= 0 && n <= 127) {
+          prMark();
+          const g = prGrid();
+          const note = { at, len: Math.min(pr.bars * PR_BAR - at, pr.len || (g > 1 ? g : 240)), n, v: 100, sel: false };
+          pr.notes.push(note);
+          prHear(note);
+          prSend();
+          return;
+        }
+      }
+      prBar();
+      prDraw();
+      return;
+    }
+    if (!d.moved) { pr.undo.pop(); prBar(); prDraw(); return; } // only a touch
+    if (d.size) pr.len = d.hit.len;
+    prSend();
+  }
+
+  function prChange(change) {
+    prMark();
+    change();
+    prSend();
+  }
+
+  /** The beginnings go on the grid, and the notes keep their length. */
+  function prQuantize() {
+    const g = prGrid(), end = pr.bars * PR_BAR, sel = prSelected();
+    if (g === 1) { showToast('Choose a grid first'); return; }
+    prChange(() => (sel.length ? sel : pr.notes).forEach((n) => { n.at = Math.min(Math.round(n.at / g) * g, end - g); }));
+  }
+
+  function prKey(e) {
+    if (!pr || !document.getElementById('modal-pr').classList.contains('open')) return;
+    if (e.target.closest?.('input, select')) { if (e.key === 'Escape') e.target.blur(); return; }
+    const ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(), sel = prSelected(), end = pr.bars * PR_BAR;
+    if (ctrl && k === 'z') prStep(...(e.shiftKey ? ['redo', 'undo'] : ['undo', 'redo']));
+    else if (ctrl && k === 'y') prStep('redo', 'undo');
+    else if (ctrl && k === 'a') { pr.notes.forEach((n) => { n.sel = true; }); prBar(); prDraw(); }
+    else if (k === 'escape') { if (sel.length) { sel.forEach((n) => { n.sel = false; }); prBar(); prDraw(); } else prClose(); }
+    else if ((k === 'delete' || k === 'backspace') && sel.length) prChange(() => { pr.notes = pr.notes.filter((n) => !n.sel); });
+    else if ((k === 'arrowup' || k === 'arrowdown') && sel.length) {
+      const by = (k === 'arrowup' ? 1 : -1) * (e.shiftKey ? 12 : 1);
+      if (sel.every((n) => n.n + by >= 0 && n.n + by <= 127)) prChange(() => sel.forEach((n) => { n.n += by; }));
+    } else if ((k === 'arrowleft' || k === 'arrowright') && sel.length) {
+      const by = (k === 'arrowright' ? 1 : -1) * (prGrid() > 1 ? prGrid() : 10);
+      if (sel.every((n) => n.at + by >= 0 && n.at + by < end)) prChange(() => sel.forEach((n) => { n.at += by; }));
+    } else if (k === ' ') { if (!e.repeat) perfPress(0); }
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  function prBind() {
+    const el = (id) => document.getElementById(id), c = el('pr-canvas');
+    const at = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    el('pr-grid').innerHTML = PR_GRIDS.map(([n, t]) => `<option value="${t}"${t === 240 ? ' selected' : ''}>${n}</option>`).join('');
+    c.addEventListener('pointerdown', (e) => { if (!pr || e.button) return; c.focus(); c.setPointerCapture?.(e.pointerId); prDown(...at(e), e.shiftKey || e.ctrlKey); });
+    c.addEventListener('pointermove', (e) => {
+      if (!pr) return;
+      const [x, y] = at(e);
+      if (pr.drag) { prMove(x, y); return; }
+      const n = prAt(x, y);
+      c.style.cursor = !n || x < PR_KEYS ? 'crosshair' : x > prX(n.at) + Math.max(7, n.len * pr.zoom) - 6 ? 'ew-resize' : 'grab';
+    });
+    c.addEventListener('pointerup', prUp);
+    c.addEventListener('pointercancel', prUp);
+    c.addEventListener('wheel', (e) => {
+      if (!pr) return;
+      e.preventDefault();
+      const [x] = at(e), side = e.shiftKey ? e.deltaY || e.deltaX : e.deltaX;
+      if (e.ctrlKey) prZoom(e.deltaY < 0 ? 1.25 : 0.8, x);
+      else if (side) { pr.x += side / pr.zoom / 2; prClampX(); prDraw(); }
+      else { pr.y = prClampY(pr.y - Math.sign(e.deltaY) * 3); prDraw(); }
+    }, { passive: false });
+    window.addEventListener('keydown', prKey, true);
+    window.addEventListener('resize', () => { if (pr) { prClampX(); prDraw(); } });
+    el('pr-close').addEventListener('click', prClose);
+    el('pr-stage').addEventListener('change', (e) => prOpen(Number(e.target.value)));
+    el('pr-grid').addEventListener('change', prDraw);
+    el('pr-bars').addEventListener('change', (e) => {
+      const bars = Math.max(1, Math.min(PR_BARS, parseInt(e.target.value, 10) || pr.bars));
+      e.target.value = String(bars);
+      if (bars !== pr.bars) { prChange(() => { pr.bars = bars; pr.notes = pr.notes.filter((n) => n.at < bars * PR_BAR); }); prClampX(); prDraw(); }
+    });
+    el('pr-quantize').addEventListener('click', prQuantize);
+    el('pr-undo').addEventListener('click', () => prStep('undo', 'redo'));
+    el('pr-redo').addEventListener('click', () => prStep('redo', 'undo'));
+    el('pr-in').addEventListener('click', () => prZoom(1.5));
+    el('pr-out').addEventListener('click', () => prZoom(1 / 1.5));
+    el('pr-play').addEventListener('click', () => perfPress(0));
+    el('pr-clear').addEventListener('click', () => prChange(() => { pr.other = pr.other.filter(([, w]) => w.Preset !== undefined); }));
+    el('pr-export').addEventListener('click', async () => {
+      const own = pfCfg.stages?.[pr.stage]?.name;
+      try {
+        const to = await invoke('perf_take_export', { stage: pr.stage, name: `${pfCfg.name || 'Performance'} - ${own || `Stage ${pr.stage + 1}`}` });
+        if (to) showToast(`Saved: ${to}`);
+      } catch (e) { showToast(String(e), true); }
+    });
+    el('pr-import').addEventListener('click', async () => {
+      const p = pr;
+      try {
+        const got = await invoke('perf_take_import', { part: p.part });
+        if (!got || pr !== p) return;
+        prChange(() => { const m = prModel(got[0]); Object.assign(p, { bars: m.bars, notes: m.notes, other: m.other }); });
+        prFit();
+        prDraw();
+        showToast(got[1] > 1 ? `The file has ${got[1]} tracks: this is the one with the most notes` : `${p.notes.length} notes, ${p.bars} bar${p.bars > 1 ? 's' : ''}`);
+      } catch (e) { showToast(String(e), true); }
+    });
+  }
+
+  function prZoom(by, x = PR_KEYS) {
+    const { w } = prSize(), t = prT(x);
+    pr.zoom = Math.max((w - PR_KEYS) / (pr.bars * PR_BAR), Math.min(1, pr.zoom * by));
+    pr.x = t - (x - PR_KEYS) / pr.zoom;
+    prClampX();
+    prDraw();
   }
 
   // ---------- EDIT: what goes on a pad
@@ -9093,9 +9548,10 @@ select:focus, input:focus { border-color: var(--amber); }
     const t = pfTakes.takes[stage];
     const item = (m, text) => `<button type="button" role="menuitem" data-m="${m}">${text}</button>`;
     const undo = pfTakes.undo[stage] ? item('take-undo', 'Undo take') : '';
-    if (!t) return undo;
+    const roll = item('roll', t ? 'Piano roll…' : 'New take in the piano roll…');
+    if (!t) return roll + undo;
     return `<div>● Take: ${t.bars} bar${t.bars > 1 ? 's' : ''}, ${t.notes} notes, P${String(t.part + 1).padStart(2, '0')}</div>
-      ${item('take-on', t.on ? 'Take: ON' : 'Take: OFF')}${item('take-once', t.once ? 'Plays ONCE' : 'Plays in LOOP')}
+      ${roll}${item('take-on', t.on ? 'Take: ON' : 'Take: OFF')}${item('take-once', t.once ? 'Plays ONCE' : 'Plays in LOOP')}
       <div>Quantize, only while it plays</div><select data-take-q aria-label="Quantize the take">${[[0, 'OFF'], [1, '1/16'], [2, '1/8']].map(([v, n]) => `<option value="${v}"${t.quantize === v ? ' selected' : ''}>${n}</option>`).join('')}</select>
       ${undo}${item('take-delete', 'Delete take')}`;
   }
@@ -9128,6 +9584,7 @@ select:focus, input:focus { border-color: var(--amber); }
         perfChange((c) => { c.stages[stage] = null; });
         return;
       }
+      if (what === 'roll') { prOpen(stage); return; }
       if (what.startsWith('take-')) {
         const t = pfTakes.takes[stage];
         const set = (own) => ({ Set: { once: null, quantize: null, on: null, ...own } });
@@ -9176,6 +9633,7 @@ select:focus, input:focus { border-color: var(--amber); }
   }
 
   function bindPerf() {
+    prBind();
     const view = document.getElementById('view-perform');
     const grid = document.getElementById('pf-pads');
     // pointerdown, not click: no delay, and several fingers at once
@@ -9245,6 +9703,10 @@ select:focus, input:focus { border-color: var(--amber); }
       const bar = e.target.closest('[data-pf-bar]');
       if (bar?.dataset.pfBar === 'seq') perfOpenSequencer();
       if (bar?.dataset.pfBar === 'undo') perfUndoPad();
+      if (bar?.dataset.pfBar === 'roll') {
+        const first = pfCfg.stages?.findIndex((s, n) => s && pfTakes.takes[n]);
+        prOpen(pfCfg.stages?.[pfTel.stage] ? pfTel.stage : Math.max(0, first ?? 0));
+      }
       if (bar?.dataset.pfBar === 'change') perfAssignPart();
       if (bar?.dataset.pfBar === 'free') perfChange((c) => { c.pads[c.selected] = null; });
     });
@@ -18542,7 +19004,8 @@ select:focus, input:focus { border-color: var(--amber); }
       const key = e.key === 'k' || e.key === 'K';
       const arm = e.key === 'a' || e.key === 'A';
       const solo = (e.key === 'o' || e.key === 'O') && activePage === 'perform';
-      if (!(delta || seqDelta || mode || key || arm || seq || tempo || solo) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
+      const take = (e.key === 'c' || e.key === 'C') && activePage === 'perform' && !pfEdit;
+      if (!(delta || seqDelta || mode || key || arm || seq || tempo || solo || take) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
       // S also from the list of the sequences for a pad
       if (splashOpen || document.querySelector(`.modal-backdrop.open${seq ? ':not(#modal-pf-seq:not(.presets))' : ''}`)) return;
       // where a text is written, or in an open list, they keep their own meaning; not on a slider or a button
@@ -18556,6 +19019,7 @@ select:focus, input:focus { border-color: var(--amber); }
         if (pfCfg.enabled) perfPress(PA_SOLO); else showToast('SOLO: turn PERFORMANCE on first');
         return;
       }
+      if (take) { if (!e.repeat) perfTouchTake(); return; }
       if (tempo) { if (!e.repeat) editTempo(); return; }
       if (seq) {
         if (e.repeat) return;
