@@ -20,6 +20,11 @@ Every change, newest first, with date and branch.
   controller gave to one part was lost when saving or changing audio device.
 - Beside reverb, delay and the mix of the inserts it says when a MIDI control has them: with that at zero, the encoder did nothing.
 
+## 2026-12-29 · listen-recordings — Recordings for the site
+
+- `record_demos` can play any performance of an app folder, by name; `src-tauri/examples/site_audio.rs` makes the MP3 for the site, with the seconds
+  and the shape of the sound that its player shows.
+
 ## 2026-12-29 · controller-mode — Version 1.1.0, with 26 demo performances
 
 - Seven more in the installation: the five **songs**, **Broken Barometer** and **Night Running**. The others are as they were adjusted by playing them:
