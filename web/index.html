@@ -7193,7 +7193,7 @@ select:focus, input:focus { border-color: var(--amber); }
     const stage = pfCfg.stages?.[n];
     if (!stage) return 'empty';
     const known = pfCfg.pads.map((p, i) => [p, stage.pads[i]]).filter(([p, s]) => p && s && p.part === s.part);
-    const same = known.length > 0 && known.every(([p, s]) => { const now = perfPadNow(p); return now.on === s.on && (!s.on || now.slot === (s.slot ?? null)); });
+    const same = known.length > 0 && known.every(([p, s]) => { const now = perfPadNow(p); return now.on === s.on && (!s.on || s.slot == null || now.slot === s.slot); });
     if (pfTel.stage_next === n) return 'coming';
     if (!same) return 'stored';
     return pfTel.drum_next !== 255 || pfCfg.pads.some((p) => p && pfHas(pfTel.pending | pfTel.seq_pending, p.part)) ? 'coming' : 'current';

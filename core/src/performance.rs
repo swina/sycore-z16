@@ -317,7 +317,7 @@ impl PerfConfig {
         self
     }
 
-    /// How a performance begins: no sequence armed, they come in one at a time from pads 9-16. The
+    /// How a performance without a stage 1 begins, or the app: no sequence armed, they come in one at a time from pads 9-16. The
     /// parts without sequences stay as they were, ready for the keyboard.
     pub fn disarm(&mut self) {
         for p in self.pads.iter_mut().flatten().filter(|p| p.has_sequences()) {

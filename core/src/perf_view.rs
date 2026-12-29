@@ -128,7 +128,8 @@ pub fn view(core: &EngineCore) -> PerfView {
         let mut known = cfg.pads.iter().zip(&stage.pads).filter_map(|(p, s)| Some((p.as_ref()?, s.as_ref()?))).filter(|(p, s)| p.part == s.part).peekable();
         let same = known.peek().is_some() && known.all(|(p, s)| {
             let now = pad_now(t, p);
-            now.on == s.on && (!s.on || now.slot == s.slot)
+            // stored without one, it leaves what there is
+            now.on == s.on && (!s.on || s.slot.is_none() || now.slot == s.slot)
         });
         *look = match (same, moving) {
             _ if n == next_stage => StageLook::Coming,
@@ -202,8 +203,9 @@ mod tests {
         let looks = |v: &PerfView| v.pads.map(|p| p.look);
         let v = view(&core);
         assert!(v.enabled && !v.playing && v.pads[2].selected);
-        // nothing armed at the beginning, only the lead for the keyboard
-        assert_eq!(looks(&v), [Ready, Off, Off, Off, Free, Free, Free, Off, Filled, Filled, Filled, Filled, Filled, Filled, Free, Free]);
+        // on its stage 1: the strings and an arpeggio, and the lead for the keyboard
+        assert_eq!(v.stages[0], StageLook::Current);
+        assert_eq!(looks(&v), [Ready, Off, Ready, Ready, Free, Free, Free, Off, Loop, Filled, Filled, Filled, Filled, Filled, Free, Free]);
         // no stages, and every part on its first sequence, whatever the demo was saved with
         let mut cfg = core.performance();
         cfg.stages.fill(None);
@@ -255,7 +257,7 @@ mod tests {
         t.perf_on.fetch_xor(1 << 1 | 1 << 2, Ordering::Relaxed);
         assert_eq!(stages(), [StageLook::Current, StageLook::Stored, StageLook::Empty]);
         factory::load_demo(&core, &dir, &bank).unwrap();
-        assert_eq!(t.perf_stage.load(Ordering::Relaxed), 255, "of the performance before");
+        assert_eq!(t.perf_stage.load(Ordering::Relaxed), 0, "of the performance before");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -195,14 +195,14 @@ pub fn sequences() -> Result<Vec<FactorySeq>, String> {
 /// Starts the app with the demo on, stopped: only for an installation without a session.
 /// The plugin doesn't: its sequences would play along with the DAW's project.
 pub fn load_demo(core: &EngineCore, app_dir: &Path, bank: &BankManager) -> Result<(), String> {
-    let file = performance_store::load(app_dir, DEMO_NAME, bank)?;
+    let mut file = performance_store::load(app_dir, DEMO_NAME, bank)?;
+    session::load_performance_multi(core, DEMO_NAME, file.multi, &mut file.drum);
     // the app reads the Drum Machine from its file, now and at the next start
     let drum = app_dir.join(session::DRUM_FILE);
     if !drum.exists() {
         let json = serde_json::to_string(&file.drum).map_err(|e| e.to_string())?;
         write_atomic(&drum, json).map_err(|e| e.to_string())?;
     }
-    session::load_performance_multi(core, DEMO_NAME, file.multi);
     Ok(())
 }
 

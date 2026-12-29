@@ -470,8 +470,8 @@ fn run(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> Result<Opt
         "performance_sounds_to_bank" => ok(session::performance_sounds_to_bank(core, &inst.bank)?)?,
         "performance_load" => {
             let name: String = arg(a, "name")?;
-            let file = performance_store::load(&inst.app_dir, &name, &bank())?;
-            session::load_performance_multi(core, &name, file.multi);
+            let mut file = performance_store::load(&inst.app_dir, &name, &bank())?;
+            session::load_performance_multi(core, &name, file.multi, &mut file.drum);
             inst.set_split(file.split);
             session::cue_drums(core, &file.drum);
             inst.set_drum(file.drum);
@@ -480,8 +480,8 @@ fn run(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> Result<Opt
         "performance_templates" => ok(crate::factory::templates()?)?,
         "performance_new" => {
             let template: Option<String> = arg(a, "template")?;
-            let file = crate::factory::new_performance(core, &inst.app_dir, template.as_deref(), &bank())?;
-            session::load_performance_multi(core, "", file.multi);
+            let mut file = crate::factory::new_performance(core, &inst.app_dir, template.as_deref(), &bank())?;
+            session::load_performance_multi(core, "", file.multi, &mut file.drum);
             inst.set_split(file.split);
             session::cue_drums(core, &file.drum);
             inst.set_drum(file.drum);

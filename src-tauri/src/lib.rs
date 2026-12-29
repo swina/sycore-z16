@@ -350,7 +350,7 @@ fn put_performance(state: &AppState, name: &str, mut file: performance_store::Pe
     if let Some(p) = &mut file.multi.performance {
         p.enabled = true;
     }
-    session::load_performance_multi(&state.audio, name, file.multi);
+    session::load_performance_multi(&state.audio, name, file.multi, &mut file.drum);
     store_split(state, file.split)?;
     session::cue_drums(&state.audio, &file.drum);
     store_drum(state, file.drum)?;

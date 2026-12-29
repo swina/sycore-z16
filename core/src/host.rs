@@ -1306,7 +1306,7 @@ mod tests {
         let setup = session::current_setup(&core, "x");
         assert_eq!(setup.perf_presets.len(), 2);
         let text = serde_json::to_string(&setup).unwrap();
-        session::load_performance_multi(&core, "x", serde_json::from_str(&text).unwrap());
+        session::load_performance_multi(&core, "x", serde_json::from_str(&text).unwrap(), &mut DrumConfig::default());
         assert!(core.performance().pads[2].as_ref().unwrap().on, "the played part is ready at the beginning");
         core.send(AudioCommand::SeqTransport { play: false });
         rig.frames(500);
@@ -1461,6 +1461,51 @@ mod tests {
             let out = rig.run(8, &[(0, [0x99, note, 110])]);
             assert!(out.iter().any(|s| s.abs() > 0.01), "note {note} is silent");
             rig.run(300, &[(0, [0x89, note, 0])]);
+        }
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_performance_is_loaded_on_its_stage_1() {
+        use crate::perf_view::{view, StageLook};
+        let dir = temp("perf_first_stage");
+        let mut rig = Rig::new(&dir);
+        let core = Arc::clone(&rig.inst.core);
+        let bank = crate::factory::open_banks(&dir);
+        let load = |rig: &mut Rig, name: &str, edit: &dyn Fn(&mut PerfConfig)| {
+            let mut file = crate::performance_store::load(&dir, name, &bank).unwrap();
+            edit(file.multi.performance.as_mut().unwrap());
+            session::load_performance_multi(&core, name, file.multi, &mut file.drum);
+            session::cue_drums(&core, &file.drum);
+            rig.inst.set_drum(file.drum);
+            rig.frames(1000);
+        };
+        // one after the other, with the one before playing
+        let names = crate::performance_store::list(&dir);
+        assert!(names.len() > 20);
+        for name in &names {
+            load(&mut rig, name, &|p| p.enabled = true);
+            let (v, cfg) = (view(&core), core.performance());
+            assert_eq!((v.stages[0], v.playing, perf_controls::all(&core).moved), (StageLook::Current, false, false), "{name}");
+            let stage = cfg.stages[0].as_ref().unwrap();
+            for (pad, want) in cfg.pads.iter().zip(&stage.pads) {
+                let (Some(pad), Some(want)) = (pad, want) else { continue };
+                assert_eq!(pad.on, want.on, "{name}: part {}", pad.part);
+                if let (true, Some(Some(q))) = (want.on, want.slot.and_then(|s| pad.seqs.get(s as usize))) {
+                    let ch = &lock_unpoisoned(&core.shadow_channels)[pad.part as usize];
+                    assert!(crate::perf_view::same_steps(&q.sequence, &ch.program.sequence) && ch.mix.seq_enabled, "{name}: part {}", pad.part);
+                }
+            }
+            core.send(PLAY);
+            rig.frames(3000);
+            assert!(view(&core).playing && view(&core).stages[0] == StageLook::Current, "{name}");
+        }
+        // without a stage 1, or not on, as before: nothing armed
+        for off in [false, true] {
+            load(&mut rig, &names[0], &|p| if off { p.enabled = false } else { p.stages[0] = None });
+            assert!(core.performance().pads.iter().flatten().all(|p| !p.on || !p.has_sequences()));
+            assert_eq!(core.telemetry.perf_stage.load(Ordering::Relaxed), 255);
         }
         drop(rig);
         let _ = std::fs::remove_dir_all(&dir);

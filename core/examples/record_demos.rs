@@ -42,7 +42,7 @@ fn play(app_dir: &Path, name: &str, plan: &[(u8, usize)]) -> Vec<[f32; 2]> {
         (p.enabled, p.quant) = (true, PerfQuant::Bar);
     }
     let bar = (RATE as f32 * 240.0 / file.multi.bpm) as usize;
-    session::load_performance_multi(core, name, file.multi);
+    session::load_performance_multi(core, name, file.multi, &mut file.drum);
     session::apply_drum(core, &file.drum);
     session::cue_drums(core, &file.drum);
     let mut r = HostRenderer::new(core, RenderConfig { sample_rate: RATE as f32, channels: 2, dsp_threads: 1, thread_init: None }, BLOCK);

@@ -814,15 +814,49 @@ pub fn arm_as_presets(setup: &mut MultiSetup) {
     }
 }
 
-/// Before a saved performance is put on: everything stops.
-pub fn load_performance_multi(audio: &EngineCore, name: &str, mut multi: MultiSetup) {
+/// The pads as stage 1 has them, with its sequences on the parts and its drum pattern: PLAY begins from
+/// there. `None` without a stage 1: nothing is armed. Written in the file about to go on, not pressed: what
+/// the engine says of the pads is still of the performance before.
+fn begin_on_stage_1(multi: &mut MultiSetup, drum: &mut DrumConfig) -> Option<crate::performance::PerfStage> {
+    let p = multi.performance.as_mut()?;
+    p.disarm();
+    let stage = p.stages.first()?.clone().filter(|_| p.enabled)?;
+    for (pad, want) in p.pads.iter_mut().zip(&stage.pads) {
+        let (Some(pad), Some(want)) = (pad, want) else { continue };
+        if pad.part != want.part {
+            continue;
+        }
+        pad.on = want.on;
+        let Some(slot) = want.slot.filter(|_| want.on) else { continue };
+        if pad.part == crate::performance::PERF_DRUMS {
+            drum.active = slot;
+        } else if let (Some(Some(q)), Some(ch)) = (pad.seqs.get(slot as usize), multi.channels.get_mut(pad.part as usize)) {
+            let own = &ch.program.sequence;
+            ch.program.sequence = crate::sequencer::SeqPattern { trigger: own.trigger, trigger_mode: own.trigger_mode, key_mode: own.key_mode, ..q.sequence.clone() };
+            ch.program.sequence.normalize();
+            ch.program.seq_inherited = false;
+            ch.mix.seq_enabled = true;
+            pad.slot = Some(slot);
+        }
+    }
+    Some(stage)
+}
+
+/// Puts a saved performance on, stopped, on its stage 1. The caller has the drums to put on after this, and
+/// then to cue: their pattern is the one of the stage.
+pub fn load_performance_multi(audio: &EngineCore, name: &str, mut multi: MultiSetup, drum: &mut DrumConfig) {
     audio.send(AudioCommand::SeqTransport { play: false });
     if let Some(p) = &mut multi.performance {
         p.name = name.to_string();
-        p.disarm();
     }
+    let stage = begin_on_stage_1(&mut multi, drum);
     arm_as_presets(&mut multi);
     restore_multi_setup(audio, multi);
+    lock_unpoisoned(&audio.perf_before).iter_mut().for_each(|b| *b = None);
+    if let Some(stage) = stage {
+        audio.telemetry.perf_stage.store(0, Ordering::Relaxed);
+        stage_sounds(audio, &stage);
+    }
     audio.telemetry.perf_rev.fetch_add(1, Ordering::Relaxed);
 }
 

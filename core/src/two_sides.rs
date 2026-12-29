@@ -129,7 +129,7 @@ mod tests {
             lock_unpoisoned(&core.shadow_channels)[part].mix.seq_enabled = true;
         }
         let armed = || [0, 1, 2].map(|c| lock_unpoisoned(&core.shadow_channels)[c].mix.seq_enabled);
-        session::load_performance_multi(&core, "x", session::current_setup(&core, "x"));
+        session::load_performance_multi(&core, "x", session::current_setup(&core, "x"), &mut Default::default());
         assert_eq!(armed(), [false, true, true]);
     }
 
