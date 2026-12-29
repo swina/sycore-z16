@@ -843,6 +843,9 @@ In **MIDI > MIDI SETTINGS** you choose when the app uses them: **OFF**, **PERFOR
 
 *Shift* + *DAW* goes back to the clips. The colours and the display don't show the state of the parts: that is only in the app.
 
+### Other keyboards
+In the app, a **keyboard profile** in **MIDI > MIDI SETTINGS** gives the pads, faders, encoders and buttons of another keyboard to this page and to the rack. There are some ready for Arturia KeyLab, M-Audio Oxygen and Keystation, Nektar Impact LX+ and Mackie Control, not tried yet on the real ones, and you can teach your own: [Other MIDI keyboards](KEYBOARDS.md).
+
 ### REC
 Only in the app. **● REC** records what you hear in a WAV file (24 bit, stereo, at the sample rate of the audio device); touch it again to end. The button shows the time. With **WITH PLAY** on, REC waits (*WAITS*) and the recording begins exactly with PLAY, from the page or from a controller; STOP doesn't end it, so the tails are not cut.
 
@@ -949,7 +952,7 @@ What you have not saved of a performance is lost when the setlist puts on anothe
 
 Open **MIDI** to connect hardware MIDI keyboards, sequencers, or virtual MIDI ports (such as loopMIDI or IAC Driver). The page has three tabs (the last one used is remembered):
 
-- **MIDI SETTINGS** — input devices, clock, 16-channel activity and the Live MIDI Monitor.
+- **MIDI SETTINGS** — input devices, [keyboard profiles](KEYBOARDS.md), clock, 16-channel activity and the Live MIDI Monitor.
 - **MIDI CC** — CC mapping and MIDI Learn of `MIDI A–P`, **SEQ ARM** and **DRUM PLAY**.
 - **KEYBOARD SPLIT** — see [Keyboard Split](#keyboard-split).
 

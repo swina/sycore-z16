@@ -2,6 +2,16 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-29 · controllers — Other MIDI keyboards
+
+- **Keyboard profiles** (app): pads, faders, encoders and buttons of any keyboard play the PERFORMANCE and the rack. Chosen for each input in
+  MIDI SETTINGS, with **EDIT** to teach the controls one after the other, **EXPORT** and **IMPORT** (`.json`).
+- Ready ones, made from published information and **not tried** on the real keyboards: Arturia KeyLab, M-Audio Oxygen (Pro) and Keystation MK3,
+  Nektar Impact LX49+ / LX61+, and Mackie Control for any other.
+- Pots wait for the value as the faders do; relative encoders in three ways. The arrows of a keyboard without a display of ours choose the
+  performance in the app, which says its name. MIDI Learn comes before the profile.
+- Guide: `docs/manual/KEYBOARDS.md`. Code: `src-tauri/src/keyboards.rs`, `src-tauri/keyboards/`.
+
 ## 2026-12-29 · main — The site
 
 - The README begins with the address of the site, <https://z16.sycore.app/>, the download and the video.

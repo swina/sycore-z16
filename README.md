@@ -71,7 +71,7 @@ The Steinberg ASIO SDK is not included in this repository. To build with ASIO, d
 
 ## Documentation
 
-[User manual](docs/manual/MANUAL.md) · Guides: [Performance](docs/manual/PERFORMANCE.md), [Performance with a Launchkey MK4](docs/manual/LAUNCHKEY.md), [Master](docs/manual/MASTER.md), [Drum Machine](docs/manual/DRUM_MACHINE.md)
+[User manual](docs/manual/MANUAL.md) · Guides: [Performance](docs/manual/PERFORMANCE.md), [Performance with a Launchkey MK4](docs/manual/LAUNCHKEY.md), [Other MIDI keyboards](docs/manual/KEYBOARDS.md), [Master](docs/manual/MASTER.md), [Drum Machine](docs/manual/DRUM_MACHINE.md)
 
 For developers, plans and specifications: [docs/dev](docs/dev).
 
