@@ -799,9 +799,9 @@ fn drum_learn_handle(
         if kind == 1 && telemetry.perf_ctl[ctl as usize].swap((msg[2] & 0x7F) + 1, Ordering::AcqRel) == 0 && ctl_tx.try_send(Control::PerformValue(ctl)).is_err() {
             telemetry.perf_ctl[ctl as usize].store(0, Ordering::Release);
         }
-    } else if action == crate::drum_machine::DL_SOLO {
+    } else if matches!(action, crate::drum_machine::DL_SOLO | crate::drum_machine::DL_TAKE) {
         if press {
-            let _ = ctl_tx.try_send(Control::Perform(crate::performance::PA_SOLO));
+            let _ = ctl_tx.try_send(Control::Perform(if action == crate::drum_machine::DL_TAKE { crate::performance::PA_TAKE } else { crate::performance::PA_SOLO }));
         }
     } else if action >= DL_STAGE {
         if press {
@@ -846,6 +846,7 @@ fn drum_action_name(a: u8) -> String {
         return crate::perf_controls::control_name(ctl);
     }
     match a {
+        crate::drum_machine::DL_TAKE => crate::performance::action_name(crate::performance::PA_TAKE),
         crate::drum_machine::DL_SOLO => crate::performance::action_name(crate::performance::PA_SOLO),
         DL_SEQ_STEP => "SEQ REC REST".into(),
         crate::drum_machine::DL_SHIFT => "PERFORM SHIFT".into(),
@@ -923,7 +924,7 @@ mod tests {
     fn a_learned_pan_comes_after_what_was_learned_before() {
         use crate::drum_machine::{DL_ACTIONS, DL_CTL, DL_PAN, DL_SHIFT, DL_SOLO, DL_STAGE};
         // these numbers are in the saved files
-        assert_eq!([DL_CTL, DL_SHIFT, DL_STAGE, DL_PAN, DL_SOLO, DL_SEQ_STEP, DL_ACTIONS], [34, 67, 68, 77, 85, 86, 87]);
+        assert_eq!([DL_CTL, DL_SHIFT, DL_STAGE, DL_PAN, DL_SOLO, DL_SEQ_STEP, crate::drum_machine::DL_TAKE, DL_ACTIONS], [34, 67, 68, 77, 85, 86, 87, 88]);
         let (tx, _rx) = unbounded();
         let (ctl_tx, ctl) = unbounded();
         let tel = Arc::new(SharedTelemetry::new(true));

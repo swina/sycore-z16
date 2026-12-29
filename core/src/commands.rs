@@ -254,6 +254,8 @@ pub fn dispatch(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> R
             return ok(core.performance());
         }
         "perf_undo_pad" => return ok(session::perf_undo_pad(core)),
+        "perf_takes" => return ok(crate::takes::shown(core)),
+        "perf_take" => return ok(crate::takes::ask(core, arg(a, "stage")?, arg(a, "what")?)),
         "perf_press" => session::perf_press(core, arg(a, "action")?),
         "drum_patterns_load" => return Ok(inst.drum_patterns.load()),
         "drum_audition" => session::audition_drums(core, &lock_unpoisoned(&inst.drum), arg(a, "pattern")?),

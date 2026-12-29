@@ -245,6 +245,17 @@ fn perf_undo_pad(state: State<'_, AppState>) -> Option<(usize, usize)> {
     session::perf_undo_pad(&state.audio)
 }
 
+/// The takes of the stages: how long, and how they play.
+#[tauri::command]
+fn perf_takes(state: State<'_, AppState>) -> z16_core::takes::ShownTakes {
+    z16_core::takes::shown(&state.audio)
+}
+
+#[tauri::command]
+fn perf_take(state: State<'_, AppState>, stage: usize, what: z16_core::takes::Asked) -> z16_core::takes::ShownTakes {
+    z16_core::takes::ask(&state.audio, stage, what)
+}
+
 /// A control of the page pressed (`performance::PA_*`).
 #[tauri::command]
 fn perf_press(state: State<'_, AppState>, action: u8) {
@@ -3527,6 +3538,8 @@ pub fn run() {
             perf_get,
             perf_set,
             perf_press,
+            perf_takes,
+            perf_take,
             perf_assign_preset,
             perf_edit_pad,
             perf_show_preset,

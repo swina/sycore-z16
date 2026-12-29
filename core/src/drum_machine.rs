@@ -353,7 +353,9 @@ pub const DL_PAN: u8 = DL_STAGE + crate::performance::PERF_STAGES as u8 + 1;
 pub const DL_SOLO: u8 = DL_PAN + crate::performance::PERF_PADS as u8;
 /// Rest or longer note of a step recording (`SEQ_REC_STEP`); at other times its control is free
 pub const DL_SEQ_STEP: u8 = DL_SOLO + 1;
-pub const DL_ACTIONS: u8 = DL_SEQ_STEP + 1;
+/// REC TAKE of the PERFORMANCE page
+pub const DL_TAKE: u8 = DL_SEQ_STEP + 1;
+pub const DL_ACTIONS: u8 = DL_TAKE + 1;
 
 /// The encoder or slider of the PERFORMANCE page that an action moves.
 pub fn learned_ctl(action: u8) -> Option<u8> {

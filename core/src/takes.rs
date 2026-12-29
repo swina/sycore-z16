@@ -575,6 +575,23 @@ fn edit(audio: &EngineCore, stage: usize, keep: bool, change: impl FnOnce(&mut O
     audio.telemetry.takes_rev.fetch_add(1, Ordering::Relaxed);
 }
 
+/// What the menu of a stage asks.
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub enum Asked {
+    Set { once: Option<bool>, quantize: Option<u8>, on: Option<bool> },
+    Undo,
+    Delete,
+}
+
+pub fn ask(audio: &EngineCore, stage: usize, what: Asked) -> ShownTakes {
+    match what {
+        Asked::Set { once, quantize, on } => set(audio, stage, once, quantize, on),
+        Asked::Undo => undo(audio, stage),
+        Asked::Delete => remove(audio, stage),
+    }
+    shown(audio)
+}
+
 /// What the audio thread has said. `slot_of`: the preset pad that a part has now.
 pub(crate) fn listen(audio: &EngineCore, slot_of: impl Fn(u8) -> Option<u8>, preset: impl Fn(u8, u8)) {
     while let Ok(news) = audio.take_news.1.try_recv() {
