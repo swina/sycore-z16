@@ -3621,7 +3621,7 @@ select:focus, input:focus { border-color: var(--amber); }
               <button id="btn-seq-edit" class="seq-ico" aria-label="Edit the steps" aria-pressed="false" title="EDIT: the steps can be changed only while this is lit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4H5a1.5 1.5 0 0 0-1.5 1.5v13A1.5 1.5 0 0 0 5 20h13a1.5 1.5 0 0 0 1.5-1.5V12"/><path d="M18 2.8a2 2 0 0 1 3 3L12.5 14 8.5 15l1-4z"/></svg></button>
               <button id="btn-seq-double" class="seq-ico" aria-label="Duplicate" title="DUPLICATE: copies the steps after themselves and doubles the length (max 64)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4.5 16A1.5 1.5 0 0 1 3 14.500V4.500A1.500 1.500 0 0 1 4.500 3H14.500A1.500 1.500 0 0 1 16 4.500"/></svg></button>
               <button id="btn-seq-clear" class="seq-ico" aria-label="Clear" title="CLEAR: empties all the steps"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V3.500h8V6M5 6l1 15h12l1-15M10 11v6M14 11v6"/></svg></button>
-              <button id="btn-seq-rec" class="seq-ico" aria-label="Record from the keyboard" aria-pressed="false" title="RECORD: from step 1, play the note (or the chord) of each step on the MIDI keyboard, N goes to the next"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 9h20M7 20v-5M12 20v-5M17 20v-5M5.500 9v6h3V9M10.500 9v6h3V9M15.500 9v6h3V9M6 6.500h.01M10 6.500h.01"/></svg></button>
+              <button id="btn-seq-rec" class="seq-ico" aria-label="Record from the keyboard" aria-pressed="false" title="RECORD: from step 1, play the note (or the chord) of each step on the MIDI keyboard. AUTO: it goes on by itself when the keys are let go"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 9h20M7 20v-5M12 20v-5M17 20v-5M5.500 9v6h3V9M10.500 9v6h3V9M15.500 9v6h3V9M6 6.500h.01M10 6.500h.01"/></svg></button>
               <span>TRIGGER</span>
               <button id="btn-seq-learn" class="seq-trig-lbl" title="MIDI LEARN: click, then move a controller or press a key / pad: that CC or note will start / stop this sequence"><span id="seq-trig-lbl">NONE</span></button>
               <button id="btn-seq-trig-clear" class="hw-btn" title="Remove the MIDI trigger" aria-label="Remove the MIDI trigger" style="padding:3px 7px;">&times;</button>
@@ -3636,8 +3636,11 @@ select:focus, input:focus { border-color: var(--amber); }
           <div id="seq-rec-bar" class="seq-bar seq-rec-bar" style="display:none;">
             <b>&#9679; REC</b> <b id="seq-rec-step"></b>
             <label>FROM <select id="sel-seq-rec-ch" title="MIDI channel of the keyboard"></select></label>
-            <span>Play a note, or a chord of up to 4 &middot; <kbd>N</kbd> next step &middot; <kbd>Shift</kbd>+<kbd>N</kbd> back &middot; <kbd>Del</kbd> empties the step &middot; <kbd>Esc</kbd> ends</span>
+            <span>Play a note, or a chord of up to 4 &middot; <kbd>N</kbd> next step &middot; <kbd>Shift</kbd>+<kbd>N</kbd> back &middot; <kbd>P</kbd> or the pedal: a rest, or with the keys down a longer note &middot; <kbd>Del</kbd> empties the step &middot; <kbd>Esc</kbd> ends</span>
+            <button id="btn-seq-rec-auto" class="hw-btn" aria-pressed="false" style="padding:3px 10px;" title="When all the keys are let go, the next step">AUTO</button>
             <button id="btn-seq-rec-next" class="hw-btn" style="padding:3px 10px;">NEXT STEP</button>
+            <button id="btn-seq-rec-rest" class="hw-btn" style="padding:3px 10px;" title="An empty step; with the keys down, their note is one step longer (P, or the sustain pedal)">REST</button>
+            <button id="btn-seq-rec-pad" class="hw-btn" style="padding:3px 10px;"></button>
           </div>
           <div class="seq-bar" style="row-gap:5px;">
             <label>LENGTH <input id="inp-seq-len" type="number" min="1" max="64" /></label>
@@ -6852,6 +6855,7 @@ select:focus, input:focus { border-color: var(--amber); }
     if (activePage === 'drums') renderDrums();
     else if (activePage === 'midi') renderTransportCcCards();
     else if (activePage === 'perform') updatePerf();
+    else if (activePage === 'seq') seqRecPad();
   }
 
   const TRANSPORT_CCS = [
@@ -15353,6 +15357,11 @@ select:focus, input:focus { border-color: var(--amber); }
   let seqEdit = false; // the steps can be changed
   let seqRecCh = null; // part being recorded
   const seqRecHeld = new Set(); // keys down since the step was reached: together they are a chord
+  let seqRecLong = 1; // steps of the note being played
+  let seqRecAuto = true;
+  const SEQ_REC_AUTO_KEY = 'sycore_z16_seq_rec_auto';
+  const SEQ_REC_STEP = 255; // in place of a note: the pedal, or the pad learned for the rests
+  const DL_SEQ_STEP = 86;
   const SEQ_REC_CH_KEY = 'sycore_z16_seq_rec_ch';
 
   function seqSetEdit(on) {
@@ -15374,25 +15383,67 @@ select:focus, input:focus { border-color: var(--amber); }
     renderSeqEditor();
   }
 
+  /** Another step: what is still held is not of it. */
+  function seqRecFresh() { seqRecHeld.clear(); seqRecLong = 1; }
+
   /** Step recording on the current part, from step 1; the engine sends the notes played (`seqRecNote`). */
   function seqRecord(on) {
     if (!on && seqRecCh === null) return;
     if (on && !IS_TAURI) { showToast('Recording runs in the desktop app', true); return; }
     seqRecCh = on ? selectedCh : null;
-    seqRecHeld.clear();
+    seqRecFresh();
+    if (!on && dmLearnArmed === DL_SEQ_STEP) seqRecLearn();
     if (IS_TAURI) invoke('seq_record', { channel: seqRecCh, midiChannel: Number(document.getElementById('sel-seq-rec-ch').value) }).catch((e) => showToast(String(e), true));
     document.getElementById('view-seq').classList.toggle('rec', on);
     document.getElementById('seq-rec-bar').style.display = on ? '' : 'none';
     const b = document.getElementById('btn-seq-rec');
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', String(on));
-    if (on) seqSelect(0);
+    if (on) { seqRecPad(); seqSelect(0); }
+  }
+
+  /** A tie from before would cover this step: it ends here. */
+  function seqRecCut() {
+    const q = seqOf();
+    const from = seqTieCover(q).get(seqSel);
+    if (from !== undefined) q.steps[from] = { ...q.steps[from], tie: true, tie_steps: seqSel - from };
+  }
+
+  /** No key down: an empty step, and on. Keys down: their step is one longer. */
+  function seqRecRest() {
+    if (!seqRecHeld.size) {
+      seqRecCut();
+      seqSetStep(seqSel, { active: false, tie: false, tie_steps: 0 });
+      seqRecFresh();
+      seqRecStep(1);
+    } else if (seqSel + seqRecLong < seqOf().length) {
+      seqRecLong++;
+      seqSetStep(seqSel, { tie: true, tie_steps: seqRecLong });
+    } else showToast('The note is already as long as the sequence allows');
+  }
+
+  /** The button that learns a pad for the rests. */
+  function seqRecPad() {
+    const b = document.getElementById('btn-seq-rec-pad'), l = dmLearnOf(DL_SEQ_STEP), wait = dmLearnArmed === DL_SEQ_STEP;
+    b.textContent = wait ? 'PRESS THE PAD…' : l ? `REST PAD: ${dmLearnSrc(l)}` : 'LEARN REST PAD';
+    b.classList.toggle('active', wait);
+    b.title = `A pad, a key or a button of the MIDI keyboard for REST. It does it only while recording${l ? '. Right-click: forget it' : ''}`;
+  }
+
+  function seqRecLearn() {
+    dmLearnArmed = dmLearnArmed === DL_SEQ_STEP ? null : DL_SEQ_STEP;
+    invoke('drum_learn_arm', { action: dmLearnArmed }).catch((e) => showToast(String(e), true));
+    seqRecPad();
   }
 
   /** A key of the MIDI keyboard while recording; `vel` 0 = released. */
   function seqRecNote(key, vel) {
     if (seqRecCh === null || seqRecCh !== selectedCh) return;
-    if (!vel) { seqRecHeld.delete(key); return; }
+    if (key === SEQ_REC_STEP) { seqRecRest(); return; }
+    if (!vel) {
+      if (seqRecHeld.delete(key) && !seqRecHeld.size && seqRecAuto) seqRecStep(1);
+      return;
+    }
     const q = seqOf();
     // what is heard is what was played, also with a TRANSPOSE
     const note = Math.max(0, Math.min(127, key - (q.transpose || 0)));
@@ -15405,16 +15456,16 @@ select:focus, input:focus { border-color: var(--amber); }
       seqSetStep(seqSel, { notes: [...st.notes, note].sort((a, b) => a - b), velocity: Math.max(st.velocity, vel) });
       return;
     }
-    // a tie from before would cover this step: it ends here
-    const from = seqTieCover(q).get(seqSel);
-    if (from !== undefined) q.steps[from] = { ...q.steps[from], tie: true, tie_steps: seqSel - from };
+    seqRecLong = 1;
+    seqRecCut();
     seqSetStep(seqSel, { active: true, notes: [note], velocity: vel, tie: false, tie_steps: 0 });
   }
 
   function seqRecStep(dir) {
     const len = seqOf().length;
-    seqRecHeld.clear(); // a key still down is not part of the next step
-    seqSelect((Math.min(seqSel, len - 1) + dir + len) % len);
+    const by = dir > 0 ? seqRecLong : dir;
+    seqRecFresh();
+    seqSelect((Math.min(seqSel, len - 1) + by + len) % len);
   }
 
   function initSeqRecord() {
@@ -15427,13 +15478,31 @@ select:focus, input:focus { border-color: var(--amber); }
       sel.blur(); // N is for the steps
     });
     document.getElementById('btn-seq-rec').addEventListener('click', (e) => { e.currentTarget.blur(); seqRecord(seqRecCh === null); });
+    const auto = document.getElementById('btn-seq-rec-auto');
+    const showAuto = () => { auto.classList.toggle('active', seqRecAuto); auto.setAttribute('aria-pressed', String(seqRecAuto)); };
+    try { seqRecAuto = localStorage.getItem(SEQ_REC_AUTO_KEY) !== '0'; } catch (_) {}
+    showAuto();
+    auto.addEventListener('click', () => {
+      seqRecAuto = !seqRecAuto;
+      try { localStorage.setItem(SEQ_REC_AUTO_KEY, seqRecAuto ? '1' : '0'); } catch (_) {}
+      showAuto();
+      auto.blur();
+    });
+    document.getElementById('btn-seq-rec-rest').addEventListener('click', (e) => { e.currentTarget.blur(); seqRecRest(); });
+    const pad = document.getElementById('btn-seq-rec-pad');
+    pad.addEventListener('click', () => { pad.blur(); seqRecLearn(); });
+    pad.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (dmLearnOf(DL_SEQ_STEP)) invoke('drum_learn_clear', { action: DL_SEQ_STEP }).then((m) => { dmLearn = m; seqRecPad(); }).catch((err) => showToast(String(err), true));
+    });
     document.getElementById('btn-seq-rec-next').addEventListener('click', (e) => { e.currentTarget.blur(); seqRecStep(1); });
     document.getElementById('btn-seq-edit').addEventListener('click', () => seqSetEdit(!seqEdit));
     window.addEventListener('keydown', (e) => {
       if (seqRecCh === null || e.ctrlKey || e.altKey || e.metaKey || document.querySelector('.modal-backdrop.open')) return;
       if (e.target.closest?.('textarea, select, input:not([type="range"]):not([type="checkbox"])')) return;
       if (e.key === 'n' || e.key === 'N') { if (!e.repeat) seqRecStep(e.shiftKey ? -1 : 1); }
-      else if (e.key === 'Delete') { seqRecHeld.clear(); seqSetStep(seqSel, { active: false, tie: false, tie_steps: 0 }); }
+      else if (e.key === 'p' || e.key === 'P') { if (!e.repeat) seqRecRest(); }
+      else if (e.key === 'Delete') { seqRecFresh(); seqSetStep(seqSel, { active: false, tie: false, tie_steps: 0 }); }
       else if (e.key === 'Escape') seqRecord(false);
       else return;
       e.preventDefault();
@@ -15953,7 +16022,7 @@ select:focus, input:focus { border-color: var(--amber); }
       if (!seqEdit) {
         const cell = e.target.closest('[data-si]');
         if (!cell) return;
-        seqRecHeld.clear();
+        seqRecFresh();
         seqSelect(Number(cell.dataset.si));
         const st = seqOf().steps[seqSel];
         if (st.active && seqPlayheads[selectedCh] === SEQ_STOPPED) seqAudition(st);
