@@ -2482,6 +2482,7 @@ fn rename_channel_program(
     category: Option<&str>,
 ) -> ChannelProgram {
     let mut chs = lock_unpoisoned(&state.audio.shadow_channels);
+    let was = chs[channel].program.name.clone();
     let seq_armed = chs[channel].mix.seq_enabled;
     let prog = &mut chs[channel].program;
     prog.seq_armed = seq_armed;
@@ -2492,7 +2493,10 @@ fn rename_channel_program(
     if let Some(cat) = category.map(str::trim).filter(|c| !c.is_empty()) {
         prog.category = cat.to_string();
     }
-    prog.clone()
+    let prog = prog.clone();
+    drop(chs);
+    session::keep_on_pad(&state.audio, channel, &was);
+    prog
 }
 
 #[tauri::command]

@@ -68,6 +68,7 @@ fn drum_preset_path(inst: &HostInstance, name: &str) -> Result<PathBuf, String> 
 pub(crate) fn rename_program(inst: &HostInstance, c: usize, a: &Value) -> Result<ChannelProgram, String> {
     let (name, category): (String, Option<String>) = (arg(a, "presetName")?, arg(a, "category")?);
     let mut chs = lock_unpoisoned(&inst.core.shadow_channels);
+    let was = chs[c].program.name.clone();
     let armed = chs[c].mix.seq_enabled;
     let p = &mut chs[c].program;
     p.seq_armed = armed;
@@ -78,7 +79,10 @@ pub(crate) fn rename_program(inst: &HostInstance, c: usize, a: &Value) -> Result
     if let Some(cat) = category.filter(|c| !c.trim().is_empty()) {
         p.category = cat.trim().to_string();
     }
-    Ok(p.clone())
+    let p = p.clone();
+    drop(chs);
+    session::keep_on_pad(&inst.core, c, &was);
+    Ok(p)
 }
 
 /// Runs one command; `None`: not one of these.

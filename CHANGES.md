@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-30 · stage-takes — PERFORMANCE: a preset pad keeps the changes saved
+
+- A sound changed on a preset pad (9–16) came back as before when the pad was touched again, also after saving the preset and storing the stage:
+  the pad has its own copy. Now **saving the preset** and **STORE** put the change on the pad that is on.
+
 ## 2026-12-30 · stage-takes — PERFORMANCE: a take for each stage
 
 - **● TAKE**: what is played on the keyboard on the played part is recorded for the stage that is on, and for each one it goes to, in a single

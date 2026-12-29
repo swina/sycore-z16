@@ -424,6 +424,39 @@ pub fn perf_assign_preset(audio: &EngineCore, bank: &Mutex<BankManager>, pad: us
     Ok(())
 }
 
+/// The preset pad that a part has on takes the sound as it is now: it was saved, or a stage was stored with
+/// it. Without this the pad, that has a copy of its own, would bring the old sound back. `name`: of the
+/// preset the part had, before a new one was given in saving; another preset loaded meanwhile is not the pad's.
+pub fn keep_on_pad(audio: &EngineCore, part: usize, name: &str) {
+    let cfg = audio.performance();
+    let found = cfg.pads.iter().enumerate().find_map(|(i, p)| {
+        let p = p.as_ref().filter(|p| p.part as usize == part)?;
+        let slot = p.slot?;
+        let preset = p.presets.get(slot as usize)?.as_ref()?;
+        crate::perf_view::has_preset(p, slot, &preset.name, name).then_some((i, slot as usize, preset.id))
+    });
+    let Some((pad, slot, id)) = found else { return };
+    let now = {
+        let ch = &lock_unpoisoned(&audio.shadow_channels)[part];
+        ChannelProgram { seq_armed: ch.mix.seq_enabled, ..ch.program.clone() }
+    };
+    // UNDO of EDIT may go back to the sound of before: then it stays, and this is another one
+    let undone = lock_unpoisoned(&audio.perf_undo).iter().any(|u| u.preset.as_ref().is_some_and(|p| p.id == id));
+    let mut sounds = lock_unpoisoned(&audio.perf_presets);
+    let id = if undone { sounds.iter().map(|s| s.id).max().unwrap_or(0) + 1 } else { id };
+    match sounds.iter_mut().find(|s| s.id == id) {
+        Some(s) => s.program = now.clone(),
+        None => sounds.push(crate::bank_manager::PerfPresetSound { id, program: now.clone() }),
+    }
+    drop(sounds);
+    audio.edit_performance(|c| {
+        if let Some(Some(p)) = c.pads[pad].as_mut().and_then(|p| p.presets.get_mut(slot)) {
+            (p.id, p.name, p.category) = (id, now.name, now.category);
+        }
+    });
+    audio.telemetry.perf_rev.fetch_add(1, Ordering::Relaxed);
+}
+
 /// What EDIT puts on a preset pad.
 #[derive(Debug, Clone, Copy, serde::Deserialize)]
 pub enum PadSound {
@@ -780,6 +813,11 @@ pub fn perf_press(audio: &EngineCore, action: u8) {
         a if (PA_STAGE..PA_STORE).contains(&a) => {
             let n = (a - PA_STAGE) as usize;
             if t.perf_store.swap(false, Ordering::Relaxed) {
+                // the sound too, not only what the encoders move
+                for pad in cfg.pads.iter().flatten().filter(|p| p.has_presets()) {
+                    let name = lock_unpoisoned(&audio.shadow_channels)[pad.part as usize].program.name.clone();
+                    keep_on_pad(audio, pad.part as usize, &name);
+                }
                 let stage = stage_now(audio, &cfg);
                 audio.edit_performance(|c| {
                     let name = c.stages[n].take().map(|old| old.name).unwrap_or_default();

@@ -1394,6 +1394,65 @@ mod tests {
     }
 
     #[test]
+    fn a_preset_pad_keeps_the_sound_that_was_saved_or_stored() {
+        use crate::performance::{PA_STAGE, PA_STORE};
+        let dir = temp("pad_sound");
+        let mut rig = take_rig(&dir);
+        let core = Arc::clone(&rig.inst.core);
+        let bank = Arc::clone(&rig.inst.bank);
+        let detune = |v: Option<f32>| {
+            let p = &mut lock_unpoisoned(&core.shadow_channels)[0].program;
+            p.synth.detune_cents = v.unwrap_or(p.synth.detune_cents);
+            p.synth.detune_cents
+        };
+        let mut press = |action| {
+            std::thread::sleep(Duration::from_millis(360)); // two quick ones are another thing
+            session::perf_press(&core, action);
+            rig.frames(64);
+        };
+        // P9 and P11, two sounds
+        for (slot, cents) in [(0, 5.0), (2, 30.0)] {
+            detune(Some(cents));
+            lock_unpoisoned(&core.shadow_channels)[0].program.name = format!("Sound {slot}");
+            session::perf_assign_preset(&core, &bank, 0, slot, None).unwrap();
+        }
+        session::perf_select(&core, 0);
+        // changed and nothing else: the pad has the one of before
+        detune(Some(20.0));
+        press(SLOT_1);
+        press(SLOT_1 + 2);
+        assert_eq!(detune(None), 30.0);
+        // saved as a preset, also with another name
+        detune(Some(9.0));
+        lock_unpoisoned(&core.shadow_channels)[0].program.name = "New name".into();
+        session::keep_on_pad(&core, 0, "Sound 2");
+        press(SLOT_1);
+        assert_eq!(detune(None), 5.0);
+        press(SLOT_1 + 2);
+        assert_eq!((detune(None), core.performance().pads[0].as_ref().unwrap().presets[2].as_ref().unwrap().name.as_str()), (9.0, "New name"));
+        // STORE is enough
+        detune(Some(12.0));
+        press(PA_STORE);
+        press(PA_STAGE + 4);
+        press(SLOT_1);
+        press(SLOT_1 + 2);
+        assert_eq!(detune(None), 12.0);
+        press(SLOT_1);
+        press(PA_STAGE + 4);
+        assert_eq!(detune(None), 12.0);
+        // another preset loaded on the part is not the pad's
+        detune(Some(50.0));
+        lock_unpoisoned(&core.shadow_channels)[0].program.name = "Other".into();
+        press(PA_STORE);
+        press(PA_STAGE + 5);
+        press(SLOT_1);
+        press(SLOT_1 + 2);
+        assert_eq!(detune(None), 12.0);
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn presets_on_the_played_part_and_controllers_in_a_stage() {
         use crate::performance::{PA_STAGE, PA_STORE};
         let dir = temp("perf_presets");

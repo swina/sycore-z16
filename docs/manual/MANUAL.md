@@ -801,7 +801,7 @@ To change the preset of a pad:
 2. **▲ ▼** of the display (`Q` / `W`) put the preset before or after on the pad, and you hear it at once. A click on the **name**, or on the pad again, opens the list.
 3. **`Ctrl+Z`**, or **UNDO**, takes back one change at a time, with the sound the part had: up to 50, until another performance is loaded or PERFORMANCE is switched on or off.
 
-Changes made with the knobs are not on the pad by themselves: open the list and choose *The sound of the part as it is now*.
+Changes made with the knobs go on the pad when you **save the preset**, or **STORE** a stage with that pad on; until then, touching the pad again brings back the sound it had. The pad has one sound for all the stages: they all find it changed. To keep both, put the changed one on another pad: in EDIT open the list of a free one and choose *The sound of the part as it is now*.
 
 - A touch puts the preset on **at once**, without waiting for the bar; the active one, touched again, switches the part off or on.
 - **SEQ** is armed only if the preset was saved armed, and then it plays the preset's own sequence. With any other preset SEQ goes off, and only the sound changes: the part keeps the sequence it has.
