@@ -115,6 +115,7 @@ pub struct SharedTelemetry {
     /// channel sound on the part and go to the page, which writes them in the steps
     pub seq_rec: AtomicU32,
     /// What was played: (note, velocity), velocity 0 = released
+    /// Or `midi_parser::SEQ_REC_STEP` in place of the note
     pub seq_rec_notes: (Sender<(u8, u8)>, Receiver<(u8, u8)>),
     /// The rack as a keyboard plays it
     pub rack: crate::rack_control::RackState,
