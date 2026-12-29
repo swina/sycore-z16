@@ -2,6 +2,10 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-29 · matrix-encoders — Cloud Harbour, a new version of the demo
+
+- With **Phaedra Kalimba** in place of the paper bells, moving from side to side, and new volumes and filters in the stages.
+
 ## 2026-12-29 · matrix-encoders — PERFORMANCE: loaded on its stage 1
 
 - A performance that is loaded, from the page, the Launchkey or the setlist, is on its **STAGE 1**, stopped: PLAY begins from there. Without a
