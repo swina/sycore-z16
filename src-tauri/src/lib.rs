@@ -1,5 +1,6 @@
 mod audio_engine;
 mod daw_bridge;
+mod keyboards;
 mod launchkey;
 mod midi_router;
 mod player;
@@ -1353,6 +1354,77 @@ fn midi_set_launchkey(state: State<'_, AppState>, when: launchkey::LaunchkeyUse)
     keys_with_the_rack(&state, &was, &s);
     save_midi_settings(&state, s);
     state.midi.list()
+}
+
+/// The profile of the keyboard on an input (`None`: only notes and MIDI Learn).
+#[tauri::command]
+fn midi_set_keyboard(state: State<'_, AppState>, name: String, id: Option<String>) -> MidiDeviceList {
+    let s = state.midi.set_keyboard(&name, id);
+    save_midi_settings(&state, s);
+    state.midi.list()
+}
+
+/// Saves a profile; one of the ready ones is hidden by it.
+#[tauri::command]
+fn keyboard_save(state: State<'_, AppState>, id: String, profile: keyboards::Profile) -> Result<MidiDeviceList, String> {
+    keyboards::save(&state.default_data_dir, &id, &profile)?;
+    state.midi.keyboard_changed(&id);
+    Ok(state.midi.list())
+}
+
+/// A profile of its own for the keyboard on an input, to be taught.
+#[tauri::command]
+fn keyboard_new(state: State<'_, AppState>, name: String, profile: keyboards::Profile) -> Result<MidiDeviceList, String> {
+    let id = keyboards::free_id(&state.default_data_dir, &profile.name);
+    keyboards::save(&state.default_data_dir, &id, &profile)?;
+    Ok(midi_set_keyboard(state, name, Some(id)))
+}
+
+/// Deletes the user's profile: a ready one is again as it was.
+#[tauri::command]
+fn keyboard_remove(state: State<'_, AppState>, id: String) -> Result<MidiDeviceList, String> {
+    keyboards::remove(&state.default_data_dir, &id)?;
+    state.midi.keyboard_changed(&id);
+    Ok(state.midi.list())
+}
+
+#[tauri::command]
+async fn keyboard_export(app: AppHandle, id: String) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let profile = keyboards::get(&app.state::<AppState>().default_data_dir, &id).ok_or("The profile is not there any more")?;
+        let picked = app.dialog().file().add_filter("Keyboard profile (.json)", &["json"]).set_file_name(format!("{id}.json")).blocking_save_file();
+        let Some(fp) = picked else { return Ok(None) };
+        let path = fp.into_path().map_err(|e| format!("Invalid path: {e}"))?;
+        std::fs::write(&path, keyboards::to_json(&profile)?).map_err(|e| format!("Failed to write '{}': {e}", path.display()))?;
+        Ok(Some(path.to_string_lossy().to_string()))
+    })
+    .await
+    .map_err(|e| format!("Export task failed: {e}"))?
+}
+
+/// Puts the profile of a file on an input; `None`: the dialog is cancelled.
+#[tauri::command]
+async fn keyboard_import(app: AppHandle, name: String) -> Result<Option<MidiDeviceList>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(fp) = app.dialog().file().add_filter("Keyboard profile (.json)", &["json"]).blocking_pick_file() else { return Ok(None) };
+        let path = fp.into_path().map_err(|e| format!("Invalid path: {e}"))?;
+        let state = app.state::<AppState>();
+        let id = keyboards::import(&state.default_data_dir, &path)?;
+        Ok(Some(midi_set_keyboard(state, name, Some(id))))
+    })
+    .await
+    .map_err(|e| format!("Import task failed: {e}"))?
+}
+
+/// The next control moved on this input is for `keyboard_caught`, and does nothing; `None`: as always.
+#[tauri::command]
+fn keyboard_catch(state: State<'_, AppState>, name: Option<String>) {
+    state.midi.catch(name.as_deref());
+}
+
+#[tauri::command]
+fn keyboard_caught(state: State<'_, AppState>) -> Option<keyboards::Caught> {
+    state.midi.caught()
 }
 
 /// Replaces a channel's step sequence (edits and Generate from the UI).
@@ -3245,6 +3317,7 @@ pub fn run() {
                 audio.cmd_tx.clone(),
                 pc_tx,
                 Arc::clone(&audio.telemetry),
+                default_data_dir.clone(),
             ));
 
             // Program Change (0xC0 + Bank Select) without locking the MIDI / audio threads
@@ -3278,10 +3351,11 @@ pub fn run() {
             }
             let midi_cfg = match (dev_cfg.midi, dev_cfg.midi_in) {
                 (m, Some(name)) if m.inputs.is_empty() && m.clock.is_none() => {
-                    MidiSettings { clock: Some(name.clone()), inputs: vec![InputSetting { name, role: InputRole::Play }], ..m }
+                    MidiSettings { clock: Some(name.clone()), inputs: vec![InputSetting { name, role: InputRole::Play, keyboard: None }], ..m }
                 }
                 (m, _) => m,
             };
+            midi.set_core(Arc::clone(&audio));
             midi.set_settings(midi_cfg);
             // devices plugged in later, or again, open by themselves
             let midi_watch = Arc::clone(&midi);
@@ -3414,6 +3488,14 @@ pub fn run() {
             midi_set_input,
             midi_set_clock,
             midi_set_launchkey,
+            midi_set_keyboard,
+            keyboard_save,
+            keyboard_new,
+            keyboard_remove,
+            keyboard_export,
+            keyboard_import,
+            keyboard_catch,
+            keyboard_caught,
             midi_panic,
             open_manual,
             midi_set_monitor,

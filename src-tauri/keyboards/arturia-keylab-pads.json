@@ -1,0 +1,28 @@
+{
+  "format": "sycore-z16-keyboard",
+  "version": 1,
+  "name": "Arturia KeyLab: pads",
+  "matches": [
+    "keylab",
+    "kl essential"
+  ],
+  "setup": "For the input of the keys. The pads as they come: MIDI channel 10, notes 36-51; with 8 pads, the button of the banks gives the other eight.",
+  "controls": [
+    {"note":36,"channel":10,"does":"pad 1"},
+    {"note":37,"channel":10,"does":"pad 2"},
+    {"note":38,"channel":10,"does":"pad 3"},
+    {"note":39,"channel":10,"does":"pad 4"},
+    {"note":40,"channel":10,"does":"pad 5"},
+    {"note":41,"channel":10,"does":"pad 6"},
+    {"note":42,"channel":10,"does":"pad 7"},
+    {"note":43,"channel":10,"does":"pad 8"},
+    {"note":44,"channel":10,"does":"pad 9"},
+    {"note":45,"channel":10,"does":"pad 10"},
+    {"note":46,"channel":10,"does":"pad 11"},
+    {"note":47,"channel":10,"does":"pad 12"},
+    {"note":48,"channel":10,"does":"pad 13"},
+    {"note":49,"channel":10,"does":"pad 14"},
+    {"note":50,"channel":10,"does":"pad 15"},
+    {"note":51,"channel":10,"does":"pad 16"}
+  ]
+}
