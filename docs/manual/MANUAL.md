@@ -180,7 +180,7 @@ The top rack strip stays visible across all pages:
 
 **`S`** opens the **Step Sequencer** of the current part; once more, it goes back to the page you were on. From **PERFORMANCE** it opens the sequence of a pad, see [EDIT](#edit).
 
-**`O`**, on the **PERFORMANCE** page, turns [SOLO](#controls-left) on and off.
+**`O`**, on the **PERFORMANCE** page, turns [SOLO](#controls-left) on and off, and **`C`** (*capture*) begins and ends a [take](#takes-what-you-play-with-its-stage).
 
 **`B`** writes the tempo in the top bar.
 
@@ -780,7 +780,7 @@ A **stage** keeps a combination: which of the pads 1–8 are on, and with which 
 A **take** is what you play on the keyboard on the played part (MIDI channel 1), recorded for a stage. It comes back with that stage, with your own timing: notes, bend, wheel, pedal, pressure, and the presets touched on pads 9–16.
 
 1. Have a stage on: touch one, or STORE it.
-2. **● TAKE**, beside STORE: it blinks. With the transport stopped, recording begins with **PLAY**; while it plays, at the next bar. Red = it records.
+2. **● TAKE**, beside STORE, or **`C`**: it blinks. With the transport stopped, recording begins with **PLAY**; while it plays, at the next bar. Red = it records.
 3. Play. Go to other stages if you like: each gets its own take, in a single pass. A stage recorded in this pass is not written again when you come back to it: you hear it.
 4. **● TAKE** again: it ends with the bar. **STOP** ends it at once.
 
@@ -792,6 +792,17 @@ A **take** is what you play on the keyboard on the played part (MIDI channel 1),
 - Takes are saved with the performance: **SAVE**. Version 1.1.1 and earlier open the file without them, and lose them if they save it.
 - MIDI Learn: right-click on **● TAKE**.
 
+### Piano roll of a take
+Right-click on a stage, **Piano roll…**; or **EDIT**, the pad of the played part, **TAKES · PIANO ROLL**. On a stage without a take it begins empty. The stage plays each change at once, also while it goes: the red line says where it is.
+
+- **Click** on an empty place: a note. **Drag** a note: it moves; its **right end**: longer or shorter. **Drag on an empty place**: selects; with **Shift** a click adds to the selection. The bars at the bottom are the **velocity**: drag on them.
+- **`Del`**, **`Ctrl+A`**, **`Ctrl+Z`** / **`Ctrl+Y`**, **arrows** (Shift + ▲ ▼: an octave), **`Space`** PLAY / STOP. Wheel: up and down; with Shift, sideways; with Ctrl, zoom.
+- **GRID**: where notes go when moved; *OFF* leaves them free. **QUANTIZE** puts on it the beginnings of the selected notes, or of all; each keeps its length. This changes the take; *Quantize* in the menu of the stage changes only how it plays.
+- **BARS**: 1–64. Fewer: the notes after the end go away.
+- Above the notes: the pedal (violet), the presets (*P9*…), bend and wheels (dots). **CLEAR CONTROLLERS** takes them away, not the presets.
+- **EXPORT MIDI** writes a `.mid` as you hear it, with bend, wheel, pedal and pressure; the presets are not in it. **IMPORT MIDI** puts the notes of a file in place of these: of its track with the most notes, up to 64 bars.
+- **Undo take**, in the menu of the stage, goes back to before the piano roll was opened.
+
 ### Presets of the played part
 On the part played from the keyboard (MIDI channel 1) the pads **9–16** change its sound. In EDIT, touch a free one and choose a preset of the active bank (list with names and categories, *Find by name* and a menu to see one category), or the sound the part has now, with your changes.
 
@@ -801,7 +812,7 @@ To change the preset of a pad:
 2. **▲ ▼** of the display (`Q` / `W`) put the preset before or after on the pad, and you hear it at once. A click on the **name**, or on the pad again, opens the list.
 3. **`Ctrl+Z`**, or **UNDO**, takes back one change at a time, with the sound the part had: up to 50, until another performance is loaded or PERFORMANCE is switched on or off.
 
-Changes made with the knobs go on the pad when you **save the preset**, or **STORE** a stage with that pad on; until then, touching the pad again brings back the sound it had. The pad has one sound for all the stages: they all find it changed. To keep both, put the changed one on another pad: in EDIT open the list of a free one and choose *The sound of the part as it is now*.
+Changes made with the knobs go on the pad when you **save the preset**, or **STORE** a stage with that pad on; until then the pad **blinks slowly**, and touching it again after another one brings back the sound it had. The pad has one sound for all the stages: they all find it changed. To keep both, put the changed one on another pad: in EDIT open the list of a free one and choose *The sound of the part as it is now*.
 
 - A touch puts the preset on **at once**, without waiting for the bar; the active one, touched again, switches the part off or on.
 - **SEQ** is armed only if the preset was saved armed, and then it plays the preset's own sequence. With any other preset SEQ goes off, and only the sound changes: the part keeps the sequence it has.

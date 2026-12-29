@@ -1,7 +1,7 @@
 # Plan: a take for each stage
 
-State: **written, not tried by ear yet** (2026-12-30, branch `stage-takes`, from `seq-record`). Left: a demo with takes, the Launchkey, overdub,
-export to a MIDI file.
+State: **written, not tried by ear yet** (2026-12-30, branch `stage-takes`, from `seq-record`). Then: piano roll,
+MIDI files in and out. Left: a demo with takes, the Launchkey, overdub.
 
 ## Aim
 
