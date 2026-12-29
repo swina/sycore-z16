@@ -327,7 +327,11 @@ Each part has its own step sequencer, saved with the preset. Open it with **SEQ 
 The **keyboard** icon in the top bar starts the recording, one step at a time, from step 1:
 
 1. Play a note: it is written in the step, with its velocity, and sounds on this part. Notes added while others are held make a chord, up to 4; a note played after releasing them all takes their place.
-2. Press **N** (or **NEXT STEP**): the next step. After the last comes the first. A step left without playing stays as it was.
+2. Let go of all the keys: with **AUTO** on, it goes to the next step by itself. With AUTO off press **N** (or **NEXT STEP**). After the last step comes the first.
+3. A **rest**: press the **sustain pedal**, **P** or **REST** with no key down. The step is emptied, and it goes on. **N** instead leaves the step as it was.
+4. A **longer note**: press the same with the keys still down, once for each step more (a TIE).
+
+**LEARN REST PAD** gives the rest to a pad, a key or a button of the MIDI keyboard: click it, then press the pad. It does it only while recording, but it loses what it had learned elsewhere; right-click forgets it. With AUTO let each note go before the next: played while one is still held, it makes a chord.
 
 **Shift + N** goes back, **Del** empties the step, a click on a step goes there, **Esc** or the icon ends. The notes come from **MIDI CH 1**; another channel, or ANY CH, is chosen beside **FROM** and remembered. While recording, the notes of that channel don't play their usual parts. With a TRANSPOSE, what is written is such that the sequence sounds as you played.
 

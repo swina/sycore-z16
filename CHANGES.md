@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-29 · seq-record — Sequencer: the recording goes on by itself
+
+- Step recording from the keyboard has **AUTO** (on at first): the next step when all the keys are let go.
+- The **sustain pedal**, **P**, **REST** or a pad learned with **LEARN REST PAD**: a rest with no key down, a step longer with the keys down.
+
 ## 2026-12-29 · controllers — Other MIDI keyboards
 
 - **Keyboard profiles** (app): pads, faders, encoders and buttons of any keyboard play the PERFORMANCE and the rack. Chosen for each input in
