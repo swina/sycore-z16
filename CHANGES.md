@@ -2,6 +2,10 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-30 · stage-takes — Plan: a take for each stage
+
+- `docs/plan/STAGE_TAKES.md`: recording the played part for each stage of a PERFORMANCE. Only the plan, no code yet.
+
 ## 2026-12-29 · seq-record — Sequencer: the recording goes on by itself
 
 - Step recording from the keyboard has **AUTO** (on at first): the next step when all the keys are let go.
