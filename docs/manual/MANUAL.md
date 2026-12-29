@@ -748,7 +748,7 @@ Touch = the part enters or leaves (and is selected). Each pad shows the part, th
 | Green | Playing |
 | Red | The part selected (not in EDIT), dark when it is off. Its state is written on it |
 
-- **At the beginning nothing is armed**: when a performance is loaded, or the app starts, the parts with sequences and the drums are off. Touch pads **9–16** to arm them, before PLAY or while it runs. In a DAW project the pads are as they were saved.
+- **A performance is loaded on its STAGE 1**, stopped: **PLAY** begins from there. Without a stage 1, and when the app starts, nothing is armed: the parts with sequences and the drums are off, and pads **9–16** arm them, before PLAY or while it runs. In a DAW project the pads are as they were saved.
 - With PERFORMANCE on, loading another preset on a part that has sequences on its pads changes only the **sound**: the sequence in use stays. On the other parts a preset brings its own sequence, if it has one.
 - A touch **only selects** the part: whatever plays goes on. To bring it in or out use its sequences, in the lower row.
 - The part on **MIDI channel 1** (P01, unless MIDI IN says otherwise) is the one **played from the keyboard**: its pads 9–16 are **presets**, see below. Any part with nothing on the lower row is switched by its own pad: a touch selects it, another one is on / off.

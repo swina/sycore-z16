@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-29 · matrix-encoders — PERFORMANCE: loaded on its stage 1
+
+- A performance that is loaded, from the page, the Launchkey or the setlist, is on its **STAGE 1**, stopped: PLAY begins from there. Without a
+  stage 1 nothing is armed, as before, and so when the app starts.
+
 ## 2026-12-29 · matrix-encoders — PERFORMANCE: a stage says when its controls were moved
 
 - The button of the stage on blinks slowly also when an **encoder, a pan or a volume** was moved after recalling it, on the page and on the
