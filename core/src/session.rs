@@ -286,7 +286,9 @@ fn apply_setup(audio: &EngineCore, setup: MultiSetup, exact: bool) {
         audio.telemetry.perf_stage_next.store(255, Ordering::Relaxed);
         audio.telemetry.perf_stage.store(255, Ordering::Relaxed);
         *lock_unpoisoned(&audio.perf_base) = None;
+        audio.send(AudioCommand::PerfStage(None));
         audio.set_performance(p, true);
+        crate::takes::restore(audio, setup.takes);
     }
 
     for (ch_idx, entry) in setup.channels.into_iter().take(NUM_CHANNELS).enumerate() {
@@ -323,7 +325,7 @@ pub fn current_setup(audio: &EngineCore, name: &str) -> MultiSetup {
         &macro_vals,
     );
     let performance = audio.performance();
-    MultiSetup { perf_presets: used_presets(audio, &performance), performance: Some(performance), part_macros: own_macros(audio), ..setup }
+    MultiSetup { perf_presets: used_presets(audio, &performance), takes: crate::takes::used(audio, &performance), performance: Some(performance), part_macros: own_macros(audio), ..setup }
 }
 
 /// MIDI A..P of the parts, or nothing if they are the general ones on all of them.
@@ -551,8 +553,9 @@ pub struct StageWait {
     until: u32,
 }
 
-/// Completes a stage when its change has come. Called again and again by the control thread.
+/// Hears the takes, and completes a stage when its change has come. Called again and again by the control thread.
 pub fn perf_tick(audio: &EngineCore) {
+    takes_tick(audio);
     let mut wait = lock_unpoisoned(&audio.perf_wait);
     let Some(w) = &*wait else { return };
     let t = &audio.telemetry;
@@ -568,6 +571,25 @@ pub fn perf_tick(audio: &EngineCore) {
     drop(wait);
     stage_sounds(audio, &w.stage);
     t.perf_stage_next.store(255, Ordering::Relaxed);
+}
+
+/// What the audio thread records for the stages, and the presets that the takes ask for.
+fn takes_tick(audio: &EngineCore) {
+    if audio.take_news.1.is_empty() {
+        return;
+    }
+    let cfg = audio.performance();
+    let pad_of = |part: u8| cfg.pads.iter().enumerate().find_map(|(i, p)| p.as_ref().filter(|p| p.part == part && p.has_presets()).map(|p| (i, p)));
+    crate::takes::listen(
+        audio,
+        |part| pad_of(part)?.1.slot,
+        |part, slot| {
+            if let Some((i, pad)) = pad_of(part).filter(|(_, pad)| !plays_preset(audio, pad, slot)) {
+                put_pad_preset(audio, i, pad, slot);
+                audio.telemetry.perf_rev.fetch_add(1, Ordering::Relaxed);
+            }
+        },
+    );
 }
 
 /// The presets of the played part, then encoders and volumes.
@@ -743,6 +765,14 @@ pub fn perf_press(audio: &EngineCore, action: u8) {
             t.perf_solo.fetch_xor(true, Ordering::Relaxed);
             audio.solo_selected();
         }
+        PA_TAKE => {
+            let keys = t.midi_in_parts[0].load(Ordering::Relaxed) as u32;
+            let part = cfg.pads.iter().flatten().find(|p| p.is_played(keys)).map(|p| p.part);
+            let on = matches!(t.take_state.load(Ordering::Relaxed), crate::takes::REC_ARMED | crate::takes::REC_ON);
+            // with no stage on there is nothing to record it for: the page says so
+            let ready = cfg.enabled && t.perf_stage.load(Ordering::Relaxed) != 255;
+            return audio.send(AudioCommand::RecTake(part.filter(|_| ready && !on)));
+        }
         PA_CHANGE => audio.set_performance(PerfConfig { quant: cfg.quant.next(), ..cfg }, false),
         PA_STORE => {
             t.perf_store.fetch_xor(true, Ordering::Relaxed);
@@ -758,8 +788,10 @@ pub fn perf_press(audio: &EngineCore, action: u8) {
                 crate::perf_controls::set_base(audio);
                 t.perf_ctl_rev.fetch_add(1, Ordering::Relaxed);
                 t.perf_stage.store(n as u8, Ordering::Relaxed);
+                audio.send(AudioCommand::PerfStage(Some(n as u8)));
             } else if let (true, Some(stage)) = (cfg.enabled, &cfg.stages[n]) {
                 t.perf_stage.store(n as u8, Ordering::Relaxed);
+                audio.send(AudioCommand::PerfStage(Some(n as u8)));
                 perf_stage(audio, &cfg, stage, n as u8);
             }
         }
@@ -855,6 +887,7 @@ pub fn load_performance_multi(audio: &EngineCore, name: &str, mut multi: MultiSe
     lock_unpoisoned(&audio.perf_before).iter_mut().for_each(|b| *b = None);
     if let Some(stage) = stage {
         audio.telemetry.perf_stage.store(0, Ordering::Relaxed);
+        audio.send(AudioCommand::PerfStage(Some(0)));
         stage_sounds(audio, &stage);
     }
     audio.telemetry.perf_rev.fetch_add(1, Ordering::Relaxed);
@@ -923,6 +956,7 @@ fn perf_slot(audio: &EngineCore, cfg: &crate::performance::PerfConfig, slot: u8,
         let current = plays_preset(audio, pad, slot);
         if !current {
             put_pad_preset(audio, cfg.selected as usize, pad, slot);
+            audio.send(AudioCommand::TakePreset { part: pad.part, slot });
         }
         if current || !will_be_on {
             switch();

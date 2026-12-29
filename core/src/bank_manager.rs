@@ -131,6 +131,9 @@ pub struct MultiSetup {
     /// The sounds of its `PerfPad::presets`
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub perf_presets: Vec<PerfPresetSound>,
+    /// What was played on its stages
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub takes: crate::takes::Takes,
     /// Master FX layout (`FX_LAYOUT`); missing = 0 = old files.
     #[serde(default)]
     pub fx_layout: u32,
@@ -1475,6 +1478,7 @@ impl BankManager {
         performance: Option<crate::performance::PerfConfig>,
         mut perf_presets: Vec<PerfPresetSound>,
         part_macros: Vec<[f32; 16]>,
+        takes: crate::takes::Takes,
         collect_samples: bool,
     ) -> Result<String, String> {
         if collect_samples {
@@ -1507,6 +1511,7 @@ impl BankManager {
             part_macros,
             performance,
             perf_presets,
+            takes,
             fx_layout: FX_LAYOUT,
         };
         let json = serde_json::to_string_pretty(&setup)
@@ -1542,6 +1547,7 @@ impl BankManager {
             part_macros: Vec::new(),
             performance: None,
             perf_presets: Vec::new(),
+            takes: Vec::new(),
             fx_layout: FX_LAYOUT,
         }
     }

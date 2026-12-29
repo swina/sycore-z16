@@ -12,6 +12,8 @@ that stage. Free playing with its own timing, not steps: the step sequencer has 
 - **Loop or once**: chosen for each stage. Loop at first.
 - A new recording **replaces** the take of that stage. No overdub for now. One **undo**.
 - The take keeps what was played. **Quantize** (OFF, 1/16, 1/8) only in playback, for each stage: it can always be taken off.
+- **One pass over more stages**: each stage gets its take, without stopping.
+- **No count-in**: the drums or a sequence give the time.
 - Playing over a take adds to it, and doesn't stop it.
 
 ## How it is used
@@ -87,8 +89,3 @@ volumes: they are in the stage. With a KEYBOARD SPLIT, what reaches the played p
 4. Manual, guide to PERFORMANCE, CHANGES. Then, perhaps: a demo with takes, the Launchkey, overdub, export to a MIDI file.
 
 After step 2 it can be tried by ear, with a button only.
-
-## To decide
-
-- **One pass over more stages** (as written above), or REC TAKE for one stage at a time. Proposed: one pass.
-- **Count-in**: a bar of click before PLAY when it is armed from stopped. Proposed: no, the drums or a sequence give the time; to add if missed.

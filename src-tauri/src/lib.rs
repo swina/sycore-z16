@@ -3214,6 +3214,7 @@ async fn multi_save_dialog(
     let performance = state.audio.performance();
     let perf_presets = session::used_presets(&state.audio, &performance);
     let part_macros = session::own_macros(&state.audio);
+    let takes = z16_core::takes::used(&state.audio, &performance);
     let bank = Arc::clone(&state.bank);
     let saved = tauri::async_runtime::spawn_blocking(move || {
         lock_unpoisoned(&bank).save_multi_setup(
@@ -3227,6 +3228,7 @@ async fn multi_save_dialog(
             Some(performance),
             perf_presets,
             part_macros,
+            takes,
             collect_samples,
         )
     })

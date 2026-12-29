@@ -1215,6 +1215,184 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Part 1 played by hand, alone, with two empty stages. A tick is 25 frames, a bar 96000.
+    fn take_rig(dir: &Path) -> Rig {
+        let mut rig = perf_rig(dir, [SeqTriggerMode::Manual; 2], &[(0, true), (1, true)]);
+        let core = &rig.inst.core;
+        core.telemetry.midi_in_parts[0].store(1, Ordering::Relaxed);
+        let mut cfg = core.performance();
+        cfg.quant = crate::performance::PerfQuant::Bar;
+        cfg.stages = (0..8).map(|i| (i < 3).then(crate::performance::PerfStage::default)).collect();
+        core.set_performance(cfg, false);
+        session::perf_press(core, crate::performance::PA_STAGE);
+        rig.frames(64);
+        rig
+    }
+
+    fn note(on: bool, note: u8) -> AudioCommand {
+        if on { AudioCommand::NoteOn { channel: 0, note, velocity: 100 } } else { AudioCommand::NoteOff { channel: 0, note } }
+    }
+
+    fn hand_made(events: Vec<crate::takes::Event>, bars: u32) -> crate::takes::Takes {
+        use crate::takes::{StageTake, Take};
+        vec![Some(StageTake { take: Take { part: 0, bars, events }, once: false, quantize: 0, on: true })]
+    }
+
+    #[test]
+    fn a_take_plays_on_its_frame_in_loop_or_once_and_leaves_nothing() {
+        use crate::takes::{self, What::*};
+        let dir = temp("take_play");
+        let mut rig = take_rig(&dir);
+        let core = Arc::clone(&rig.inst.core);
+        takes::restore(&core, hand_made(vec![(960, On(60, 100)), (1920, Off(60))], 1));
+        core.send(PLAY);
+        // beat 2 to beat 3 of each bar
+        for bar in 0..3 {
+            let first = rig.frames(48_000).expect("silent");
+            assert!((24_000..24_080).contains(&first), "bar {bar}: {first}");
+            rig.frames(24_000);
+            assert_eq!(rig.frames(24_000), None, "bar {bar}: the note goes on");
+        }
+        // the tempo changes halfway: the take follows
+        rig.frames(12_000);
+        core.send(AudioCommand::SetBpm(60.0));
+        let first = rig.frames(40_000).expect("silent");
+        assert!((12_000..25_000).contains(&first), "{first}");
+        core.send(AudioCommand::SetBpm(120.0));
+        // STOP with the note down, and again from the beginning
+        core.send(AudioCommand::SeqTransport { play: false });
+        rig.frames(20_000);
+        assert_eq!((rig.frames(48_000), rig.voices()), (None, 0));
+        takes::set(&core, 0, Some(true), None, None);
+        core.send(PLAY);
+        assert!((24_000..24_080).contains(&rig.frames(96_000).expect("silent")));
+        assert_eq!(rig.frames(96_000), None, "once");
+        takes::set(&core, 0, Some(false), None, Some(false));
+        rig.frames(64);
+        assert_eq!(rig.frames(96_000), None, "off");
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn hands_and_take_hold_the_same_note_and_the_pedal() {
+        use crate::takes::{self, What::*};
+        let dir = temp("take_hands");
+        let mut rig = take_rig(&dir);
+        let core = Arc::clone(&rig.inst.core);
+        takes::restore(&core, hand_made(vec![(0, On(60, 100)), (960, Off(60)), (1920, Pedal(true)), (1920, On(62, 100)), (2000, Off(62)), (2000, Bend(0.5))], 1));
+        core.send(PLAY);
+        rig.frames(12_000);
+        core.send(note(true, 60));
+        rig.frames(6_000);
+        core.send(note(false, 60)); // the take still has it
+        rig.frames(1_000);
+        assert!(rig.frames(500).is_some());
+        core.send(note(true, 60));
+        rig.frames(8_500); // past the end of that of the take
+        assert!(rig.frames(500).is_some(), "the hand still has it");
+        core.send(note(false, 60));
+        rig.frames(2_000);
+        assert_eq!(rig.frames(5_000), None);
+        // beat 3: a short note with the pedal down until the end of the loop
+        rig.frames(48_000);
+        assert!(rig.frames(500).is_some());
+        // the take of the second time has no hand on it: ends on beat 2, and the pedal is up
+        rig.frames(13_000 + 24_000);
+        assert_eq!(rig.frames(4_000), None);
+        // to a stage without a take, with the note of the take down
+        rig.frames(24_000);
+        session::perf_press(&core, crate::performance::PA_STAGE + 1);
+        rig.frames(60_000);
+        assert_eq!((rig.frames(96_000), rig.voices()), (None, 0));
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn one_pass_records_each_stage() {
+        use crate::performance::{PA_STAGE, PA_TAKE};
+        use crate::takes::{self, What::*, REC_ARMED, REC_ENDING, REC_OFF, REC_ON};
+        let dir = temp("take_rec");
+        let mut rig = take_rig(&dir);
+        let core = Arc::clone(&rig.inst.core);
+        let heard = || std::thread::sleep(Duration::from_millis(60)); // the control thread
+        let state = || core.telemetry.take_state.load(Ordering::Relaxed);
+        let events = |i: usize| lock_unpoisoned(&core.takes).takes.get(i).cloned().flatten().map(|t| (t.take.bars, t.take.events));
+        session::perf_press(&core, PA_TAKE);
+        rig.frames(64);
+        assert_eq!(state(), REC_ARMED);
+        core.send(PLAY);
+        rig.frames(25 * 480);
+        assert_eq!(state(), REC_ON);
+        core.send(note(true, 60));
+        rig.frames(25 * 240);
+        core.send(note(false, 60));
+        // to stage 2: a note a moment before the change belongs to it
+        session::perf_press(&core, PA_STAGE + 1);
+        rig.frames(96_000 - 25 * 720 - 25 * 40);
+        core.send(note(true, 64));
+        rig.frames(25 * 40 + 25 * 960);
+        core.send(note(false, 64));
+        rig.frames(48_000);
+        // and back to 1, which plays what was just recorded and isn't written again
+        session::perf_press(&core, PA_STAGE);
+        rig.frames(24_064);
+        heard();
+        let near = |a: Option<(u32, Vec<takes::Event>)>, bars: u32, want: &[takes::Event]| {
+            let (b, got) = a.expect("no take");
+            assert_eq!((b, got.len()), (bars, want.len()), "{got:?}");
+            assert!(got.iter().zip(want).all(|(g, w)| g.1 == w.1 && g.0.abs_diff(w.0) <= 1), "{got:?}");
+        };
+        let one = [(480, On(60, 100)), (720, Off(60))];
+        near(events(0), 1, &one);
+        near(events(1), 1, &[(0, On(64, 100)), (960, Off(64))]);
+        let first = rig.frames(20_000).expect("the take doesn't play");
+        assert!((11_800..12_100).contains(&first), "{first}");
+        core.send(note(true, 70));
+        rig.frames(500);
+        core.send(note(false, 70));
+        // stage 3 has nothing played on it: no take. REC TAKE ends with the bar
+        session::perf_press(&core, PA_STAGE + 2);
+        rig.frames(96_000);
+        session::perf_press(&core, PA_TAKE);
+        rig.frames(1_000);
+        assert_eq!(state(), REC_ENDING);
+        rig.frames(96_000);
+        heard();
+        assert_eq!((state(), events(2)), (REC_OFF, None));
+        near(events(0), 1, &one);
+
+        // saved, read again, and by the versions before
+        let setup = session::current_setup(&core, "x");
+        let json = serde_json::to_string(&setup).unwrap();
+        let back: crate::bank_manager::MultiSetup = serde_json::from_str(&json).unwrap();
+        let old: crate::bank_manager::MultiSetup = serde_json::from_str(&json.replacen("\"takes\"", "\"unknown\"", 1)).unwrap();
+        assert!(old.takes.is_empty() && back.takes == setup.takes && back.takes[1].is_some());
+        // recorded again: a new one, and UNDO
+        core.send(AudioCommand::SeqTransport { play: false });
+        session::perf_press(&core, PA_STAGE);
+        session::perf_press(&core, PA_TAKE);
+        core.send(PLAY);
+        rig.frames(24_000);
+        core.send(note(true, 72));
+        rig.frames(24_000);
+        core.send(AudioCommand::SeqTransport { play: false });
+        rig.frames(64);
+        heard();
+        near(events(0), 1, &[(960, On(72, 100)), (3840, Off(72))]);
+        takes::undo(&core, 0);
+        near(events(0), 1, &one);
+        takes::undo(&core, 0);
+        assert_eq!(events(0).unwrap().1.len(), 2);
+        assert_eq!(events(0).unwrap().1[0].1, On(72, 100));
+        // a file without takes takes them away
+        session::restore_multi_setup(&core, old);
+        assert_eq!(events(0), None);
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn presets_on_the_played_part_and_controllers_in_a_stage() {
         use crate::performance::{PA_STAGE, PA_STORE};

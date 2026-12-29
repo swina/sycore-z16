@@ -70,11 +70,14 @@ pub const PA_STAGE: u8 = 100;
 pub const PA_STORE: u8 = PA_STAGE + PERF_STAGES as u8;
 /// SOLO: only the part of the selected pad is heard
 pub const PA_SOLO: u8 = PA_STORE + 1;
+/// REC TAKE: what is played is recorded for the stages, one after the other (`takes`)
+pub const PA_TAKE: u8 = PA_SOLO + 1;
 
 pub fn action_name(a: u8) -> String {
     match a {
         PA_STORE => "PERFORM STORE STAGE".into(),
         PA_SOLO => "PERFORM SOLO".into(),
+        PA_TAKE => "PERFORM REC TAKE".into(),
         a if a >= PA_STAGE => format!("PERFORM STAGE {}", a - PA_STAGE + 1),
         PA_PLAY => "PERFORM PLAY/STOP".into(),
         PA_ENABLE => "PERFORMANCE ON/OFF".into(),
@@ -356,15 +359,19 @@ pub struct PerfRuntime {
     pub playing: bool,
     /// The last `process_due` began a bar
     pub on_bar: bool,
+    /// It began a 16th
+    pub stepped: bool,
     /// 16ths begun since the start
     count: u64,
     to_next: f64,
+    /// Frames of the 16th now playing
+    long: f64,
     start_tick: f64,
 }
 
 impl PerfRuntime {
     pub fn new(cfg: PerfPlay) -> Self {
-        Self { cfg, pending: 0, playing: false, on_bar: false, count: 0, to_next: 0.0, start_tick: f64::NAN }
+        Self { cfg, pending: 0, playing: false, on_bar: false, stepped: false, count: 0, to_next: 0.0, long: 1.0, start_tick: f64::NAN }
     }
 
     /// Changes wait for the next boundary (else they are made at once).
@@ -438,11 +445,12 @@ impl PerfRuntime {
     /// Steps the clock when a 16th is due. True on a boundary: the pending pads have just changed.
     /// Called before the sequencers and the drums, so that who enters or leaves does it on this frame.
     pub fn process_due(&mut self, clk: &DmClock) -> bool {
-        self.on_bar = false;
+        (self.on_bar, self.stepped) = (false, false);
         // a little early on purpose: on the frame a step falls on, never one after it
         if !self.playing || self.to_next >= 0.501 {
             return false;
         }
+        self.stepped = true;
         self.on_bar = self.count % BAR == 0;
         let q = self.cfg.quant.sixteenths();
         let boundary = q == 0 || self.count % q == 0;
@@ -459,8 +467,20 @@ impl PerfRuntime {
             self.start_tick = f64::NAN; // an external clock that comes later joins from here
             self.to_next += 60.0 / (clk.bpm.clamp(20.0, 400.0) as f64) * clk.sample_rate as f64 / 4.0;
         }
+        self.long = self.to_next.max(1.0);
         self.count += 1;
         boundary
+    }
+
+    /// Where it is, in ticks of the takes, also inside a 16th.
+    pub fn ticks(&self) -> f64 {
+        let inside = (1.0 - self.to_next / self.long).clamp(0.0, 1.0);
+        (self.count.saturating_sub(1) as f64 + if self.count > 0 { inside } else { 0.0 }) * crate::takes::TICKS_16TH as f64
+    }
+
+    /// Frames of a tick now.
+    pub fn frames_per_tick(&self) -> f64 {
+        self.long / crate::takes::TICKS_16TH as f64
     }
 
     /// 16th now playing, from the start (0 when stopped).

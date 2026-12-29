@@ -64,6 +64,7 @@ pub fn performance_side(core: &EngineCore, waiting: &Side, name: &str) -> Side {
     keep_on(&mut perf, waiting);
     side.setup.name = name.to_string();
     side.setup.perf_presets = session::used_presets(core, &perf);
+    side.setup.takes = crate::takes::used(core, &perf);
     side.setup.performance = Some(perf);
     side
 }
@@ -100,6 +101,7 @@ pub fn change_over(core: &EngineCore, on: bool, here: &Side, other: Option<Side>
         keep_on(&mut perf, &side);
     }
     side.setup.perf_presets = session::used_presets(core, &perf);
+    side.setup.takes = crate::takes::used(core, &perf);
     side.setup.performance = Some(perf);
     session::restore_multi_setup(core, side.setup);
     for (cell, i) in core.telemetry.ch_preset_idx.iter().zip(side.presets) {
