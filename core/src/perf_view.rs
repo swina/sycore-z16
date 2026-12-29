@@ -29,6 +29,8 @@ pub struct PadView {
     pub look: PadLook,
     /// It changes at the next bar (or beat...): blinks
     pub waits: bool,
+    /// The preset on it was changed and not saved: blinks slowly
+    pub edited: bool,
     /// The part whose sequences are on pads 9-16
     pub selected: bool,
 }
@@ -117,7 +119,7 @@ pub fn view(core: &EngineCore) -> PerfView {
             true if !playing || to_start => PadLook::Ready,
             true => PadLook::On,
         };
-        v.pads[i] = PadView { look, waits: has(pending, pad.part), selected: i == cfg.selected as usize };
+        v.pads[i] = PadView { look, waits: has(pending, pad.part), edited: false, selected: i == cfg.selected as usize };
     }
 
     v.storing = t.perf_store.load(Ordering::Relaxed);
@@ -178,7 +180,7 @@ pub fn view(core: &EngineCore) -> PerfView {
             (_, true) => PadLook::Loop,
             _ => PadLook::Filled,
         };
-        v.pads[PERF_PADS + k as usize] = PadView { look, waits: next || (lit && moves), selected: false };
+        v.pads[PERF_PADS + k as usize] = PadView { look, waits: next || (lit && moves), edited: chosen && pad.has_presets() && has(load(&t.pads_unsaved), pad.part), selected: false };
     }
     v
 }
@@ -230,7 +232,7 @@ mod tests {
         t.perf_pending.store(1 << 1, Ordering::Relaxed);
         session::perf_select(&core, 1);
         let v = view(&core);
-        assert_eq!((v.pads[1], v.pads[8]), (PadView { look: On, waits: true, selected: true }, PadView { look: Loop, waits: true, selected: false }));
+        assert_eq!((v.pads[1], v.pads[8]), (PadView { look: On, waits: true, edited: false, selected: true }, PadView { look: Loop, waits: true, edited: false, selected: false }));
         // a single time, then the pad off
         t.perf_once[1].store(3, Ordering::Relaxed);
         assert_eq!(view(&core).pads[11].look, Once);

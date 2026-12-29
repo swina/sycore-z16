@@ -256,6 +256,46 @@ fn perf_take(state: State<'_, AppState>, stage: usize, what: z16_core::takes::As
     z16_core::takes::ask(&state.audio, stage, what)
 }
 
+/// The take of a stage, for the piano roll.
+#[tauri::command]
+fn perf_take_get(state: State<'_, AppState>, stage: usize) -> Option<z16_core::takes::StageTake> {
+    z16_core::takes::get(&state.audio, stage)
+}
+
+#[tauri::command]
+fn perf_take_put(state: State<'_, AppState>, stage: usize, take: z16_core::takes::Take, first: bool) -> z16_core::takes::ShownTakes {
+    z16_core::takes::put(&state.audio, stage, take, first)
+}
+
+/// Returns the path, or None when the dialog is cancelled.
+#[tauri::command]
+async fn perf_take_export(app: AppHandle, stage: usize, name: String) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let take = z16_core::takes::get(&state.audio, stage).ok_or("No take on this stage")?;
+        let bpm = state.audio.telemetry.bpm_hundredths.load(Ordering::Relaxed) as f32 / 100.0;
+        let file = format!("{}.mid", seq_library::file_stem(&name));
+        let Some(fp) = app.dialog().file().add_filter("MIDI file (.mid)", &["mid"]).set_file_name(file).blocking_save_file() else { return Ok(None) };
+        let path = fp.into_path().map_err(|e| format!("Invalid path: {e}"))?;
+        std::fs::write(&path, z16_core::takes::to_midi(&take, bpm, &name)).map_err(|e| format!("Failed to write '{}': {e}", path.display()))?;
+        Ok(Some(path.to_string_lossy().to_string()))
+    })
+    .await
+    .map_err(|e| format!("Export task failed: {e}"))?
+}
+
+/// A MIDI file as a take, not put on the stage yet, and how many tracks with notes it has.
+#[tauri::command]
+async fn perf_take_import(app: AppHandle, part: u8) -> Result<Option<(z16_core::takes::Take, usize)>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(fp) = app.dialog().file().add_filter("MIDI file", &["mid", "midi"]).blocking_pick_file() else { return Ok(None) };
+        let path = fp.into_path().map_err(|e| format!("Invalid path: {e}"))?;
+        z16_core::takes::from_midi(&std::fs::read(&path).map_err(|e| format!("Failed to read: {e}"))?, part).map(Some)
+    })
+    .await
+    .map_err(|e| format!("Import task failed: {e}"))?
+}
+
 /// A control of the page pressed (`performance::PA_*`).
 #[tauri::command]
 fn perf_press(state: State<'_, AppState>, action: u8) {
@@ -3544,6 +3584,10 @@ pub fn run() {
             perf_press,
             perf_takes,
             perf_take,
+            perf_take_get,
+            perf_take_put,
+            perf_take_export,
+            perf_take_import,
             perf_assign_preset,
             perf_edit_pad,
             perf_show_preset,

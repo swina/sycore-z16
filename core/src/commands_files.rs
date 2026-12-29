@@ -39,7 +39,7 @@ pub fn is_slow(cmd: &str) -> bool {
     cmd.ends_with("_dialog")
         || matches!(
             cmd,
-            "drum_load_sample" | "drum_import_midi" | "drum_synth_kit" | "sf2_pick_files" | "sf2_import_files"
+            "perf_take_export" | "perf_take_import" | "drum_load_sample" | "drum_import_midi" | "drum_synth_kit" | "sf2_pick_files" | "sf2_import_files"
                 | "seq_session_export" | "seq_session_import" | "seq_export_midi" | "seq_factory" | "performance_sequences"
                 | "drum_patterns_export" | "drum_patterns_import" | "drum_patterns_midi" | "drum_patterns_factory" | "drum_patterns_saved"
                 | "e4b_merge_to_bank" | "bank_pack_import"
@@ -568,6 +568,19 @@ fn run(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> Result<Opt
                 lock_unpoisoned(&core.filter_origin)[part] = origin;
             }
             snapshot(part)?
+        }
+        "perf_take_export" => {
+            let (stage, name): (usize, String) = (arg(a, "stage")?, arg(a, "name")?);
+            let take = crate::takes::get(core, stage).ok_or("No take on this stage")?;
+            let bpm = core.telemetry.bpm_hundredths.load(std::sync::atomic::Ordering::Relaxed) as f32 / 100.0;
+            let file = Some(format!("{}.mid", seq_library::file_stem(&name)));
+            let path = picked!(ui.save_file(FileQuery { name: file, ..query("MIDI file (.mid)", &["mid"]) }));
+            std::fs::write(&path, crate::takes::to_midi(&take, bpm, &name)).map_err(|e| format!("Failed to write '{}': {e}", path.display()))?;
+            ok(path)?
+        }
+        "perf_take_import" => {
+            let path = picked!(pick(query("MIDI file", &["mid", "midi"])));
+            ok(crate::takes::from_midi(&std::fs::read(&path).map_err(|e| format!("Failed to read: {e}"))?, arg(a, "part")?)?)?
         }
         "drum_import_midi" => {
             let path = picked!(pick(query("MIDI file", &["mid", "midi"])));

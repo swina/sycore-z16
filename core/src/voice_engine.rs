@@ -294,7 +294,7 @@ impl Default for SynthWaveform {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct SynthConfig {
     pub use_samples: bool,
     pub waveform: SynthWaveform,
@@ -519,7 +519,7 @@ impl Default for InsertFxType {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct InsertFxSlot {
     pub fx_type: InsertFxType,
     pub enabled: bool,
@@ -554,7 +554,7 @@ fn default_master_fx2_send() -> f32 {
     0.12
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct PresetFxConfig {
     /// Master FX 1 (Aux A — Algorithmic Stereo Reverb) Send saved with preset
     #[serde(default = "default_master_fx1_send")]
@@ -755,6 +755,24 @@ pub fn preset_source_kind<'a>(
 }
 
 impl ChannelProgram {
+    /// The same sound: not its name, nor the sequence.
+    pub fn sounds_as(&self, o: &Self) -> bool {
+        let zone = |z: &KeyZone| {
+            (
+                (z.low_key, z.high_key, z.root_key, z.low_vel, z.high_vel, z.tune_semitones, z.fine_cents, z.volume, z.pan),
+                (z.sample_start, z.loop_enabled, z.loop_start, z.loop_end, z.loop_crossfade),
+            )
+        };
+        self.synth == o.synth
+            && self.filter == o.filter
+            && (self.env1, self.env2, self.env3) == (o.env1, o.env2, o.env3)
+            && (self.lfo1, self.lfo2) == (o.lfo1, o.lfo2)
+            && self.mod_matrix == o.mod_matrix
+            && self.fx == o.fx
+            && self.zones.len() == o.zones.len()
+            && self.zones.iter().zip(&o.zones).all(|(a, b)| a.sample_path == b.sample_path && zone(a) == zone(b))
+    }
+
     pub fn source_kind(&self) -> &'static str {
         preset_source_kind(&self.source, &self.category, self.zones.iter().map(|z| z.sample_path.as_str()))
     }

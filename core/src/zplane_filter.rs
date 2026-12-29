@@ -34,7 +34,7 @@ impl Default for FilterModel {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct ZPlaneParams {
     pub enabled: bool,
     pub frame_a: FilterModel,

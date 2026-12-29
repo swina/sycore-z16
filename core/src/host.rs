@@ -1417,9 +1417,20 @@ mod tests {
             session::perf_assign_preset(&core, &bank, 0, slot, None).unwrap();
         }
         session::perf_select(&core, 0);
-        // changed and nothing else: the pad has the one of before
+        // changed and nothing else: it blinks, and the pad has the one of before
+        let unsaved = || {
+            // looked at a few times a second, by another thread: two whole rounds from now, however slow
+            let from = core.telemetry.pad_watch.load(Ordering::Relaxed);
+            while core.telemetry.pad_watch.load(Ordering::Relaxed) < from + 34 {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            core.telemetry.pads_unsaved.load(Ordering::Relaxed) == 1
+        };
+        assert!(!unsaved());
         detune(Some(20.0));
+        assert!(unsaved());
         press(SLOT_1);
+        assert!(!unsaved());
         press(SLOT_1 + 2);
         assert_eq!(detune(None), 30.0);
         // saved as a preset, also with another name
@@ -1434,12 +1445,16 @@ mod tests {
         detune(Some(12.0));
         press(PA_STORE);
         press(PA_STAGE + 4);
+        assert!(!unsaved());
         press(SLOT_1);
         press(SLOT_1 + 2);
         assert_eq!(detune(None), 12.0);
         press(SLOT_1);
         press(PA_STAGE + 4);
-        assert_eq!(detune(None), 12.0);
+        assert_eq!((detune(None), unsaved()), (12.0, false), "the encoders of the stage are not a change");
+        detune(Some(13.0));
+        press(PA_STAGE + 4);
+        assert!(unsaved(), "the stage puts back only the encoders");
         // another preset loaded on the part is not the pad's
         detune(Some(50.0));
         lock_unpoisoned(&core.shadow_channels)[0].program.name = "Other".into();

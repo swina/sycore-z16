@@ -543,6 +543,7 @@ fn perf_lights(view: &PerfView, rec: RecLook, flash: bool) -> [u8; LIGHTS] {
     let dark = view.pos / 2 % 2 == 1;
     std::array::from_fn(|i| match view.pads.get(i) {
         Some(p) if p.waits && dark => 0,
+        Some(p) if p.edited && flash => 11, // darker, as a stage with something to store
         Some(p) => colour(p),
         None if i == 16 => if view.playing { 127 } else { 24 },
         None if i == REC_LIGHT => rec_light(rec, flash),
@@ -635,7 +636,7 @@ mod tests {
         assert_eq!((read(&[0xB6, CC_TRACK_NEXT, 1]), read(&[0xB6, 0x1D, 1])), (None, Some(Event::PadMode(1))));
         assert_eq!((light(0, 5), light(15, 5), light(16, 5)), ([0x90, 96, 5], [0x90, 119, 5], [0xB3, 115, 5]));
         let mut v = PerfView { playing: true, ..PerfView::default() };
-        v.pads[2] = PadView { look: PadLook::On, waits: true, selected: true };
+        v.pads[2] = PadView { look: PadLook::On, waits: true, edited: false, selected: true };
         let on = |v: &PerfView, i: usize| perf_lights(v, RecLook::Off, false)[i];
         assert_eq!((on(&v, 2), on(&v, 3), on(&v, 16)), (5, 0, 127));
         v.pos = 2;

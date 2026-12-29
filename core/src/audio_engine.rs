@@ -188,6 +188,11 @@ pub struct SharedTelemetry {
     pub perf_stage: AtomicU8,
     /// REC TAKE (`takes::REC_*`); the takes were changed
     pub take_state: AtomicU8,
+    /// Where the take is, in its ticks; `u32::MAX` = none plays
+    pub take_pos: AtomicU32,
+    /// Parts (a bit each) whose sound was changed since their preset pad put it on: the pad would bring back the old one
+    pub pads_unsaved: AtomicU32,
+    pub(crate) pad_watch: AtomicU32,
     pub takes_rev: AtomicU32,
     pub perf_gen: AtomicU32,
     /// Learned controllers of the PERFORMANCE encoders and sliders: value + 1 still to apply (0 = none)
@@ -287,6 +292,9 @@ impl SharedTelemetry {
             perf_stage_next: AtomicU8::new(255),
             perf_stage: AtomicU8::new(255),
             take_state: AtomicU8::new(0),
+            take_pos: AtomicU32::new(u32::MAX),
+            pads_unsaved: AtomicU32::new(0),
+            pad_watch: AtomicU32::new(0),
             takes_rev: AtomicU32::new(0),
             perf_gen: AtomicU32::new(0),
             perf_ctl: std::array::from_fn(|_| AtomicU8::new(0)),
@@ -428,6 +436,8 @@ impl SharedTelemetry {
                 stage_next: self.perf_stage_next.load(Ordering::Relaxed),
                 stage: self.perf_stage.load(Ordering::Relaxed),
                 take: self.take_state.load(Ordering::Relaxed),
+                take_pos: self.take_pos.load(Ordering::Relaxed),
+                unsaved: self.pads_unsaved.load(Ordering::Relaxed),
                 takes_rev: self.takes_rev.load(Ordering::Relaxed),
                 gen: self.perf_gen.load(Ordering::Relaxed),
             },
@@ -504,6 +514,8 @@ pub struct PerfTelemetry {
     pub preset: i32,
     pub browse: i32,
     pub take: u8,
+    pub take_pos: u32,
+    pub unsaved: u32,
     pub takes_rev: u32,
     pub on: u32,
     pub pending: u32,
@@ -3521,6 +3533,8 @@ impl RtDspState {
         self.telemetry.perf_pending.store(self.perf.pending, Ordering::Relaxed);
         self.telemetry.perf_playing.store(self.perf.playing, Ordering::Relaxed);
         self.telemetry.take_state.store(self.takes.state(), Ordering::Relaxed);
+        let take_pos = if self.perf.playing && self.perf.cfg.enabled { self.takes.position(self.perf.ticks()) } else { None };
+        self.telemetry.take_pos.store(take_pos.unwrap_or(u32::MAX), Ordering::Relaxed);
         self.telemetry.perf_stopping.store(self.fade.stop_bars > 0 || self.fade.stop_at_end, Ordering::Relaxed);
         self.telemetry.perf_pos.store(self.perf.position(), Ordering::Relaxed);
         let waiting = self.perf_seq.iter().enumerate().fold(0u32, |m, (c, s)| m | (s.is_some() as u32) << c);
@@ -3611,6 +3625,8 @@ pub struct EngineCore {
     pub(crate) perf_wait: Mutex<Option<crate::session::StageWait>>,
     /// The controls as the last stage left them
     pub(crate) perf_base: Mutex<Option<crate::perf_controls::Base>>,
+    /// Sounds of the parts as their preset pads put them on
+    pub(crate) pad_sounds: Mutex<Vec<crate::session::PadSoundNow>>,
     pub(crate) takes: Mutex<takes::Shelf>,
     pub(crate) take_news: (Sender<takes::News>, Receiver<takes::News>),
     take_gc_tx: Sender<Box<PlayTakes>>,
@@ -3681,6 +3697,7 @@ impl EngineCore {
             dm_gc_tx,
             seq_gc_tx,
             perf_presets: Mutex::default(),
+            pad_sounds: Mutex::default(),
             takes: Mutex::default(),
             take_news: bounded(4096),
             take_gc_tx,

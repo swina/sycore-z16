@@ -281,6 +281,7 @@ fn apply_setup(audio: &EngineCore, setup: MultiSetup, exact: bool) {
     // files saved before the PERFORMANCE page leave it as it is, a project goes back to none
     if let Some(p) = setup.performance.or(exact.then(Default::default)) {
         *lock_unpoisoned(&audio.perf_presets) = setup.perf_presets;
+        lock_unpoisoned(&audio.pad_sounds).clear();
         lock_unpoisoned(&audio.perf_undo).clear();
         *lock_unpoisoned(&audio.perf_wait) = None;
         audio.telemetry.perf_stage_next.store(255, Ordering::Relaxed);
@@ -420,6 +421,9 @@ pub fn perf_assign_preset(audio: &EngineCore, bank: &Mutex<BankManager>, pad: us
             }
         }
     });
+    if preset.is_none() {
+        pad_sound_is(audio, part, false);
+    }
     audio.telemetry.perf_rev.fetch_add(1, Ordering::Relaxed);
     Ok(())
 }
@@ -454,7 +458,53 @@ pub fn keep_on_pad(audio: &EngineCore, part: usize, name: &str) {
             (p.id, p.name, p.category) = (id, now.name, now.category);
         }
     });
+    pad_sound_is(audio, part as u8, false);
     audio.telemetry.perf_rev.fetch_add(1, Ordering::Relaxed);
+}
+
+/// The sound of a part when its preset pad put it on, or when it was last saved or stored.
+pub struct PadSoundNow {
+    part: u8,
+    program: ChannelProgram,
+    /// Changed before a stage moved its encoders: `program` has them, and not the change
+    changed: bool,
+}
+
+/// From now this is the sound of the pad. `changed`: it has a change that the pad hasn't.
+fn pad_sound_is(audio: &EngineCore, part: u8, changed: bool) {
+    let channels = lock_unpoisoned(&audio.shadow_channels);
+    let program = channels[part as usize].program.clone();
+    let mut all = lock_unpoisoned(&audio.pad_sounds);
+    all.retain(|s| s.part != part);
+    all.push(PadSoundNow { part, program, changed });
+}
+
+fn pad_unsaved(audio: &EngineCore, part: u8) -> bool {
+    let channels = lock_unpoisoned(&audio.shadow_channels);
+    let all = lock_unpoisoned(&audio.pad_sounds);
+    all.iter().find(|s| s.part == part).is_some_and(|s| s.changed || !s.program.sounds_as(&channels[part as usize].program))
+}
+
+/// Which parts have a change that touching their pad again would lose.
+fn watch_pads(audio: &EngineCore) {
+    // never both locks in this order
+    let on_pads: Vec<(u8, String)> = lock_unpoisoned(&audio.shadow_perf).pads.iter().flatten().filter_map(|p| Some((p.part, p.presets.get(p.slot? as usize)?.as_ref()?.name.clone()))).collect();
+    let played: Vec<u8> = {
+        let chs = lock_unpoisoned(&audio.shadow_channels);
+        on_pads.into_iter().filter(|(part, name)| chs.get(*part as usize).is_some_and(|c| c.program.name == *name)).map(|(part, _)| part).collect()
+    };
+    {
+        // from a file: as it is. Both locks, or a pad pressed meanwhile would be written over
+        let channels = lock_unpoisoned(&audio.shadow_channels);
+        let mut all = lock_unpoisoned(&audio.pad_sounds);
+        for &part in &played {
+            if !all.iter().any(|s| s.part == part) {
+                all.push(PadSoundNow { part, program: channels[part as usize].program.clone(), changed: false });
+            }
+        }
+    }
+    let now = played.iter().filter(|p| pad_unsaved(audio, **p)).fold(0u32, |m, p| m | 1 << p);
+    audio.telemetry.pads_unsaved.store(now, Ordering::Relaxed);
 }
 
 /// What EDIT puts on a preset pad.
@@ -557,6 +607,7 @@ fn put_pad_preset(audio: &EngineCore, i: usize, pad: &crate::performance::PerfPa
     let own = armed && program.sequence.steps.iter().any(|s| s.active);
     put_part_sound(audio, pad.part as usize, program, own, armed);
     choose_slot(audio, i, Some(slot));
+    pad_sound_is(audio, pad.part, false);
 }
 
 /// `own`: with the sequence of the program, not the one the part has.
@@ -589,6 +640,10 @@ pub struct StageWait {
 /// Hears the takes, and completes a stage when its change has come. Called again and again by the control thread.
 pub fn perf_tick(audio: &EngineCore) {
     takes_tick(audio);
+    // a few times a second is enough for a light
+    if audio.telemetry.pad_watch.fetch_add(1, Ordering::Relaxed) % 16 == 0 {
+        watch_pads(audio);
+    }
     let mut wait = lock_unpoisoned(&audio.perf_wait);
     let Some(w) = &*wait else { return };
     let t = &audio.telemetry;
@@ -639,7 +694,11 @@ fn stage_sounds(audio: &EngineCore, stage: &crate::performance::PerfStage) {
             }
         }
         if let Some(values) = stage.values.get(i) {
+            let changed = pad.has_presets() && pad_unsaved(audio, pad.part);
             crate::perf_controls::recall(audio, &cfg, i, values);
+            if pad.has_presets() {
+                pad_sound_is(audio, pad.part, changed);
+            }
         }
     }
     crate::perf_controls::set_base(audio);

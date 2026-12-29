@@ -6,7 +6,7 @@ pub const NUM_MACROS: usize = 16; // MIDI A .. MIDI P
 
 // ==================== 5-STAGE DADSR ENVELOPE ====================
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct EnvParams {
     pub delay_ms: f32,
     pub attack_ms: f32,
@@ -286,7 +286,7 @@ impl LfoSyncDiv {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct LfoParams {
     pub wave: LfoWave,
     pub rate_hz: f32,
@@ -690,7 +690,7 @@ pub struct SeqPRoute {
     pub amount: f32,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct ModMatrixSlot {
     pub source: ModSource,
     /// Modulation depth in `-1.0..=1.0` (-100% .. +100%)

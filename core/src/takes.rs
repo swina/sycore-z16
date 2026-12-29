@@ -443,6 +443,16 @@ impl Player {
         Some(self.origin + (self.cycle * t.len as u64) as f64 + at as f64)
     }
 
+    /// Where it is, in the ticks of the take, also while it is recorded.
+    pub fn position(&self, now: f64) -> Option<u32> {
+        let rel = (now - self.origin).max(0.0);
+        if self.recording {
+            return Some(rel as u32);
+        }
+        let len = self.take().filter(|_| !self.done)?.len;
+        Some((rel % len as f64) as u32)
+    }
+
     /// What is due up to `now`, one at a time.
     pub fn due(&mut self, now: f64) -> Option<Do> {
         if self.next_at()? > now {
@@ -497,6 +507,8 @@ pub struct Shown {
 pub struct ShownTakes {
     pub takes: Vec<Option<Shown>>,
     pub undo: Vec<bool>,
+    /// `SharedTelemetry::takes_rev`, when these were so
+    pub rev: u32,
 }
 
 pub fn shown(audio: &EngineCore) -> ShownTakes {
@@ -510,6 +522,7 @@ pub fn shown(audio: &EngineCore) -> ShownTakes {
             })
             .collect(),
         undo: s.undo.iter().map(Option::is_some).collect(),
+        rev: audio.telemetry.takes_rev.load(Ordering::Relaxed),
     }
 }
 
@@ -573,6 +586,83 @@ fn edit(audio: &EngineCore, stage: usize, keep: bool, change: impl FnOnce(&mut O
     }
     send(audio, &s.takes, 1 << stage);
     audio.telemetry.takes_rev.fetch_add(1, Ordering::Relaxed);
+}
+
+/// What was recorded for a stage.
+pub fn get(audio: &EngineCore, stage: usize) -> Option<StageTake> {
+    lock_unpoisoned(&audio.takes).takes.get(stage)?.clone()
+}
+
+/// The take as the piano roll has changed it; without notes there is none. `first`: UNDO goes back to
+/// before this, not to before each of the changes that follow.
+pub fn put(audio: &EngineCore, stage: usize, take: Take, first: bool) -> ShownTakes {
+    let new = take.sanitize();
+    edit(audio, stage, first, |t| {
+        *t = match (new, t.take()) {
+            (Some(take), Some(old)) => Some(StageTake { take, ..old }),
+            (Some(take), None) => Some(StageTake { take, once: false, quantize: 0, on: true }),
+            (None, _) => None,
+        };
+        Some(())
+    });
+    shown(audio)
+}
+
+/// As a MIDI file, as it is heard.
+pub fn to_midi(take: &StageTake, bpm: f32, name: &str) -> Vec<u8> {
+    use crate::midi_file::{write_with, MidiNote};
+    let heard = StageTake { on: true, ..take.clone() }.to_play();
+    let events = heard.map(|p| p.events).unwrap_or_default();
+    let (mut notes, mut other, mut open) = (Vec::new(), Vec::new(), [None; 128]);
+    let seven = |v: f32| (v.clamp(0.0, 1.0) * 127.0).round() as u8;
+    for &(at, what) in events.iter() {
+        let at = at as u64;
+        match what {
+            What::On(n, vel) => {
+                open[n as usize & 127] = Some(notes.len());
+                notes.push(MidiNote { start: at, end: at + 1, note: n, vel });
+            }
+            What::Off(n) => {
+                if let Some(i) = open[n as usize & 127].take() {
+                    notes[i].end = at;
+                }
+            }
+            What::Bend(v) => {
+                let x = ((v.clamp(-1.0, 1.0) * 8192.0) as i32 + 8192).clamp(0, 16383);
+                other.push((at, [0xE0, (x & 127) as u8, (x >> 7) as u8]));
+            }
+            What::Wheel(v) => other.push((at, [0xB0, 1, seven(v)])),
+            What::Pressure(v) => other.push((at, [0xD0, seven(v), 0])),
+            What::Pedal(down) => other.push((at, [0xB0, 64, if down { 127 } else { 0 }])),
+            What::Preset(_) => {} // it means something only here
+        }
+    }
+    write_with(4 * TICKS_16TH as u16, bpm, name, 0, &notes, &other, (take.take.bars * TICKS_BAR) as u64)
+}
+
+/// A MIDI file as a take of this part, and how many tracks with notes it has: this is the one with the most.
+pub fn from_midi(bytes: &[u8], part: u8) -> Result<(Take, usize), String> {
+    let song = crate::midi_file::read(bytes)?;
+    let t = song.tracks.iter().max_by_key(|t| t.notes.len()).ok_or("No notes in it")?;
+    let at = |tick: u64| (tick as u128 * 4 * TICKS_16TH as u128 / song.ppq as u128).min(u32::MAX as u128) as u32;
+    let mut events: Vec<Event> = t.notes.iter().flat_map(|n| [(at(n.start), What::On(n.note, n.vel.max(1))), (at(n.end), What::Off(n.note))]).collect();
+    events.extend(t.other.iter().filter_map(|&(tick, [s, a, b])| {
+        let what = match (s & 0xF0, a) {
+            (0xE0, _) => What::Bend(((b as i32) << 7 | a as i32) as f32 / 8192.0 - 1.0),
+            (0xB0, 1) => What::Wheel(b as f32 / 127.0),
+            (0xB0, 64) => What::Pedal(b >= 64),
+            (0xD0, _) => What::Pressure(a as f32 / 127.0),
+            _ => return None,
+        };
+        Some((at(tick), what))
+    }));
+    sort(&mut events);
+    events.truncate(2 * MAX_EVENTS);
+    // to the end of its last note: the end of a track is often somewhere after
+    let end = t.notes.iter().map(|n| at(n.end)).max().unwrap_or(0);
+    let bars = end.div_ceil(TICKS_BAR).clamp(1, MAX_BARS);
+    let take = Take::finish(part, &events, bars * TICKS_BAR).ok_or("No notes in the first 64 bars")?;
+    Ok((take, song.tracks.len()))
 }
 
 /// What the menu of a stage asks.
@@ -654,6 +744,19 @@ mod tests {
         assert_eq!(s.take, take);
         s.on = false;
         assert!(s.to_play().is_none());
+    }
+
+    #[test]
+    fn to_a_midi_file_and_back() {
+        let b = TICKS_BAR;
+        let events = vec![(0, On(60, 90)), (100, Bend(0.5)), (240, Off(60)), (240, Pedal(true)), (250, On(64, 1)), (b + 9, Off(64)), (b + 10, Pedal(false))];
+        let take = Take { part: 3, bars: 2, events };
+        let s = StageTake { take: take.clone(), once: false, quantize: 0, on: false };
+        assert_eq!(from_midi(&to_midi(&s, 97.0, "x"), 3).unwrap(), (take, 1));
+        // as it is heard
+        let q = from_midi(&to_midi(&StageTake { quantize: 1, ..s }, 97.0, "x"), 3).unwrap().0;
+        assert!(q.events.contains(&(240, On(64, 1))));
+        assert!(from_midi(b"no", 0).is_err() && from_midi(&crate::midi_file::write(480, 90.0, "", 0, &[], 9), 0).is_err());
     }
 
     #[test]
