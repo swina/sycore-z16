@@ -2,9 +2,13 @@
 
 Every change, newest first, with date and branch.
 
-## 2026-12-30 · stage-takes — Plan: a take for each stage
+## 2026-12-30 · stage-takes — PERFORMANCE: a take for each stage
 
-- `docs/plan/STAGE_TAKES.md`: recording the played part for each stage of a PERFORMANCE. Only the plan, no code yet.
+- **● TAKE**: what is played on the keyboard on the played part is recorded for the stage that is on, and for each one it goes to, in a single
+  pass. It comes back with its stage, in loop or once, on the exact sample. Notes, bend, wheel, pedal, pressure and the preset pads.
+- Menu of the stage: take ON / OFF, LOOP / ONCE, Quantize (only in playback), Undo, Delete. MIDI Learn for ● TAKE.
+- Saved with the performance and with the session (`MultiSetup::takes`), in the app and in the plugin. Older versions open the file without the takes.
+- Code: `core/src/takes.rs`. Plan: `docs/plan/STAGE_TAKES.md`.
 
 ## 2026-12-29 · seq-record — Sequencer: the recording goes on by itself
 

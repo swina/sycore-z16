@@ -107,6 +107,8 @@ An arrangement that works nearly always: drums or a pad alone, then the bass, th
 
 > Stages are part of the performance: **SAVE** it, or they are lost.
 
+**Your own playing in a stage**: with a stage on, press **● TAKE**, then ▶, and play the keyboard; go from stage to stage, and each one keeps what you played on it, and plays it in loop when it comes back. **● TAKE** again ends with the bar. The rest is in the [manual](MANUAL.md#takes-what-you-play-with-its-stage).
+
 ## The part you play
 
 The part on **MIDI channel 1** is yours, from the keyboard. Its lower pads are not sequences but **presets**: in EDIT choose up to eight sounds, and in the performance a touch changes sound **at once**. To change one: touch it, **EDIT**, then **▲ ▼** or the name in the display; `Ctrl+Z` goes back.
