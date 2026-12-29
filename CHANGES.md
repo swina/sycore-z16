@@ -5,7 +5,7 @@ Every change, newest first, with date and branch.
 ## 2026-12-30 · stage-takes — PERFORMANCE: piano roll of the takes, and pads with changes not saved
 
 - **Piano roll** of the take of a stage (menu of the stage, or EDIT): add, move, resize and delete notes, velocity, grid and QUANTIZE, bars, undo.
-  The stage plays the changes at once. **EXPORT MIDI** and **IMPORT MIDI**, with bend, wheel, pedal and pressure.
+  The stage plays the changes at once. A scroll bar, and **FOLLOW**: the page turns with what plays. **EXPORT MIDI** and **IMPORT MIDI**, with bend, wheel, pedal and pressure.
 - A preset pad (9–16) whose sound was changed and not saved **blinks slowly**, on the page and on the Launchkey.
 - The light of MIDI Learn on SOLO: it went out at once.
 

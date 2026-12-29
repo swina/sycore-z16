@@ -513,6 +513,13 @@ html, body {
 .pf-pad.unsaved { animation: pf-unsaved 1.2s steps(1, end) infinite; }
 @keyframes pf-unsaved { 0% { filter: none; } 50% { filter: brightness(0.55); } }
 #pr-canvas { display: block; width: 100%; height: 56vh; min-height: 300px; border: 1px solid #222c38; border-radius: 3px; touch-action: none; outline: none; }
+/* the bar of the canvas: as wide as the notes, without the keys */
+#pr-scroll { margin-left: 46px; overflow-x: scroll; overflow-y: hidden; }
+#pr-scroll > div { height: 1px; }
+#pr-scroll::-webkit-scrollbar { height: 14px; }
+#pr-scroll::-webkit-scrollbar-track { background: #0a0e13; border-radius: 3px; }
+#pr-scroll::-webkit-scrollbar-thumb { background: #3d4858; border: 2px solid #0a0e13; border-radius: 7px; }
+#pr-scroll::-webkit-scrollbar-thumb:hover { background: #5b6b80; }
 .pr-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; font-family: var(--font-mono); font-size: 12px; color: var(--text-1); }
 .pr-bar label { display: flex; align-items: center; gap: 5px; }
 .pr-bar input { width: 58px; }
@@ -4700,6 +4707,7 @@ select:focus, input:focus { border-color: var(--amber); }
       <div class="pr-bar">
         <label>STAGE <select id="pr-stage"></select></label>
         <button id="pr-play" class="hw-btn" title="PLAY / STOP of the performance (Space)">&#9654; / &#9632;</button>
+        <button id="pr-follow" class="hw-btn active" aria-pressed="true" title="While it plays, the page turns with the red line">FOLLOW</button>
         <label>BARS <input id="pr-bars" type="number" min="1" max="64" /></label>
         <label>GRID <select id="pr-grid"></select></label>
         <button id="pr-quantize" class="hw-btn" title="The beginnings of the notes go on the grid: of the selected ones, or of all">QUANTIZE</button>
@@ -4711,6 +4719,7 @@ select:focus, input:focus { border-color: var(--amber); }
         <button id="pr-export" class="hw-btn" title="As it is heard, in a MIDI file (.mid)">EXPORT MIDI</button>
       </div>
       <canvas id="pr-canvas" tabindex="0" aria-label="Notes of the take"></canvas>
+      <div id="pr-scroll" tabindex="-1" aria-label="Scroll the take"><div></div></div>
       <div id="pr-info" class="mono" style="margin-top:7px;font-size:11px;color:var(--text-1);"></div>
     </div>
   </div>
@@ -7499,6 +7508,27 @@ select:focus, input:focus { border-color: var(--amber); }
     pr.x = Math.max(0, Math.min(pr.x, pr.bars * PR_BAR - seen));
   }
 
+  /** The scroll bar where the notes are. */
+  function prScrollShow() {
+    const s = document.getElementById('pr-scroll');
+    const wide = `${Math.round(pr.bars * PR_BAR * pr.zoom)}px`;
+    if (s.firstElementChild.style.width !== wide) s.firstElementChild.style.width = wide;
+    const left = Math.round(pr.x * pr.zoom);
+    if (Math.abs(s.scrollLeft - left) > 1) s.scrollLeft = left;
+  }
+
+  /** The page turns when the line goes out of it. Who has scrolled elsewhere stays there, until it comes. */
+  let prFollows = true;
+  function prFollow(was) {
+    if (!prFollows || pr.drag || pr.head == null) return;
+    const seen = (prSize().w - PR_KEYS) / pr.zoom;
+    const inside = (t) => t >= pr.x && t < pr.x + seen;
+    if (inside(pr.head) || (was != null && !inside(was))) return;
+    const bar = Math.floor(pr.head / PR_BAR) * PR_BAR; // the page begins with a bar, if it can
+    pr.x = pr.head - bar < seen / 2 ? bar : pr.head;
+    prClampX();
+  }
+
   /** The buttons and the line below. */
   function prBar() {
     const el = (id) => document.getElementById(id);
@@ -7517,6 +7547,7 @@ select:focus, input:focus { border-color: var(--amber); }
     if (!pr) return;
     const c = document.getElementById('pr-canvas'), { w, h } = prSize(), dpr = window.devicePixelRatio || 1;
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    prScrollShow();
     const g = c.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = '#05070a';
@@ -7577,7 +7608,12 @@ select:focus, input:focus { border-color: var(--amber); }
   function prTick(p) {
     if (!pr) return;
     const head = p.playing && p.stage === pr.stage && p.stage_next === 255 && p.take_pos < 0xFFFFFFFF ? p.take_pos : null;
-    if (head !== pr.head) { pr.head = head; prDraw(); }
+    if (head !== pr.head) {
+      const was = pr.head;
+      pr.head = head;
+      prFollow(was);
+      prDraw();
+    }
     if (p.takes_rev > pr.rev && !pr.busy && !pr.drag) {
       const was = pr;
       was.rev = p.takes_rev;
@@ -7757,6 +7793,19 @@ select:focus, input:focus { border-color: var(--amber); }
     }, { passive: false });
     window.addEventListener('keydown', prKey, true);
     window.addEventListener('resize', () => { if (pr) { prClampX(); prDraw(); } });
+    el('pr-scroll').addEventListener('scroll', () => {
+      if (!pr) return;
+      const left = el('pr-scroll').scrollLeft;
+      if (Math.abs(left - Math.round(pr.x * pr.zoom)) <= 1) return; // it was moved from here
+      pr.x = left / pr.zoom;
+      prClampX();
+      prDraw();
+    });
+    el('pr-follow').addEventListener('click', () => {
+      prFollows = !prFollows;
+      el('pr-follow').classList.toggle('active', prFollows);
+      el('pr-follow').setAttribute('aria-pressed', String(prFollows));
+    });
     el('pr-close').addEventListener('click', prClose);
     el('pr-stage').addEventListener('change', (e) => prOpen(Number(e.target.value)));
     el('pr-grid').addEventListener('change', prDraw);

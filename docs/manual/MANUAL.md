@@ -797,7 +797,8 @@ A **take** is what you play on the keyboard on the played part (MIDI channel 1),
 Right-click on a stage, **Piano roll…**; or **EDIT**, the pad of the played part, **TAKES · PIANO ROLL**. On a stage without a take it begins empty. The stage plays each change at once, also while it goes: the red line says where it is.
 
 - **Click** on an empty place: a note. **Drag** a note: it moves; its **right end**: longer or shorter. **Drag on an empty place**: selects; with **Shift** a click adds to the selection. The bars at the bottom are the **velocity**: drag on them.
-- **`Del`**, **`Ctrl+A`**, **`Ctrl+Z`** / **`Ctrl+Y`**, **arrows** (Shift + ▲ ▼: an octave), **`Space`** PLAY / STOP. Wheel: up and down; with Shift, sideways; with Ctrl, zoom.
+- **`Del`**, **`Ctrl+A`**, **`Ctrl+Z`** / **`Ctrl+Y`**, **arrows** (Shift + ▲ ▼: an octave), **`Space`** PLAY / STOP. Wheel: up and down; with Shift, or with the bar under the notes, sideways; with Ctrl, zoom.
+- **FOLLOW**: while it plays the page turns with the red line. If you scroll elsewhere it stays there, until the line comes back in sight; off, it never moves by itself.
 - **GRID**: where notes go when moved; *OFF* leaves them free. **QUANTIZE** puts on it the beginnings of the selected notes, or of all; each keeps its length. This changes the take; *Quantize* in the menu of the stage changes only how it plays.
 - **BARS**: 1–64. Fewer: the notes after the end go away.
 - Above the notes: the pedal (violet), the presets (*P9*…), bend and wheels (dots). **CLEAR CONTROLLERS** takes them away, not the presets.
