@@ -18,7 +18,7 @@ Every change, newest first, with date and branch.
 
 - **● TAKE**: what is played on the keyboard on the played part is recorded for the stage that is on, and for each one it goes to, in a single
   pass. It comes back with its stage, in loop or once, on the exact sample. Notes, bend, wheel, pedal, pressure and the preset pads.
-- **`C`** on the PERFORMANCE page is ● TAKE.
+- **`C`** on the PERFORMANCE page is ● TAKE. The pad of the part shows where the take is, as for the sequences.
 - Menu of the stage: take ON / OFF, LOOP / ONCE, Quantize (only in playback), Undo, Delete. MIDI Learn for ● TAKE.
 - Saved with the performance and with the session (`MultiSetup::takes`), in the app and in the plugin. Older versions open the file without the takes.
 - Code: `core/src/takes.rs`. Plan: `docs/plan/STAGE_TAKES.md`.

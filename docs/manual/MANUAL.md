@@ -786,6 +786,7 @@ A **take** is what you play on the keyboard on the played part (MIDI channel 1),
 
 - A take is as long as the bars it was recorded on, up to 64, and plays in **loop**. A new recording takes the place of the old one; a stage where you played nothing keeps the one it had.
 - A **●** on the stage: it has a take (**○** = it is off). Right-click on the stage: take **ON / OFF**, **LOOP / ONCE**, **Quantize** (it changes only how it plays, not what was recorded), **Undo take**, **Delete take**.
+- The pad of the part shows where the take is, with a bar that advances as for the sequences, and *TAKE 2/4*: the second bar of four. While it records, *● REC* with the bar.
 - Play over it as you like: the take goes on, and a note that you both hold ends when the last one lets it go.
 - The encoders and volumes you move are not in the take: they are in the stage.
 - Fade in and fade out hold for the take, and for what you play on that part with it.

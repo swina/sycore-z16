@@ -516,6 +516,8 @@ html, body {
 .pr-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; font-family: var(--font-mono); font-size: 12px; color: var(--text-1); }
 .pr-bar label { display: flex; align-items: center; gap: 5px; }
 .pr-bar input { width: 58px; }
+/* a take that is recorded */
+.pf-pad .pf-prog.rec { background: #fff; }
 /* a take: a dot; recording: red */
 .pf-stages .take::after { content: " ●"; color: #ff5c66; }
 .pf-stages .take.mute::after { content: " ○"; }
@@ -7250,10 +7252,13 @@ select:focus, input:focus { border-color: var(--amber); }
       const tone = i === pfCfg.selected && !pfEdit ? `red${isOn ? '' : ' dim'}` : waits || armed ? 'amber' : isOn ? 'green' : 'sky';
       paint(el, `${tone}${waits ? ' waits' : ''}${cur}`);
       el.setAttribute('aria-pressed', String(isOn));
-      set(el.querySelector('[data-kind]'), p.part === PF_DRUMS ? '' : seq ? 'SEQ' : 'LIVE');
+      const take = perfTakeNow(p);
+      set(el.querySelector('[data-kind]'), take ? (take.rec ? `● REC ${take.bar}` : `TAKE ${take.bar}/${take.bars}`) : p.part === PF_DRUMS ? '' : seq ? 'SEQ' : 'LIVE');
       set(el.querySelector('[data-state]'), waits ? `${isOn ? 'OUT' : 'IN'} ${left}` : armed ? 'READY' : isOn ? 'ON' : 'OFF');
       const len = rackState?.channels[p.part]?.program.sequence?.length || 16;
-      el.querySelector('.pf-prog').style.width = step === SEQ_STOPPED ? '0' : `${Math.min(100, ((step + 1) / len) * 100)}%`;
+      const prog = el.querySelector('.pf-prog');
+      prog.classList.toggle('rec', Boolean(take?.rec));
+      prog.style.width = take ? `${(take.x * 100).toFixed(1)}%` : step === SEQ_STOPPED ? '0' : `${Math.min(100, ((step + 1) / len) * 100)}%`;
     });
     const pad = pfPad();
     const drums = pad?.part === PF_DRUMS;
@@ -7307,6 +7312,18 @@ select:focus, input:focus { border-color: var(--amber); }
   function perfPadNow(p) {
     const slot = p.part !== PF_DRUMS ? p.slot : pfTel.drum_next !== 255 ? pfTel.drum_next : dmTel ? dmTel.pattern : dmCfg?.active;
     return { on: pfHas(pfTel.on ^ pfTel.pending, p.part), slot: slot ?? null };
+  }
+
+  /** The take that a part plays or records now: { rec, bar, bars, x: 0..1 }, or null. */
+  function perfTakeNow(p) {
+    const pos = pfTel.take_pos;
+    if (!pfTel.playing || pos === undefined || pos >= 0xFFFFFFFF) return null;
+    const bar = Math.floor(pos / PR_BAR) + 1;
+    // how long it will be isn't known yet: the bar that is being recorded
+    if (pfTel.take >= 2) return perfPlayed(p) ? { rec: true, bar, x: (pos % PR_BAR) / PR_BAR } : null;
+    // the stage pressed last may still be waiting for its change
+    const t = pfTel.stage_next === 255 ? pfTakes.takes[pfTel.stage] : null;
+    return t?.on && t.part === p.part ? { rec: false, bar, bars: t.bars, x: Math.min(1, pos / (t.bars * PR_BAR)) } : null;
   }
 
   function perfStageLook(n) {
