@@ -2,6 +2,13 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-29 · matrix-encoders — PERFORMANCE: the encoders move the MIDI controls of the matrix
+
+- *Moves* of an encoder has the **MIDI A–P** that the part's Modulation Matrix uses, with what they do, also on the display of the Launchkey.
+  They are moved on that part only, are in the stages, and are saved for each part (`MultiSetup::part_macros`): before, a value that a
+  controller gave to one part was lost when saving or changing audio device.
+- Beside reverb, delay and the mix of the inserts it says when a MIDI control has them: with that at zero, the encoder did nothing.
+
 ## 2026-12-29 · controller-mode — Version 1.1.0, with 26 demo performances
 
 - Seven more in the installation: the five **songs**, **Broken Barometer** and **Night Running**. The others are as they were adjusted by playing them:
