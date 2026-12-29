@@ -7204,8 +7204,11 @@ select:focus, input:focus { border-color: var(--amber); }
     if (!box.children.length) box.innerHTML = Array.from({ length: 8 }, (_, n) => `<button type="button" class="hw-btn" data-pf-stage="${n}">STAGE ${n + 1}</button>`).join('');
     document.querySelectorAll('.pf-stage-row').forEach((el) => { el.style.display = pfEdit ? 'none' : ''; });
     const looks = Array.from({ length: 8 }, (_, n) => perfStageLook(n));
-    // the last one recalled, if the pads were changed since and aren't like another one
-    if (looks[pfTel.stage] === 'stored' && !looks.some((l) => l === 'coming' || l === 'current')) looks[pfTel.stage] = 'edited';
+    // two stages can have the same pads, with other controls: the one on is the last recalled, and an
+    // encoder, a pan or a volume moved since is a change to store
+    if (looks[pfTel.stage] === 'current') looks.forEach((l, n) => { if (l === 'current') looks[n] = n !== pfTel.stage ? 'stored' : pfCtl?.moved ? 'edited' : 'current'; });
+    // or if its pads were changed, and aren't like another one
+    if (looks[pfTel.stage] === 'stored' && !looks.some((l) => ['coming', 'current', 'edited'].includes(l))) looks[pfTel.stage] = 'edited';
     [...box.children].forEach((b, n) => {
       const look = looks[n];
       const own = pfCfg.stages?.[n]?.name;

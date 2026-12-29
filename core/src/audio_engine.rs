@@ -3430,6 +3430,8 @@ pub struct EngineCore {
     pub(crate) perf_undo: Mutex<Vec<crate::session::PadSoundUndo>>,
     /// A stage recalled: its sounds and encoders wait for the change
     pub(crate) perf_wait: Mutex<Option<crate::session::StageWait>>,
+    /// The controls as the last stage left them
+    pub(crate) perf_base: Mutex<Option<crate::perf_controls::Base>>,
     pub(crate) perf_before: Mutex<[Option<(Option<u8>, SeqPattern)>; NUM_CHANNELS]>,
     /// Last pad pressed, when, and what it did (two quick presses = a single time)
     pub(crate) perf_last: Mutex<Option<(u8, Instant, crate::session::Pressed)>>,
@@ -3495,6 +3497,7 @@ impl EngineCore {
             perf_presets: Mutex::default(),
             perf_undo: Mutex::default(),
             perf_wait: Mutex::default(),
+            perf_base: Mutex::default(),
             perf_before: Mutex::new(std::array::from_fn(|_| None)),
             perf_last: Mutex::new(None),
             perf_switch: Default::default(),

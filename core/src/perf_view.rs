@@ -3,6 +3,7 @@
 
 use crate::audio_engine::{EngineCore, SharedTelemetry};
 use crate::lock_unpoisoned;
+use crate::perf_controls;
 use crate::performance::{PerfPad, StagePad, PERF_DRUMS, PERF_PADS, PERF_SLOTS, PERF_STAGES};
 use crate::sequencer::{SeqPattern, SEQ_STEP_STOPPED};
 use std::sync::atomic::Ordering;
@@ -101,6 +102,7 @@ pub fn view(core: &EngineCore) -> PerfView {
     let (on, pending, seq_pending) = (load(&t.perf_on), load(&t.perf_pending), load(&t.perf_seq_pending));
     let playing = t.perf_playing.load(Ordering::Relaxed);
     let has = |mask: u32, part: u8| mask & (1 << part) != 0;
+    let drum_part = core.drum_part();
     // in this order, as in `session::perf_slot`
     let channels = lock_unpoisoned(&core.shadow_channels);
     let cfg = lock_unpoisoned(&core.shadow_perf);
@@ -135,8 +137,19 @@ pub fn view(core: &EngineCore) -> PerfView {
             (true, false) => StageLook::Current,
         };
     }
+    // two stages can have the same pads, with other controls: the one on is the last recalled
+    let last = t.perf_stage.load(Ordering::Relaxed) as usize;
+    if v.stages.get(last) == Some(&StageLook::Current) {
+        for (n, look) in v.stages.iter_mut().enumerate().filter(|(_, l)| **l == StageLook::Current) {
+            *look = match n == last {
+                false => StageLook::Stored,
+                true if perf_controls::moved_since_stage(core, &*channels, &cfg, drum_part) => StageLook::Edited,
+                true => StageLook::Current,
+            };
+        }
+    }
     // unless the pads are now, or are about to be, like another one
-    if !v.stages.iter().any(|s| matches!(s, StageLook::Coming | StageLook::Current)) {
+    if !v.stages.iter().any(|s| matches!(s, StageLook::Coming | StageLook::Current | StageLook::Edited)) {
         if let Some(s @ StageLook::Stored) = v.stages.get_mut(t.perf_stage.load(Ordering::Relaxed) as usize) {
             *s = StageLook::Edited;
         }

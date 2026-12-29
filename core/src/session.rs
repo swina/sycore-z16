@@ -285,6 +285,7 @@ fn apply_setup(audio: &EngineCore, setup: MultiSetup, exact: bool) {
         *lock_unpoisoned(&audio.perf_wait) = None;
         audio.telemetry.perf_stage_next.store(255, Ordering::Relaxed);
         audio.telemetry.perf_stage.store(255, Ordering::Relaxed);
+        *lock_unpoisoned(&audio.perf_base) = None;
         audio.set_performance(p, true);
     }
 
@@ -586,6 +587,7 @@ fn stage_sounds(audio: &EngineCore, stage: &crate::performance::PerfStage) {
             crate::perf_controls::recall(audio, &cfg, i, values);
         }
     }
+    crate::perf_controls::set_base(audio);
     audio.telemetry.perf_ctl_rev.fetch_add(1, Ordering::Relaxed);
     audio.telemetry.perf_rev.fetch_add(1, Ordering::Relaxed);
 }
@@ -753,6 +755,8 @@ pub fn perf_press(audio: &EngineCore, action: u8) {
                     let name = c.stages[n].take().map(|old| old.name).unwrap_or_default();
                     c.stages[n] = Some(crate::performance::PerfStage { name, ..stage });
                 });
+                crate::perf_controls::set_base(audio);
+                t.perf_ctl_rev.fetch_add(1, Ordering::Relaxed);
                 t.perf_stage.store(n as u8, Ordering::Relaxed);
             } else if let (true, Some(stage)) = (cfg.enabled, &cfg.stages[n]) {
                 t.perf_stage.store(n as u8, Ordering::Relaxed);

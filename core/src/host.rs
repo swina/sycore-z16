@@ -1502,6 +1502,33 @@ mod tests {
         session::restore_multi_setup(&core, serde_json::from_str(&saved).unwrap());
         rig.frames(500);
         assert_eq!((shown(0), shown(1), general()), (0.75, 0.2, 2000));
+        // a control moved after recalling a stage: its button says that there is something to store
+        use crate::perf_view::{view, StageLook};
+        use crate::performance::{PA_STAGE, PA_STORE};
+        let press = |a: u8| session::perf_press(&core, a);
+        (press(PA_STORE), press(PA_STAGE), press(PA_STORE), press(PA_STAGE + 1)); // the same pads twice
+        let looks = || (view(&core).stages[0], view(&core).stages[1]);
+        assert_eq!(looks(), (StageLook::Stored, StageLook::Current));
+        for (ctl, was) in [(1, 0.75), (3, 1.0 / 1.4), (perf_controls::CTL_PAN, 0.5)] {
+            let was = if ctl == 3 { perf_controls::volume_of(&core, Some(0)).unwrap() } else { was };
+            perf_controls::set(&core, ctl, 0.2);
+            assert_eq!((looks(), perf_controls::all(&core).moved), ((StageLook::Stored, StageLook::Edited), true), "{ctl}");
+            perf_controls::set(&core, ctl, was); // back where it was
+            assert_eq!(looks().1, StageLook::Current, "{ctl}");
+        }
+        // what no encoder moves isn't in a stage
+        lock_unpoisoned(&core.shadow_channels)[0].program.env1.attack_ms = 900.0;
+        assert_eq!(looks().1, StageLook::Current);
+        // recalled: as it was; stored: as it is
+        perf_controls::set(&core, 1, 0.3);
+        press(PA_STAGE + 1);
+        assert_eq!((looks().1, shown(0)), (StageLook::Current, 0.75));
+        perf_controls::set(&core, 1, 0.3);
+        (press(PA_STORE), press(PA_STAGE + 1));
+        assert_eq!((looks().1, perf_controls::all(&core).moved), (StageLook::Current, false));
+        press(PA_STAGE);
+        assert_eq!((looks(), shown(0)), ((StageLook::Current, StageLook::Stored), 0.75));
+
         // another audio device: a new renderer begins from there
         rig.renderer = HostRenderer::new(&core, RenderConfig { sample_rate: 48000.0, channels: 2, dsp_threads: 1, thread_init: None }, 512);
         rig.frames(500);

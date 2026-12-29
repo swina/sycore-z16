@@ -78,6 +78,11 @@ pub enum PerfParam {
 }
 
 impl PerfParam {
+    /// In the order of the numbers
+    const ALL: [PerfParam; 37] = [
+        PerfParam::Cutoff, PerfParam::Resonance, PerfParam::Morph, PerfParam::Drive, PerfParam::Attack, PerfParam::Decay, PerfParam::Release, PerfParam::Sub, PerfParam::Noise, PerfParam::Detune, PerfParam::Fm, PerfParam::Reverb, PerfParam::Delay, PerfParam::Insert1Mix, PerfParam::Insert2Mix, PerfParam::Insert1Param, PerfParam::Insert2Param, PerfParam::Compressor, PerfParam::Gain, PerfParam::Pan, PerfParam::Density, PerfParam::MidiA, PerfParam::MidiB, PerfParam::MidiC, PerfParam::MidiD, PerfParam::MidiE, PerfParam::MidiF, PerfParam::MidiG, PerfParam::MidiH, PerfParam::MidiI, PerfParam::MidiJ, PerfParam::MidiK, PerfParam::MidiL, PerfParam::MidiM, PerfParam::MidiN, PerfParam::MidiO, PerfParam::MidiP
+    ];
+
     pub fn macro_index(self) -> Option<usize> {
         (self as usize).checked_sub(PerfParam::MidiA as usize)
     }
@@ -302,6 +307,8 @@ pub struct PadControls {
 #[derive(Debug, Clone, Serialize)]
 pub struct Controls {
     pub pads: Vec<Option<PadControls>>,
+    /// Moved since the last stage was recalled or stored
+    pub moved: bool,
     pub master: Shown,
 }
 
@@ -344,7 +351,9 @@ fn volume(level: f32) -> Shown {
 pub fn all(audio: &EngineCore) -> Controls {
     let cfg = audio.performance();
     let master = lock_unpoisoned(&audio.shadow_bus_cfg).master_gain;
-    Controls { pads: (0..PERF_PADS).map(|i| pad_controls(audio, &cfg, i)).collect(), master: volume(master) }
+    let drum_part = audio.drum_part();
+    let moved = moved_since_stage(audio, &*lock_unpoisoned(&audio.shadow_channels), &cfg, drum_part);
+    Controls { moved, pads: (0..PERF_PADS).map(|i| pad_controls(audio, &cfg, i)).collect(), master: volume(master) }
 }
 
 /// What eight encoders of a controller move. With no PERFORMANCE on: the part that the page shows (on
@@ -435,6 +444,48 @@ pub fn set_knob(audio: &EngineCore, page: KnobPage, i: usize, value: f32) {
     }
     audio.telemetry.rack.rev.fetch_add(1, Ordering::Relaxed);
     audio.telemetry.perf_ctl_rev.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Everything that a pad's controls could move, and its volume, as it was when a stage was recalled or stored.
+pub(crate) type Base = [Option<[f32; PerfParam::ALL.len() + 1]>; PERF_PADS];
+
+fn base_now(audio: &EngineCore, channels: &[ChannelRuntime], cfg: &PerfConfig, drum_part: usize) -> Base {
+    std::array::from_fn(|i| {
+        let p = cfg.pads.get(i)?.as_ref()?;
+        let part = if p.part == PERF_DRUMS { drum_part } else { p.part as usize };
+        let ch = channels.get(part)?;
+        Some(std::array::from_fn(|k| match PerfParam::ALL.get(k) {
+            Some(PerfParam::Density) if p.part == PERF_DRUMS => audio.telemetry.perf_drum_density.load(Ordering::Relaxed) as f32 / 1000.0,
+            Some(&param) => read(audio, part, ch, param),
+            None => ch.mix.level / LEVEL_MAX,
+        }))
+    })
+}
+
+/// The stage on is from now as the controls are.
+pub(crate) fn set_base(audio: &EngineCore) {
+    let drum_part = audio.drum_part();
+    let base = {
+        let channels = lock_unpoisoned(&audio.shadow_channels);
+        let cfg = lock_unpoisoned(&audio.shadow_perf);
+        base_now(audio, &*channels, &cfg, drum_part)
+    };
+    *lock_unpoisoned(&audio.perf_base) = Some(base);
+}
+
+/// An encoder, a pan or a volume was moved since the stage was recalled or stored: what it keeps would be
+/// lost at the next recall. Only what a stage has: what the encoders move now, not every parameter.
+pub(crate) fn moved_since_stage(audio: &EngineCore, channels: &[ChannelRuntime], cfg: &PerfConfig, drum_part: usize) -> bool {
+    let Some(base) = *lock_unpoisoned(&audio.perf_base) else { return false };
+    let now = base_now(audio, channels, cfg, drum_part);
+    let differs = |a: f32, b: f32| (a - b).abs() > 0.002;
+    cfg.pads.iter().zip(base.iter().zip(&now)).any(|(pad, (was, now))| {
+        let (Some(pad), Some(was), Some(now)) = (pad, was, now) else { return false };
+        let seq = pad.part == PERF_DRUMS || channels.get(pad.part as usize).is_some_and(|c| c.mix.seq_enabled);
+        let own = pad.params.map(|x| if x == PerfParam::Density && !seq { PerfParam::Reverb } else { x });
+        let volume = PerfParam::ALL.len();
+        differs(was[volume], now[volume]) || own.into_iter().chain([PerfParam::Pan]).any(|p| differs(was[p as usize], now[p as usize]))
+    })
 }
 
 /// Encoders, volumes and pans of the pads, for a stage.
