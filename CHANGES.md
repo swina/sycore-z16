@@ -2,6 +2,12 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-29 · matrix-encoders — PERFORMANCE: a stage says when its controls were moved
+
+- The button of the stage on blinks slowly also when an **encoder, a pan or a volume** was moved after recalling it, on the page and on the
+  Launchkey: before, only when a pad was. STORE keeps the change, a touch goes back.
+- With two stages that have the same pads, only the one recalled is lit.
+
 ## 2026-12-29 · matrix-encoders — PERFORMANCE: the encoders move the MIDI controls of the matrix
 
 - *Moves* of an encoder has the **MIDI A–P** that the part's Modulation Matrix uses, with what they do, also on the display of the Launchkey.

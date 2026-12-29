@@ -99,7 +99,7 @@ A stage keeps which parts are on, with which sequence, and also their encoders a
 | Violet | Stored |
 | Bright | What you hear now |
 | Blinking quickly | It comes at the next change |
-| Blinking slowly | The one you were in, and you have changed a pad since |
+| Blinking slowly | The one you were in, changed since: a pad, an encoder, a pan or a volume. **To store, or the change is lost** at the next touch |
 
 When it blinks slowly you may touch it, to go back, or press **STORE** and touch it, to keep the change. A right-click gives it a **name**: *Intro*, *Drop*, *Break*…
 

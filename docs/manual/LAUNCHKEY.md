@@ -65,7 +65,7 @@ One touch: loop on or off. **Two quick touches**: a single time. A pad that blin
 | **Function** (on the right of the lower pads) | From the performance to [the rack](#playing-the-rack-without-performance), and back. Pink = PERFORMANCE, blue = rack |
 | **Ninth button** | STORE: press it (it blinks red), then the stage to write |
 
-Stages: dark violet = stored; bright = what you hear; slowly blinking = the one you were in, changed since.
+Stages: dark violet = stored; bright = what you hear; slowly blinking = the one you were in, changed since (pads, encoders, pan or volumes).
 
 Going through the performances, the display shows their names and the one where you stop is loaded after a moment. **What you haven't saved is lost**, without a question.
 
