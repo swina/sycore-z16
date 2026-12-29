@@ -2,6 +2,10 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-29 · main — Version 1.1.1
+
+- What was done after 1.1.0 was published: the encoders on the MIDI controls, the stages, Cloud Harbour. Release notes updated.
+
 ## 2026-12-29 · matrix-encoders — Cloud Harbour, a new version of the demo
 
 - With **Phaedra Kalimba** in place of the paper bells, moving from side to side, and new volumes and filters in the stages.

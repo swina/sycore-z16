@@ -1,4 +1,12 @@
-16-channel multitimbral sampler and synthesizer with morphing filters, step sequencers and drum machine. As a standalone app, and on Windows also as a VST3 / CLAP plugin. **The first public release**: from the sound to the finished track, without leaving the program.
+16-channel multitimbral sampler and synthesizer with morphing filters, step sequencers and drum machine. As a standalone app, and on Windows also as a VST3 / CLAP plugin. From the sound to the finished track, without leaving the program.
+
+## New in 1.1.1
+
+- **PERFORMANCE, encoders**: they can move the **MIDI A–P** controls that the sound's Modulation Matrix uses, on their part only (right-click, *Moves*). Beside reverb, delay and the inserts it says when one of these controls has them.
+- **PERFORMANCE, stages**: the button blinks slowly also when an encoder, a pan or a volume was moved and isn't stored. A performance is loaded on its **stage 1**, and **PLAY** begins from there.
+- The values that a controller gives to one part are saved, and stay when the audio device changes.
+- **Cloud Harbour**, a new version of the demo. It comes with a new installation; who has 1.1.0 keeps the old one.
+- A performance saved with an encoder on MIDI A–P doesn't open in 1.1.0.
 
 ## What is in it
 
@@ -11,9 +19,9 @@
 - **Setlist** (app): MP3, WAV and FLAC tracks with a crossfade, each with its performance.
 - **Novation Launchkey MK4** (app) without any MIDI Learn: it plays the performance, and the rack too. MIDI Learn for any other controller.
 - **Without the mouse**: a key for each page (F1–F12), **Q** / **W** for the presets, **S** the sequencer, **O** solo, **Ctrl+S** saves, and more in the manual.
-- **Guides**: [Performance](https://github.com/swina/sycore-z16/blob/v1.1.0/docs/manual/PERFORMANCE.md), [Launchkey](https://github.com/swina/sycore-z16/blob/v1.1.0/docs/manual/LAUNCHKEY.md), [Drum Machine](https://github.com/swina/sycore-z16/blob/v1.1.0/docs/manual/DRUM_MACHINE.md), [Master](https://github.com/swina/sycore-z16/blob/v1.1.0/docs/manual/MASTER.md).
+- **Guides**: [Performance](https://github.com/swina/sycore-z16/blob/v1.1.1/docs/manual/PERFORMANCE.md), [Launchkey](https://github.com/swina/sycore-z16/blob/v1.1.1/docs/manual/LAUNCHKEY.md), [Drum Machine](https://github.com/swina/sycore-z16/blob/v1.1.1/docs/manual/DRUM_MACHINE.md), [Master](https://github.com/swina/sycore-z16/blob/v1.1.1/docs/manual/MASTER.md).
 
-Everything is in the [manual](https://github.com/swina/sycore-z16/blob/v1.1.0/docs/manual/MANUAL.md), and every change in `CHANGES.md`. If you tried an earlier build, the demos you have stay as they are: the new ones come with a new installation.
+Everything is in the [manual](https://github.com/swina/sycore-z16/blob/v1.1.1/docs/manual/MANUAL.md), and every change in `CHANGES.md`. If you tried an earlier build, the demos you have stay as they are: the new ones come with a new installation.
 
 ## Download
 
