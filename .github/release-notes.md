@@ -3,7 +3,7 @@
 ## What is in it
 
 - **Sounds**: 16 parts and 128 voices, synthesis and samples (`.E4B`, `.SF2`, `.SFZ`, `.WAV`, `.FLAC`), morphing filters, modulation matrix, effects, compressor. Eight stereo outputs.
-- **Performance**: a page to play live, with a general PLAY and 16 touch pads: parts above, their sequences and sounds below. Eight **stages** with their names bring back a whole combination in time. Encoders, volume and **PAN** for each part, **SOLO**, fade in, fade out and stop at the end of the measure.
+- **Performance**: a page to play live, with a general PLAY and 16 touch pads: parts above, their sequences and sounds below. Eight **stages** with their names bring back a whole combination in time, and the first one is ready when a performance is loaded. Encoders (on the MIDI controls of the sound's modulation matrix too), volume and **PAN** for each part, **SOLO**, fade in, fade out and stop at the end of the measure.
 - **26 demo performances**, from Berlin School to rock, funk, reggae and techno, and **NEW…** to begin your own: empty, or from a template in the key you choose.
 - **A sequencer for each part**, with a generator and recording from the keyboard, and a **Sequence Library**: yours and 600 of the factory, with search, listening, MIDI files in and out.
 - **Drum Machine** with three kits (electronic, acoustic, percussion) and a **Pattern Library**: yours and about 200 of the factory, MIDI in and out, and **VARIATION**, which makes new patterns from any of them.
