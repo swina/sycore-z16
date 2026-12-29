@@ -2,6 +2,10 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-29 · main — The site
+
+- The README begins with the address of the site, <https://z16.sycore.app/>, the download and the video.
+
 ## 2026-12-29 · code-signing — Code signing policy
 
 - README and release notes have the **Code signing policy** that SignPath Foundation asks for. The files aren't signed yet: the application is still to be sent.

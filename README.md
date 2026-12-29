@@ -1,5 +1,7 @@
 # SY.CORE Z-16
 
+**[z16.sycore.app](https://z16.sycore.app/)** · [Download](https://github.com/swina/sycore-z16/releases/latest) · [Video: a live performance with a Launchkey MK4](https://youtu.be/PdvstNhmnCw)
+
 <img src="web/z16-screenshot.png"/>
 
 **SY.CORE Z-16** is a standalone Tauri v2 desktop 16-channel multitimbral polyphonic synthesizer & sampler inspired by the hardware rack samplers of the 1990s. It combines a zero-allocation, lock-free native Rust DSP engine (`cpal`, `midir`, `crossbeam-channel`, `hound`) with **flexible multi-out audio bus routing**, a **6/12-pole morphing filter bank**, a **24-slot modulation matrix** with `MIDI A`–`MIDI P` macro controls, and native **`.e4b`**, **`.sfz`**, and **`.wav` multisample folder** importers.
