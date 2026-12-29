@@ -2,6 +2,10 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-29 · code-signing — Code signing policy
+
+- README and release notes have the **Code signing policy** that SignPath Foundation asks for. The files aren't signed yet: the application is still to be sent.
+
 ## 2026-12-29 · main — Version 1.1.1
 
 - What was done after 1.1.0 was published: the encoders on the MIDI controls, the stages, Cloud Harbour. Release notes updated.

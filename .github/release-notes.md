@@ -45,6 +45,10 @@ The files are not signed with a paid certificate yet, so the system warns about 
 
 `SHA256SUMS.txt` lets you check the downloads.
 
+## Code signing policy
+
+The files aren't signed yet: the project is applying for free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Roles and privacy: [Code signing policy](https://github.com/swina/sycore-z16#code-signing-policy).
+
 ## License
 
 Copyright (C) 2026 Antonio Nardone. Free software, GNU GPL v3 or later. The source code of this version is in this repository, at this tag. Music made with Z-16 is yours, with no obligation.

@@ -54,6 +54,15 @@ The libraries used are listed with their licenses in [THIRD-PARTY-NOTICES.txt](T
 
 SY.CORE Z-16 does not contact any server and does not collect data: sounds, settings and the interface's fonts are on your computer. Only the *User manual* button opens a web page, in your browser.
 
+## Code signing policy
+
+The Windows files are not signed yet: this project is applying for free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Committer, reviewer and approver: [swina](https://github.com/swina). Every release is approved by hand.
+- The files are built by [GitHub Actions](https://github.com/swina/sycore-z16/actions/workflows/release.yml) from the source code at the release's tag. `SHA256SUMS.txt`, in each release, lets you check the downloads.
+- Privacy: this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. The Windows setup downloads Microsoft WebView2 from Microsoft if it is missing.
+- To remove it: *Settings → Apps*, or `uninstall.exe` in its folder. Your sounds and settings stay.
+
 ## Trademarks and compatibility
 
 SY.CORE Z-16 is an independent product, not affiliated with, sponsored or endorsed by any other manufacturer. The import of `.e4b` banks is offered for compatibility with files that users already own. *E-mu*, *Emulator* and all other names cited to describe compatibility belong to their respective owners. *ASIO* is a trademark of Steinberg Media Technologies GmbH; *VST* is a trademark of Steinberg Media Technologies GmbH.
