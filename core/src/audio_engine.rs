@@ -95,6 +95,11 @@ pub struct SharedTelemetry {
     pub bus_peaks_l: [AtomicU32; NUM_STEREO_BUSES],
     pub bus_peaks_r: [AtomicU32; NUM_STEREO_BUSES],
     pub macro_values: [AtomicU32; NUM_MACROS],
+    /// The same for each part: a controller, or an encoder of the PERFORMANCE, may move those of one part.
+    /// Read them with `part_macro`
+    pub part_macros: [[AtomicU32; NUM_MACROS]; NUM_CHANNELS],
+    /// Grows when one of them moves
+    pub macro_rev: AtomicU32,
     pub macro_activity: [AtomicU32; NUM_MACROS],
     pub macro_ccs: [AtomicU8; NUM_MACROS],
     pub learn_armed_macro: AtomicI32,
@@ -205,6 +210,19 @@ pub struct SharedTelemetry {
 }
 
 impl SharedTelemetry {
+    pub fn part_macro(&self, part: usize, index: usize) -> f32 {
+        self.part_macros[part][index].load(Ordering::Relaxed) as f32 / 10000.0
+    }
+
+    pub fn macros_of(&self, part: usize) -> [f32; NUM_MACROS] {
+        std::array::from_fn(|i| self.part_macro(part, i))
+    }
+
+    pub(crate) fn set_part_macro(&self, part: usize, index: usize, v: f32) {
+        self.part_macros[part][index].store((v.clamp(0.0, 1.0) * 10000.0).round() as u32, Ordering::Relaxed);
+        self.macro_rev.fetch_add(1, Ordering::Relaxed);
+    }
+
     pub fn new(idle_sleep: bool) -> Self {
         Self {
             cpu_tenths: AtomicU32::new(0),
@@ -223,6 +241,8 @@ impl SharedTelemetry {
             bus_peaks_l: std::array::from_fn(|_| AtomicU32::new(0)),
             bus_peaks_r: std::array::from_fn(|_| AtomicU32::new(0)),
             macro_values: std::array::from_fn(|_| AtomicU32::new(0)),
+            part_macros: std::array::from_fn(|_| std::array::from_fn(|_| AtomicU32::new(0))),
+            macro_rev: AtomicU32::new(0),
             macro_activity: std::array::from_fn(|_| AtomicU32::new(0)),
             macro_ccs: std::array::from_fn(|i| AtomicU8::new(20 + (i as u8))),
             learn_armed_macro: AtomicI32::new(-1),
@@ -390,6 +410,7 @@ impl SharedTelemetry {
                 rec: self.perf_rec.load(Ordering::Relaxed),
                 preset: self.perf_preset.load(Ordering::Relaxed),
                 ctl_rev: self.perf_ctl_rev.load(Ordering::Relaxed),
+                macro_rev: self.macro_rev.load(Ordering::Relaxed),
                 shift: self.perf_shift.load(Ordering::Relaxed),
                 solo: self.perf_solo.load(Ordering::Relaxed),
                 store: self.perf_store.load(Ordering::Relaxed),
@@ -480,6 +501,7 @@ pub struct PerfTelemetry {
     pub seq_rev: u32,
     pub edit: u32,
     pub ctl_rev: u32,
+    pub macro_rev: u32,
     pub shift: bool,
     pub solo: bool,
     pub store: bool,
@@ -615,6 +637,8 @@ pub enum AudioCommand {
     SetBpm(f32),
     /// `channels`: bit mask of the parts (0..15) that take the value; `ALL_PARTS` for every part.
     SetMacroValue { index: usize, value: f32, channels: u16 },
+    /// Of one part, from its own encoder: the general one stays where it is
+    SetPartMacro { part: usize, index: usize, value: f32 },
     SetChannelProgram { channel: usize, program: Arc<ChannelProgram> },
     SetChannelMix { channel: usize, mix: ChannelMix },
     SetChannelFilter { channel: usize, filter: ZPlaneParams },
@@ -1358,7 +1382,7 @@ impl RtDspState {
     #[allow(clippy::too_many_arguments)]
     fn new(
         initial_channels: [ChannelRuntime; NUM_CHANNELS],
-        initial_macros: [f32; NUM_MACROS],
+        initial_macros: [[f32; NUM_MACROS]; NUM_CHANNELS],
         bus_cfg: BusMatrixConfig,
         bpm: f32,
         cfg: RenderConfig,
@@ -1372,7 +1396,7 @@ impl RtDspState {
         let mut ch_ctrl_vec = Vec::with_capacity(NUM_CHANNELS);
         let mut ch_sustain_vec = Vec::with_capacity(NUM_CHANNELS);
         let mut prog_vec = Vec::with_capacity(NUM_CHANNELS);
-        for ch in initial_channels {
+        for (ch, macros) in initial_channels.into_iter().zip(initial_macros) {
             ch_ctrl_vec.push(ChannelCtrl {
                 pitch_bend: ch.pitch_bend,
                 mod_wheel: ch.mod_wheel,
@@ -1381,7 +1405,7 @@ impl RtDspState {
                 seq_params: [0.0; 8],
                 porta_ms: -1.0,
                 porta_on: true,
-                macros: initial_macros,
+                macros,
             });
             ch_sustain_vec.push(ch.sustain);
             prog_vec.push(Arc::new(ch.program));
@@ -1677,11 +1701,18 @@ impl RtDspState {
                         for c in 0..NUM_CHANNELS {
                             if channels & (1 << c) != 0 {
                                 self.ch_ctrl[c].macros[index] = v;
+                                self.telemetry.set_part_macro(c, index, v);
                             }
                         }
                         self.telemetry.macro_values[index]
                             .store((v * 10000.0) as u32, Ordering::Relaxed);
                         self.telemetry.macro_activity[index].store(10000, Ordering::Relaxed);
+                    }
+                }
+                AudioCommand::SetPartMacro { part, index, value } => {
+                    if part < NUM_CHANNELS && index < NUM_MACROS {
+                        self.ch_ctrl[part].macros[index] = value.clamp(0.0, 1.0);
+                        self.telemetry.set_part_macro(part, index, value);
                     }
                 }
                 AudioCommand::SetChannelProgram { channel, program } => {
@@ -3560,8 +3591,7 @@ impl EngineCore {
 
     /// A renderer starting from the current state. Drop the previous one first.
     pub fn renderer(&self, cfg: RenderConfig) -> EngineRenderer {
-        let initial_macros: [f32; NUM_MACROS] =
-            std::array::from_fn(|i| (self.telemetry.macro_values[i].load(Ordering::Relaxed) as f32) / 10000.0);
+        let initial_macros = std::array::from_fn(|c| self.telemetry.macros_of(c));
         let bpm = (self.telemetry.bpm_hundredths.load(Ordering::Relaxed) as f32) / 100.0;
         EngineRenderer {
             rt: RtDspState::new(

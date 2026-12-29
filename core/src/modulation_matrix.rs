@@ -476,6 +476,14 @@ pub enum ModSource {
     SeqP8,
 }
 
+impl ModSource {
+    /// MIDI A..P as 0..=15
+    pub fn macro_index(self) -> Option<usize> {
+        let i = (self as usize).checked_sub(Self::MidiA as usize)?;
+        (i < NUM_MACROS).then_some(i)
+    }
+}
+
 impl Default for ModSource {
     fn default() -> Self {
         Self::Off

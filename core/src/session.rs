@@ -268,6 +268,14 @@ fn apply_setup(audio: &EngineCore, setup: MultiSetup, exact: bool) {
             value: m.value,
             channels: ALL_PARTS,
         });
+        (0..NUM_CHANNELS).for_each(|c| audio.telemetry.set_part_macro(c, i, m.value));
+    }
+    for (c, own) in setup.part_macros.iter().enumerate().take(NUM_CHANNELS) {
+        for (i, &v) in own.iter().enumerate() {
+            if setup.macros.get(i).is_none_or(|m| (m.value - v).abs() > 1e-4) {
+                set_part_macro(audio, c, i, v);
+            }
+        }
     }
 
     // files saved before the PERFORMANCE page leave it as it is, a project goes back to none
@@ -314,7 +322,22 @@ pub fn current_setup(audio: &EngineCore, name: &str) -> MultiSetup {
         &macro_vals,
     );
     let performance = audio.performance();
-    MultiSetup { perf_presets: used_presets(audio, &performance), performance: Some(performance), ..setup }
+    MultiSetup { perf_presets: used_presets(audio, &performance), performance: Some(performance), part_macros: own_macros(audio), ..setup }
+}
+
+/// MIDI A..P of the parts, or nothing if they are the general ones on all of them.
+pub fn own_macros(audio: &EngineCore) -> Vec<[f32; NUM_MACROS]> {
+    let t = &audio.telemetry;
+    let general: [f32; NUM_MACROS] = std::array::from_fn(|i| t.macro_values[i].load(Ordering::Relaxed) as f32 / 10000.0);
+    let parts: Vec<_> = (0..NUM_CHANNELS).map(|c| t.macros_of(c)).collect();
+    let same = parts.iter().flat_map(|p| p.iter().zip(&general)).all(|(a, b)| (a - b).abs() < 2e-4);
+    if same { Vec::new() } else { parts }
+}
+
+/// Moves MIDI A..P (`index`) of one part only.
+pub(crate) fn set_part_macro(audio: &EngineCore, part: usize, index: usize, value: f32) {
+    audio.telemetry.set_part_macro(part, index, value);
+    audio.send(AudioCommand::SetPartMacro { part, index, value });
 }
 
 pub fn renamed(setup: MultiSetup, name: &str) -> MultiSetup {

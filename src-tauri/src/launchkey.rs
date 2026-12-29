@@ -355,7 +355,7 @@ impl Link {
                     self.knobs[i].store(v, Ordering::Relaxed);
                     self.out.send(&[0xBF, CC_KNOBS + i as u8, v])?;
                 }
-                self.write(CC_KNOBS + i as u8, [&k.part, k.param.name(), &k.text])?;
+                self.write(CC_KNOBS + i as u8, [&k.part, &k.name, &k.text])?;
             }
         }
         for i in 0..FADERS {

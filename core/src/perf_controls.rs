@@ -3,7 +3,7 @@
 
 use crate::audio_engine::{AudioCommand, EngineCore};
 use crate::lock_unpoisoned;
-use crate::modulation_matrix::EnvParams;
+use crate::modulation_matrix::{EnvParams, ModDest};
 use crate::performance::{PerfConfig, StageValue, PERF_DRUMS, PERF_PADS};
 use crate::voice_engine::{ChannelMix, ChannelRuntime, PresetFxConfig, SynthConfig};
 use crate::zplane_filter::ZPlaneParams;
@@ -58,9 +58,37 @@ pub enum PerfParam {
     Pan,
     /// Of the part's sequence, on top of the general SEQ DENSITY, or of the drums, while in the performance
     Density,
+    /// MIDI A..P of the part: what they do is in its Modulation Matrix
+    MidiA,
+    MidiB,
+    MidiC,
+    MidiD,
+    MidiE,
+    MidiF,
+    MidiG,
+    MidiH,
+    MidiI,
+    MidiJ,
+    MidiK,
+    MidiL,
+    MidiM,
+    MidiN,
+    MidiO,
+    MidiP,
 }
 
 impl PerfParam {
+    pub fn macro_index(self) -> Option<usize> {
+        (self as usize).checked_sub(PerfParam::MidiA as usize)
+    }
+
+    /// Its name on the part: a MIDI control says also the first thing that it moves.
+    fn name_on(self, ch: &ChannelRuntime) -> String {
+        let Some(i) = self.macro_index() else { return self.name().into() };
+        let cord = ch.program.mod_matrix.iter().find(|c| c.source.macro_index() == Some(i) && c.amount != 0.0 && c.dest != ModDest::Off);
+        cord.map_or_else(|| self.name().into(), |c| format!("{} {}", &self.name()[5..], dest_name(c.dest)))
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             PerfParam::Cutoff => "Cutoff",
@@ -84,6 +112,22 @@ impl PerfParam {
             PerfParam::Gain => "Gain",
             PerfParam::Pan => "Pan",
             PerfParam::Density => "Density",
+            PerfParam::MidiA => "MIDI A",
+            PerfParam::MidiB => "MIDI B",
+            PerfParam::MidiC => "MIDI C",
+            PerfParam::MidiD => "MIDI D",
+            PerfParam::MidiE => "MIDI E",
+            PerfParam::MidiF => "MIDI F",
+            PerfParam::MidiG => "MIDI G",
+            PerfParam::MidiH => "MIDI H",
+            PerfParam::MidiI => "MIDI I",
+            PerfParam::MidiJ => "MIDI J",
+            PerfParam::MidiK => "MIDI K",
+            PerfParam::MidiL => "MIDI L",
+            PerfParam::MidiM => "MIDI M",
+            PerfParam::MidiN => "MIDI N",
+            PerfParam::MidiO => "MIDI O",
+            PerfParam::MidiP => "MIDI P",
         }
     }
 
@@ -105,7 +149,22 @@ fn of_ms(ms: f32) -> f32 {
     (ms / ENV_MAX_MS).clamp(0.0, 1.0).cbrt()
 }
 
-fn read(ch: &ChannelRuntime, p: PerfParam) -> f32 {
+/// For the display of a controller.
+fn dest_name(d: ModDest) -> String {
+    match d {
+        ModDest::AuxASend | ModDest::AuxASendScale => "Reverb".into(),
+        ModDest::AuxBSend | ModDest::AuxBSendScale => "Delay".into(),
+        ModDest::InsertFx1Mix | ModDest::InsertFx1MixScale => "FX 1 Mix".into(),
+        ModDest::InsertFx2Mix | ModDest::InsertFx2MixScale => "FX 2 Mix".into(),
+        ModDest::FilterCutoff => "Cutoff".into(),
+        ModDest::FilterResonance => "Resonance".into(),
+        ModDest::FilterMorph => "Filter Morph".into(),
+        ModDest::FilterDrive => "Filter Drive".into(),
+        d => format!("{d:?}"),
+    }
+}
+
+fn read(audio: &EngineCore, part: usize, ch: &ChannelRuntime, p: PerfParam) -> f32 {
     let (prog, mix) = (&ch.program, &ch.mix);
     let v = match p {
         PerfParam::Cutoff => (prog.filter.cutoff_hz.max(20.0) / 20.0).ln() / 1000f32.ln(),
@@ -129,6 +188,7 @@ fn read(ch: &ChannelRuntime, p: PerfParam) -> f32 {
         PerfParam::Gain => (prog.fx.amp_gain_db - GAIN_MIN) / (GAIN_MAX - GAIN_MIN),
         PerfParam::Pan => (mix.pan + 1.0) / 2.0,
         PerfParam::Density => mix.seq_density,
+        p => p.macro_index().map_or(0.0, |i| audio.telemetry.part_macro(part, i)),
     };
     v.clamp(0.0, 1.0)
 }
@@ -210,6 +270,11 @@ fn write(audio: &EngineCore, channel: usize, ch: &mut ChannelRuntime, p: PerfPar
             }
             audio.send(AudioCommand::SetChannelMix { channel, mix: ch.mix });
         }
+        p => {
+            if let Some(i) = p.macro_index() {
+                crate::session::set_part_macro(audio, channel, i, v);
+            }
+        }
     }
 }
 
@@ -261,12 +326,12 @@ fn pad_controls(audio: &EngineCore, cfg: &PerfConfig, pad: usize) -> Option<PadC
     let mut ctls: Vec<Shown> = params
         .into_iter()
         .map(|p| {
-            let value = if drums && p == PerfParam::Density { cfg.drum_density } else { read(ch, p) };
+            let value = if drums && p == PerfParam::Density { cfg.drum_density } else { read(audio, part, ch, p) };
             Shown { param: Some(p), value, text: text(p, value) }
         })
         .collect();
     ctls.push(volume(ch.mix.level));
-    let pan = read(ch, PerfParam::Pan);
+    let pan = read(audio, part, ch, PerfParam::Pan);
     ctls.push(Shown { param: Some(PerfParam::Pan), value: pan, text: text(PerfParam::Pan, pan) });
     let p = &ch.program;
     Some(PadControls { part, ctls, filter: p.filter, mix: ch.mix, fx: p.fx, synth: p.synth, env1: p.env1 })
@@ -300,6 +365,7 @@ pub struct Knob {
     /// Or the part, with no PERFORMANCE on
     pub pad: usize,
     pub param: PerfParam,
+    pub name: String,
     pub value: f32,
     pub text: String,
     /// Sound of the part, or the Drum Machine
@@ -352,9 +418,10 @@ pub fn knobs(audio: &EngineCore, page: KnobPage) -> [Option<Knob>; KNOBS] {
     std::array::from_fn(|i| {
         let (pad, part, drums, param) = knob_target(audio, page, i)?;
         let ch = &lock_unpoisoned(&audio.shadow_channels)[part];
-        let value = if drums && param == PerfParam::Density { audio.telemetry.perf_drum_density.load(Ordering::Relaxed) as f32 / 1000.0 } else { read(ch, param) };
+        let value = if drums && param == PerfParam::Density { audio.telemetry.perf_drum_density.load(Ordering::Relaxed) as f32 / 1000.0 } else { read(audio, part, ch, param) };
+        let name = param.name_on(ch);
         let part = if drums { "Drum Machine".to_string() } else { ch.program.name.clone() };
-        Some(Knob { pad, param, value, text: text(param, value), part })
+        Some(Knob { pad, param, name, value, text: text(param, value), part })
     })
 }
 
@@ -383,7 +450,7 @@ pub fn recall(audio: &EngineCore, cfg: &PerfConfig, pad: usize, values: &[StageV
         let v = s.value.clamp(0.0, 1.0);
         match s.param {
             Some(PerfParam::Density) if is_drums(cfg, pad) => audio.telemetry.perf_drum_density.store((v * 1000.0).round() as u32, Ordering::Relaxed),
-            Some(p) if (read(ch, p) - v).abs() > 1e-4 => write(audio, part, ch, p, v),
+            Some(p) if (read(audio, part, ch, p) - v).abs() > 1e-4 => write(audio, part, ch, p, v),
             Some(_) => {}
             None => {
                 ch.mix.level = v * LEVEL_MAX;

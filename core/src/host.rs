@@ -1380,7 +1380,7 @@ mod tests {
         // what is set is what is shown, for every parameter
         let mut cfg = core.performance();
         for p in ["Cutoff", "Resonance", "Morph", "Drive", "Attack", "Decay", "Release", "Sub", "Noise", "Detune", "Fm", "Reverb", "Delay",
-            "Insert1Mix", "Insert2Mix", "Insert1Param", "Insert2Param", "Compressor", "Gain", "Pan", "Density"] {
+            "Insert1Mix", "Insert2Mix", "Insert1Param", "Insert2Param", "Compressor", "Gain", "Pan", "Density", "MidiA", "MidiK", "MidiP"] {
             let param: PerfParam = serde_json::from_value(serde_json::json!(p)).unwrap();
             cfg.pads[0].as_mut().unwrap().params[0] = param;
             core.set_performance(cfg.clone(), false);
@@ -1462,6 +1462,50 @@ mod tests {
             assert!(out.iter().any(|s| s.abs() > 0.01), "note {note} is silent");
             rig.run(300, &[(0, [0x89, note, 0])]);
         }
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn midi_controls_of_the_matrix_are_moved_on_one_part() {
+        use crate::modulation_matrix::{ModDest, ModMatrixSlot, ModSource};
+        use crate::perf_controls::{knobs, KnobPage};
+        let dir = temp("perf_matrix");
+        let mut rig = perf_rig(&dir, [SeqTriggerMode::Transport; 2], &[(0, true), (1, true)]);
+        let core = Arc::clone(&rig.inst.core);
+        lock_unpoisoned(&core.shadow_channels)[0].program.mod_matrix[5] = ModMatrixSlot { source: ModSource::MidiK, amount: 1.0, dest: ModDest::AuxASendScale };
+        let mut cfg = core.performance();
+        for p in 0..2 {
+            cfg.pads[p].as_mut().unwrap().params[1] = PerfParam::MidiK;
+        }
+        cfg.selected = 0;
+        core.set_performance(cfg, false);
+        core.send(AudioCommand::SetMacroValue { index: 10, value: 0.2, channels: ALL_PARTS });
+        rig.frames(500);
+        let shown = |pad: usize| perf_controls::all(&core).pads[pad].as_ref().unwrap().ctls[1].value;
+        assert_eq!((shown(0), shown(1)), (0.2, 0.2));
+        perf_controls::set(&core, 1, 0.75);
+        rig.frames(500);
+        // only this part, and the knob MIDI K of the page stays where it is
+        let general = || core.telemetry.macro_values[10].load(Ordering::Relaxed);
+        assert_eq!((shown(0), shown(1), general()), (0.75, 0.2, 2000));
+        assert_eq!(knobs(&core, KnobPage::Part)[1].as_ref().unwrap().name, "K Reverb");
+        // a stage has it, and so has what is saved
+        let stage = perf_controls::snapshot(&core);
+        let saved = serde_json::to_string(&session::current_setup(&core, "x")).unwrap();
+        perf_controls::set(&core, 1, 0.1);
+        perf_controls::recall(&core, &core.performance(), 0, &stage[0]);
+        assert_eq!(shown(0), 0.75);
+        core.send(AudioCommand::SetMacroValue { index: 10, value: 0.0, channels: ALL_PARTS });
+        rig.frames(500);
+        assert_eq!((shown(0), session::own_macros(&core).len()), (0.0, 0));
+        session::restore_multi_setup(&core, serde_json::from_str(&saved).unwrap());
+        rig.frames(500);
+        assert_eq!((shown(0), shown(1), general()), (0.75, 0.2, 2000));
+        // another audio device: a new renderer begins from there
+        rig.renderer = HostRenderer::new(&core, RenderConfig { sample_rate: 48000.0, channels: 2, dsp_threads: 1, thread_init: None }, 512);
+        rig.frames(500);
+        assert_eq!((shown(0), shown(1)), (0.75, 0.2));
         drop(rig);
         let _ = std::fs::remove_dir_all(&dir);
     }

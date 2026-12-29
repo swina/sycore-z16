@@ -122,6 +122,9 @@ pub struct MultiSetup {
     pub channels: Vec<MultiChannelEntry>,
     pub bus_config: BusMatrixConfig,
     pub macros: Vec<MacroControl>,
+    /// MIDI A..P of each part, when they aren't all as `macros`
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub part_macros: Vec<[f32; 16]>,
     /// PERFORMANCE pads; `None` in files saved before it
     #[serde(default)]
     pub performance: Option<crate::performance::PerfConfig>,
@@ -1471,6 +1474,7 @@ impl BankManager {
         macro_vals: &[f32; 16],
         performance: Option<crate::performance::PerfConfig>,
         mut perf_presets: Vec<PerfPresetSound>,
+        part_macros: Vec<[f32; 16]>,
         collect_samples: bool,
     ) -> Result<String, String> {
         if collect_samples {
@@ -1500,6 +1504,7 @@ impl BankManager {
             channels: entries,
             bus_config: bus_config.clone(),
             macros,
+            part_macros,
             performance,
             perf_presets,
             fx_layout: FX_LAYOUT,
@@ -1534,6 +1539,7 @@ impl BankManager {
                 .collect(),
             bus_config: bus_config.clone(),
             macros,
+            part_macros: Vec::new(),
             performance: None,
             perf_presets: Vec::new(),
             fx_layout: FX_LAYOUT,
