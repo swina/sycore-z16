@@ -2335,11 +2335,22 @@ select:focus, input:focus { border-color: var(--amber); }
 .midi-tabs { display: flex; gap: 6px; }
 .midi-tabs .hw-btn { padding: 5px 16px; }
 #view-midi .midi-mon-list { max-height: none; }
-.midi-inputs { display: flex; flex-direction: column; border: 1px solid #222c38; border-radius: 3px; background: #05070a; max-height: 176px; overflow-y: auto; flex-shrink: 0; }
+.midi-inputs { display: flex; flex-direction: column; border: 1px solid #222c38; border-radius: 3px; background: #05070a; max-height: 264px; overflow-y: auto; flex-shrink: 0; }
 .midi-inputs > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 6px 10px; border-bottom: 1px solid #18202a; font-family: var(--font-mono); font-size: 13px; color: var(--text-0); }
 .midi-inputs > div:last-child { border-bottom: none; }
 .midi-inputs small { margin-left: 8px; font-size: 11px; color: var(--amber); }
 .midi-inputs .off { color: var(--text-1); }
+.midi-kb { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; color: var(--text-1); }
+.midi-kb select { flex: 0 1 380px; min-width: 0; }
+.midi-kb p { flex-basis: 100%; margin: 0; line-height: 1.5; }
+.kb-group { margin-bottom: 12px; }
+.kb-group > b { display: block; margin-bottom: 5px; font-size: 11px; letter-spacing: 1px; color: var(--text-1); }
+.kb-cells { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; }
+.kb-cells button { min-height: 44px; padding: 4px 2px; background: #090c10; border: 1px solid #232c38; border-radius: 3px; color: var(--text-0); font-family: var(--font-mono); font-size: 11px; cursor: pointer; }
+.kb-cells button small { display: block; margin-top: 3px; color: var(--text-2); font-size: 10px; }
+.kb-cells button.set { border-color: var(--phosphor); }
+.kb-cells button.set small { color: var(--phosphor); }
+.kb-cells button.wait { border-color: var(--amber); background: rgba(255,159,28,0.14); }
 .midi-roles { display: flex; gap: 4px; }
 .midi-roles .hw-btn { padding: 5px 10px; }
 .midi-led-grid { display: grid; grid-template-columns: repeat(16, 1fr); gap: 4px; }
@@ -4640,6 +4651,25 @@ select:focus, input:focus { border-color: var(--amber); }
 </div>
 
 <!-- MODAL: PERFORMANCES saved -->
+<div id="modal-kb" class="modal-backdrop">
+  <div class="modal-card" style="width:900px;max-width:96vw;" role="dialog" aria-modal="true" aria-label="Keyboard profile">
+    <div class="modal-head"><span class="modal-title">KEYBOARD PROFILE</span><button id="kb-close" class="hw-btn" style="padding:6px 14px;">CLOSE</button></div>
+    <div class="modal-body">
+      <div class="pf-save">
+        <label class="wide">NAME<input id="kb-name" type="text" maxlength="60" autocomplete="off" /></label>
+        <label>ENCODERS<select id="kb-encoders" title="Turn one to the right with the MIDI monitor on: values that go from 0 to 127 are a POT; always 1, 2, 3: RELATIVE 1 or 2 (to the left 65 or 127); always 65, 66: RELATIVE 3"><option value="absolute">POT 0–127</option><option value="signed">RELATIVE 1 (1 / 65)</option><option value="twos">RELATIVE 2 (1 / 127)</option><option value="offset">RELATIVE 3 (65 / 63)</option></select></label>
+        <label>BUTTONS<select id="kb-toggle" title="What they send when pressed"><option value="">127, then 0</option><option value="1">127 and 0 in turn</option></select></label>
+      </div>
+      <p id="kb-help" class="mono" role="status" style="font-size:12px;line-height:1.5;margin:10px 0;min-height:36px;"></p>
+      <div id="kb-grid"></div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;">
+        <button id="kb-clear" class="hw-btn">CLEAR CONTROL</button>
+        <button id="kb-remove" class="hw-btn danger"></button>
+        <button id="kb-save" class="hw-btn phosphor">SAVE</button>
+      </div>
+    </div>
+  </div>
+</div>
 <div id="modal-pf-files" class="modal-backdrop">
   <div class="modal-card" style="width:1000px;max-width:96vw;" role="dialog" aria-modal="true" aria-label="Performances">
     <div class="modal-head"><span class="modal-title">PERFORMANCES</span><button id="pf-files-close" class="hw-btn" style="padding:6px 14px;">CLOSE</button></div>
@@ -6929,12 +6959,13 @@ select:focus, input:focus { border-color: var(--amber); }
   function perfTelemetry(p) {
     if (!p) return;
     pfTel = p;
-    if (!pfRevs) pfRevs = { rec: p.rec, preset: p.preset, loads: p.loads, rev: p.rev, seq: p.seq_rev, edit: p.edit, gen: p.gen };
+    if (!pfRevs) pfRevs = { rec: p.rec, preset: p.preset, browse: p.browse, loads: p.loads, rev: p.rev, seq: p.seq_rev, edit: p.edit, gen: p.gen };
     if (p.shift !== pfShift) { pfShift = p.shift; renderPerfGen(); }
     if (p.gen !== pfRevs.gen) { pfRevs.gen = p.gen; perfGenerate(p.gen % 8); }
     if (p.edit !== pfRevs.edit) { pfRevs.edit = p.edit; if (activePage === 'perform') perfSetEdit(!pfEdit); }
     if (p.rec !== pfRevs.rec) { pfRevs.rec = p.rec; recToggle(); }
     if (p.preset !== pfRevs.preset) { pfPresetSteps += p.preset - pfRevs.preset; pfRevs.preset = p.preset; perfStepPreset(); }
+    if (p.browse !== pfRevs.browse) { const by = p.browse - pfRevs.browse; pfRevs.browse = p.browse; perfBrowse(by); }
     if (p.loads !== pfRevs.loads) { pfRevs.loads = p.loads; pfRevs.rev = p.rev; perfLoadedElsewhere(); }
     if (p.rev !== pfRevs.rev) { pfRevs.rev = p.rev; perfLoad(); }
     if (p.seq_rev !== pfRevs.seq) { pfRevs.seq = p.seq_rev; perfReadParts(); }
@@ -6951,6 +6982,32 @@ select:focus, input:focus { border-color: var(--amber); }
   let pfPresetSteps = 0; // asked by the keyboard and not done yet
   let pfPresetBusy = false;
   /** Another preset on the part of the selected pad: its sequences stay. */
+  // the arrows of a keyboard with a profile: another performance, loaded when they rest
+  let pfBrowse = null; // { names, at, timer }
+  let pfBrowseSteps = 0;
+  async function perfBrowse(by) {
+    if (pfTel?.playing) { showToast('Stop first, then change performance'); return; }
+    pfBrowseSteps += by;
+    if (!pfBrowse) {
+      const b = pfBrowse = { names: null, at: 0, timer: 0 };
+      try { b.names = (await invoke('performances_list')).map((f) => f.name); } catch (e) { pfBrowse = null; pfBrowseSteps = 0; showToast(String(e), true); return; }
+      const now = b.names.indexOf(pfCfg.name);
+      b.at = now < 0 && pfBrowseSteps < 0 ? 0 : now; // one that is not saved comes before the first
+    }
+    const b = pfBrowse;
+    if (!b.names) return; // the list is about to come: these steps are counted there
+    const n = b.names.length;
+    if (!n) { pfBrowse = null; pfBrowseSteps = 0; showToast('No performances saved yet'); return; }
+    b.at = (((b.at + pfBrowseSteps) % n) + n) % n;
+    pfBrowseSteps = 0;
+    showToast(`${b.names[b.at]} (${b.at + 1} / ${n})`);
+    clearTimeout(b.timer);
+    b.timer = setTimeout(() => {
+      pfBrowse = null;
+      if (!pfTel?.playing && b.names[b.at] !== pfCfg.name) perfLoadFile(b.names[b.at]);
+    }, 800);
+  }
+
   async function perfStepPreset() {
     if (pfPresetBusy) return; // the ones asked meanwhile are done together, after this
     pfPresetBusy = true;
@@ -13097,7 +13154,11 @@ select:focus, input:focus { border-color: var(--amber); }
   }
 
   async function refreshMidiList(retry) {
-    if (IS_TAURI) midiPorts = await invoke(retry === true ? 'midi_refresh' : 'midi_list_devices');
+    if (IS_TAURI) {
+      const was = midiPorts;
+      midiPorts = await invoke(retry === true ? 'midi_refresh' : 'midi_list_devices');
+      kbPages(was);
+    }
     midiKeysShow();
     renderMidiPorts();
   }
@@ -13105,12 +13166,161 @@ select:focus, input:focus { border-color: var(--amber); }
   /** Where a learned control comes from: '' when any input will do. */
   const midiPortName = (id) => (!id ? '' : midiPorts.inputs.find((p) => p.id === id)?.name || 'an input not connected');
 
+  // ---------- KEYBOARD PROFILES: pads, faders and encoders of any keyboard for the app (not in the plugin)
+  const KB_PAGES = ['THE PART', 'PANS', 'REVERBS'];
+  const kbRow = (does, n, name) => Array.from({ length: n }, (_, i) => [`${does} ${i + 1}`, `${name} ${i + 1}`]);
+  const KB_GROUPS = [
+    ['PADS · 1–8 the pads of the performance, 9–16 the presets of the part', kbRow('pad', 16, 'PAD')],
+    ['FADERS', [...kbRow('fader', 8, 'FADER'), ['fader 9', 'MASTER']]],
+    ['BUTTONS · the stages of the performance, the mutes of the rack', [...kbRow('button', 8, 'BUTTON'), ['button 9', 'STORE / SEQ']]],
+    ['ENCODERS', [...kbRow('knob', 8, 'ENC'), ['page', 'ENC. PAGE']]],
+    ['THE OTHERS', [['play', 'PLAY'], ['stop', 'STOP'], ['rec', 'REC'], ['switch', 'PERF / RACK'], ['track -', 'PART −'], ['track +', 'PART +'], ['preset -', 'PRESET −'], ['preset +', 'PRESET +'], ['arrow -', 'PERF. −'], ['arrow +', 'PERF. +']]],
+  ];
+  const kbSends = (c) => `${c.cc != null ? `CC ${c.cc}` : `NOTE ${c.note}`}${c.channel ? ` CH ${c.channel}` : ''}`;
+  let kbEdit = null; // { id, own, ready, input, profile, wait: what is being taught, taught: [sent], timer }
+
+  /** The line of an input with its profile: first those made for it. */
+  function kbLine(p, i) {
+    const all = midiPorts.keyboards;
+    if (!all || p.id === 0) return '';
+    const fits = (k) => k.profile.matches.some((m) => p.name.toLowerCase().includes(m));
+    const opts = (list) => list.map((k) => `<option value="${escapeHtml(k.id)}"${k.id === p.keyboard ? ' selected' : ''}>${escapeHtml(k.profile.name)}${k.own ? ' (yours)' : ' (not tried)'}</option>`).join('');
+    const now = all.find((k) => k.id === p.keyboard);
+    const mine = all.filter(fits);
+    return `<div class="midi-kb"><span>KEYBOARD PROFILE</span><select data-kb-set="${i}" aria-label="Keyboard profile of ${escapeHtml(p.name)}" title="Pads, faders, encoders and buttons play the PERFORMANCE or the rack"><option value="">None: notes and MIDI Learn</option>${mine.length ? `<optgroup label="For this keyboard">${opts(mine)}</optgroup>` : ''}<optgroup label="Others">${opts(all.filter((k) => !fits(k)))}</optgroup></select>
+      ${now ? `<button type="button" class="hw-btn" data-kb-edit="${i}">EDIT</button><button type="button" class="hw-btn" data-kb-export="${i}">EXPORT</button><span>ENCODERS: ${KB_PAGES[p.page] || ''}</span>` : `<button type="button" class="hw-btn" data-kb-new="${i}">NEW</button><button type="button" class="hw-btn" data-kb-import="${i}">IMPORT</button>`}
+      ${now?.profile.setup ? `<p>${escapeHtml(now.profile.setup)}</p>` : ''}</div>`;
+  }
+
+  /** The list came again: says what the encoders move, if it was changed from the keyboard. */
+  function kbPages(was) {
+    midiPorts.inputs.forEach((p) => {
+      const old = was.inputs.find((x) => x.id === p.id);
+      if (old && p.keyboard && old.keyboard === p.keyboard && old.page !== p.page) showToast(`Encoders: ${KB_PAGES[p.page]}`);
+    });
+  }
+
+  function kbOpen(input) {
+    const k = midiPorts.keyboards.find((x) => x.id === input.keyboard);
+    if (!k) return;
+    kbEdit = { id: k.id, own: k.own, ready: k.ready, input: input.name, profile: structuredClone(k.profile), wait: null, taught: [], timer: 0 };
+    document.getElementById('kb-name').value = k.profile.name;
+    document.getElementById('kb-encoders').value = k.profile.encoders;
+    document.getElementById('kb-toggle').value = k.profile.toggle ? '1' : '';
+    const rm = document.getElementById('kb-remove');
+    rm.textContent = k.ready ? 'BACK TO THE READY ONE' : 'DELETE PROFILE';
+    rm.style.display = k.own ? '' : 'none';
+    kbRender();
+    document.getElementById('modal-kb').classList.add('open');
+  }
+
+  function kbRender() {
+    const { profile, wait } = kbEdit;
+    const of = (does) => profile.controls.find((c) => c.does === does);
+    const byMackie = (does) => profile.mackie && !/^(pad|page|switch)/.test(does);
+    document.getElementById('kb-grid').innerHTML = KB_GROUPS.map(([title, cells]) => `<div class="kb-group"><b>${title}</b><div class="kb-cells">${cells.map(([does, name]) => {
+      const c = of(does);
+      return `<button type="button" data-kb-does="${does}" class="${c || byMackie(does) ? 'set' : ''}${wait === does ? ' wait' : ''}" aria-pressed="${wait === does}">${name}<small>${wait === does ? 'MOVE IT…' : c ? kbSends(c) : byMackie(does) ? 'MACKIE' : '—'}</small></button>`;
+    }).join('')}</div></div>`).join('');
+    document.getElementById('kb-help').textContent = wait
+      ? 'Move or press that control on the keyboard: then it goes to the next one of the row. Click the same place again to stop.'
+      : 'Click a place, then move the control of the keyboard that goes there. What the keyboard doesn’t have stays empty. Pads on the same MIDI channel as the keys take their notes away from the keys: give the pads a channel of their own.';
+    document.getElementById('kb-clear').disabled = !wait || !of(wait);
+  }
+
+  function kbWait(does) {
+    const e = kbEdit;
+    clearTimeout(e.timer);
+    e.wait = does;
+    kbRender();
+    invoke('keyboard_catch', { name: does ? e.input : null }).catch(() => {});
+    if (does) e.timer = setTimeout(kbPoll, 120);
+  }
+
+  async function kbPoll() {
+    const e = kbEdit;
+    if (!e?.wait) return;
+    let c = null;
+    try { c = await invoke('keyboard_caught'); } catch (_) { /* next time */ }
+    if (kbEdit !== e || !e.wait) return;
+    if (c && kbTeach(c)) return;
+    e.timer = setTimeout(kbPoll, 120);
+  }
+
+  /** False: it is not a new control (the last one still moving, the touch of a Mackie fader). */
+  function kbTeach(c) {
+    const e = kbEdit;
+    if (e.taught.includes(kbSends(c)) || (e.profile.mackie && c.note >= 104 && c.note <= 112)) return false;
+    e.taught.push(kbSends(c));
+    // without a channel it was for any
+    const same = (x) => x.note == c.note && x.cc == c.cc && (!x.channel || x.channel === c.channel);
+    e.profile.controls = e.profile.controls.filter((x) => x.does !== e.wait && !same(x));
+    e.profile.controls.push({ ...c, does: e.wait });
+    const row = KB_GROUPS.map(([, cells]) => cells.map(([d]) => d)).find((r) => r.includes(e.wait));
+    kbWait(row[row.indexOf(e.wait) + 1] || null);
+    return true;
+  }
+
+  function kbClose() {
+    if (kbEdit) kbWait(null);
+    kbEdit = null;
+    document.getElementById('modal-kb').classList.remove('open');
+  }
+
+  function kbBind() {
+    const el = (id) => document.getElementById(id);
+    const run = async (work) => {
+      try {
+        const now = await work();
+        if (now) { midiPorts = now; renderMidiPorts(); }
+        return now;
+      } catch (e) { showToast(String(e), true); return null; }
+    };
+    el('midi-inputs').addEventListener('change', (e) => {
+      const i = e.target.dataset?.kbSet;
+      if (i !== undefined) run(() => invoke('midi_set_keyboard', { name: midiPorts.inputs[Number(i)].name, id: e.target.value || null }));
+    });
+    el('midi-inputs').addEventListener('click', async (e) => {
+      const d = e.target.closest('button')?.dataset;
+      if (!d) return;
+      const input = midiPorts.inputs[Number(d.kbEdit ?? d.kbNew ?? d.kbExport ?? d.kbImport)];
+      if (!input) return;
+      const again = () => midiPorts.inputs.find((p) => p.id === input.id);
+      if (d.kbEdit) kbOpen(input);
+      else if (d.kbNew) {
+        const profile = { format: 'sycore-z16-keyboard', version: 1, name: input.name, matches: [input.name.toLowerCase()], setup: '', mackie: false, encoders: 'absolute', toggle: false, controls: [] };
+        if (await run(() => invoke('keyboard_new', { name: input.name, profile }))) kbOpen(again());
+      } else if (d.kbExport) {
+        try { const to = await invoke('keyboard_export', { id: input.keyboard }); if (to) showToast(`Saved: ${to}`); } catch (err) { showToast(String(err), true); }
+      } else await run(() => invoke('keyboard_import', { name: input.name }));
+    });
+    el('kb-grid').addEventListener('click', (e) => {
+      const does = e.target.closest('[data-kb-does]')?.dataset.kbDoes;
+      if (!does) return;
+      kbEdit.taught = [];
+      kbWait(does === kbEdit.wait ? null : does);
+    });
+    el('kb-clear').addEventListener('click', () => {
+      kbEdit.profile.controls = kbEdit.profile.controls.filter((c) => c.does !== kbEdit.wait);
+      kbWait(null);
+    });
+    el('kb-save').addEventListener('click', async () => {
+      const profile = { ...kbEdit.profile, name: el('kb-name').value.trim() || kbEdit.profile.name, encoders: el('kb-encoders').value, toggle: !!el('kb-toggle').value };
+      if (await run(() => invoke('keyboard_save', { id: kbEdit.id, profile }))) { kbClose(); showToast(`${profile.name}: saved`); }
+    });
+    el('kb-remove').addEventListener('click', async () => {
+      if (await run(() => invoke('keyboard_remove', { id: kbEdit.id }))) kbClose();
+    });
+    el('kb-close').addEventListener('click', kbClose);
+    el('modal-kb').addEventListener('keydown', (e) => { if (e.key === 'Escape') kbClose(); });
+  }
+
   function renderMidiPorts() {
     const box = document.getElementById('midi-inputs');
     box.innerHTML = !IS_TAURI ? '<div class="off">Web preview: use AUDITION or the keymap</div>'
       : !midiPorts.inputs.length ? '<div class="off">No MIDI device connected</div>'
         : midiPorts.inputs.map((p, i) => `<div class="${p.role === 'Off' ? 'off' : ''}"><span>${escapeHtml(p.name)}${!p.connected ? '<small>NOT CONNECTED</small>' : p.busy ? '<small>USED BY ANOTHER PROGRAM</small>' : ''}</span>
-            ${p.id === 0 ? '<span class="off">The DAW gives the MIDI</span>' : `<span class="midi-roles" role="group" aria-label="${escapeHtml(p.name)}">${MIDI_ROLES.map(([r, t, info]) => `<button type="button" class="hw-btn${p.role === r ? ' active' : ''}" data-midi-role="${r}" data-i="${i}" aria-pressed="${p.role === r}" title="${info}">${t}</button>`).join('')}</span>`}</div>`).join('');
+            ${p.id === 0 ? '<span class="off">The DAW gives the MIDI</span>' : `<span class="midi-roles" role="group" aria-label="${escapeHtml(p.name)}">${MIDI_ROLES.map(([r, t, info]) => `<button type="button" class="hw-btn${p.role === r ? ' active' : ''}" data-midi-role="${r}" data-i="${i}" aria-pressed="${p.role === r}" title="${info}">${t}</button>`).join('')}</span>`}${kbLine(p, i)}</div>`).join('');
     const lk = midiPorts.launchkey; // the app only, and only while it is connected
     const lkBox = document.getElementById('midi-launchkey');
     lkBox.style.display = lk ? '' : 'none';
@@ -14095,6 +14305,7 @@ select:focus, input:focus { border-color: var(--amber); }
     // MIDI & Audio Settings
     document.getElementById('btn-midi-refresh').addEventListener('click', () => refreshMidiList(true));
     document.getElementById('btn-midi-cc-export').addEventListener('click', exportMidiCcJson);
+    kbBind();
     document.getElementById('midi-inputs').addEventListener('click', async (e) => {
       const b = e.target.closest('[data-midi-role]');
       if (!b || !IS_TAURI) return;
