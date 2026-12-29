@@ -46,8 +46,6 @@ SY.CORE Z-16 is free software: **GNU General Public License, version 3 or later*
 - **The name is not included.** *SY.CORE* and *Z-16* identify this project: a modified version needs another name.
 - **No warranty**, as stated in the license.
 
-For uses the GPL does not allow, such as including the engine in a closed product, a separate license must be agreed with Antonio Nardone.
-
 The libraries used are listed with their licenses in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
 ## Privacy

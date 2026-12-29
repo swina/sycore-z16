@@ -5,6 +5,7 @@ Every change, newest first, with date and branch.
 ## 2026-12-29 · code-signing — Code signing policy
 
 - README and release notes have the **Code signing policy** that SignPath Foundation asks for. The files aren't signed yet: the application is still to be sent.
+- The README no longer offers a separate license for closed products: the Foundation takes only projects without one.
 
 ## 2026-12-29 · main — Version 1.1.1
 
