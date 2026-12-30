@@ -128,8 +128,10 @@ fn shown_parts(t: &SharedTelemetry) -> Option<u16> {
 pub struct PortRole {
     /// Notes, pitch bend, pedals, Program Change... false: only learned controls and macros
     pub plays: bool,
-    /// MIDI Clock and Start / Stop are followed
+    /// MIDI Clock is followed
     pub clock: bool,
+    /// Start / Continue / Stop too, of the input that gives the clock
+    pub transport: bool,
 }
 
 impl MidiParser {
@@ -151,7 +153,7 @@ impl MidiParser {
             split_cc_hi: [false; MAX_SPLITS],
             learn_cc_hi: [0; 16],
             port: 0,
-            role: PortRole { plays: true, clock: true },
+            role: PortRole { plays: true, clock: true, transport: true },
             held: [0; 16],
             rec_held: Vec::with_capacity(REC_HELD),
             rec_pedal: false,
@@ -240,6 +242,7 @@ impl MidiParser {
         if status >= 0xF0 {
             // MIDI transport drives the sequencers in Transport mode
             match status {
+                0xFA..=0xFC if !role.transport => {} // only the tempo is followed
                 0xFA => {
                     // Start: count the clock from the downbeat, then start
                     let _ = cmd_tx.try_send(AudioCommand::ClockReset);
@@ -262,6 +265,7 @@ impl MidiParser {
                 0xF3 => "Song Select".to_string(),
                 _ => format!("System 0x{:02X} ({} bytes)", status, msg.len()),
             };
+            let label = if matches!(status, 0xFA..=0xFC) && !role.transport { format!("{label} (not followed)") } else { label };
             mlog!(mon, telemetry,0, "SYS", raw_hex, label);
             return;
         }
@@ -947,7 +951,7 @@ mod tests {
     fn the_monitor_shows_a_learned_control_of_a_control_only_input() {
         use crate::drum_machine::DL_CTL;
         let (mut p, _rx, tel) = parser();
-        p.set_port(7, PortRole { plays: false, clock: false });
+        p.set_port(7, PortRole { plays: false, clock: false, transport: false });
         tel.dm_learn.lock().unwrap().push(DmLearn { kind: 1, number: 17, channel: 0, action: DL_CTL + 1, port: 7 });
         tel.dm_learn_any.store(true, Ordering::Relaxed);
         p.handle(&[0xB0, 17, 30]);
@@ -960,6 +964,28 @@ mod tests {
     }
 
     #[test]
+    fn an_input_can_give_the_tempo_and_not_start_or_stop() {
+        let (mut p, rx, tel) = parser();
+        tel.midi_monitor_on.store(true, Ordering::Relaxed);
+        p.set_port(7, PortRole { plays: true, clock: true, transport: false });
+        for status in [0xFA, 0xFB, 0xFC] {
+            p.handle(&[status]);
+        }
+        assert!(rx.try_recv().is_err(), "nothing starts, stops or loses its place");
+        assert_eq!(tel.midi_log.lock().unwrap().iter().filter(|e| e.detail.ends_with("(not followed)")).count(), 3);
+        p.handle(&[0xF8]);
+        assert!(matches!(rx.try_recv(), Ok(AudioCommand::ClockTick)));
+        p.handle(&[0x90, 60, 100]);
+        assert!(rx.try_iter().any(|c| matches!(c, AudioCommand::NoteOn { .. })));
+
+        p.set_port(7, PortRole { plays: true, clock: true, transport: true });
+        p.handle(&[0xFA]);
+        assert!(rx.try_iter().any(|c| matches!(c, AudioCommand::SeqTransport { play: true })));
+        p.handle(&[0xFC]);
+        assert!(rx.try_iter().any(|c| matches!(c, AudioCommand::SeqTransport { play: false })));
+    }
+
+    #[test]
     fn two_inputs_with_the_same_cc_move_two_things() {
         let (tx, rx) = unbounded();
         let (ctl_tx, ctl) = unbounded();
@@ -967,7 +993,7 @@ mod tests {
         tel.midi_in_parts[0].store(1, Ordering::Relaxed);
         let input = |port, plays, clock| {
             let mut p = MidiParser::new(tx.clone(), ctl_tx.clone(), Arc::clone(&tel));
-            p.set_port(port, PortRole { plays, clock });
+            p.set_port(port, PortRole { plays, clock, transport: clock });
             p
         };
         let (mut keys, mut knobs, mut daw) = (input(7, true, true), input(9, false, false), input(0, true, true));
@@ -1013,7 +1039,7 @@ mod tests {
     #[test]
     fn the_keys_play_the_part_shown_and_let_go_where_they_began() {
         let (mut p, rx, tel) = parser();
-        let play = PortRole { plays: true, clock: true };
+        let play = PortRole { plays: true, clock: true, transport: true };
         p.set_port(7, play);
         let got = || rx.try_iter().map(|c| match c {
             AudioCommand::NoteOn { channel, note, .. } => format!("+{channel}:{note}"),

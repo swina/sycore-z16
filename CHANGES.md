@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-30 · stage-takes — MIDI: the clock without START / STOP
+
+- MIDI SETTINGS: **Follow its START / STOP too**, under **MIDI CLOCK FROM**. Off, Z-16 follows the tempo of that device and doesn't start its own
+  drums and sequencers when it plays (SY.CORE in the browser, a DAW, a hardware sequencer). On at first, as before. The monitor shows what isn't followed.
+
 ## 2026-12-30 · stage-takes — PERFORMANCE: piano roll of the takes, and pads with changes not saved
 
 - **Piano roll** of the take of a stage (menu of the stage, or EDIT): add, move, resize and delete notes, velocity, grid and QUANTIZE, bars, undo.

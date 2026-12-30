@@ -1388,6 +1388,14 @@ fn midi_set_clock(state: State<'_, AppState>, name: Option<String>) -> MidiDevic
     state.midi.list()
 }
 
+/// Whether Start / Stop of that input are followed too, or only its tempo.
+#[tauri::command]
+fn midi_set_transport(state: State<'_, AppState>, on: bool) -> MidiDeviceList {
+    let s = state.midi.set_transport(on);
+    save_midi_settings(&state, s);
+    state.midi.list()
+}
+
 /// The pads choose the parts of the rack from now on: the keys play the one chosen, unless it is
 /// switched off afterwards.
 fn keys_with_the_rack(state: &AppState, was: &MidiSettings, now: &MidiSettings) {
@@ -3544,6 +3552,7 @@ pub fn run() {
             midi_refresh,
             midi_set_input,
             midi_set_clock,
+            midi_set_transport,
             midi_set_launchkey,
             midi_set_keyboard,
             keyboard_save,

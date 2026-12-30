@@ -41,6 +41,9 @@ pub struct MidiSettings {
     pub inputs: Vec<InputSetting>,
     #[serde(default)]
     pub clock: Option<String>,
+    /// Only its tempo is followed, not Start / Stop
+    #[serde(default)]
+    pub clock_only: bool,
     /// The Launchkey is left alone (its pads are used otherwise)
     #[serde(default)]
     pub launchkey_off: bool,
@@ -67,6 +70,7 @@ pub struct MidiInputInfo {
 pub struct MidiDeviceList {
     pub inputs: Vec<MidiInputInfo>,
     pub clock: Option<String>,
+    pub clock_only: bool,
     /// `None`: not connected
     pub launchkey: Option<LaunchkeyInfo>,
     /// The profiles there are
@@ -76,6 +80,7 @@ pub struct MidiDeviceList {
 struct Open {
     key: String,
     clock: bool,
+    transport: bool,
     role: InputRole,
     keyboard: Option<String>,
     page: Arc<AtomicU8>,
@@ -266,7 +271,7 @@ impl MidiRouter {
         // the clock by the name shown
         let clock = inner.settings.clock.as_ref().filter(|c| !c.is_empty()).map(|c| key_of(c));
         let clock = clock.and_then(|c| inputs.iter().find(|i| port_id(&c) == i.id).map(|i| i.name.clone()));
-        MidiDeviceList { inputs, clock, launchkey: self.launchkey.info(), keyboards: keyboards::list(&self.data) }
+        MidiDeviceList { inputs, clock, clock_only: inner.settings.clock_only, launchkey: self.launchkey.info(), keyboards: keyboards::list(&self.data) }
     }
 
     pub fn settings(&self) -> MidiSettings {
@@ -309,6 +314,13 @@ impl MidiRouter {
         s
     }
 
+    /// Whether Start / Stop of the input that gives the clock are followed too.
+    pub fn set_transport(&self, on: bool) -> MidiSettings {
+        let s = MidiSettings { clock_only: !on, ..self.settings() };
+        self.set_settings(s.clone());
+        s
+    }
+
     /// Looks at the inputs again, those that couldn't be opened too.
     pub fn refresh(&self) {
         self.lock().failed.clear();
@@ -326,6 +338,7 @@ impl MidiRouter {
         }
         let Ok((_, present)) = scan() else { return };
         let clock = settings.clock.as_ref().map(|c| key_of(c)).unwrap_or_default();
+        let transport = !settings.clock_only;
         let wanted: Vec<(String, InputRole, bool, Option<String>)> = settings
             .inputs
             .iter()
@@ -338,7 +351,7 @@ impl MidiRouter {
         let mut changed = false;
         let mut i = 0;
         while i < open.len() {
-            if wanted.iter().any(|(k, r, c, p)| *k == open[i].key && *r == open[i].role && *c == open[i].clock && *p == open[i].keyboard) {
+            if wanted.iter().any(|(k, r, c, p)| *k == open[i].key && *r == open[i].role && *c == open[i].clock && (!*c || transport == open[i].transport) && *p == open[i].keyboard) {
                 i += 1;
                 continue;
             }
@@ -352,7 +365,7 @@ impl MidiRouter {
             if open.iter().any(|o| o.key == key) || failed.contains(&key) {
                 continue;
             }
-            match self.open_input(&key, role, clock, keyboard) {
+            match self.open_input(&key, role, clock, transport, keyboard) {
                 Ok(o) => open.push(o),
                 Err(e) => {
                     self.log(e);
@@ -366,11 +379,11 @@ impl MidiRouter {
         }
     }
 
-    fn open_input(&self, key: &str, role: InputRole, clock: bool, keyboard: Option<String>) -> Result<Open, String> {
+    fn open_input(&self, key: &str, role: InputRole, clock: bool, transport: bool, keyboard: Option<String>) -> Result<Open, String> {
         let (midi_in, present) = scan()?;
         let p = present.into_iter().find(|p| p.key == key).ok_or_else(|| format!("MIDI IN '{key}' not found"))?;
         let mut parser = MidiParser::new(self.cmd_tx.clone(), self.pc_tx.clone(), Arc::clone(&self.telemetry));
-        parser.set_port(port_id(key), PortRole { plays: role == InputRole::Play, clock });
+        parser.set_port(port_id(key), PortRole { plays: role == InputRole::Play, clock, transport });
         let profile: Option<Profile> = keyboard.as_ref().and_then(|id| keyboards::get(&self.data, id));
         let ours = profile.zip(self.core.get()).map(|(p, core)| (Reader::new(&p), Hands::new(Arc::clone(core), self.pc_tx.clone(), Arc::default(), Arc::default())));
         let page = Arc::new(AtomicU8::new(0));
@@ -388,7 +401,7 @@ impl MidiRouter {
             )
             .map_err(|e| format!("Failed to open MIDI IN '{}': {}", p.name, e))?;
         self.log(format!("MIDI IN open: {}", p.name));
-        Ok(Open { key: key.to_string(), clock, role, keyboard, page, conn })
+        Ok(Open { key: key.to_string(), clock, transport, role, keyboard, page, conn })
     }
 }
 
@@ -461,7 +474,7 @@ mod tests {
         let catching: Arc<Mutex<Catching>> = Arc::default();
         let port = |id: Option<&str>| {
             let mut parser = MidiParser::new(tx.clone(), pc.clone(), Arc::clone(&tel));
-            parser.set_port(7, PortRole { plays: true, clock: false });
+            parser.set_port(7, PortRole { plays: true, clock: false, transport: false });
             let ours = id.map(|id| (Reader::new(&keyboards::get(std::path::Path::new("nowhere"), id).unwrap()), Hands::new(Arc::clone(&core), pc.clone(), Arc::default(), Arc::default())));
             Port { key: "keys".into(), parser, ours, page: Arc::default(), catching: Arc::clone(&catching), telemetry: Arc::clone(&tel) }
         };
@@ -492,6 +505,15 @@ mod tests {
         played.try_iter().count();
         port(None).receive(&[0xB0, 7, 64]);
         assert!(played.try_iter().count() > 0);
+    }
+
+    #[test]
+    fn start_and_stop_are_followed_unless_switched_off() {
+        // a file of before the choice was there
+        let s: MidiSettings = serde_json::from_str(r#"{"inputs":[],"clock":"Loop A"}"#).unwrap();
+        assert!(!s.clock_only);
+        let s = MidiSettings { clock_only: true, ..s };
+        assert_eq!(serde_json::from_str::<MidiSettings>(&serde_json::to_string(&s).unwrap()).unwrap(), s);
     }
 
     #[test]

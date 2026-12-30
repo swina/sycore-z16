@@ -4132,8 +4132,9 @@ select:focus, input:focus { border-color: var(--amber); }
             <label id="midi-keys-box" class="mono" style="display:none;align-items:center;gap:8px;margin:8px 0;font-size:12px;cursor:pointer;" title="The keyboard on MIDI channel 1. With PERFORMANCE on, or a KEYBOARD SPLIT, those say which part it plays"><input id="midi-keys" type="checkbox" /> The keys play the part shown (MIDI channel 1), whatever its MIDI IN</label>
             <div class="param-grid-2">
               <div class="param-row">
-                <div class="param-label"><span>CLOCK AND START / STOP FROM</span></div>
+                <div class="param-label"><span>MIDI CLOCK FROM</span></div>
                 <select id="sel-midi-clock"></select>
+                <label id="midi-transport-box" class="mono" style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;cursor:pointer;" title="On: Start and Stop of that device start and stop the drums and the sequencers in TRIGGER TRANSPORT. Off: only its tempo is followed"><input id="midi-transport" type="checkbox" checked /> Follow its START / STOP too</label>
               </div>
               <div class="param-row">
                 <div class="param-label"><span>INTERNAL / CLOCK BPM (FOR LFO SYNC)</span></div>
@@ -13928,6 +13929,11 @@ select:focus, input:focus { border-color: var(--amber); }
     clock.innerHTML = `<option value="">No MIDI clock</option>${midiPorts.inputs.filter((p) => p.role !== 'Off').map((p) => `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}</option>`).join('')}`;
     clock.value = midiPorts.clock || '';
     clock.disabled = midiPorts.inputs.some((p) => p.id === 0);
+    const transport = document.getElementById('midi-transport');
+    transport.checked = !midiPorts.clock_only;
+    transport.disabled = !midiPorts.clock;
+    // in the plugin the DAW has its own transport
+    document.getElementById('midi-transport-box').style.display = clock.disabled ? 'none' : 'flex';
   }
 
   function formatMidiMonTime(d) {
@@ -14930,6 +14936,11 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('sel-midi-clock').addEventListener('change', async (e) => {
       if (!IS_TAURI) return;
       try { midiPorts = await invoke('midi_set_clock', { name: e.target.value || null }); renderMidiPorts(); } catch (err) { showToast(String(err), true); }
+    });
+    document.getElementById('midi-transport').addEventListener('change', async (e) => {
+      if (!IS_TAURI) return;
+      try { midiPorts = await invoke('midi_set_transport', { on: e.target.checked }); } catch (err) { showToast(String(err), true); }
+      renderMidiPorts();
     });
     document.getElementById('inp-bpm').addEventListener('change', (e) => {
       const bpm = Math.max(30, Math.min(300, parseFloat(e.target.value) || 120));
