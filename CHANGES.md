@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-30 · signing-text — The files stay unsigned for now
+
+- SignPath Foundation refused the application: the project is not well known enough yet. README and release notes no longer say that it is
+  applying; roles and privacy stay. `RELEASING.md` says what is needed to apply again.
+
 ## 2026-12-29 · main — The site
 
 - The README begins with the address of the site, <https://z16.sycore.app/>, the download and the video.

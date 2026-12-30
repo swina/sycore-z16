@@ -45,6 +45,10 @@ A wrong tag: delete the draft, then `git push --delete origin v1.0.0` and `git t
 Foundation** as the publisher. The workflow is ready and does nothing until it is set up: without the variable
 `SIGNPATH_ORGANIZATION_ID` the files are made as always, unsigned.
 
+**Refused on 2026-12-30**: the project is not well known enough yet. The Foundation looks for stars, forks,
+contributors, independent articles or discussions, and activity that goes on. A new application is welcome when
+there are some to show. Until then the releases are not signed, and the workflow stays as it is.
+
 What happens on a tag: app, plugins and uninstaller are sent to be signed; the setup is made with them and
 sent too. **Each of the two requests has to be approved by hand** on SignPath, within two hours: they are the
 rules of the Foundation. A job that ran out of time can be run again.
@@ -53,7 +57,7 @@ To set it up:
 
 1. **Publish a release first**, not signed: the Foundation takes only projects already released. Turn on
    two-factor authentication on GitHub.
-2. Put the *Code signing policy* (below) in the README and in the release notes, then apply at
+2. Put the *Code signing policy* (below) in the README and in the release notes, then apply again at
    <https://signpath.org/apply>.
 3. On SignPath, with the project accepted:
    - project with slug `sycore-z16`, repository `https://github.com/swina/sycore-z16`, trusted build system **GitHub.com**;
@@ -90,5 +94,5 @@ missing, and accepts `/S` (silent). The plugins contain the Visual C++ runtime.
 
 ## Not done
 
-- Signed files: the application to SignPath (Windows, see above), Apple Developer ID and notarization (macOS).
+- Signed files: a new application to SignPath (Windows, see above), Apple Developer ID and notarization (macOS).
 - Plugins for macOS and Linux.

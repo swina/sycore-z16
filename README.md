@@ -56,7 +56,7 @@ SY.CORE Z-16 does not contact any server and does not collect data: sounds, sett
 
 ## Code signing policy
 
-The Windows files are not signed yet: this project is applying for free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+The Windows files are not signed yet, so Windows warns about an unknown developer.
 
 - Committer, reviewer and approver: [swina](https://github.com/swina). Every release is approved by hand.
 - The files are built by [GitHub Actions](https://github.com/swina/sycore-z16/actions/workflows/release.yml) from the source code at the release's tag. `SHA256SUMS.txt`, in each release, lets you check the downloads.

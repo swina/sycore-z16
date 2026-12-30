@@ -47,7 +47,7 @@ The files are not signed with a paid certificate yet, so the system warns about 
 
 ## Code signing policy
 
-The files aren't signed yet: the project is applying for free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Roles and privacy: [Code signing policy](https://github.com/swina/sycore-z16#code-signing-policy).
+The files aren't signed yet. Roles and privacy: [Code signing policy](https://github.com/swina/sycore-z16#code-signing-policy).
 
 ## License
 
