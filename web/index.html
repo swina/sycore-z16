@@ -574,7 +574,9 @@ html, body {
 .pf-panfill { align-self: center; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
 #pf-fill { width: 100%; max-width: 46px; min-height: 26px; padding: 2px; font-family: var(--font-mono); font-size: 10px; }
 #pf-fill.armed { animation: dm-pulse 0.5s infinite alternate; }
-#pf-fill.active { border-color: var(--cyan); color: var(--cyan); box-shadow: 0 0 6px rgba(34,211,238,0.5); }
+#pf-fill.active { animation: pf-fill-on 0.3s steps(1, end) infinite; }
+@keyframes pf-fill-on { 0% { border-color: var(--amber-bright); color: #1a1003; background: var(--amber-bright); box-shadow: 0 0 8px rgba(255, 159, 28, 0.6); } 50%, 100% { border-color: var(--amber); color: var(--amber-bright); background: #191309; } }
+@media (prefers-reduced-motion: reduce) { #pf-fill.active { animation: none; border-color: var(--amber-bright); color: #1a1003; background: var(--amber-bright); } }
 .pf-pan svg { width: 34px; height: 32px; }
 .pf-vol .pf-fader { min-width: 0; min-height: 0; }
 .pf-track { position: relative; flex: 1; width: 34px; background: #14181e; border: 1px solid #2b3441; border-radius: 4px; }
@@ -4006,7 +4008,7 @@ select:focus, input:focus { border-color: var(--amber); }
             </div>
             <div class="pf-two">
               <button id="pf-shift" class="hw-btn" data-pf-shift title="SHIFT + pad 9-16: GENERATE a new sequence (or drum pattern) on it. SHIFT + pad 1-8: only selects" aria-label="Shift: generate">&#8679;</button>
-              <button id="pf-edit" class="hw-btn" data-pf-act="5" title="Assign parts and sequences to the pads">EDIT</button>
+              <button id="pf-edit" class="hw-btn" data-pf-act="5" aria-keyshortcuts="D" title="EDIT (D): assign parts and sequences to the pads. Again: back to playing">EDIT</button>
             </div>
           </div>
           <div id="pf-pads" class="pf-pads"></div>
@@ -5153,12 +5155,21 @@ select:focus, input:focus { border-color: var(--amber); }
     return dirtyChannels.has(chIdx) ? `${name} *` : name;
   }
 
+  /** Place in the active bank of the preset that a part has, -1 if it isn't there: the last one loaded, if the name is still that; else by name. */
+  function presetIndexOf(chIdx) {
+    const name = (rackState?.channels[chIdx]?.program.name || '').trim().toLowerCase();
+    const has = (pr) => pr.name.trim().toLowerCase() === name;
+    const all = rackState?.presets || [];
+    return (all.find((pr) => pr.index === (activePresetIdx[chIdx] || 0) && has(pr)) || all.find(has))?.index ?? -1;
+  }
+  const presetNumber = (chIdx) => { const i = presetIndexOf(chIdx); return i < 0 ? '---' : String(i + 1).padStart(2, '0'); };
+
   function refreshDirtyIndicators(chIdx) {
     if (!rackState || !rackState.channels[chIdx]) return;
     const name = rackState.channels[chIdx].program.name;
     if (chIdx === selectedCh) {
       const title = document.getElementById('oled-preset-title');
-      const pNum = String((activePresetIdx[selectedCh] || 0) + 1).padStart(2, '0');
+      const pNum = presetNumber(selectedCh);
       if (title) title.textContent = `${pNum} ${presetDisplayName(chIdx, name).toUpperCase()}`;
       document.getElementById('oled-preset-title-top').textContent = `${pNum} ${presetDisplayName(chIdx, name).toUpperCase()}`;
       document.getElementById('btn-save-topbar').classList.toggle('dirty', dirtyChannels.has(chIdx));
@@ -6270,7 +6281,7 @@ select:focus, input:focus { border-color: var(--amber); }
       showToast('No presets in that category — reset to ALL');
       return;
     }
-    const curIdx = activePresetIdx[selectedCh] || 0;
+    const curIdx = presetIndexOf(selectedCh);
     const alreadyInCat = matched.some((pr) => pr.index === curIdx);
     if (!alreadyInCat && matched.length > 0) {
       await loadPresetIndexToChannel(selectedCh, matched[0].index);
@@ -6333,11 +6344,9 @@ select:focus, input:focus { border-color: var(--amber); }
       showToast('Active bank has no presets yet', true);
       return;
     }
-    const curIdx = activePresetIdx[ch] || 0;
-    // a performance brings its sounds, not their places in the bank: there the name says it
-    const name = rackState.channels[ch].program.name;
-    const known = rackState.presets.find((pr) => pr.index === curIdx)?.name === name ? -1 : list.findIndex((pr) => pr.name === name);
-    const pos = known >= 0 ? known : list.findIndex((pr) => pr.index === curIdx);
+    // a performance brings its sounds, not their places in the bank: one that isn't there begins from the first
+    const curIdx = presetIndexOf(ch);
+    const pos = list.findIndex((pr) => pr.index === curIdx);
     const target = pos >= 0
       ? list[(((pos + delta) % list.length) + list.length) % list.length]
       : (delta >= 0 ? list[0] : list[list.length - 1]);
@@ -6348,10 +6357,8 @@ select:focus, input:focus { border-color: var(--amber); }
   /** The current part's preset in the active bank (by index, else by name), or null. */
   function oledBankPreset() {
     if (!rackState || !Array.isArray(rackState.presets)) return null;
-    const name = (rackState.channels[selectedCh].program.name || '').trim().toLowerCase();
-    const byIdx = rackState.presets.find((pr) => pr.index === (activePresetIdx[selectedCh] || 0));
-    if (byIdx && byIdx.name.trim().toLowerCase() === name) return byIdx;
-    return rackState.presets.find((pr) => pr.name.trim().toLowerCase() === name) || null;
+    const i = presetIndexOf(selectedCh);
+    return rackState.presets.find((pr) => pr.index === i) || null;
   }
 
   // Main panel star: favorite state of the part's preset in the active bank
@@ -11327,7 +11334,7 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('rng-master-gain').value = String(masterVal);
     document.getElementById('val-master-gain').textContent = `${Math.round(masterVal * 100)}%`;
 
-    const pNum = String((activePresetIdx[selectedCh] || 0) + 1).padStart(2, '0');
+    const pNum = presetNumber(selectedCh);
     document.getElementById('oled-preset-title').textContent = `${pNum} ${presetDisplayName(selectedCh, p.name).toUpperCase()}`;
     document.getElementById('oled-preset-title-top').textContent = `${pNum} ${presetDisplayName(selectedCh, p.name).toUpperCase()}`;
     document.getElementById('btn-save-topbar').classList.toggle('dirty', dirtyChannels.has(selectedCh));
@@ -11353,7 +11360,7 @@ select:focus, input:focus { border-color: var(--amber); }
       prevBtn.title = 'Previous Preset (Q or PageUp)';
       nextBtn.title = 'Next Preset (W or PageDown)';
     } else {
-      const pos = filteredList.findIndex((pr) => pr.index === (activePresetIdx[selectedCh] || 0));
+      const pos = filteredList.findIndex((pr) => pr.index === presetIndexOf(selectedCh));
       oledCatLbl.textContent = pos >= 0 ? mainCategoryFilter : (p.category || 'SYNTH');
       oledCatBadge.textContent = pos >= 0
         ? `FLT ${pos + 1}/${filteredList.length}`
@@ -19185,7 +19192,8 @@ select:focus, input:focus { border-color: var(--amber); }
       const solo = (e.key === 'o' || e.key === 'O') && activePage === 'perform';
       const take = (e.key === 'c' || e.key === 'C') && activePage === 'perform' && !pfEdit;
       const fill = (e.key === 'f' || e.key === 'F') && activePage === 'perform' && !pfEdit;
-      if (!(delta || seqDelta || mode || key || arm || seq || tempo || solo || take || fill) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
+      const edit = (e.key === 'd' || e.key === 'D') && activePage === 'perform';
+      if (!(delta || seqDelta || mode || key || arm || seq || tempo || solo || take || fill || edit) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
       // S also from the list of the sequences for a pad
       if (splashOpen || document.querySelector(`.modal-backdrop.open${seq ? ':not(#modal-pf-seq:not(.presets))' : ''}`)) return;
       // where a text is written, or in an open list, they keep their own meaning; not on a slider or a button
@@ -19201,6 +19209,7 @@ select:focus, input:focus { border-color: var(--amber); }
       }
       if (take) { if (!e.repeat) perfTouchTake(); return; }
       if (fill) { if (!e.repeat) perfTouchFill(); return; }
+      if (edit) { if (!e.repeat) document.getElementById('pf-edit').click(); return; }
       if (tempo) { if (!e.repeat) editTempo(); return; }
       if (seq) {
         if (e.repeat) return;

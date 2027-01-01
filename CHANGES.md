@@ -7,6 +7,12 @@ Every change, newest first, with date and branch.
 - EDIT: **◀ MOVE ▶** changes a pad with the one beside it, with its part: MIDI channel, sound, mixer, sequences, stages, takes, drum tracks and split.
 - **SOUND TO PART…** in EDIT, and **⧉** on the MAIN page: the sound of a part, as it is now, on another one too. Its sequence and volume stay.
 
+## 2027-01-01 · stage-takes — PERFORMANCE: D for EDIT, FILL in amber, the number of the preset
+
+- **`D`** opens and closes EDIT. **FILL** blinks amber while the fill plays.
+- The number of the preset was the one of the last preset loaded, also when NEW or a performance had put another sound: now it is that of the
+  preset with that name in the active bank, or **---**, and ▲ ▼ begin from there.
+
 ## 2027-01-01 · stage-takes — Modulation Matrix: GAIN and COMP AMOUNT
 
 - Two new **destinations**: **Gain** (±24 dB on AMP GAIN, up to +12 dB) and **Comp Amount** of the preset's compressor. From LFOs, MIDI A–P, wheel,
