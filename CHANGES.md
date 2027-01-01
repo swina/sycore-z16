@@ -2,6 +2,18 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-30 · stage-takes — PERFORMANCE: a take begins with the first note
+
+- **● TAKE** waits for the first note played: the take begins with the bar of that note, without the empty bars before it, also in each stage of
+  a pass. The take there was goes on until then. Before, it began at the next bar.
+
+## 2026-12-30 · stage-takes — PERFORMANCE: the take off, once or in loop from the pad
+
+- On the **preset pad (9–16) that is on**: one touch = **take OFF**, always (orange, still: you play alone); two quick touches = **once** (blinks
+  orange); three = **loop** (blinks white). To take turns with the take, on the page and on the Launchkey. From the next change, as the sequences.
+- With the take off, one touch switches the part, as before. A part without presets has the same on its own pad.
+- The pad of the part says what the take does (*TAKE OFF*, *TAKE 1×*, *TAKE OUT 3*).
+
 ## 2026-12-30 · stage-takes — Drum kits: the other GM notes
 
 - The three kits also answer to the GM notes 35, 40, 41, 43, 44, 47, 48, 51 and 57, which were silent: **Tom 2 of SY.CORE Rig** (41) is heard,

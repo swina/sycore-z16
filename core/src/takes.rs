@@ -205,6 +205,8 @@ pub enum Do {
 
 pub struct Player {
     takes: Box<PlayTakes>,
+    /// They come at the next change (a take switched on its pad)
+    coming: Option<Box<PlayTakes>>,
     stage: Option<u8>,
     /// It comes at the next change
     next: Option<u8>,
@@ -217,6 +219,8 @@ pub struct Player {
     ended: Option<f64>,
 
     rec: Option<u8>,
+    /// Where the bar now going began: a recording begins there, at its first note. `None`: stopped
+    bar: Option<f64>,
     recording: bool,
     ending: bool,
     /// Stages recorded in this pass
@@ -240,8 +244,8 @@ pub struct Player {
 impl Player {
     pub fn new(takes: Box<PlayTakes>, stage: Option<u8>, news: Sender<News>) -> Self {
         Self {
-            takes, stage, next: None, origin: 0.0, cycle: 0, idx: 0, done: false, ended: None,
-            rec: None, recording: false, ending: false, recorded: 0, count: 0, last_at: [0.0; 3], recent: [(0, 0, 0.0); 8], recent_at: 0,
+            takes, coming: None, stage, next: None, origin: 0.0, cycle: 0, idx: 0, done: false, ended: None,
+            rec: None, bar: None, recording: false, ending: false, recorded: 0, count: 0, last_at: [0.0; 3], recent: [(0, 0, 0.0); 8], recent_at: 0,
             held: 0, pedal: false, moved: [None; 3], hand: [0; NUM_CHANNELS], hand_pedal: 0, news,
         }
     }
@@ -274,6 +278,34 @@ impl Player {
             self.seek(from);
         }
         (old, ours)
+    }
+
+    /// New takes that wait for the change, as the sequences do; returns the ones to be freed elsewhere.
+    pub fn set_later(&mut self, new: Box<PlayTakes>) -> Option<Box<PlayTakes>> {
+        self.coming.replace(new)
+    }
+
+    /// Something waits for the change.
+    pub fn waits(&self) -> bool {
+        self.coming.is_some()
+    }
+
+    /// The change has come for `set_later`: the take of the stage begins, unless it is going on already. As `set`.
+    pub fn settle(&mut self, now: f64) -> Option<(Box<PlayTakes>, bool)> {
+        let new = self.coming.take()?;
+        let going = !self.done && self.take().is_some();
+        let was_once = self.take().is_some_and(|t| t.once);
+        let same = self.stage.is_none_or(|s| new[s as usize] == self.takes[s as usize]);
+        let old = std::mem::replace(&mut self.takes, new);
+        if self.recording || (same && going) {
+            return Some((old, false));
+        }
+        let begins = self.take().is_some_and(|t| !going || (t.once && !was_once));
+        if begins {
+            self.restart(now);
+        }
+        // from once to loop, or back, while it goes: what sounds goes on
+        Some((old, begins || self.take().is_none()))
     }
 
     /// Goes on from here: what was before is not played.
@@ -312,7 +344,9 @@ impl Player {
         (self.stage, self.next) = (stage, None);
         self.restart(now);
         // a pass of recording goes on in the new stage, from where this begins
-        if playing && self.wanted() {
+        // with a note played a moment before; or it waits for the first
+        self.bar = playing.then_some(now);
+        if playing && self.wanted() && self.early(now) {
             self.begin(now);
         }
         true
@@ -338,7 +372,7 @@ impl Player {
     /// STOP: a pass of recording is over.
     pub fn stop(&mut self, now: f64) {
         self.end(now);
-        (self.rec, self.ending) = (None, false);
+        (self.rec, self.ending, self.bar) = (None, false, None);
     }
 
     /// REC TAKE on or off, while playing or not.
@@ -351,8 +385,12 @@ impl Player {
         }
     }
 
-    /// A 16th begins. True: the recording of this stage does too, and the old take must be silent.
+    /// A 16th begins. True: the recording of this stage does too, with a note played a moment before, and the
+    /// old take must be silent.
     pub fn sixteenth(&mut self, now: f64, on_bar: bool) -> bool {
+        if on_bar {
+            self.bar = Some(now);
+        }
         if self.recording {
             let len = (now - self.origin).round() as u32;
             if len > 0 && ((self.ending && len % TICKS_BAR == 0) || len >= MAX_BARS * TICKS_BAR) {
@@ -362,12 +400,17 @@ impl Player {
             }
             return false;
         }
-        if !on_bar || !self.wanted() {
+        if !on_bar || !self.wanted() || !self.early(now) {
             return false;
         }
         self.origin = now;
         self.begin(now);
         true
+    }
+
+    /// A note is down that was played just before now.
+    fn early(&self, now: f64) -> bool {
+        self.rec.is_some_and(|part| self.recent.iter().any(|&(n, _, at)| now - at <= EARLY && self.hand[part as usize] & (1u128 << n) != 0))
     }
 
     /// Armed, and not recorded yet in this pass.
@@ -399,18 +442,26 @@ impl Player {
         }
     }
 
-    /// Played by hand: written if it is being recorded.
-    pub fn played(&mut self, part: usize, now: f64, what: What) {
+    /// Played by hand: written if it is being recorded. The first note begins the recording, from its bar.
+    /// True: it has begun, and the old take must be silent.
+    pub fn played(&mut self, part: usize, now: f64, what: What) -> bool {
         if self.rec != Some(part as u8) {
-            return;
+            return false;
         }
         if let What::On(note, vel) = what {
             self.recent[self.recent_at] = (note, vel, now);
             self.recent_at = (self.recent_at + 1) % self.recent.len();
+            // a moment before the next bar it is of that one: `sixteenth` begins there
+            if let Some(bar) = self.bar.filter(|b| !self.recording && self.wanted() && now < b + TICKS_BAR as f64 - EARLY) {
+                self.origin = bar;
+                self.begin(now); // this note is among the recent ones
+                return true;
+            }
         }
         if self.recording {
             self.hear(now, what);
         }
+        false
     }
 
     fn hear(&mut self, now: f64, what: What) {
@@ -543,6 +594,31 @@ pub fn restore(audio: &EngineCore, takes: Takes) {
 
 fn send(audio: &EngineCore, takes: &Takes, changed: u8) {
     audio.send(crate::audio_engine::AudioCommand::SetTakes { takes: to_play(takes), changed });
+}
+
+/// It plays, and no take is heard or about to: one that plays once has come to its end.
+fn silent(t: &crate::audio_engine::SharedTelemetry) -> bool {
+    t.perf_playing.load(Ordering::Relaxed) && !t.take_waits.load(Ordering::Relaxed) && t.take_pos.load(Ordering::Relaxed) == u32::MAX
+}
+
+/// The take that is on in this stage: its part, and whether it plays once. `None`: off, or its single time is over.
+pub fn on_now(audio: &EngineCore, stage: usize) -> Option<(u8, bool)> {
+    let s = lock_unpoisoned(&audio.takes);
+    let take = s.takes.get(stage)?.as_ref().filter(|t| t.on && !(t.once && silent(&audio.telemetry)))?;
+    Some((take.take.part, take.once))
+}
+
+/// The pad of the played part touched so many `times`, quickly: 1 = its take on this stage off, always;
+/// 2 = on, once; 3 = on, in loop. From the next change, as the sequences. `None`: there is no take of this part;
+/// else, whether it was on.
+pub fn press(audio: &EngineCore, stage: usize, part: u8, times: u8) -> Option<bool> {
+    let was_on = on_now(audio, stage).is_some();
+    let mut s = lock_unpoisoned(&audio.takes);
+    let take = s.takes.get_mut(stage)?.as_mut().filter(|t| t.take.part == part)?;
+    (take.once, take.on) = (if times > 1 { times == 2 } else { take.once }, times > 1);
+    audio.send(crate::audio_engine::AudioCommand::SetTakesLater(to_play(&s.takes)));
+    audio.telemetry.takes_rev.fetch_add(1, Ordering::Relaxed);
+    Some(was_on)
 }
 
 /// Changes how a take plays, `None` = as it is; not what was recorded.

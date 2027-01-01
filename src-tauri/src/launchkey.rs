@@ -543,6 +543,7 @@ fn perf_lights(view: &PerfView, rec: RecLook, flash: bool) -> [u8; LIGHTS] {
     let dark = view.pos / 2 % 2 == 1;
     std::array::from_fn(|i| match view.pads.get(i) {
         Some(p) if p.waits && dark => 0,
+        Some(PadView { take: Some(once), waits: false, .. }) => if flash { 0 } else if *once { 9 } else { 3 }, // orange, white
         Some(p) if p.edited && flash => 11, // darker, as a stage with something to store
         Some(p) => colour(p),
         None if i == 16 => if view.playing { 127 } else { 24 },
@@ -636,11 +637,17 @@ mod tests {
         assert_eq!((read(&[0xB6, CC_TRACK_NEXT, 1]), read(&[0xB6, 0x1D, 1])), (None, Some(Event::PadMode(1))));
         assert_eq!((light(0, 5), light(15, 5), light(16, 5)), ([0x90, 96, 5], [0x90, 119, 5], [0xB3, 115, 5]));
         let mut v = PerfView { playing: true, ..PerfView::default() };
-        v.pads[2] = PadView { look: PadLook::On, waits: true, edited: false, selected: true };
+        v.pads[2] = PadView { look: PadLook::On, waits: true, edited: false, take: None, selected: true };
         let on = |v: &PerfView, i: usize| perf_lights(v, RecLook::Off, false)[i];
         assert_eq!((on(&v, 2), on(&v, 3), on(&v, 16)), (5, 0, 127));
         v.pos = 2;
         assert_eq!(on(&v, 2), 0);
+        // its take: orange once, white in loop, also when stopped
+        v.pads[2].waits = false;
+        for (once, colour) in [(true, 9), (false, 3)] {
+            v.pads[2].take = Some(once);
+            assert_eq!([false, true].map(|flash| perf_lights(&v, RecLook::Off, flash)[2]), [colour, 0]);
+        }
         // under the faders: stages 1-8, then STORE
         v.stages[7] = StageLook::Current;
         assert_eq!((on(&v, 17), on(&v, 24), on(&v, 25)), (0, 53, 1));

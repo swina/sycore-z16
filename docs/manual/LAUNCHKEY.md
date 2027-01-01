@@ -49,7 +49,7 @@ The 25 and 37 have no faders, nor the buttons under them: use the page for stage
 | Orange | In loop |
 | White | Playing a single time |
 
-One touch: loop on or off. **Two quick touches**: a single time. A pad that blinks waits for the next change. If the part selected is the one you play on the keys (MIDI channel 1), the lower row has its **sounds**.
+One touch: loop on or off. **Two quick touches**: a single time. A pad that blinks waits for the next change. If the part selected is the one you play on the keys (MIDI channel 1), the lower row has its **sounds**, and with a [take](MANUAL.md#takes-what-you-play-with-its-stage) on the stage the one that is on switches it: one touch = take off (orange, still), two quick ones = once (blinks orange), three = in loop (blinks white).
 
 ## Transport, stages, arrows
 

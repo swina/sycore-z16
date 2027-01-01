@@ -780,13 +780,14 @@ A **stage** keeps a combination: which of the pads 1–8 are on, and with which 
 A **take** is what you play on the keyboard on the played part (MIDI channel 1), recorded for a stage. It comes back with that stage, with your own timing: notes, bend, wheel, pedal, pressure, and the presets touched on pads 9–16.
 
 1. Have a stage on: touch one, or STORE it.
-2. **● TAKE**, beside STORE, or **`C`**: it blinks. With the transport stopped, recording begins with **PLAY**; while it plays, at the next bar. Red = it records.
+2. **● TAKE**, beside STORE, or **`C`**: it blinks, and waits for you: with the transport playing, recording begins with the **first note** you play, from the beginning of its bar, so the take stays in time. Empty bars before it are not recorded, and the old take is heard until then. In a stage you go to, the same. Red = it records; pressed while it blinks, it is called off.
 3. Play. Go to other stages if you like: each gets its own take, in a single pass. A stage recorded in this pass is not written again when you come back to it: you hear it.
 4. **● TAKE** again: it ends with the bar. **STOP** ends it at once.
 
 - A take is as long as the bars it was recorded on, up to 64, and plays in **loop**. A new recording takes the place of the old one; a stage where you played nothing keeps the one it had.
 - A **●** on the stage: it has a take (**○** = it is off). Right-click on the stage: take **ON / OFF**, **LOOP / ONCE**, **Quantize** (it changes only how it plays, not what was recorded), **Undo take**, **Delete take**.
-- The pad of the part shows where the take is, with a bar that advances as for the sequences, and *TAKE 2/4*: the second bar of four. While it records, *● REC* with the bar.
+- **On the pad 9–16 that is on** (the preset you are playing), with the part selected: **one touch** puts the **take OFF**, always, and you play alone: the pad is **orange**, still. **Two quick touches**: the take plays **once**, the pad **blinks orange**. **Three**: in **loop**, it **blinks white**. So you can take turns with it: two touches and it answers once, then it is up to you again. From the next change, as the sequences; with the transport stopped, at once. With the take off already, one touch switches the part off or on, as without takes. Another preset pad only changes the sound. A part without presets has all this on its own pad (1–8). The same from the pads of a MIDI keyboard. **SAVE** keeps the choice.
+- The pad of the part shows where the take is, with a bar that advances as for the sequences, and *TAKE 2/4*: the second bar of four. *1× 2/4*: it is playing once; *TAKE OUT 3*: it goes off in three beats. While it records, *● REC* with the bar.
 - Play over it as you like: the take goes on, and a note that you both hold ends when the last one lets it go.
 - The encoders and volumes you move are not in the take: they are in the stage.
 - Fade in and fade out hold for the take, and for what you play on that part with it.

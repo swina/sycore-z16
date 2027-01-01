@@ -543,6 +543,11 @@ html, body {
 /* holds a sequence that is not in use: unlit, with a blue rim */
 .pf-pad.filled { color: var(--text-0); --hi: #3d4b59; --mid: #28323d; --lo: #171d24; --edge: #4d7f9d; }
 .pf-pad.waits { animation: pf-blink 0.5s steps(2, jump-none) infinite; }
+/* the take is on, on the pad that the played part has on: orange once, white in loop */
+.pf-pad.take-once { animation: pf-take-once 1s steps(1, end) infinite; }
+.pf-pad.take-loop { animation: pf-take-loop 1s steps(1, end) infinite; }
+@keyframes pf-take-once { 0% { color: #0a1017; background: radial-gradient(circle at 50% 46%, #ffd9a8 0%, #ff9d2e 52%, #d9730a 100%); } 50%, 100% { color: #ffc288; background: radial-gradient(circle at 50% 46%, #5c3a18 0%, #3a2410 100%); } }
+@keyframes pf-take-loop { 0% { color: #0a1017; background: radial-gradient(circle at 50% 46%, #ffffff 0%, #eef2f6 52%, #bcc6d1 100%); } 50%, 100% { color: #eef2f6; background: radial-gradient(circle at 50% 46%, #4a525c 0%, #2a3038 100%); } }
 @keyframes pf-blink { from { filter: none; } to { filter: brightness(0.55); } }
 .pf-pad.cur { --ring: 0 0 0 2px #0b0e13, 0 0 0 4px #ffffff; }
 .pf-panel.off .pf-pads { opacity: 0.45; }
@@ -772,7 +777,7 @@ html, body {
 .pf-pick button { min-height: 54px; padding: 8px 10px; text-align: left; font-family: var(--font-mono); font-size: 12px; color: var(--text-0); background: #0c1016; border: 1px solid #2b3441; border-radius: 5px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pf-pick button:hover { border-color: var(--amber); }
 .pf-pick small { display: block; margin-bottom: 3px; color: var(--text-1); }
-@media (prefers-reduced-motion: reduce) { .pf-pad.waits { animation: none; border: 2px dashed #0a1017; } }
+@media (prefers-reduced-motion: reduce) { .pf-pad.take-once { animation: none; border: 3px solid #ff9d2e; } .pf-pad.take-loop { animation: none; border: 3px solid #fff; } .pf-pad.waits { animation: none; border: 2px dashed #0a1017; } }
 
 .nav-right {
   display: flex;
@@ -4015,7 +4020,7 @@ select:focus, input:focus { border-color: var(--amber); }
           <div id="pf-strips" class="pf-strips"></div>
           <div class="pf-two pf-stage-row">
             <button id="pf-store" class="hw-btn" data-pf-stage="8" title="STORE, then a stage: keeps there which parts are on and with which sequences">STORE</button>
-            <button id="pf-take" class="hw-btn" data-pf-act="110" aria-pressed="false" aria-keyshortcuts="C" title="REC TAKE (C): what you play on the keyboard is recorded for the stage that is on, and for each one you go to; it comes back with the stage. From the next bar, or with PLAY. Again: ends with the bar">&#9679; TAKE</button>
+            <button id="pf-take" class="hw-btn" data-pf-act="110" aria-pressed="false" aria-keyshortcuts="C" title="REC TAKE (C): what you play on the keyboard is recorded for the stage that is on, and for each one you go to; it comes back with the stage. It begins with the first note you play, from its bar. Again: ends with the bar">&#9679; TAKE</button>
           </div>
           <div id="pf-stages" class="pf-stages pf-stage-row"></div>
         </div>
@@ -7260,10 +7265,11 @@ select:focus, input:focus { border-color: var(--amber); }
       // on but its sequence is still to start: armed
       const armed = isOn && (!playing || (seq && step === SEQ_STOPPED));
       const tone = i === pfCfg.selected && !pfEdit ? `red${isOn ? '' : ' dim'}` : waits || armed ? 'amber' : isOn ? 'green' : 'sky';
-      paint(el, `${tone}${waits ? ' waits' : ''}${cur}`);
+      const takeOn = isOn && !waits && !p.presets?.some(Boolean) ? perfTakeOn(p) : ''; // with presets, on the pad 9-16 that is on
+      paint(el, `${tone}${waits ? ' waits' : ''}${takeOn ? ` take-${takeOn}` : ''}${cur}`);
       el.setAttribute('aria-pressed', String(isOn));
       const take = perfTakeNow(p);
-      set(el.querySelector('[data-kind]'), take ? (take.rec ? `● REC ${take.bar}` : `TAKE ${take.bar}/${take.bars}`) : p.part === PF_DRUMS ? '' : seq ? 'SEQ' : 'LIVE');
+      set(el.querySelector('[data-kind]'), (isOn && perfTakeSays(p, take, left)) || (p.part === PF_DRUMS ? '' : seq ? 'SEQ' : 'LIVE'));
       set(el.querySelector('[data-state]'), waits ? `${isOn ? 'OUT' : 'IN'} ${left}` : armed ? 'READY' : isOn ? 'ON' : 'OFF');
       const len = rackState?.channels[p.part]?.program.sequence?.length || 16;
       const prog = el.querySelector('.pf-prog');
@@ -7287,11 +7293,12 @@ select:focus, input:focus { border-color: var(--amber); }
       const isOn = pfHas(on, pad.part) || !pfCfg.enabled;
       const moves = pfHas(pending, pad.part); // the part enters or leaves, and its sequence with it
       const lit = single || (chosen && (isOn || moves));
+      const takeOn = played && chosen && isOn && !moves ? perfTakeOn(pad) : '';
       const unsaved = played && chosen && pfHas(pfTel.unsaved || 0, pad.part);
-      paint(el, `${waits || (lit && moves) ? 'orange waits' : lit ? 'orange' : 'filled'}${unsaved ? ' unsaved' : ''}${lrn}`);
+      paint(el, `${waits || (lit && moves) ? 'orange waits' : lit ? 'orange' : 'filled'}${takeOn ? ` take-${takeOn}` : unsaved ? ' unsaved' : ''}${lrn}`);
       const says = unsaved ? 'Changed since: SAVE the preset, or STORE the stage, to keep it here. Touching another pad and back, the change is lost' : '';
       if (el.title !== says) el.title = says;
-      const kind = drums && chosen && dmTel?.playing && dmTel.fill === 2 ? 'FILL' : single ? '1×' : played ? 'ON' : 'LOOP';
+      const kind = drums && chosen && dmTel?.playing && dmTel.fill === 2 ? 'FILL' : single ? '1×' : takeOn ? (takeOn === 'once' ? 'TAKE 1×' : 'TAKE LOOP') : played ? 'ON' : 'LOOP';
       set(el.querySelector('[data-state]'), waits || (lit && moves && !isOn) ? `${kind} IN ${left}` : lit && moves ? `OUT ${left}` : lit ? kind : chosen ? 'OFF' : '');
     }
     updateStages();
@@ -7314,7 +7321,7 @@ select:focus, input:focus { border-color: var(--amber); }
     if (!pfCfg.enabled) { showToast('PERFORMANCE is off (●)', true); return; }
     if (!pfCfg.pads.some((p) => p && perfPlayed(p))) { showToast('No pad has a part played from the keyboard (MIDI channel 1)', true); return; }
     if (!pfCfg.stages?.[pfTel.stage]) { showToast('A take is of a stage: choose one, or STORE it first', true); return; }
-    if (!pfTel.take) showToast(pfTel.playing ? 'REC TAKE: from the next bar' : 'REC TAKE: begins with PLAY');
+    if (!pfTel.take) showToast(pfTel.playing ? 'REC TAKE: begins with your first note' : 'REC TAKE: PLAY, then it begins with your first note');
     perfPress(PA_TAKE);
   }
 
@@ -7333,7 +7340,25 @@ select:focus, input:focus { border-color: var(--amber); }
     if (pfTel.take >= 2) return perfPlayed(p) ? { rec: true, bar, x: (pos % PR_BAR) / PR_BAR } : null;
     // the stage pressed last may still be waiting for its change
     const t = pfTel.stage_next === 255 ? pfTakes.takes[pfTel.stage] : null;
-    return t?.on && t.part === p.part ? { rec: false, bar, bars: t.bars, x: Math.min(1, pos / (t.bars * PR_BAR)) } : null;
+    return (t?.on || (t && pfTel.take_waits)) && t.part === p.part ? { rec: false, bar, bars: t.bars, x: Math.min(1, pos / (t.bars * PR_BAR)) } : null;
+  }
+
+  /** The take of the part on this stage is on: 'once' or 'loop'; '' = off, or its single time is over (`takes::on_now`). */
+  function perfTakeOn(p) {
+    const t = pfCfg.enabled ? pfTakes.takes[pfTel.stage] : null;
+    if (!t?.on || t.part !== p.part || pfTel.take >= 2) return '';
+    const over = t.once && pfTel.playing && !pfTel.take_waits && !(pfTel.take_pos < 0xFFFFFFFF);
+    return over ? '' : t.once ? 'once' : 'loop';
+  }
+
+  /** What the pad says of the take its part has on this stage; '' = none. `left`: beats to the change. */
+  function perfTakeSays(p, now, left) {
+    if (now?.rec) return `● REC ${now.bar}`;
+    const t = pfCfg.enabled ? pfTakes.takes[pfTel.stage] : null;
+    if (t?.part !== p.part) return '';
+    if (pfTel.take_waits) return `TAKE ${t.on ? (t.once ? '1×' : 'LOOP') : 'OUT'} ${left}`;
+    if (!t.on) return 'TAKE OFF';
+    return now ? `${t.once ? '1×' : 'TAKE'} ${now.bar}/${now.bars}` : `TAKE ${t.once ? '1×' : 'LOOP'}`;
   }
 
   function perfStageLook(n) {
@@ -9703,10 +9728,13 @@ select:focus, input:focus { border-color: var(--amber); }
     prBind();
     const view = document.getElementById('view-perform');
     const grid = document.getElementById('pf-pads');
+    let pfTouchedSelected = false; // the pad was the selected one before this touch, which hasn't switched a take off
     // pointerdown, not click: no delay, and several fingers at once
     grid.addEventListener('pointerdown', (e) => {
       if (e.button || pfEdit) return;
       const pad = e.target.closest('[data-pf-i]');
+      const part = pfCfg.pads[Number(pad?.dataset.pfI)];
+      pfTouchedSelected = pfCfg.selected === Number(pad?.dataset.pfI) && !(part && perfTakeOn(part));
       if (pad) perfPadTouched(Number(pad.dataset.pfI), pfShift || e.shiftKey);
     });
     grid.addEventListener('click', (e) => {
@@ -9797,8 +9825,8 @@ select:focus, input:focus { border-color: var(--amber); }
         return;
       }
       const i = el.dataset.pfI === undefined ? null : Number(el.dataset.pfI);
-      // a long touch had already pressed the pad: pressed again, nothing changes
-      if (i !== null && i < 8 && !pfEdit && e.pointerType === 'touch' && pfCfg.pads[i]) perfPress(PA_PAD + i);
+      // a long touch had already pressed the pad: pressed again, nothing changes (if it only selected, neither)
+      if (pfTouchedSelected && i !== null && i < 8 && !pfEdit && e.pointerType === 'touch' && pfCfg.pads[i]) perfPress(PA_PAD + i);
       if (el.id === 'pf-take') { perfMenu(e.clientX, e.clientY, DL_TAKE - DL_PERF, 'REC TAKE'); return; }
       if (el.id === 'pf-solo') { perfMenu(e.clientX, e.clientY, DL_SOLO - DL_PERF, 'SOLO'); return; }
       const action = i === null ? Number(el.dataset.pfAct ?? el.dataset.pfLearn) : PA_PAD + i;

@@ -812,6 +812,8 @@ pub(crate) enum Pressed {
     SwitchedOff,
     /// Put a sequence in loop; the part was on already?
     Looped { was_on: bool },
+    /// Touched a take, for the so many-th time in a row
+    Take(u8),
 }
 
 /// Two presses of a pad within this time: the sequence plays a single time.
@@ -902,6 +904,11 @@ pub fn perf_press(audio: &EngineCore, action: u8) {
         _ if pad < PERF_PADS => {
             let Some(p) = &cfg.pads[pad] else { return };
             audio.edit_performance(|c| c.selected = pad as u8);
+            // of a part without presets, whose pads 9-16 have nothing: the take is switched here
+            if !p.has_presets() && (cfg.selected as usize == pad || first.is_some()) && touch_take(audio, &cfg, p, action, first.map(|(_, _, did)| did)) == Some(true) {
+                t.perf_rev.fetch_add(1, Ordering::Relaxed);
+                return;
+            }
             // it only selects: a part enters and leaves with its sequences or presets, on the lower
             // pads. One that has none is switched by touching it again
             if !p.has_sequences() && !p.has_presets() && cfg.selected as usize == pad && cfg.enabled && !t.perf_shift.load(Ordering::Relaxed) {
@@ -1023,6 +1030,28 @@ pub fn perf_select(audio: &EngineCore, pad: u8) {
 
 /// A sequence of the selected pad (a pattern, for the Drum Machine) pressed: in loop, or off. `second`:
 /// the second of two quick presses, with what the first did: a single time, then all as it was.
+/// The pad that the played part has on, touched: its take on this stage off, two quick touches on once, three in
+/// loop. `first`: what the touch before did, if it was a moment ago. `None`: no take; `Some(false)`: it was off
+/// already, and the touch is for the part.
+fn touch_take(audio: &EngineCore, cfg: &crate::performance::PerfConfig, pad: &crate::performance::PerfPad, action: u8, first: Option<Pressed>) -> Option<bool> {
+    let t = &audio.telemetry;
+    if !cfg.enabled || t.perf_shift.load(Ordering::Relaxed) || t.take_state.load(Ordering::Relaxed) >= crate::takes::REC_ON {
+        return None;
+    }
+    let times = match first {
+        None | Some(Pressed::Take(3)) => 1,
+        Some(Pressed::Take(n)) => n + 1,
+        Some(_) => 2, // the first one put the preset on, or selected the pad
+    };
+    let part_on = crate::perf_view::pad_now(t, pad).on;
+    let was_on = crate::takes::press(audio, t.perf_stage.load(Ordering::Relaxed) as usize, pad.part, times)?;
+    *lock_unpoisoned(&audio.perf_last) = Some((action, std::time::Instant::now(), Pressed::Take(times)));
+    if times > 1 && !part_on {
+        audio.send(AudioCommand::PerfToggle { pad: pad.part as usize }); // the first touch had switched it off
+    }
+    Some(times > 1 || (was_on && part_on))
+}
+
 fn perf_slot(audio: &EngineCore, cfg: &crate::performance::PerfConfig, slot: u8, second: Option<Pressed>) {
     use crate::performance::PERF_DRUMS;
     let Some(pad) = &cfg.pads[cfg.selected as usize] else { return };
@@ -1044,6 +1073,13 @@ fn perf_slot(audio: &EngineCore, cfg: &crate::performance::PerfConfig, slot: u8,
     };
 
     if pad.has_presets() {
+        if plays_preset(audio, pad, slot) {
+            match touch_take(audio, cfg, pad, crate::performance::PA_PAD + crate::performance::PERF_PADS as u8 + slot, second) {
+                Some(true) => return,
+                Some(false) => return switch(),
+                None => {}
+            }
+        }
         if second.is_some() {
             return; // two quick touches count as one: there is no single time here
         }
@@ -1109,7 +1145,7 @@ fn perf_slot(audio: &EngineCore, cfg: &crate::performance::PerfConfig, slot: u8,
                 switch();
             }
         }
-        Some(Pressed::Other) => {}
+        Some(Pressed::Other | Pressed::Take(_)) => {}
         None if single => return audio.send(AudioCommand::PerfCancel { pad: part }),
         None if waiting && pad.slot == Some(slot) => {
             // in loop from the next change, pressed again: called off

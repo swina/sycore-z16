@@ -107,7 +107,7 @@ An arrangement that works nearly always: drums or a pad alone, then the bass, th
 
 > Stages are part of the performance: **SAVE** it, or they are lost.
 
-**Your own playing in a stage**: with a stage on, press **● TAKE** (`C`), then ▶, and play the keyboard; go from stage to stage, and each one keeps what you played on it, and plays it in loop when it comes back. **● TAKE** again ends with the bar. The rest is in the [manual](MANUAL.md#takes-what-you-play-with-its-stage).
+**Your own playing in a stage**: with a stage on, press **● TAKE** (`C`), then ▶, and play the keyboard: it begins with your first note; go from stage to stage, and each one keeps what you played on it, and plays it in loop when it comes back. **● TAKE** again ends with the bar. On the lower pad of the sound you are playing: one touch = take off, two quick ones = it plays once (blinks orange), three = in loop (blinks white). The rest is in the [manual](MANUAL.md#takes-what-you-play-with-its-stage).
 
 ## The part you play
 

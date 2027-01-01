@@ -190,6 +190,8 @@ pub struct SharedTelemetry {
     pub take_state: AtomicU8,
     /// Where the take is, in its ticks; `u32::MAX` = none plays
     pub take_pos: AtomicU32,
+    /// A take goes on or off at the next change
+    pub take_waits: AtomicBool,
     /// Parts (a bit each) whose sound was changed since their preset pad put it on: the pad would bring back the old one
     pub pads_unsaved: AtomicU32,
     pub(crate) pad_watch: AtomicU32,
@@ -292,6 +294,7 @@ impl SharedTelemetry {
             perf_stage_next: AtomicU8::new(255),
             perf_stage: AtomicU8::new(255),
             take_state: AtomicU8::new(0),
+            take_waits: AtomicBool::new(false),
             take_pos: AtomicU32::new(u32::MAX),
             pads_unsaved: AtomicU32::new(0),
             pad_watch: AtomicU32::new(0),
@@ -437,6 +440,7 @@ impl SharedTelemetry {
                 stage: self.perf_stage.load(Ordering::Relaxed),
                 take: self.take_state.load(Ordering::Relaxed),
                 take_pos: self.take_pos.load(Ordering::Relaxed),
+                take_waits: self.take_waits.load(Ordering::Relaxed),
                 unsaved: self.pads_unsaved.load(Ordering::Relaxed),
                 takes_rev: self.takes_rev.load(Ordering::Relaxed),
                 gen: self.perf_gen.load(Ordering::Relaxed),
@@ -515,6 +519,7 @@ pub struct PerfTelemetry {
     pub browse: i32,
     pub take: u8,
     pub take_pos: u32,
+    pub take_waits: bool,
     pub unsaved: u32,
     pub takes_rev: u32,
     pub on: u32,
@@ -726,6 +731,8 @@ pub enum AudioCommand {
     PerfStage(Option<u8>),
     /// The takes of the stages, and which ones are new (a bit each)
     SetTakes { takes: Box<PlayTakes>, changed: u8 },
+    /// From the next change
+    SetTakesLater(Box<PlayTakes>),
     /// REC TAKE on this part; `None`: the recording ends with the bar
     RecTake(Option<u8>),
     /// A preset pad pressed on the part, for the recording
@@ -1975,6 +1982,7 @@ impl RtDspState {
                     }
                 }
                 AudioCommand::SetTakes { takes, changed } => {
+                    self.takes_settle(); // these have also what was waiting
                     let was = self.takes.part();
                     let (old, rest) = self.takes.set(takes, changed, self.perf.ticks());
                     if rest {
@@ -1982,8 +1990,18 @@ impl RtDspState {
                     }
                     let _ = self.take_gc_tx.try_send(old);
                 }
+                AudioCommand::SetTakesLater(takes) => {
+                    if let Some(old) = self.takes.set_later(takes) {
+                        let _ = self.take_gc_tx.try_send(old);
+                    }
+                    if !self.perf.waits() {
+                        self.takes_settle();
+                    }
+                }
                 AudioCommand::RecTake(part) => self.takes.arm(part),
-                AudioCommand::TakePreset { part, slot } => self.takes.played(part as usize, self.perf.ticks(), What::Preset(slot)),
+                AudioCommand::TakePreset { part, slot } => {
+                    self.takes.played(part as usize, self.perf.ticks(), What::Preset(slot));
+                }
                 AudioCommand::SeqToggle { channel } => {
                     if channel < NUM_CHANNELS {
                         if self.seq[channel].playing {
@@ -2205,6 +2223,7 @@ impl RtDspState {
         if !self.perf.cfg.enabled {
             self.take_rest(None);
             self.takes.stop(self.perf.ticks());
+            self.takes_settle();
         }
         for c in 0..NUM_CHANNELS {
             let now = self.trigger_mode(c);
@@ -2373,6 +2392,7 @@ impl RtDspState {
             self.take_rest(None);
             self.takes.stop(self.perf.ticks());
         }
+        self.takes_settle();
         self.perf.stop();
         (self.fade.step, self.fade.stop_bars, self.fade.stop_at_end) = (0.0, 0, false);
         for part in 0..NUM_CHANNELS {
@@ -2434,11 +2454,25 @@ impl RtDspState {
             self.perf_apply(true);
         }
         if self.perf.stepped && self.perf.cfg.enabled {
+            if change {
+                self.takes_settle();
+            }
             let now = self.perf.ticks();
             let was = self.takes.part();
             if (change && self.takes.change(now)) | self.takes.sixteenth(now, self.perf.on_bar) {
                 self.take_rest(was);
             }
+        }
+    }
+
+    /// The takes that were waiting for the change are on.
+    fn takes_settle(&mut self) {
+        let was = self.takes.part();
+        if let Some((old, rest)) = self.takes.settle(self.perf.ticks()) {
+            if rest {
+                self.take_rest(was);
+            }
+            let _ = self.take_gc_tx.try_send(old);
         }
     }
 
@@ -2524,7 +2558,10 @@ impl RtDspState {
     fn hand_on(&mut self, ch: usize, note: u8, velocity: u8) {
         let note = note.min(127);
         self.takes.hand[ch] |= 1u128 << note;
-        self.takes.played(ch, self.perf.ticks(), What::On(note, velocity));
+        let was = self.takes.part();
+        if self.takes.played(ch, self.perf.ticks(), What::On(note, velocity)) {
+            self.take_rest(was);
+        }
         self.latch_note_on(ch, note, velocity);
     }
 
@@ -3535,6 +3572,7 @@ impl RtDspState {
         self.telemetry.take_state.store(self.takes.state(), Ordering::Relaxed);
         let take_pos = if self.perf.playing && self.perf.cfg.enabled { self.takes.position(self.perf.ticks()) } else { None };
         self.telemetry.take_pos.store(take_pos.unwrap_or(u32::MAX), Ordering::Relaxed);
+        self.telemetry.take_waits.store(self.takes.waits(), Ordering::Relaxed);
         self.telemetry.perf_stopping.store(self.fade.stop_bars > 0 || self.fade.stop_at_end, Ordering::Relaxed);
         self.telemetry.perf_pos.store(self.perf.position(), Ordering::Relaxed);
         let waiting = self.perf_seq.iter().enumerate().fold(0u32, |m, (c, s)| m | (s.is_some() as u32) << c);

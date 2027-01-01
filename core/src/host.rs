@@ -1274,6 +1274,84 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The preset pad that the played part has on: a touch switches the take off, two put it on once, three in loop;
+    /// from the next bar. With the take off, a touch is for the part.
+    #[test]
+    fn the_pad_switches_its_take_once_or_in_loop() {
+        use crate::performance::PA_PAD;
+        use crate::takes::{self, What::*};
+        let dir = temp("take_pad");
+        let mut rig = take_rig(&dir);
+        let core = Arc::clone(&rig.inst.core);
+        let bank = Arc::clone(&rig.inst.bank);
+        lock_unpoisoned(&core.shadow_channels)[0].program.name = "First".into();
+        session::perf_assign_preset(&core, &bank, 0, 0, None).unwrap();
+        session::perf_select(&core, 0);
+        let mode = || takes::get(&core, 0).map(|t| (t.on, t.once)).unwrap();
+        let part_on = || core.telemetry.perf_on.load(Ordering::Relaxed) & 1 != 0;
+        let press = |rig: &mut Rig, action: u8, times: usize| {
+            std::thread::sleep(Duration::from_millis(400));
+            for _ in 0..times {
+                session::perf_press(&core, action);
+                rig.frames(500);
+            }
+        };
+        takes::restore(&core, hand_made(vec![(960, On(60, 100)), (1920, Off(60))], 1));
+        core.send(PLAY);
+        rig.frames(30_000); // the note is down
+        // the pad of the part only selects
+        press(&mut rig, PA_PAD, 1);
+        assert_eq!(mode(), (true, false));
+        // off: the note goes on to its end, the next bar is silent; the part stays, for the hands
+        press(&mut rig, SLOT_1, 1);
+        assert_eq!(mode(), (false, false));
+        assert!(core.telemetry.take_waits.load(Ordering::Relaxed));
+        assert!(rig.frames(500).is_some());
+        rig.frames(96_000 - 31_500 + 64);
+        assert!(!core.telemetry.take_waits.load(Ordering::Relaxed) && part_on());
+        assert_eq!(rig.frames(50_000), None, "off");
+        core.send(note(true, 72));
+        assert!(rig.frames(2_000).is_some(), "played by hand");
+        core.send(note(false, 72));
+        rig.frames(8_000);
+        // two touches: a single time from the next bar, then silence, and again
+        for _ in 0..2 {
+            press(&mut rig, SLOT_1, 2);
+            assert_eq!((mode(), takes::on_now(&core, 0)), ((true, true), Some((0, true))));
+            rig.frames(96_000 - 60_000 - 1_064);
+            assert!((23_900..24_080).contains(&rig.frames(48_000).expect("once")));
+            rig.frames(48_000);
+            assert_eq!(rig.frames(60_064), None, "played once");
+            assert!(takes::on_now(&core, 0).is_none() && part_on());
+        }
+        // three: in loop
+        press(&mut rig, SLOT_1, 3);
+        assert_eq!((mode(), takes::on_now(&core, 0)), ((true, false), Some((0, false))));
+        rig.frames(96_000 - 60_064 - 1_500);
+        for _ in 0..2 {
+            assert!((23_900..24_080).contains(&rig.frames(48_000).expect("in loop")));
+            rig.frames(48_000);
+        }
+        // always the same, whatever there was
+        for (times, want) in [(2, (true, true)), (2, (true, true)), (3, (true, false)), (3, (true, false)), (1, (false, false)), (3, (true, false))] {
+            press(&mut rig, SLOT_1, times);
+            assert_eq!(mode(), want, "{times}");
+        }
+        rig.frames(96_000);
+        assert!(part_on());
+        // stopped, at once. With the take off already the touch is for the part, that comes back with the take
+        core.send(AudioCommand::SeqTransport { play: false });
+        rig.frames(20_000);
+        press(&mut rig, SLOT_1, 1);
+        assert_eq!((mode(), part_on(), core.telemetry.take_waits.load(Ordering::Relaxed)), ((false, false), true, false));
+        press(&mut rig, SLOT_1, 1);
+        assert_eq!((mode(), part_on()), ((false, false), false));
+        press(&mut rig, SLOT_1, 2);
+        assert_eq!((mode(), part_on()), ((true, true), true));
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn hands_and_take_hold_the_same_note_and_the_pedal() {
         use crate::takes::{self, What::*};
@@ -1312,7 +1390,7 @@ mod tests {
     #[test]
     fn one_pass_records_each_stage() {
         use crate::performance::{PA_STAGE, PA_TAKE};
-        use crate::takes::{self, What::*, REC_ARMED, REC_ENDING, REC_OFF, REC_ON};
+        use crate::takes::{self, What::*, REC_ARMED, REC_OFF, REC_ON};
         let dir = temp("take_rec");
         let mut rig = take_rig(&dir);
         let core = Arc::clone(&rig.inst.core);
@@ -1324,9 +1402,10 @@ mod tests {
         assert_eq!(state(), REC_ARMED);
         core.send(PLAY);
         rig.frames(25 * 480);
-        assert_eq!(state(), REC_ON);
+        assert_eq!(state(), REC_ARMED, "it waits for the first note");
         core.send(note(true, 60));
         rig.frames(25 * 240);
+        assert_eq!(state(), REC_ON);
         core.send(note(false, 60));
         // to stage 2: a note a moment before the change belongs to it
         session::perf_press(&core, PA_STAGE + 1);
@@ -1357,7 +1436,7 @@ mod tests {
         rig.frames(96_000);
         session::perf_press(&core, PA_TAKE);
         rig.frames(1_000);
-        assert_eq!(state(), REC_ENDING);
+        assert_eq!(state(), REC_OFF);
         rig.frames(96_000);
         heard();
         assert_eq!((state(), events(2)), (REC_OFF, None));
@@ -1389,6 +1468,52 @@ mod tests {
         // a file without takes takes them away
         session::restore_multi_setup(&core, old);
         assert_eq!(events(0), None);
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Armed, it waits for the first note as long as it takes: the take begins with the bar of that note.
+    #[test]
+    fn a_recording_begins_with_the_first_note() {
+        use crate::performance::PA_TAKE;
+        use crate::takes::{self, What::*, REC_ARMED, REC_ENDING, REC_OFF, REC_ON};
+        let dir = temp("take_first");
+        let mut rig = take_rig(&dir);
+        let core = Arc::clone(&rig.inst.core);
+        let state = || core.telemetry.take_state.load(Ordering::Relaxed);
+        takes::restore(&core, hand_made(vec![(0, On(50, 100)), (3000, Off(50))], 1));
+        core.send(PLAY);
+        rig.frames(30_000);
+        session::perf_press(&core, PA_TAKE);
+        // two bars and a beat without playing: nothing is recorded, and the old take goes on
+        rig.frames(66_000 + 96_000 + 24_000);
+        assert_eq!(state(), REC_ARMED);
+        assert!(rig.frames(500).is_some());
+        // beat 2 and a bit of the bar now going, 980 ticks: the old one is silent from here
+        core.send(note(true, 72));
+        rig.frames(12_000);
+        core.send(note(false, 72));
+        rig.frames(12_000);
+        assert_eq!(state(), REC_ON);
+        assert_eq!(rig.frames(10_000), None, "the old take goes on");
+        session::perf_press(&core, PA_TAKE);
+        rig.frames(1_000);
+        assert_eq!(state(), REC_ENDING);
+        rig.frames(36_564); // the bar is over
+        std::thread::sleep(Duration::from_millis(60));
+        assert_eq!(state(), REC_OFF);
+        let got = takes::get(&core, 0).unwrap().take;
+        assert_eq!((got.bars, got.events.len()), (1, 2));
+        assert!((978..=984).contains(&got.events[0].0) && got.events[0].1 == On(72, 100), "{got:?}");
+        // and it plays where it was played
+        let first = rig.frames(48_000).expect("silent");
+        assert!((24_000..25_000).contains(&first), "{first}");
+        // a touch of C while it waits calls it off
+        for want in [REC_ARMED, REC_OFF] {
+            session::perf_press(&core, PA_TAKE);
+            rig.frames(500);
+            assert_eq!(state(), want);
+        }
         drop(rig);
         let _ = std::fs::remove_dir_all(&dir);
     }
