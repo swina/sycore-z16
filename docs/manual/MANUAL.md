@@ -180,7 +180,7 @@ The top rack strip stays visible across all pages:
 
 **`S`** opens the **Step Sequencer** of the current part; once more, it goes back to the page you were on. From **PERFORMANCE** it opens the sequence of a pad, see [EDIT](#edit).
 
-**`O`**, on the **PERFORMANCE** page, turns [SOLO](#controls-left) on and off, and **`C`** (*capture*) begins and ends a [take](#takes-what-you-play-with-its-stage).
+**`O`**, on the **PERFORMANCE** page, turns [SOLO](#controls-left) on and off, and **`C`** (*capture*) begins and ends a [take](#takes-what-you-play-with-its-stage). **`F`** is the **FILL** of the drums.
 
 **`B`** writes the tempo in the top bar.
 
@@ -829,7 +829,7 @@ Changes made with the knobs go on the pad when you **save the preset**, or **STO
 - **SHIFT + pad 1–8** only selects, also a part without sequences. With MIDI Learn, SHIFT is on while its note or button is held.
 
 ### Encoders and faders (under the pads, not in EDIT)
-- Under each upper pad, with the name of its part: three encoders, the **volume** of its part, with its level beside the fader, and next to it a small **PAN**. Encoders: **CUTOFF**, **RESONANCE** and, for a part with a sequence and for the drums, **DENSITY**; the parts played live have **REVERB** there. DENSITY thins that part's sequence only (on top of the general SEQ DENSITY); on the drums each track loses its weakest hits first, the pattern is not changed.
+- Under each upper pad, with the name of its part: three encoders, the **volume** of its part, with its level beside the fader, and next to it a small **PAN**. Under the PAN of the drums, **FILL** (`F`, MIDI Learn with a right-click; the same control as on the DRUMS page): it plays a fill on the next bar, or at once with *NOW* on the DRUMS page; it blinks while it waits, and pressed again it is called off. Encoders: **CUTOFF**, **RESONANCE** and, for a part with a sequence and for the drums, **DENSITY**; the parts played live have **REVERB** there. DENSITY thins that part's sequence only (on top of the general SEQ DENSITY); on the drums each track loses its weakest hits first, the pattern is not changed.
 - **Right-click** an encoder to choose what it moves: filter, amp envelope, oscillators, sends, inserts, compressor, gain, pan, density. Under *Modulation Matrix* there are the **MIDI A–P** controls that the sound of the part uses, with what they do (`MIDI K · REVERB`): the encoder moves them on this part only. When a preset has reverb, delay or an insert under a MIDI control, *(under MIDI K)* is written beside it: with that control at zero the send alone is not heard, so choose the control. **GAIN** is the AMP of the preset (−24…+12 dB): for a part that stays low with its volume at the top, such as the played one. The choice is kept with the pad.
 - Drag up or down (**Shift** = fine), wheel or arrow keys. Double-click a fader: 100 %; the PAN: centre. Several fingers move several controls.
 - On the **DRUMS** pad they act on the part the drums play (10). Moving cutoff or resonance switches the filter on if it was off, as in the drum kit.

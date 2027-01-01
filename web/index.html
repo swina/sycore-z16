@@ -570,6 +570,11 @@ html, body {
 .pf-fader { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; min-height: 96px; cursor: ns-resize; touch-action: none; user-select: none; -webkit-user-select: none; border-radius: 5px; }
 .pf-vol { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); width: 100%; min-height: 96px; }
 .pf-pan { align-self: center; min-width: 0; }
+/* the drums: FILL under the pan */
+.pf-panfill { align-self: center; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+#pf-fill { width: 100%; max-width: 46px; min-height: 26px; padding: 2px; font-family: var(--font-mono); font-size: 10px; }
+#pf-fill.armed { animation: dm-pulse 0.5s infinite alternate; }
+#pf-fill.active { border-color: var(--cyan); color: var(--cyan); box-shadow: 0 0 6px rgba(34,211,238,0.5); }
 .pf-pan svg { width: 34px; height: 32px; }
 .pf-vol .pf-fader { min-width: 0; min-height: 0; }
 .pf-track { position: relative; flex: 1; width: 34px; background: #14181e; border: 1px solid #2b3441; border-radius: 4px; }
@@ -7301,6 +7306,13 @@ select:focus, input:focus { border-color: var(--amber); }
       const kind = drums && chosen && dmTel?.playing && dmTel.fill === 2 ? 'FILL' : single ? '1×' : takeOn ? (takeOn === 'once' ? 'TAKE 1×' : 'TAKE LOOP') : played ? 'ON' : 'LOOP';
       set(el.querySelector('[data-state]'), waits || (lit && moves && !isOn) ? `${kind} IN ${left}` : lit && moves ? `OUT ${left}` : lit ? kind : chosen ? 'OFF' : '');
     }
+    const fill = document.getElementById('pf-fill');
+    if (fill) {
+      fill.classList.toggle('armed', Boolean(dmTel?.playing) && dmTel.fill === 1);
+      fill.classList.toggle('active', Boolean(dmTel?.playing) && dmTel.fill === 2);
+      fill.classList.toggle('pf-learning', dmLearnArmed === DL_FILL);
+      set(fill, dmLearnOf(DL_FILL) ? 'FILL •' : 'FILL');
+    }
     updateStages();
     document.querySelectorAll('#view-perform [data-pf-act], #pf-quant').forEach((b) => {
       const act = Number(b.dataset.pfAct ?? b.dataset.pfLearn);
@@ -7323,6 +7335,13 @@ select:focus, input:focus { border-color: var(--amber); }
     if (!pfCfg.stages?.[pfTel.stage]) { showToast('A take is of a stage: choose one, or STORE it first', true); return; }
     if (!pfTel.take) showToast(pfTel.playing ? 'REC TAKE: begins with your first note' : 'REC TAKE: PLAY, then it begins with your first note');
     perfPress(PA_TAKE);
+  }
+
+  /** FILL of the drums, as on their page. */
+  function perfTouchFill() {
+    if (!pfCfg.pads.some((p) => p?.part === PF_DRUMS)) { showToast('FILL: no pad has the DRUMS'); return; }
+    if (!dmTel?.playing) { showToast('FILL: with the drums playing'); return; }
+    if (IS_TAURI) invoke('drum_fill', { now: dmCfg?.fill_mode === 'Now' });
   }
 
   /** A pad as it will be after the next change. */
@@ -8393,7 +8412,8 @@ select:focus, input:focus { border-color: var(--amber); }
   function drawPerfCtl() {
     const box = document.getElementById('pf-strips');
     const pads = pfCtl?.pads || [];
-    const key = JSON.stringify(pads.map((p) => p && p.ctls.map((c) => pfParamName(c.param, p.part))));
+    const drums = (i) => pfCfg.pads[i]?.part === PF_DRUMS; // `pads` has the part whose mixer it is
+    const key = JSON.stringify(pads.map((p, i) => p && [drums(i), ...p.ctls.map((c) => pfParamName(c.param, p.part))]));
     if (key !== pfStripsFor || !box.children.length) {
       pfStripsFor = key;
       box.innerHTML = Array.from({ length: 8 }, (_, i) => {
@@ -8403,7 +8423,7 @@ select:focus, input:focus { border-color: var(--amber); }
         const dial = (k) => slider(k, k === 4 ? 'pf-enc pf-pan' : 'pf-enc', escapeHtml(pfParamName(p.ctls[k].param, p.part)), `<span>${escapeHtml(pfParamName(p.ctls[k].param, p.part))}</span>
             <svg viewBox="0 0 40 38" aria-hidden="true"><path d="${describeSvgArc(20, 20, 16.5, -135, 135)}" fill="none" stroke="#1d2632" stroke-width="3.4"/><path class="arc" fill="none" stroke="${PF_ENC_COLORS[k]}" stroke-width="3.4" stroke-linecap="round"/><circle cx="20" cy="20" r="11.5" fill="#1a1f27" stroke="#090b0e" stroke-width="1.5"/><line class="tip" x1="20" y1="10.5" x2="20" y2="15.5" stroke="${PF_ENC_COLORS[k]}" stroke-width="2.2" stroke-linecap="round"/></svg><b></b>`);
         return `<div class="pf-strip"><div class="pf-of"></div>${[0, 1, 2].map(dial).join('')}
-          <div class="pf-vol">${dial(4)}${slider(3, 'pf-fader', 'volume', '<div class="pf-track"><div class="pf-unity"></div><span class="pf-peak"></span><i></i></div><b></b>')}</div></div>`;
+          <div class="pf-vol">${drums(i) ? `<div class="pf-panfill">${dial(4)}<button type="button" id="pf-fill" class="hw-btn" aria-keyshortcuts="F" title="FILL (F): the whole next bar, or at once if the DRUMS page says NOW. A new one each time, if none is written there. Right-click: MIDI Learn">FILL</button></div>` : dial(4)}${slider(3, 'pf-fader', 'volume', '<div class="pf-track"><div class="pf-unity"></div><span class="pf-peak"></span><i></i></div><b></b>')}</div></div>`;
       }).join('');
     }
     // whose controls they are: the row of the sequences is between them and the pads of the parts
@@ -9793,6 +9813,7 @@ select:focus, input:focus { border-color: var(--amber); }
     view.addEventListener('click', (e) => {
       const b = e.target.closest('[data-pf-act]');
       if (b) { if (b.id === 'pf-take') perfTouchTake(); else perfPress(Number(b.dataset.pfAct)); }
+      if (e.target.closest('#pf-fill')) perfTouchFill();
       const stage = e.target.closest('[data-pf-stage]');
       if (stage) perfTouchStage(Number(stage.dataset.pfStage));
       const bar = e.target.closest('[data-pf-bar]');
@@ -9806,9 +9827,10 @@ select:focus, input:focus { border-color: var(--amber); }
       if (bar?.dataset.pfBar === 'free') perfChange((c) => { c.pads[c.selected] = null; });
     });
     view.addEventListener('contextmenu', (e) => {
-      const el = e.target.closest('[data-pf-i], [data-pf-act], [data-pf-learn], [data-pf-ctl], [data-pf-shift], [data-pf-stage]');
+      const el = e.target.closest('[data-pf-i], [data-pf-act], [data-pf-learn], [data-pf-ctl], [data-pf-shift], [data-pf-stage], #pf-fill');
       if (!el) return;
       e.preventDefault();
+      if (el.id === 'pf-fill') { perfMenu(e.clientX, e.clientY, DL_FILL - DL_PERF, 'FILL'); return; }
       if (el.dataset.pfStage !== undefined) {
         const n = Number(el.dataset.pfStage);
         perfMenu(e.clientX, e.clientY, DL_STAGE - DL_PERF + n, n === PF_STORE ? 'STORE' : `STAGE ${n + 1}`, null, pfCfg.stages?.[n] ? n : null);
@@ -19110,7 +19132,8 @@ select:focus, input:focus { border-color: var(--amber); }
       const arm = e.key === 'a' || e.key === 'A';
       const solo = (e.key === 'o' || e.key === 'O') && activePage === 'perform';
       const take = (e.key === 'c' || e.key === 'C') && activePage === 'perform' && !pfEdit;
-      if (!(delta || seqDelta || mode || key || arm || seq || tempo || solo || take) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
+      const fill = (e.key === 'f' || e.key === 'F') && activePage === 'perform' && !pfEdit;
+      if (!(delta || seqDelta || mode || key || arm || seq || tempo || solo || take || fill) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
       // S also from the list of the sequences for a pad
       if (splashOpen || document.querySelector(`.modal-backdrop.open${seq ? ':not(#modal-pf-seq:not(.presets))' : ''}`)) return;
       // where a text is written, or in an open list, they keep their own meaning; not on a slider or a button
@@ -19125,6 +19148,7 @@ select:focus, input:focus { border-color: var(--amber); }
         return;
       }
       if (take) { if (!e.repeat) perfTouchTake(); return; }
+      if (fill) { if (!e.repeat) perfTouchFill(); return; }
       if (tempo) { if (!e.repeat) editTempo(); return; }
       if (seq) {
         if (e.repeat) return;

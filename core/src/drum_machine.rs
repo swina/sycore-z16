@@ -635,6 +635,7 @@ impl DrumRuntime {
         self.bars = 0;
         self.pending = None;
         self.fill = FillState::Off;
+        self.fill_steps = cfg.fill; // stopped during a fill made on the spot: that one is over
         self.stop_pending = false;
         self.stop_after_fill = false;
         self.pattern = selected.min(DM_PATTERNS as u8 - 1);
@@ -684,12 +685,20 @@ impl DrumRuntime {
         }
     }
 
+    /// Nobody has written a fill: a new one, each time.
+    fn fill_or_new(&mut self) {
+        if !self.fill_steps.iter().flatten().any(|s| s.on) {
+            self.fill_steps = gen_fill(usize::MAX, &mut self.rng);
+        }
+    }
+
     /// FILL: NOW plays it to the end of this bar; BAR arms it for the next bar (again: cancels).
     pub fn trigger_fill(&mut self, now: bool) {
         if !self.playing {
             return;
         }
         if now {
+            self.fill_or_new();
             self.fill = FillState::Active;
         } else {
             self.fill = if self.fill == FillState::Armed { FillState::Off } else { FillState::Armed };
@@ -810,6 +819,7 @@ impl DrumRuntime {
             return false;
         }
         if self.fill == FillState::Armed {
+            self.fill_or_new();
             self.fill = FillState::Active;
             if self.stop_after_fill {
                 self.stop_after_fill = false;
@@ -1076,6 +1086,37 @@ mod tests {
         assert!(rt.playing);
         run(&mut rt, &cfg, 96000);
         assert!(!rt.playing, "stops after the fill bar");
+    }
+
+    /// FILL is heard also when no fill was written, and leaves nothing behind.
+    #[test]
+    fn an_empty_fill_is_made_when_asked() {
+        let on = |rt: &DrumRuntime| rt.fill_steps.iter().flatten().filter(|s| s.on).count();
+        let cfg = DrumConfig::default().to_play();
+        let mut rt = DrumRuntime::default();
+        rt.start(&cfg, 0);
+        run(&mut rt, &cfg, 3000);
+        for now in [true, false] {
+            assert_eq!((rt.fill, on(&rt)), (FillState::Off, 0));
+            rt.trigger_fill(now);
+            if !now {
+                run(&mut rt, &cfg, 96000);
+            }
+            assert!(rt.fill == FillState::Active && on(&rt) > 4);
+            run(&mut rt, &cfg, 96000);
+        }
+        assert_eq!((rt.fill, on(&rt)), (FillState::Off, 0));
+        // stopped in the middle of it: not kept
+        rt.trigger_fill(true);
+        rt.stop();
+        rt.start(&cfg, 0);
+        assert_eq!(on(&rt), 0);
+        // a written one is played as it is, also when it is written while playing
+        let mut c = DrumConfig::default();
+        c.fill[T_CLAP][3] = DmStep::hit(90);
+        rt.set_config(&c.to_play());
+        rt.trigger_fill(true);
+        assert_eq!(on(&rt), 1);
     }
 
     #[test]

@@ -187,7 +187,7 @@ A one-bar pattern played over the main loop. A track that has steps in the fill 
 
 | Control | Description |
 |---------|-------------|
-| **FILL** (transport) | Triggers it (pulses while armed, cyan while playing). MIDI-learnable |
+| **FILL** (transport) | Triggers it (pulses while armed, cyan while playing). With no steps written in the fill, a new one is made each time. MIDI-learnable. Also on the PERFORMANCE page, under the PAN of the drums (`F`) |
 | **EDIT FILL** | Shows the fill pattern in the grid (cyan steps) to edit it by hand |
 | **Archetype + GEN** | A new fill: Random, Snare Roll, Tom Cascade, Kick Frenzy, HH Frenzy, Broken, Crash & Build |
 | **STEPS from–to** | Step range used by SAVE TO PATTERN (default 1–16) |

@@ -7,6 +7,11 @@ Every change, newest first, with date and branch.
 - **● TAKE** waits for the first note played: the take begins with the bar of that note, without the empty bars before it, also in each stage of
   a pass. The take there was goes on until then. Before, it began at the next bar.
 
+## 2026-12-30 · stage-takes — PERFORMANCE: FILL of the drums
+
+- **FILL**, small, under the **PAN** of the pad of the DRUMS: key **`F`**, MIDI Learn with a right-click (the same control as FILL on the DRUMS page).
+- FILL with no fill written (all the demos) did nothing: now it makes a new one each time, also from the DRUMS page and from MIDI.
+
 ## 2026-12-30 · stage-takes — PERFORMANCE: the take off, once or in loop from the pad
 
 - On the **preset pad (9–16) that is on**: one touch = **take OFF**, always (orange, still: you play alone); two quick touches = **once** (blinks
