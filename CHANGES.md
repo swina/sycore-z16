@@ -2,10 +2,97 @@
 
 Every change, newest first, with date and branch.
 
+## 2027-01-01 · stage-takes — Sequence and Pattern Library: only what is stored
+
+- **GENERATE**, in the Step Sequencer and on the pads of PERFORMANCE, doesn't add to the library any more: **STORE** does. A sequence stored as
+  generated has its style and key as name. Those kept before stay, under *Mine · generated*.
+- The same in the Drum Machine: **GENERATE** and **VARIATION** don't add to the Pattern Library. *MAKE A VARIATION*, in its window, does as before.
+
+## 2027-01-01 · stage-takes — PERFORMANCE: move the parts, a sound on another part
+
+- EDIT: **◀ MOVE ▶** changes a pad with the one beside it, with its part: MIDI channel, sound, mixer, sequences, stages, takes, drum tracks and split.
+- **SOUND TO PART…** in EDIT, and **⧉** on the MAIN page: the sound of a part, as it is now, on another one too. Its sequence and volume stay.
+
+## 2027-01-01 · stage-takes — PERFORMANCE: D for EDIT, FILL in amber, the number of the preset
+
+- **`D`** opens and closes EDIT. **FILL** blinks amber while the fill plays.
+- The number of the preset was the one of the last preset loaded, also when NEW or a performance had put another sound: now it is that of the
+  preset with that name in the active bank, or **---**, and ▲ ▼ begin from there.
+
+## 2027-01-01 · stage-takes — Modulation Matrix: GAIN and COMP AMOUNT
+
+- Two new **destinations**: **Gain** (±24 dB on AMP GAIN, up to +12 dB) and **Comp Amount** of the preset's compressor. From LFOs, MIDI A–P, wheel,
+  aftertouch and SEQ P1–P8, without clicks; also as DEST of the sequence parameters, and in the PRESET FX templates.
+- Velocity, Key and envelopes don't move them: they are of the whole part, as the effects.
+- Version 1.1.1 and earlier don't know them: a preset that uses them is not for those.
+
+## 2026-12-30 · stage-takes — PERFORMANCE: a take begins with the first note
+
+- **● TAKE** waits for the first note played: the take begins with the bar of that note, without the empty bars before it, also in each stage of
+  a pass. The take there was goes on until then. Before, it began at the next bar.
+
+## 2026-12-30 · stage-takes — PERFORMANCE: FILL of the drums
+
+- **FILL**, small, under the **PAN** of the pad of the DRUMS: key **`F`**, MIDI Learn with a right-click (the same control as FILL on the DRUMS page).
+- FILL with no fill written (all the demos) did nothing: now it makes a new one each time, also from the DRUMS page and from MIDI.
+
+## 2026-12-30 · stage-takes — PERFORMANCE: the take off, once or in loop from the pad
+
+- On the **preset pad (9–16) that is on**: one touch = **take OFF**, always (orange, still: you play alone); two quick touches = **once** (blinks
+  orange); three = **loop** (blinks white). To take turns with the take, on the page and on the Launchkey. From the next change, as the sequences.
+- With the take off, one touch switches the part, as before. A part without presets has the same on its own pad.
+- The pad of the part says what the take does (*TAKE OFF*, *TAKE 1×*, *TAKE OUT 3*).
+
+## 2026-12-30 · stage-takes — Drum kits: the other GM notes
+
+- The three kits also answer to the GM notes 35, 40, 41, 43, 44, 47, 48, 51 and 57, which were silent: **Tom 2 of SY.CORE Rig** (41) is heard,
+  lower than its Tom 1 (45). A kit already loaded or saved keeps its zones: put it on again with **KITS…**.
+
+## 2026-12-30 · stage-takes — MIDI: the clock without START / STOP
+
+- MIDI SETTINGS: **Follow its START / STOP too**, under **MIDI CLOCK FROM**. Off, Z-16 follows the tempo of that device and doesn't start its own
+  drums and sequencers when it plays (SY.CORE in the browser, a DAW, a hardware sequencer). On at first, as before. The monitor shows what isn't followed.
+
+## 2026-12-30 · stage-takes — PERFORMANCE: piano roll of the takes, and pads with changes not saved
+
+- **Piano roll** of the take of a stage (menu of the stage, or EDIT): add, move, resize and delete notes, velocity, grid and QUANTIZE, bars, undo.
+  The stage plays the changes at once. A scroll bar, and **FOLLOW**: the page turns with what plays. **EXPORT MIDI** and **IMPORT MIDI**, with bend, wheel, pedal and pressure.
+- A preset pad (9–16) whose sound was changed and not saved **blinks slowly**, on the page and on the Launchkey.
+- The light of MIDI Learn on SOLO: it went out at once.
+
+## 2026-12-30 · stage-takes — PERFORMANCE: a preset pad keeps the changes saved
+
+- A sound changed on a preset pad (9–16) came back as before when the pad was touched again, also after saving the preset and storing the stage:
+  the pad has its own copy. Now **saving the preset** and **STORE** put the change on the pad that is on.
+
+## 2026-12-30 · stage-takes — PERFORMANCE: a take for each stage
+
+- **● TAKE**: what is played on the keyboard on the played part is recorded for the stage that is on, and for each one it goes to, in a single
+  pass. It comes back with its stage, in loop or once, on the exact sample. Notes, bend, wheel, pedal, pressure and the preset pads.
+- **`C`** on the PERFORMANCE page is ● TAKE. The pad of the part shows where the take is, as for the sequences.
+- Menu of the stage: take ON / OFF, LOOP / ONCE, Quantize (only in playback), Undo, Delete. MIDI Learn for ● TAKE.
+- Saved with the performance and with the session (`MultiSetup::takes`), in the app and in the plugin. Older versions open the file without the takes.
+- Code: `core/src/takes.rs`. Plan: `docs/plan/STAGE_TAKES.md`.
+
 ## 2026-12-30 · signing-text — The files stay unsigned for now
 
 - SignPath Foundation refused the application: the project is not well known enough yet. README and release notes no longer say that it is
   applying; roles and privacy stay. `RELEASING.md` says what is needed to apply again.
+
+## 2026-12-29 · seq-record — Sequencer: the recording goes on by itself
+
+- Step recording from the keyboard has **AUTO** (on at first): the next step when all the keys are let go.
+- The **sustain pedal**, **P**, **REST** or a pad learned with **LEARN REST PAD**: a rest with no key down, a step longer with the keys down.
+
+## 2026-12-29 · controllers — Other MIDI keyboards
+
+- **Keyboard profiles** (app): pads, faders, encoders and buttons of any keyboard play the PERFORMANCE and the rack. Chosen for each input in
+  MIDI SETTINGS, with **EDIT** to teach the controls one after the other, **EXPORT** and **IMPORT** (`.json`).
+- Ready ones, made from published information and **not tried** on the real keyboards: Arturia KeyLab, M-Audio Oxygen (Pro) and Keystation MK3,
+  Nektar Impact LX49+ / LX61+, and Mackie Control for any other.
+- Pots wait for the value as the faders do; relative encoders in three ways. The arrows of a keyboard without a display of ours choose the
+  performance in the app, which says its name. MIDI Learn comes before the profile.
+- Guide: `docs/manual/KEYBOARDS.md`. Code: `src-tauri/src/keyboards.rs`, `src-tauri/keyboards/`.
 
 ## 2026-12-29 · main — The site
 

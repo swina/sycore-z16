@@ -1,5 +1,6 @@
 use crate::session::Control;
 use crate::audio_engine::{AudioCommand, SharedTelemetry};
+use crate::drum_machine::DL_SEQ_STEP;
 use crate::keyboard_split::MAX_SPLITS;
 use crate::modulation_matrix::NUM_MACROS;
 use crate::sequencer::{SeqTrigger, SeqTriggerKind};
@@ -34,6 +35,10 @@ fn midi_note_label(note: u8) -> String {
     format!("{}{}", NAMES[(note % 12) as usize], oct)
 }
 
+/// In a step recording, not a note: the pedal, or the control learned for it, was pressed. With no key
+/// down it is a rest; with keys down their step is one longer.
+pub const SEQ_REC_STEP: u8 = 255;
+
 /// Notes that a step recording can hold at once.
 const REC_HELD: usize = 32;
 
@@ -62,6 +67,8 @@ pub struct MidiParser {
     held: [u128; 16],
     /// Notes held that went to a step recording: MIDI channel, note, part
     rec_held: Vec<(usize, u8, usize)>,
+    /// The pedal is down in a step recording
+    rec_pedal: bool,
     hands: Hands,
 }
 
@@ -121,8 +128,10 @@ fn shown_parts(t: &SharedTelemetry) -> Option<u16> {
 pub struct PortRole {
     /// Notes, pitch bend, pedals, Program Change... false: only learned controls and macros
     pub plays: bool,
-    /// MIDI Clock and Start / Stop are followed
+    /// MIDI Clock is followed
     pub clock: bool,
+    /// Start / Continue / Stop too, of the input that gives the clock
+    pub transport: bool,
 }
 
 impl MidiParser {
@@ -144,9 +153,10 @@ impl MidiParser {
             split_cc_hi: [false; MAX_SPLITS],
             learn_cc_hi: [0; 16],
             port: 0,
-            role: PortRole { plays: true, clock: true },
+            role: PortRole { plays: true, clock: true, transport: true },
             held: [0; 16],
             rec_held: Vec::with_capacity(REC_HELD),
+            rec_pedal: false,
             hands: Hands { notes: [0; 128], moved: [0; 4] },
         }
     }
@@ -172,8 +182,27 @@ impl MidiParser {
         self.telemetry.midi_in_muted.load(Ordering::Relaxed)
     }
 
+    /// A learned control, or one is being learned: MIDI Learn comes before the profile of a keyboard. Not
+    /// the MIDI A-P, whose controllers are there without asking.
+    pub fn learned(&self, msg: &[u8]) -> bool {
+        let t = &self.telemetry;
+        let &[status, number, _] = msg else { return false };
+        let (note, channel) = (matches!(status & 0xF0, 0x80 | 0x90), status & 0x0F);
+        if !note && status & 0xF0 != 0xB0 {
+            return false;
+        }
+        let armed = [&t.dm_learn_armed, &t.seq_learn_armed, &t.split_learn_armed, &t.learn_armed_macro].iter().any(|a| a.load(Ordering::Relaxed) >= 0);
+        if armed || t.seq_density_learn.load(Ordering::Relaxed) {
+            return true;
+        }
+        let kind = if note { SeqTriggerKind::Note } else { SeqTriggerKind::Cc };
+        seq_trigger_mask(t, kind, number, channel as usize) != 0
+            || (!note && (t.seq_density_cc.load(Ordering::Relaxed) == number || t.split_ccs.iter().any(|c| c.load(Ordering::Relaxed) == number)))
+            || learned_action(t, !note as u8, number, channel, self.port).is_some()
+    }
+
     pub fn handle(&mut self, msg: &[u8]) {
-        let Self { cmd_tx, pc_tx, telemetry, last_clock, smoothed_bpm, clock_ticks, bank_msb, bank_lsb, seq_cc_hi, split_cc_hi, learn_cc_hi, port, role, held, rec_held, hands } = self;
+        let Self { cmd_tx, pc_tx, telemetry, last_clock, smoothed_bpm, clock_ticks, bank_msb, bank_lsb, seq_cc_hi, split_cc_hi, learn_cc_hi, port, role, held, rec_held, rec_pedal, hands } = self;
         if msg.is_empty() {
             return;
         }
@@ -213,6 +242,7 @@ impl MidiParser {
         if status >= 0xF0 {
             // MIDI transport drives the sequencers in Transport mode
             match status {
+                0xFA..=0xFC if !role.transport => {} // only the tempo is followed
                 0xFA => {
                     // Start: count the clock from the downbeat, then start
                     let _ = cmd_tx.try_send(AudioCommand::ClockReset);
@@ -235,6 +265,7 @@ impl MidiParser {
                 0xF3 => "Song Select".to_string(),
                 _ => format!("System 0x{:02X} ({} bytes)", status, msg.len()),
             };
+            let label = if matches!(status, 0xFA..=0xFC) && !role.transport { format!("{label} (not followed)") } else { label };
             mlog!(mon, telemetry,0, "SYS", raw_hex, label);
             return;
         }
@@ -257,7 +288,9 @@ impl MidiParser {
 
         if role.plays && msg.len() >= 3 && matches!(msg_type, 0x80 | 0x90) {
             let (note, vel) = (msg[1] & 0x7F, if msg_type == 0x90 { msg[2] & 0x7F } else { 0 });
-            if seq_record(telemetry, cmd_tx, rec_held, channel, note, vel) {
+            // a pad for the rests, also on the channel that is recorded
+            let step = telemetry.dm_learn_armed.load(Ordering::Relaxed) == DL_SEQ_STEP as i32 || learned_action(telemetry, 0, note, channel as u8, *port) == Some(DL_SEQ_STEP);
+            if !step && seq_record(telemetry, cmd_tx, rec_held, channel, note, vel) {
                 mlog!(mon, telemetry, ch_num, "SEQ REC", raw_hex, format!("{} (#{:03}) Vel {} -> step recording", midi_note_label(note), note, vel));
                 return;
             }
@@ -266,6 +299,21 @@ impl MidiParser {
         // DRUM MACHINE / SEQ ARM MIDI Learn and learned controls (consume the message)
         if drum_learn_handle(&telemetry, &cmd_tx, &pc_tx, msg_type, channel, parts, &mut learn_cc_hi[channel], msg, mon, &raw_hex, *port) {
             return;
+        }
+
+        // the sustain pedal of a step recording; let go, it goes on: it may have been down from before
+        if role.plays && msg_type == 0xB0 && msg.len() >= 3 && msg[1] == 64 {
+            let down = msg[2] >= 64;
+            let was = std::mem::replace(rec_pedal, down);
+            let rec = telemetry.seq_rec.load(Ordering::Relaxed);
+            let from = (rec >> 8) as usize;
+            if down && rec != 0 && (from == 16 || from == channel) {
+                if !was {
+                    let _ = telemetry.seq_rec_notes.0.try_send((SEQ_REC_STEP, 1));
+                    mlog!(mon, telemetry, ch_num, "SEQ REC", raw_hex, "Pedal -> rest, or longer note".to_string());
+                }
+                return;
+            }
         }
 
         // the notes held on this input
@@ -739,28 +787,25 @@ fn drum_learn_handle(
         telemetry.push_midi_log((channel + 1) as u8, "LEARN", String::new(), format!("{} learned -> {}", drum_action_name(armed as u8), src));
         return true;
     }
-    if !telemetry.dm_learn_any.load(Ordering::Relaxed) {
-        return false;
-    }
-    let action = match telemetry.dm_learn.lock() {
-        Ok(map) => map.iter().find(|l| l.matches(kind, number, channel as u8, port)).map(|l| l.action),
-        Err(_) => None,
-    };
-    let Some(action) = action else { return false };
+    let Some(action) = learned_action(telemetry, kind, number, channel as u8, port) else { return false };
     // a learned control is used here and goes no further: the monitor shows it from here, whatever it moves
     if mon && (kind == 1 || press) {
         let what = if action == DL_SEQ_ARM { "SEQ" } else if action >= DL_PERF { "PERF" } else { "DRUM" };
         let value = if kind == 1 { format!("CC#{:02} = {} ", number, msg[2] & 0x7F) } else { String::new() };
         telemetry.push_midi_log((channel + 1) as u8, what, raw_hex.to_string(), format!("{value}-> {}", drum_action_name(action)));
     }
-    if let Some(ctl) = learned_ctl(action) {
+    if action == DL_SEQ_STEP {
+        if press {
+            let _ = telemetry.seq_rec_notes.0.try_send((SEQ_REC_STEP, 1));
+        }
+    } else if let Some(ctl) = learned_ctl(action) {
         // only the first value rings: the control thread takes the latest there is
         if kind == 1 && telemetry.perf_ctl[ctl as usize].swap((msg[2] & 0x7F) + 1, Ordering::AcqRel) == 0 && ctl_tx.try_send(Control::PerformValue(ctl)).is_err() {
             telemetry.perf_ctl[ctl as usize].store(0, Ordering::Release);
         }
-    } else if action == crate::drum_machine::DL_SOLO {
+    } else if matches!(action, crate::drum_machine::DL_SOLO | crate::drum_machine::DL_TAKE) {
         if press {
-            let _ = ctl_tx.try_send(Control::Perform(crate::performance::PA_SOLO));
+            let _ = ctl_tx.try_send(Control::Perform(if action == crate::drum_machine::DL_TAKE { crate::performance::PA_TAKE } else { crate::performance::PA_SOLO }));
         }
     } else if action >= DL_STAGE {
         if press {
@@ -790,13 +835,24 @@ fn drum_learn_handle(
     true
 }
 
+/// The action learned on this message; that of the step recording only while there is one.
+fn learned_action(t: &SharedTelemetry, kind: u8, number: u8, channel: u8, port: u32) -> Option<u8> {
+    if !t.dm_learn_any.load(Ordering::Relaxed) {
+        return None;
+    }
+    let action = crate::lock_unpoisoned(&t.dm_learn).iter().find(|l| l.matches(kind, number, channel, port)).map(|l| l.action)?;
+    (action != DL_SEQ_STEP || t.seq_rec.load(Ordering::Relaxed) != 0).then_some(action)
+}
+
 fn drum_action_name(a: u8) -> String {
     use crate::drum_machine::{DL_FILL, DL_PATTERN_A, DL_PERF, DL_PLAY, DL_REPEAT, DL_SEQ_ARM};
     if let Some(ctl) = crate::drum_machine::learned_ctl(a) {
         return crate::perf_controls::control_name(ctl);
     }
     match a {
+        crate::drum_machine::DL_TAKE => crate::performance::action_name(crate::performance::PA_TAKE),
         crate::drum_machine::DL_SOLO => crate::performance::action_name(crate::performance::PA_SOLO),
+        DL_SEQ_STEP => "SEQ REC REST".into(),
         crate::drum_machine::DL_SHIFT => "PERFORM SHIFT".into(),
         a if a >= crate::drum_machine::DL_STAGE => crate::performance::action_name(crate::performance::PA_STAGE + (a - crate::drum_machine::DL_STAGE)),
         a if a >= DL_PERF => crate::performance::action_name(a - DL_PERF),
@@ -827,6 +883,16 @@ mod tests {
         p.handle(&[0x99, 36, 100]);
         p.handle(&[0x89, 36, 0]);
         assert_eq!(ctl.try_iter().collect::<Vec<_>>(), [Control::Perform(crate::performance::PA_PAD)]);
+    }
+
+    #[test]
+    fn it_says_which_messages_were_learned() {
+        let (mut p, _rx, tel) = parser();
+        assert!(!p.learned(&[0xB0, 21, 5]) && !p.learned(&[0x90, 40, 5]));
+        tel.dm_learn_armed.store(DL_PLAY as i32, Ordering::Relaxed);
+        assert!(p.learned(&[0x99, 40, 5]) && !p.learned(&[0xF8]));
+        p.handle(&[0x99, 40, 5]);
+        assert!(p.learned(&[0x99, 40, 5]) && p.learned(&[0x89, 40, 0]) && !p.learned(&[0x90, 40, 5]) && !p.learned(&[0xB9, 40, 5]));
     }
 
     #[test]
@@ -862,7 +928,7 @@ mod tests {
     fn a_learned_pan_comes_after_what_was_learned_before() {
         use crate::drum_machine::{DL_ACTIONS, DL_CTL, DL_PAN, DL_SHIFT, DL_SOLO, DL_STAGE};
         // these numbers are in the saved files
-        assert_eq!([DL_CTL, DL_SHIFT, DL_STAGE, DL_PAN, DL_SOLO, DL_ACTIONS], [34, 67, 68, 77, 85, 86]);
+        assert_eq!([DL_CTL, DL_SHIFT, DL_STAGE, DL_PAN, DL_SOLO, DL_SEQ_STEP, crate::drum_machine::DL_TAKE, DL_ACTIONS], [34, 67, 68, 77, 85, 86, 87, 88]);
         let (tx, _rx) = unbounded();
         let (ctl_tx, ctl) = unbounded();
         let tel = Arc::new(SharedTelemetry::new(true));
@@ -885,7 +951,7 @@ mod tests {
     fn the_monitor_shows_a_learned_control_of_a_control_only_input() {
         use crate::drum_machine::DL_CTL;
         let (mut p, _rx, tel) = parser();
-        p.set_port(7, PortRole { plays: false, clock: false });
+        p.set_port(7, PortRole { plays: false, clock: false, transport: false });
         tel.dm_learn.lock().unwrap().push(DmLearn { kind: 1, number: 17, channel: 0, action: DL_CTL + 1, port: 7 });
         tel.dm_learn_any.store(true, Ordering::Relaxed);
         p.handle(&[0xB0, 17, 30]);
@@ -898,6 +964,28 @@ mod tests {
     }
 
     #[test]
+    fn an_input_can_give_the_tempo_and_not_start_or_stop() {
+        let (mut p, rx, tel) = parser();
+        tel.midi_monitor_on.store(true, Ordering::Relaxed);
+        p.set_port(7, PortRole { plays: true, clock: true, transport: false });
+        for status in [0xFA, 0xFB, 0xFC] {
+            p.handle(&[status]);
+        }
+        assert!(rx.try_recv().is_err(), "nothing starts, stops or loses its place");
+        assert_eq!(tel.midi_log.lock().unwrap().iter().filter(|e| e.detail.ends_with("(not followed)")).count(), 3);
+        p.handle(&[0xF8]);
+        assert!(matches!(rx.try_recv(), Ok(AudioCommand::ClockTick)));
+        p.handle(&[0x90, 60, 100]);
+        assert!(rx.try_iter().any(|c| matches!(c, AudioCommand::NoteOn { .. })));
+
+        p.set_port(7, PortRole { plays: true, clock: true, transport: true });
+        p.handle(&[0xFA]);
+        assert!(rx.try_iter().any(|c| matches!(c, AudioCommand::SeqTransport { play: true })));
+        p.handle(&[0xFC]);
+        assert!(rx.try_iter().any(|c| matches!(c, AudioCommand::SeqTransport { play: false })));
+    }
+
+    #[test]
     fn two_inputs_with_the_same_cc_move_two_things() {
         let (tx, rx) = unbounded();
         let (ctl_tx, ctl) = unbounded();
@@ -905,7 +993,7 @@ mod tests {
         tel.midi_in_parts[0].store(1, Ordering::Relaxed);
         let input = |port, plays, clock| {
             let mut p = MidiParser::new(tx.clone(), ctl_tx.clone(), Arc::clone(&tel));
-            p.set_port(port, PortRole { plays, clock });
+            p.set_port(port, PortRole { plays, clock, transport: clock });
             p
         };
         let (mut keys, mut knobs, mut daw) = (input(7, true, true), input(9, false, false), input(0, true, true));
@@ -951,7 +1039,7 @@ mod tests {
     #[test]
     fn the_keys_play_the_part_shown_and_let_go_where_they_began() {
         let (mut p, rx, tel) = parser();
-        let play = PortRole { plays: true, clock: true };
+        let play = PortRole { plays: true, clock: true, transport: true };
         p.set_port(7, play);
         let got = || rx.try_iter().map(|c| match c {
             AudioCommand::NoteOn { channel, note, .. } => format!("+{channel}:{note}"),
@@ -985,6 +1073,33 @@ mod tests {
         p.set_port(0, play);
         p.handle(&[0x90, 66, 1]);
         assert_eq!(got(), "+2:40 +0:65 +0:66");
+    }
+
+    #[test]
+    fn the_pedal_or_a_pad_makes_a_rest_in_a_step_recording() {
+        let (mut p, rx, tel) = parser();
+        let step = (SEQ_REC_STEP, 1);
+        p.handle(&[0xB0, 64, 127]); // before: a pedal as always
+        assert!(matches!(rx.try_recv(), Ok(AudioCommand::Sustain { held: true, .. })));
+        tel.set_seq_record(Some(4), 0);
+        p.handle(&[0xB0, 64, 0]);
+        assert!(matches!(rx.try_recv(), Ok(AudioCommand::Sustain { held: false, .. })), "let go: it doesn't stay down");
+        [90, 127, 0, 127].iter().for_each(|v| p.handle(&[0xB0, 64, *v]));
+        p.handle(&[0xB1, 64, 0]);
+        p.handle(&[0xB1, 64, 127]); // of another channel
+        assert_eq!(tel.snapshot().seq_rec_notes, [step, step]);
+        // a pad on the same channel is learned, and isn't written as a note
+        tel.dm_learn_armed.store(DL_SEQ_STEP as i32, Ordering::Relaxed);
+        [100, 0, 100, 0].iter().for_each(|v| p.handle(&[0x90, 36, *v]));
+        p.handle(&[0x90, 60, 100]);
+        assert_eq!(tel.snapshot().seq_rec_notes, [step, (60, 100)]);
+        assert!(p.learned(&[0x90, 36, 1]));
+        // when the recording is over it plays
+        tel.set_seq_record(None, 0);
+        rx.try_iter().count();
+        assert!(!p.learned(&[0x90, 36, 1]));
+        p.handle(&[0x90, 36, 100]);
+        assert!(matches!(rx.try_recv(), Ok(AudioCommand::NoteOn { note: 36, .. })));
     }
 
     #[test]

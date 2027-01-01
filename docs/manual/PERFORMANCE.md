@@ -61,7 +61,7 @@ With **Still Water Hours**, or one of the other demos, there is a quicker way in
 | Green | Playing |
 | Red | Selected; dark red if it is off |
 
-**Under each pad**, with the name of its part: three encoders, its volume and a small **PAN**. Drag up and down (`Shift` = fine), double-click a fader for 100 %. **Right-click** an encoder to choose what it moves, the MIDI controls of the sound's Modulation Matrix included. **DENSITY** is the one to try live: turned down, the sequence loses its weakest notes first and never its shape.
+**Under each pad**, with the name of its part: three encoders, its volume and a small **PAN**. Under the PAN of the drums, **FILL** (`F`) plays a fill on the next bar. Drag up and down (`Shift` = fine), double-click a fader for 100 %. **Right-click** an encoder to choose what it moves, the MIDI controls of the sound's Modulation Matrix included. **DENSITY** is the one to try live: turned down, the sequence loses its weakest notes first and never its shape.
 
 ## Build your own
 
@@ -106,6 +106,8 @@ When it blinks slowly you may touch it, to go back, or press **STORE** and touch
 An arrangement that works nearly always: drums or a pad alone, then the bass, then the chords; everything; a break without drums; everything again, with other sequences; then out one part at a time.
 
 > Stages are part of the performance: **SAVE** it, or they are lost.
+
+**Your own playing in a stage**: with a stage on, press **● TAKE** (`C`), then ▶, and play the keyboard: it begins with your first note; go from stage to stage, and each one keeps what you played on it, and plays it in loop when it comes back. **● TAKE** again ends with the bar. On the lower pad of the sound you are playing: one touch = take off, two quick ones = it plays once (blinks orange), three = in loop (blinks white). The rest is in the [manual](MANUAL.md#takes-what-you-play-with-its-stage).
 
 ## The part you play
 

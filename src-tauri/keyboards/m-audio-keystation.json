@@ -1,0 +1,12 @@
+{
+  "format": "sycore-z16-keyboard",
+  "version": 1,
+  "name": "M-Audio Keystation MK3: volume",
+  "matches": [
+    "keystation"
+  ],
+  "setup": "For the input of the keys: its slider is the master volume.",
+  "controls": [
+    {"cc":7,"does":"fader 9"}
+  ]
+}

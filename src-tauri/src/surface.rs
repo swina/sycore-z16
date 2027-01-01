@@ -9,13 +9,15 @@ use crossbeam_channel::Sender;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::Arc;
 use z16_core::audio_engine::AudioCommand;
-use z16_core::perf_controls::{self, KnobPage, CTL_MASTER, ENCODERS, PAD_CTLS};
+use z16_core::perf_controls::{self, KnobPage, CTL_MASTER, ENCODERS, KNOBS, PAD_CTLS};
 use z16_core::performance::{PA_ENABLE, PA_NEXT, PA_PAD, PA_PLAY, PA_PREV, PA_STAGE, PERF_PADS};
 use z16_core::rack_control;
 use z16_core::session::Control;
 
 /// The volumes of eight pads or parts, and the master
 pub const FADERS: usize = 9;
+/// Of an encoder from one end to the other
+const TURN_STEPS: f32 = 100.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
@@ -36,6 +38,10 @@ pub enum Action {
     /// Which one, and where it is (0..=127)
     Fader(usize, u8),
     Knob(usize, u8),
+    /// A pot, that the app can't tell where it should be: it waits for the value as a fader does
+    Pot(usize, u8),
+    /// An encoder that says only how much it was turned
+    Turn(usize, i32),
     /// From the PERFORMANCE to the rack, and back
     Switch,
 }
@@ -49,13 +55,19 @@ pub struct Hands {
     /// The rack was asked for: the keyboard is ours also with the PERFORMANCE off
     rack: Arc<AtomicBool>,
     faders: [Option<u8>; FADERS],
+    pots: [Option<u8>; KNOBS],
     /// Sounds of the drums that a pad holds
     held: [Option<(usize, u8)>; rack_control::PADS],
 }
 
 impl Hands {
     pub fn new(core: Arc<AudioEngine>, press: Sender<Control>, arrows: Arc<AtomicI32>, rack: Arc<AtomicBool>) -> Self {
-        Self { core, press, arrows, rack, faders: [None; FADERS], held: [None; rack_control::PADS] }
+        Self { core, press, arrows, rack, faders: [None; FADERS], pots: [None; KNOBS], held: [None; rack_control::PADS] }
+    }
+
+    /// The arrows pressed since the last time.
+    pub fn take_arrows(&self) -> i32 {
+        self.arrows.swap(0, Ordering::Relaxed)
     }
 
     /// `page`: what the encoders move in the mode they are in, `None` if they aren't ours.
@@ -83,6 +95,21 @@ impl Hands {
             }
             Action::Knob(i, v) => {
                 if let Some(page) = page {
+                    perf_controls::set_knob(core, page, i, v as f32 / 127.0);
+                }
+                return;
+            }
+            Action::Turn(i, by) => {
+                let now = page.and_then(|p| Some((p, perf_controls::knob_value(core, p, i)?)));
+                if let Some((page, now)) = now {
+                    perf_controls::set_knob(core, page, i, now + by as f32 / TURN_STEPS);
+                }
+                return;
+            }
+            Action::Pot(i, v) => {
+                let was = self.pots.get_mut(i).and_then(|p| p.replace(v));
+                let now = page.and_then(|p| Some((p, perf_controls::knob_value(core, p, i)?)));
+                if let Some((page, _)) = now.filter(|(_, now)| takes_hold(was, v, now * 127.0)) {
                     perf_controls::set_knob(core, page, i, v as f32 / 127.0);
                 }
                 return;
@@ -236,6 +263,17 @@ mod tests {
         assert_eq!(cutoff(), was);
         h.act(Action::Knob(0, 0), Some(KnobPage::Part));
         assert!((cutoff() - 20.0).abs() < 0.1);
+        // a pot waits for the value, a relative encoder goes on from it
+        h.act(Action::Pot(0, 127), Some(KnobPage::Part));
+        assert!((cutoff() - 20.0).abs() < 0.1);
+        h.act(Action::Pot(0, 0), Some(KnobPage::Part));
+        h.act(Action::Pot(0, 64), Some(KnobPage::Part));
+        let half = cutoff();
+        assert!(half > 500.0);
+        h.act(Action::Turn(0, 5), Some(KnobPage::Part));
+        assert!(cutoff() > half * 1.3);
+        h.act(Action::Turn(0, -5), Some(KnobPage::Part));
+        assert!((cutoff() - half).abs() < 1.0);
         // PERFORMANCE and back; only going to the rack asks to keep the keyboard
         h.act(Action::Switch, None);
         assert_eq!((done(&rx), rack.asks.1.try_iter().collect::<Vec<_>>(), h.rack.load(Ordering::Relaxed)), (vec![PA_ENABLE], vec![Ask::Performance], false));

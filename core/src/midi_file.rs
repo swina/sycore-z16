@@ -16,6 +16,8 @@ pub struct MidiTrack {
     pub name: String,
     pub channel: u8,
     pub notes: Vec<MidiNote>,
+    /// Its controllers, pitch bend and pressure as they are in the file: when, and the message
+    pub other: Vec<(u64, [u8; 3])>,
     /// Where the track ends
     pub end: u64,
 }
@@ -70,6 +72,7 @@ fn read_track(b: &[u8], song: &mut MidiSong) {
     };
     let (mut i, mut tick, mut running, mut name) = (0usize, 0u64, 0u8, String::new());
     let mut channels: BTreeMap<u8, Vec<MidiNote>> = BTreeMap::new();
+    let mut others: Vec<(u64, [u8; 3])> = Vec::new();
     // index of the notes still held, by channel and note
     let mut held: BTreeMap<(u8, u8), usize> = BTreeMap::new();
     while i < b.len() {
@@ -119,6 +122,9 @@ fn read_track(b: &[u8], song: &mut MidiSong) {
                         notes.push(MidiNote { start: tick, end: u64::MAX, note, vel });
                     }
                 }
+                if matches!(kind, 0xB0 | 0xD0 | 0xE0) {
+                    others.push((tick, [s, b[i] & 0x7F, if len == 2 { b[i + 1] & 0x7F } else { 0 }]));
+                }
                 i += len;
             }
             _ => break,
@@ -126,7 +132,8 @@ fn read_track(b: &[u8], song: &mut MidiSong) {
     }
     for (channel, mut notes) in channels.into_iter().filter(|(_, n)| !n.is_empty()) {
         notes.iter_mut().filter(|n| n.end == u64::MAX).for_each(|n| n.end = tick);
-        song.tracks.push(MidiTrack { name: name.clone(), channel, notes, end: tick });
+        let other = others.iter().filter(|o| o.1[0] & 0x0F == channel).copied().collect();
+        song.tracks.push(MidiTrack { name: name.clone(), channel, notes, other, end: tick });
     }
 }
 
@@ -144,6 +151,11 @@ fn push_vlq(out: &mut Vec<u8>, v: u64) {
 
 /// A file (format 0) with these notes on `channel` (0..=15), `end` ticks long.
 pub fn write(ppq: u16, bpm: f32, name: &str, channel: u8, notes: &[MidiNote], end: u64) -> Vec<u8> {
+    write_with(ppq, bpm, name, channel, notes, &[], end)
+}
+
+/// The same, with other messages (`MidiTrack::other`; their channel is not looked at).
+pub fn write_with(ppq: u16, bpm: f32, name: &str, channel: u8, notes: &[MidiNote], other: &[(u64, [u8; 3])], end: u64) -> Vec<u8> {
     let mut trk = Vec::new();
     let mut meta = |kind: u8, data: &[u8]| {
         trk.extend([0, 0xFF, kind]);
@@ -154,12 +166,16 @@ pub fn write(ppq: u16, bpm: f32, name: &str, channel: u8, notes: &[MidiNote], en
     meta(0x51, &((60e6 / bpm.clamp(20.0, 400.0)).round() as u32).to_be_bytes()[1..]);
     meta(0x58, &[4, 2, 24, 8]);
     // at the same tick the notes that end come first
-    let mut events: Vec<(u64, u8, u8, u8)> = notes.iter().flat_map(|n| [(n.start, 1, n.note, n.vel), (n.end, 0, n.note, 0)]).collect();
-    events.sort_unstable();
+    let mut events: Vec<(u64, u8, [u8; 3])> = notes.iter().flat_map(|n| [(n.start, 2, [0x90, n.note, n.vel]), (n.end, 0, [0x80, n.note, 0])]).collect();
+    events.extend(other.iter().map(|&(at, m)| (at, 1, [m[0] & 0xF0, m[1], m[2]])));
+    events.sort_unstable_by_key(|e| (e.0, e.1, e.2[1]));
     let mut at = 0;
-    for (tick, on, note, vel) in events {
+    for (tick, _, [kind, a, b]) in events {
         push_vlq(&mut trk, tick - at);
-        trk.extend([0x80 | (on << 4) | channel.min(15), note, vel]);
+        trk.extend([kind | channel.min(15), a]);
+        if !matches!(kind, 0xC0 | 0xD0) {
+            trk.push(b);
+        }
         at = tick;
     }
     push_vlq(&mut trk, end.max(at) - at);

@@ -40,6 +40,7 @@ Each track plays **one MIDI note on one part**. By default every track plays **p
   - **Z16 Studio Kit** — acoustic: skins, snare wires, hats, crash, side stick, cowbell, tambourine.
   - **Z16 Percussion Kit** — Surdo, Cajon, Conga Slap, Shaker, Cabasa, Conga Low, Conga High, Triangle, Claves, Agogo, Tambourine. Each is on the track that has the same part in a rhythm (the surdo for the kick, the cajon for the snare, the shaker for the hats…), so every pattern of the library plays with it.
   - They are synthesized, 11 one-shots each, written as WAV files in `kits/` in the data folder and played as one key zone per track. No recordings are used, so there are no sample licenses to respect. You can save them as normal presets in a bank, with your changes.
+  - **Other GM notes**: played from outside (SY.CORE Rig, a keyboard, a DAW), a kit also answers to 35 (kick), 40 (snare), 41, 43 and 47 (low tom, at three pitches), 44 (closed hat), 48 (high tom, lower), 51 and 57 (cymbal). A note given to a track plays only that track. A kit already on a part, or saved in a preset or a performance, keeps its zones: put it on again with KITS….
   - **Two kits together**: put the Percussion Kit on a free part, then choose that part (**P**) on the tracks that should play it, for example the closed hat for a shaker and the toms for the congas.
 - **⤓ (load)** on a track loads a WAV / FLAC as a key zone on that track's note in its part (a zone covering only that note is replaced). If the part held a synth preset, a drum kit preset is started there.
 - Each track's **part** (P1–P16) and **note** can be changed: put the kick on a part with a Drum/Perc synth preset, layer a track with a pad, and so on. Mixer level, pan, insert FX, aux sends and output buses of the parts all apply.
@@ -93,7 +94,7 @@ Every pattern in one place, to use it again anywhere: **yours** (up to 500), abo
 | **VARIATION** | Makes another pattern from this one, with the same backbone: accents, first kick, backbeat and strong beats stay, some of the weak hits move, silent tracks stay silent. *A little*, *Medium* or *More*. Press it again for another variation of the same pattern |
 | **UNDO** | Back to the pattern the variation comes from |
 
-GENERATE and VARIATION keep in the library what they make (*Mine · generated*), and VARIATION the pattern it started from. When yours are 500 the oldest generated ones make room; what you stored, renamed or imported is never removed.
+Only **STORE** keeps a pattern there: GENERATE and VARIATION write on the slot, and **UNDO** brings back the one a variation comes from. What older versions kept of each GENERATE is under *Mine · generated*: **SELECT ALL**, **DELETE** takes it away. When yours are 500 the oldest of those make room; what you stored, renamed or imported is never removed.
 
 In the window:
 
@@ -186,7 +187,7 @@ A one-bar pattern played over the main loop. A track that has steps in the fill 
 
 | Control | Description |
 |---------|-------------|
-| **FILL** (transport) | Triggers it (pulses while armed, cyan while playing). MIDI-learnable |
+| **FILL** (transport) | Triggers it (pulses while armed, cyan while playing). With no steps written in the fill, a new one is made each time. MIDI-learnable. Also on the PERFORMANCE page, under the PAN of the drums (`F`) |
 | **EDIT FILL** | Shows the fill pattern in the grid (cyan steps) to edit it by hand |
 | **Archetype + GEN** | A new fill: Random, Snare Roll, Tom Cascade, Kick Frenzy, HH Frenzy, Broken, Crash & Build |
 | **STEPS from–to** | Step range used by SAVE TO PATTERN (default 1–16) |

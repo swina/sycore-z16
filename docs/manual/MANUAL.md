@@ -180,7 +180,7 @@ The top rack strip stays visible across all pages:
 
 **`S`** opens the **Step Sequencer** of the current part; once more, it goes back to the page you were on. From **PERFORMANCE** it opens the sequence of a pad, see [EDIT](#edit).
 
-**`O`**, on the **PERFORMANCE** page, turns [SOLO](#controls-left) on and off.
+**`O`**, on the **PERFORMANCE** page, turns [SOLO](#controls-left) on and off, and **`C`** (*capture*) begins and ends a [take](#takes-what-you-play-with-its-stage). **`F`** is the **FILL** of the drums, **`D`** opens and closes [EDIT](#edit).
 
 **`B`** writes the tempo in the top bar.
 
@@ -327,7 +327,11 @@ Each part has its own step sequencer, saved with the preset. Open it with **SEQ 
 The **keyboard** icon in the top bar starts the recording, one step at a time, from step 1:
 
 1. Play a note: it is written in the step, with its velocity, and sounds on this part. Notes added while others are held make a chord, up to 4; a note played after releasing them all takes their place.
-2. Press **N** (or **NEXT STEP**): the next step. After the last comes the first. A step left without playing stays as it was.
+2. Let go of all the keys: with **AUTO** on, it goes to the next step by itself. With AUTO off press **N** (or **NEXT STEP**). After the last step comes the first.
+3. A **rest**: press the **sustain pedal**, **P** or **REST** with no key down. The step is emptied, and it goes on. **N** instead leaves the step as it was.
+4. A **longer note**: press the same with the keys still down, once for each step more (a TIE).
+
+**LEARN REST PAD** gives the rest to a pad, a key or a button of the MIDI keyboard: click it, then press the pad. It does it only while recording, but it loses what it had learned elsewhere; right-click forgets it. With AUTO let each note go before the next: played while one is still held, it makes a chord.
 
 **Shift + N** goes back, **Del** empties the step, a click on a step goes there, **Esc** or the icon ends. The notes come from **MIDI CH 1**; another channel, or ANY CH, is chosen beside **FROM** and remembered. While recording, the notes of that channel don't play their usual parts. With a TRANSPOSE, what is written is such that the sequence sounds as you played.
 
@@ -347,7 +351,7 @@ The **keyboard** icon in the top bar starts the recording, one step at a time, f
 
 ### Sequence Library
 
-All the sequences in one place: **yours** (`seq_session.json`, up to 500), the **600 of the factory**, made for the demo performances and always there, and those on the pads of your **saved performances**. Every GENERATE is kept among yours; **STORE** keeps the edited sequence. When yours are 500, the oldest generated ones make room; what you stored, renamed or imported is never removed.
+All the sequences in one place: **yours** (`seq_session.json`, up to 500), the **600 of the factory**, made for the demo performances and always there, and those on the pads of your **saved performances**. Only **STORE** keeps a sequence there, as generated or as you edited it: a **GENERATE** takes the place of the one before, so STORE first the one you like. The library of older versions has also those of every GENERATE: to take them away, choose **Mine · generated** in the window, **SELECT ALL**, **DELETE**. When yours are 500 the oldest of those make room; what you stored, renamed or imported is never removed.
 
 - **`◀` / `▶`** — Walk through the library as it is filtered and sorted in its window: each press loads the previous / next sequence on the current part at once; the label shows its position (its name if you stay on it).
 - **LIBRARY…** — Opens the window:
@@ -533,7 +537,7 @@ The same 24 cords can be edited in three views (buttons in the page header; the 
 - **Hardware Macros**: `MIDI A` through `MIDI P` (16 global macros)
 - **Sequencer**: `SEQ P1` through `SEQ P8` (per-step parameters of the part's sequence)
 
-### Available Destinations (74)
+### Available Destinations (76)
 - **Voice & Pitch**: `Pitch (±12 st)`, `Amp Level`, `Pan`, `Sample Start`
 - **Morph Filter**: `Filter Cutoff`, `Filter Resonance`, `Filter Morph`, `Filter Drive`
 - **Envelopes**: `Delay`, `Attack`, `Hold`, `Decay`, `Sustain` and `Release` of each of the three envelopes
@@ -541,6 +545,7 @@ The same 24 cords can be edited in three views (buttons in the page header; the 
 - **Synth (SYNTH mode)**: `Synth Sub Level`, `Synth Noise Level`, `Synth Detune (±50 ct)`, `Synth FM Amount`, `Synth FM Ratio (±7.5x)`, `Synth Pulse Width (±45%)`, `Synth OSC B Level`
 - **Slide**: `Slide Time (0..5 s)` — moves the SLIDE knob position (±100% = the whole OFF..5 s range), so a preset with SLIDE OFF can glide through a cord. Read at each note (e.g. `Velocity → Slide Time`: only hard notes glide) and while gliding (LFO / Mod Wheel change the speed). MIDI CC 65 Portamento Off still disables it.
 - **Effects**: `Master FX 1 Send (Aux A)`, `Master FX 2 Send (Aux B)`, `Preset FX 1 Mix`, `Preset FX 1 Param 1`, `Preset FX 2 Mix`, `Preset FX 2 Param 1`, and the `× (0..base)` versions of the two sends and the two mixes
+- **Output of the preset**: `Comp Amount` (±100 % = the whole range, added to COMP AMOUNT: a cord alone can bring the compressor in) and `Gain (±24 dB)`, added to AMP GAIN, never above `+12 dB`. As the effects, they are of the whole part and not of each note: they follow the LFOs, `MIDI A–P`, Mod Wheel, Aftertouch and `SEQ P1–P8`; Velocity, Key and the envelopes don't move them (for those there is `Amp Level`)
 - **Cord-to-Cord**: `Coord 01 Amt` through `Coord 24 Amt`
 
 ### Matrix Templates
@@ -772,6 +777,36 @@ A **stage** keeps a combination: which of the pads 1–8 are on, and with which 
 - Stages stored before this version have no controllers: store them again.
 - Stages are saved with the performance: use SAVE to keep them.
 
+### Takes: what you play, with its stage
+A **take** is what you play on the keyboard on the played part (MIDI channel 1), recorded for a stage. It comes back with that stage, with your own timing: notes, bend, wheel, pedal, pressure, and the presets touched on pads 9–16.
+
+1. Have a stage on: touch one, or STORE it.
+2. **● TAKE**, beside STORE, or **`C`**: it blinks, and waits for you: with the transport playing, recording begins with the **first note** you play, from the beginning of its bar, so the take stays in time. Empty bars before it are not recorded, and the old take is heard until then. In a stage you go to, the same. Red = it records; pressed while it blinks, it is called off.
+3. Play. Go to other stages if you like: each gets its own take, in a single pass. A stage recorded in this pass is not written again when you come back to it: you hear it.
+4. **● TAKE** again: it ends with the bar. **STOP** ends it at once.
+
+- A take is as long as the bars it was recorded on, up to 64, and plays in **loop**. A new recording takes the place of the old one; a stage where you played nothing keeps the one it had.
+- A **●** on the stage: it has a take (**○** = it is off). Right-click on the stage: take **ON / OFF**, **LOOP / ONCE**, **Quantize** (it changes only how it plays, not what was recorded), **Undo take**, **Delete take**.
+- **On the pad 9–16 that is on** (the preset you are playing), with the part selected: **one touch** puts the **take OFF**, always, and you play alone: the pad is **orange**, still. **Two quick touches**: the take plays **once**, the pad **blinks orange**. **Three**: in **loop**, it **blinks white**. So you can take turns with it: two touches and it answers once, then it is up to you again. From the next change, as the sequences; with the transport stopped, at once. With the take off already, one touch switches the part off or on, as without takes. Another preset pad only changes the sound. A part without presets has all this on its own pad (1–8). The same from the pads of a MIDI keyboard. **SAVE** keeps the choice.
+- The pad of the part shows where the take is, with a bar that advances as for the sequences, and *TAKE 2/4*: the second bar of four. *1× 2/4*: it is playing once; *TAKE OUT 3*: it goes off in three beats. While it records, *● REC* with the bar.
+- Play over it as you like: the take goes on, and a note that you both hold ends when the last one lets it go.
+- The encoders and volumes you move are not in the take: they are in the stage.
+- Fade in and fade out hold for the take, and for what you play on that part with it.
+- Takes are saved with the performance: **SAVE**. Version 1.1.1 and earlier open the file without them, and lose them if they save it.
+- MIDI Learn: right-click on **● TAKE**.
+
+### Piano roll of a take
+Right-click on a stage, **Piano roll…**; or **EDIT**, the pad of the played part, **TAKES · PIANO ROLL**. On a stage without a take it begins empty. The stage plays each change at once, also while it goes: the red line says where it is.
+
+- **Click** on an empty place: a note. **Drag** a note: it moves; its **right end**: longer or shorter. **Drag on an empty place**: selects; with **Shift** a click adds to the selection. The bars at the bottom are the **velocity**: drag on them.
+- **`Del`**, **`Ctrl+A`**, **`Ctrl+Z`** / **`Ctrl+Y`**, **arrows** (Shift + ▲ ▼: an octave), **`Space`** PLAY / STOP. Wheel: up and down; with Shift, or with the bar under the notes, sideways; with Ctrl, zoom.
+- **FOLLOW**: while it plays the page turns with the red line. If you scroll elsewhere it stays there, until the line comes back in sight; off, it never moves by itself.
+- **GRID**: where notes go when moved; *OFF* leaves them free. **QUANTIZE** puts on it the beginnings of the selected notes, or of all; each keeps its length. This changes the take; *Quantize* in the menu of the stage changes only how it plays.
+- **BARS**: 1–64. Fewer: the notes after the end go away.
+- Above the notes: the pedal (violet), the presets (*P9*…), bend and wheels (dots). **CLEAR CONTROLLERS** takes them away, not the presets.
+- **EXPORT MIDI** writes a `.mid` as you hear it, with bend, wheel, pedal and pressure; the presets are not in it. **IMPORT MIDI** puts the notes of a file in place of these: of its track with the most notes, up to 64 bars.
+- **Undo take**, in the menu of the stage, goes back to before the piano roll was opened.
+
 ### Presets of the played part
 On the part played from the keyboard (MIDI channel 1) the pads **9–16** change its sound. In EDIT, touch a free one and choose a preset of the active bank (list with names and categories, *Find by name* and a menu to see one category), or the sound the part has now, with your changes.
 
@@ -781,7 +816,7 @@ To change the preset of a pad:
 2. **▲ ▼** of the display (`Q` / `W`) put the preset before or after on the pad, and you hear it at once. A click on the **name**, or on the pad again, opens the list.
 3. **`Ctrl+Z`**, or **UNDO**, takes back one change at a time, with the sound the part had: up to 50, until another performance is loaded or PERFORMANCE is switched on or off.
 
-Changes made with the knobs are not on the pad by themselves: open the list and choose *The sound of the part as it is now*.
+Changes made with the knobs go on the pad when you **save the preset**, or **STORE** a stage with that pad on; until then the pad **blinks slowly**, and touching it again after another one brings back the sound it had. The pad has one sound for all the stages: they all find it changed. To keep both, put the changed one on another pad: in EDIT open the list of a free one and choose *The sound of the part as it is now*.
 
 - A touch puts the preset on **at once**, without waiting for the bar; the active one, touched again, switches the part off or on.
 - **SEQ** is armed only if the preset was saved armed, and then it plays the preset's own sequence. With any other preset SEQ goes off, and only the sound changes: the part keeps the sequence it has.
@@ -791,11 +826,11 @@ Changes made with the knobs are not on the pad by themselves: open the list and 
 ### SHIFT: generate
 - Tap **⇧** (it stays on until tapped again), or hold it with a finger, and touch a pad **9–16**: a new sequence is written on it, with the sequencer's GENERATE; on **DRUMS**, a new pattern, with the Drum Machine's GENERATE. **Shift + click** on a pad does the same.
 - Meanwhile the bar at the bottom has the settings: **STYLE**, **ROOT** (the note it is built on, with its octave: `C2` for a bass, `C4` for an arpeggio) and scale, **CHORDS** (*OFF*, *CHORDS*, or *ALT*: a chord and a single note in turn), **NOTES** (how many) and **STEPS** for a part; **STYLE** and SIMPLE / COMPLEX for the drums. **UNDO** brings back what the last GENERATE replaced.
-- On a pad that is playing in loop, the new sequence takes over at the next change; a drum pattern at once. On the others it is only written: touch the pad, without SHIFT, to play it. Generated sequences are kept in the Sequence Library too.
+- On a pad that is playing in loop, the new sequence takes over at the next change; a drum pattern at once. On the others it is only written: touch the pad, without SHIFT, to play it. It stays on the pad, and is saved with the performance; to have it in the Sequence Library too, open it in the Step Sequencer (`S`) and **STORE**.
 - **SHIFT + pad 1–8** only selects, also a part without sequences. With MIDI Learn, SHIFT is on while its note or button is held.
 
 ### Encoders and faders (under the pads, not in EDIT)
-- Under each upper pad, with the name of its part: three encoders, the **volume** of its part, with its level beside the fader, and next to it a small **PAN**. Encoders: **CUTOFF**, **RESONANCE** and, for a part with a sequence and for the drums, **DENSITY**; the parts played live have **REVERB** there. DENSITY thins that part's sequence only (on top of the general SEQ DENSITY); on the drums each track loses its weakest hits first, the pattern is not changed.
+- Under each upper pad, with the name of its part: three encoders, the **volume** of its part, with its level beside the fader, and next to it a small **PAN**. Under the PAN of the drums, **FILL** (`F`, MIDI Learn with a right-click; the same control as on the DRUMS page): it plays a fill on the next bar, or at once with *NOW* on the DRUMS page; it blinks while it waits, and pressed again it is called off; while the fill plays it blinks **amber**. Encoders: **CUTOFF**, **RESONANCE** and, for a part with a sequence and for the drums, **DENSITY**; the parts played live have **REVERB** there. DENSITY thins that part's sequence only (on top of the general SEQ DENSITY); on the drums each track loses its weakest hits first, the pattern is not changed.
 - **Right-click** an encoder to choose what it moves: filter, amp envelope, oscillators, sends, inserts, compressor, gain, pan, density. Under *Modulation Matrix* there are the **MIDI A–P** controls that the sound of the part uses, with what they do (`MIDI K · REVERB`): the encoder moves them on this part only. When a preset has reverb, delay or an insert under a MIDI control, *(under MIDI K)* is written beside it: with that control at zero the send alone is not heard, so choose the control. **GAIN** is the AMP of the preset (−24…+12 dB): for a part that stays low with its volume at the top, such as the played one. The choice is kept with the pad.
 - Drag up or down (**Shift** = fine), wheel or arrow keys. Double-click a fader: 100 %; the PAN: centre. Several fingers move several controls.
 - On the **DRUMS** pad they act on the part the drums play (10). Moving cutoff or resonance switches the filter on if it was off, as in the drum kit.
@@ -843,6 +878,9 @@ In **MIDI > MIDI SETTINGS** you choose when the app uses them: **OFF**, **PERFOR
 
 *Shift* + *DAW* goes back to the clips. The colours and the display don't show the state of the parts: that is only in the app.
 
+### Other keyboards
+In the app, a **keyboard profile** in **MIDI > MIDI SETTINGS** gives the pads, faders, encoders and buttons of another keyboard to this page and to the rack. There are some ready for Arturia KeyLab, M-Audio Oxygen and Keystation, Nektar Impact LX+ and Mackie Control, not tried yet on the real ones, and you can teach your own: [Other MIDI keyboards](KEYBOARDS.md).
+
 ### REC
 Only in the app. **● REC** records what you hear in a WAV file (24 bit, stereo, at the sample rate of the audio device); touch it again to end. The button shows the time. With **WITH PLAY** on, REC waits (*WAITS*) and the recording begins exactly with PLAY, from the page or from a controller; STOP doesn't end it, so the tails are not cut.
 
@@ -869,10 +907,16 @@ Only in the app. Makes a finished file of a recording. **MASTER** in the top bar
 - **LIMITER**: **Clean** for most music; **Loud** (the one of *Club*) lowers only the peaks and not what is round them, so a high loudness costs less, but a strong bass is a little distorted.
 - You can go on playing in the meantime; **STOP** leaves no file.
 
+### Move the parts, copy a sound
+In **EDIT** (`D`), with a pad chosen:
+
+- **◀ MOVE** / **MOVE ▶**: the pad changes places with the one beside it, and the parts with them: sound, mixer, sequences, stages and takes. The part takes the **number of its new place, and so its MIDI channel**: on pad 1 (channel 1) there is always the one you play from the keyboard. Only with the transport stopped; the same button the other way takes it back. The DRUMS change pad and stay on part 10.
+- **SOUND TO PART…**: puts the sound, as it is now with your changes and its MIDI A–P, on another part too. The sequence, the volume and the rest of that part stay. It can't be undone: the list says what each part has now. Outside the performance it is **⧉** beside the name of the preset, on the MAIN page.
+
 ### NEW…
 Begins a performance from nothing. It takes the place of the one that is on, so it asks for a second click; the new one has no name until you save it.
 
-- **EMPTY**: no pads and no stages, a plain sound (*Init*) on every part, 120 BPM, no patterns in the Drum Machine, which keeps the Z16 Synth Kit on part 10. **EDIT** opens, ready to give a part to each pad. The rack is not emptied.
+- **EMPTY**: no pads and no stages, a plain sound (*Init*) on every part, 120 BPM, no patterns in the Drum Machine, which keeps the Z16 Synth Kit on part 10. **EDIT** opens, ready to give a part to each pad. The rack is not emptied. The number of the preset is **---**: *Init* is not in the bank, and ▲ ▼ begin from its first preset.
 - **A template**: *Berlin School*, *Ambient*, *Drum & Bass*, *EDM* or *Techno*, in the **KEY** and **SCALE** you choose. Sounds, volumes, encoders, tempo and eight drum patterns are of the style; on pad 9 of each part there is a sequence made now by GENERATE, different each time. Press **PLAY** and everything is in. The other pads are free: **⇧** and a touch fill them.
 
 The templates, as the demos, have the parts in this order, and the number of the pad is that of the part:
@@ -949,7 +993,7 @@ What you have not saved of a performance is lost when the setlist puts on anothe
 
 Open **MIDI** to connect hardware MIDI keyboards, sequencers, or virtual MIDI ports (such as loopMIDI or IAC Driver). The page has three tabs (the last one used is remembered):
 
-- **MIDI SETTINGS** — input devices, clock, 16-channel activity and the Live MIDI Monitor.
+- **MIDI SETTINGS** — input devices, [keyboard profiles](KEYBOARDS.md), clock, 16-channel activity and the Live MIDI Monitor.
 - **MIDI CC** — CC mapping and MIDI Learn of `MIDI A–P`, **SEQ ARM** and **DRUM PLAY**.
 - **KEYBOARD SPLIT** — see [Keyboard Split](#keyboard-split).
 
@@ -960,7 +1004,7 @@ Controls:
   - **CONTROL ONLY** — only learned controls and the `MIDI A–P` macros: a pad or key that isn't learned plays nothing.
   - **OFF**.
   - The choice is saved. A device unplugged and plugged back in works again by itself within a couple of seconds; **REFRESH PORTS** tries again those **USED BY ANOTHER PROGRAM**. Two devices of the same model are told apart as `#2` by their order.
-- **CLOCK AND START / STOP FROM**: the one input whose MIDI Clock and transport are followed, or none.
+- **MIDI CLOCK FROM**: the one input whose MIDI Clock is followed, or none. **Follow its START / STOP too**: on, that device also starts and stops the drums and the sequencers in TRIGGER TRANSPORT, with PERFORMANCE on or off. Off, only its tempo is followed: for an external sequencer that plays the sounds of Z-16 and shouldn't start what Z-16 has of its own.
 - **MIDI Learn and devices**: controls learned on the PERFORMANCE page, on the DRUMS page and SEQ ARM remember their device, so the same CC of two controllers can do two things. Controls learned in earlier versions answer to any input until learned again. The `MIDI A–P` macros, SEQ DENSITY, the split LATCH and the sequencers' triggers go by CC or note on any input. In the plugin the DAW joins all the devices: tell them apart by MIDI channel.
 - **16-Channel Multitimbral Receive**: By default MIDI channels 1–16 drive `CH 01` – `CH 16`. Use the **IN** column of the [Mixer](#5-16-channel-part-mixer) to move a part to another MIDI channel or to [layer](#layers-several-parts-on-one-midi-in) several parts on one.
 - **Live MIDI Monitor**: Off at every launch (**MONITOR: ON / OFF**, cyan **MON** LED in the top bar while on). Shows every incoming message; **NOTES** filter and **PAUSE**. Keep it off while playing: when off, the MIDI thread formats and queues nothing.

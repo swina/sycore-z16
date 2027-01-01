@@ -1,0 +1,9 @@
+{
+  "format": "sycore-z16-keyboard",
+  "version": 1,
+  "name": "Mackie Control (any keyboard)",
+  "matches": [],
+  "mackie": true,
+  "setup": "For the input that sends Mackie Control (MCU), never for the one of the keys: there the keys would press buttons.",
+  "controls": []
+}

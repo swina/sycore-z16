@@ -509,6 +509,30 @@ html, body {
 .pf-stages .stored { color: #d9c2ff; border-color: #7a5bb0; background: rgba(140,100,220,0.16); }
 .pf-stages .current { color: #1a0a24; border-color: #f0a6ff; background: #e08af5; font-weight: 700; }
 .pf-stages .coming { color: #1a0a24; border-color: #f0a6ff; background: #e08af5; animation: pf-blink 0.5s steps(2, jump-none) infinite; }
+/* the preset of the pad was changed and not saved: slowly, as the stages */
+.pf-pad.unsaved { animation: pf-unsaved 1.2s steps(1, end) infinite; }
+@keyframes pf-unsaved { 0% { filter: none; } 50% { filter: brightness(0.55); } }
+#pr-canvas { display: block; width: 100%; height: 56vh; min-height: 300px; border: 1px solid #222c38; border-radius: 3px; touch-action: none; outline: none; }
+/* the bar of the canvas: as wide as the notes, without the keys */
+#pr-scroll { margin-left: 46px; overflow-x: scroll; overflow-y: hidden; }
+#pr-scroll > div { height: 1px; }
+#pr-scroll::-webkit-scrollbar { height: 14px; }
+#pr-scroll::-webkit-scrollbar-track { background: #0a0e13; border-radius: 3px; }
+#pr-scroll::-webkit-scrollbar-thumb { background: #3d4858; border: 2px solid #0a0e13; border-radius: 7px; }
+#pr-scroll::-webkit-scrollbar-thumb:hover { background: #5b6b80; }
+.pr-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; font-family: var(--font-mono); font-size: 12px; color: var(--text-1); }
+.pr-bar label { display: flex; align-items: center; gap: 5px; }
+.pr-bar input { width: 58px; }
+/* a take that is recorded */
+.pf-pad .pf-prog.rec { background: #fff; }
+/* a take: a dot; recording: red */
+.pf-stages .take::after { content: " ●"; color: #ff5c66; }
+.pf-stages .take.mute::after { content: " ○"; }
+.pf-stages .rec { box-shadow: inset 0 -4px 0 #ef2f3a; }
+#pf-take { min-height: 32px; padding: 4px; font-family: var(--font-mono); font-size: 11px; color: #ff5c66; }
+#pf-take:disabled { opacity: 0.4; }
+#pf-take.on { color: #fff; background: #c3222c; border-color: #ff5c66; }
+#pf-take.wait { animation: pf-blink 0.5s steps(2, jump-none) infinite; }
 /* recalled, then a pad was changed: slowly, between active and stored */
 .pf-stages .edited { font-weight: 700; animation: pf-edited 1.2s steps(1, end) infinite; }
 @keyframes pf-edited {
@@ -519,6 +543,11 @@ html, body {
 /* holds a sequence that is not in use: unlit, with a blue rim */
 .pf-pad.filled { color: var(--text-0); --hi: #3d4b59; --mid: #28323d; --lo: #171d24; --edge: #4d7f9d; }
 .pf-pad.waits { animation: pf-blink 0.5s steps(2, jump-none) infinite; }
+/* the take is on, on the pad that the played part has on: orange once, white in loop */
+.pf-pad.take-once { animation: pf-take-once 1s steps(1, end) infinite; }
+.pf-pad.take-loop { animation: pf-take-loop 1s steps(1, end) infinite; }
+@keyframes pf-take-once { 0% { color: #0a1017; background: radial-gradient(circle at 50% 46%, #ffd9a8 0%, #ff9d2e 52%, #d9730a 100%); } 50%, 100% { color: #ffc288; background: radial-gradient(circle at 50% 46%, #5c3a18 0%, #3a2410 100%); } }
+@keyframes pf-take-loop { 0% { color: #0a1017; background: radial-gradient(circle at 50% 46%, #ffffff 0%, #eef2f6 52%, #bcc6d1 100%); } 50%, 100% { color: #eef2f6; background: radial-gradient(circle at 50% 46%, #4a525c 0%, #2a3038 100%); } }
 @keyframes pf-blink { from { filter: none; } to { filter: brightness(0.55); } }
 .pf-pad.cur { --ring: 0 0 0 2px #0b0e13, 0 0 0 4px #ffffff; }
 .pf-panel.off .pf-pads { opacity: 0.45; }
@@ -541,6 +570,13 @@ html, body {
 .pf-fader { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; min-height: 96px; cursor: ns-resize; touch-action: none; user-select: none; -webkit-user-select: none; border-radius: 5px; }
 .pf-vol { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); width: 100%; min-height: 96px; }
 .pf-pan { align-self: center; min-width: 0; }
+/* the drums: FILL under the pan */
+.pf-panfill { align-self: center; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+#pf-fill { width: 100%; max-width: 46px; min-height: 26px; padding: 2px; font-family: var(--font-mono); font-size: 10px; }
+#pf-fill.armed { animation: dm-pulse 0.5s infinite alternate; }
+#pf-fill.active { animation: pf-fill-on 0.3s steps(1, end) infinite; }
+@keyframes pf-fill-on { 0% { border-color: var(--amber-bright); color: #1a1003; background: var(--amber-bright); box-shadow: 0 0 8px rgba(255, 159, 28, 0.6); } 50%, 100% { border-color: var(--amber); color: var(--amber-bright); background: #191309; } }
+@media (prefers-reduced-motion: reduce) { #pf-fill.active { animation: none; border-color: var(--amber-bright); color: #1a1003; background: var(--amber-bright); } }
 .pf-pan svg { width: 34px; height: 32px; }
 .pf-vol .pf-fader { min-width: 0; min-height: 0; }
 .pf-track { position: relative; flex: 1; width: 34px; background: #14181e; border: 1px solid #2b3441; border-radius: 4px; }
@@ -748,7 +784,7 @@ html, body {
 .pf-pick button { min-height: 54px; padding: 8px 10px; text-align: left; font-family: var(--font-mono); font-size: 12px; color: var(--text-0); background: #0c1016; border: 1px solid #2b3441; border-radius: 5px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pf-pick button:hover { border-color: var(--amber); }
 .pf-pick small { display: block; margin-bottom: 3px; color: var(--text-1); }
-@media (prefers-reduced-motion: reduce) { .pf-pad.waits { animation: none; border: 2px dashed #0a1017; } }
+@media (prefers-reduced-motion: reduce) { .pf-pad.take-once { animation: none; border: 3px solid #ff9d2e; } .pf-pad.take-loop { animation: none; border: 3px solid #fff; } .pf-pad.waits { animation: none; border: 2px dashed #0a1017; } }
 
 .nav-right {
   display: flex;
@@ -2335,11 +2371,22 @@ select:focus, input:focus { border-color: var(--amber); }
 .midi-tabs { display: flex; gap: 6px; }
 .midi-tabs .hw-btn { padding: 5px 16px; }
 #view-midi .midi-mon-list { max-height: none; }
-.midi-inputs { display: flex; flex-direction: column; border: 1px solid #222c38; border-radius: 3px; background: #05070a; max-height: 176px; overflow-y: auto; flex-shrink: 0; }
+.midi-inputs { display: flex; flex-direction: column; border: 1px solid #222c38; border-radius: 3px; background: #05070a; max-height: 264px; overflow-y: auto; flex-shrink: 0; }
 .midi-inputs > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 6px 10px; border-bottom: 1px solid #18202a; font-family: var(--font-mono); font-size: 13px; color: var(--text-0); }
 .midi-inputs > div:last-child { border-bottom: none; }
 .midi-inputs small { margin-left: 8px; font-size: 11px; color: var(--amber); }
 .midi-inputs .off { color: var(--text-1); }
+.midi-kb { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; color: var(--text-1); }
+.midi-kb select { flex: 0 1 380px; min-width: 0; }
+.midi-kb p { flex-basis: 100%; margin: 0; line-height: 1.5; }
+.kb-group { margin-bottom: 12px; }
+.kb-group > b { display: block; margin-bottom: 5px; font-size: 11px; letter-spacing: 1px; color: var(--text-1); }
+.kb-cells { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; }
+.kb-cells button { min-height: 44px; padding: 4px 2px; background: #090c10; border: 1px solid #232c38; border-radius: 3px; color: var(--text-0); font-family: var(--font-mono); font-size: 11px; cursor: pointer; }
+.kb-cells button small { display: block; margin-top: 3px; color: var(--text-2); font-size: 10px; }
+.kb-cells button.set { border-color: var(--phosphor); }
+.kb-cells button.set small { color: var(--phosphor); }
+.kb-cells button.wait { border-color: var(--amber); background: rgba(255,159,28,0.14); }
 .midi-roles { display: flex; gap: 4px; }
 .midi-roles .hw-btn { padding: 5px 10px; }
 .midi-led-grid { display: grid; grid-template-columns: repeat(16, 1fr); gap: 4px; }
@@ -3110,6 +3157,7 @@ select:focus, input:focus { border-color: var(--amber); }
                 <button id="btn-preset-next" class="oled-step-btn" title="Next Preset">&#9660;</button>
               </div>
               <button id="btn-oled-fav" class="oled-fav-btn" title="Add to favorites">&#9734;</button>
+              <button id="btn-oled-copy" class="oled-fav-btn" title="Put this sound on another part too, as it is now" aria-label="Copy the sound to another part">&#10697;</button>
               <button id="btn-oled-open-loader" class="oled-title-btn" title="Click to browse Presets, .E4B Banks, .SFZ, or .WAV folders">
                 <div id="oled-preset-title" class="oled-title">01 MORPH ACID LEAD</div>
                 <div class="oled-subline">
@@ -3610,7 +3658,7 @@ select:focus, input:focus { border-color: var(--amber); }
               <button id="btn-seq-edit" class="seq-ico" aria-label="Edit the steps" aria-pressed="false" title="EDIT: the steps can be changed only while this is lit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4H5a1.5 1.5 0 0 0-1.5 1.5v13A1.5 1.5 0 0 0 5 20h13a1.5 1.5 0 0 0 1.5-1.5V12"/><path d="M18 2.8a2 2 0 0 1 3 3L12.5 14 8.5 15l1-4z"/></svg></button>
               <button id="btn-seq-double" class="seq-ico" aria-label="Duplicate" title="DUPLICATE: copies the steps after themselves and doubles the length (max 64)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4.5 16A1.5 1.5 0 0 1 3 14.500V4.500A1.500 1.500 0 0 1 4.500 3H14.500A1.500 1.500 0 0 1 16 4.500"/></svg></button>
               <button id="btn-seq-clear" class="seq-ico" aria-label="Clear" title="CLEAR: empties all the steps"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V3.500h8V6M5 6l1 15h12l1-15M10 11v6M14 11v6"/></svg></button>
-              <button id="btn-seq-rec" class="seq-ico" aria-label="Record from the keyboard" aria-pressed="false" title="RECORD: from step 1, play the note (or the chord) of each step on the MIDI keyboard, N goes to the next"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 9h20M7 20v-5M12 20v-5M17 20v-5M5.500 9v6h3V9M10.500 9v6h3V9M15.500 9v6h3V9M6 6.500h.01M10 6.500h.01"/></svg></button>
+              <button id="btn-seq-rec" class="seq-ico" aria-label="Record from the keyboard" aria-pressed="false" title="RECORD: from step 1, play the note (or the chord) of each step on the MIDI keyboard. AUTO: it goes on by itself when the keys are let go"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 9h20M7 20v-5M12 20v-5M17 20v-5M5.500 9v6h3V9M10.500 9v6h3V9M15.500 9v6h3V9M6 6.500h.01M10 6.500h.01"/></svg></button>
               <span>TRIGGER</span>
               <button id="btn-seq-learn" class="seq-trig-lbl" title="MIDI LEARN: click, then move a controller or press a key / pad: that CC or note will start / stop this sequence"><span id="seq-trig-lbl">NONE</span></button>
               <button id="btn-seq-trig-clear" class="hw-btn" title="Remove the MIDI trigger" aria-label="Remove the MIDI trigger" style="padding:3px 7px;">&times;</button>
@@ -3625,8 +3673,11 @@ select:focus, input:focus { border-color: var(--amber); }
           <div id="seq-rec-bar" class="seq-bar seq-rec-bar" style="display:none;">
             <b>&#9679; REC</b> <b id="seq-rec-step"></b>
             <label>FROM <select id="sel-seq-rec-ch" title="MIDI channel of the keyboard"></select></label>
-            <span>Play a note, or a chord of up to 4 &middot; <kbd>N</kbd> next step &middot; <kbd>Shift</kbd>+<kbd>N</kbd> back &middot; <kbd>Del</kbd> empties the step &middot; <kbd>Esc</kbd> ends</span>
+            <span>Play a note, or a chord of up to 4 &middot; <kbd>N</kbd> next step &middot; <kbd>Shift</kbd>+<kbd>N</kbd> back &middot; <kbd>P</kbd> or the pedal: a rest, or with the keys down a longer note &middot; <kbd>Del</kbd> empties the step &middot; <kbd>Esc</kbd> ends</span>
+            <button id="btn-seq-rec-auto" class="hw-btn" aria-pressed="false" style="padding:3px 10px;" title="When all the keys are let go, the next step">AUTO</button>
             <button id="btn-seq-rec-next" class="hw-btn" style="padding:3px 10px;">NEXT STEP</button>
+            <button id="btn-seq-rec-rest" class="hw-btn" style="padding:3px 10px;" title="An empty step; with the keys down, their note is one step longer (P, or the sustain pedal)">REST</button>
+            <button id="btn-seq-rec-pad" class="hw-btn" style="padding:3px 10px;"></button>
           </div>
           <div class="seq-bar" style="row-gap:5px;">
             <label>LENGTH <input id="inp-seq-len" type="number" min="1" max="64" /></label>
@@ -3957,7 +4008,7 @@ select:focus, input:focus { border-color: var(--amber); }
             </div>
             <div class="pf-two">
               <button id="pf-shift" class="hw-btn" data-pf-shift title="SHIFT + pad 9-16: GENERATE a new sequence (or drum pattern) on it. SHIFT + pad 1-8: only selects" aria-label="Shift: generate">&#8679;</button>
-              <button id="pf-edit" class="hw-btn" data-pf-act="5" title="Assign parts and sequences to the pads">EDIT</button>
+              <button id="pf-edit" class="hw-btn" data-pf-act="5" aria-keyshortcuts="D" title="EDIT (D): assign parts and sequences to the pads. Again: back to playing">EDIT</button>
             </div>
           </div>
           <div id="pf-pads" class="pf-pads"></div>
@@ -3975,7 +4026,10 @@ select:focus, input:focus { border-color: var(--amber); }
             </div>
           </div>
           <div id="pf-strips" class="pf-strips"></div>
-          <button id="pf-store" class="hw-btn pf-stage-row" data-pf-stage="8" title="STORE, then a stage: keeps there which parts are on and with which sequences">STORE</button>
+          <div class="pf-two pf-stage-row">
+            <button id="pf-store" class="hw-btn" data-pf-stage="8" title="STORE, then a stage: keeps there which parts are on and with which sequences">STORE</button>
+            <button id="pf-take" class="hw-btn" data-pf-act="110" aria-pressed="false" aria-keyshortcuts="C" title="REC TAKE (C): what you play on the keyboard is recorded for the stage that is on, and for each one you go to; it comes back with the stage. It begins with the first note you play, from its bar. Again: ends with the bar">&#9679; TAKE</button>
+          </div>
           <div id="pf-stages" class="pf-stages pf-stage-row"></div>
         </div>
         <div id="pf-edit-bar" class="pf-edit-bar" style="display:none;"></div>
@@ -4091,8 +4145,9 @@ select:focus, input:focus { border-color: var(--amber); }
             <label id="midi-keys-box" class="mono" style="display:none;align-items:center;gap:8px;margin:8px 0;font-size:12px;cursor:pointer;" title="The keyboard on MIDI channel 1. With PERFORMANCE on, or a KEYBOARD SPLIT, those say which part it plays"><input id="midi-keys" type="checkbox" /> The keys play the part shown (MIDI channel 1), whatever its MIDI IN</label>
             <div class="param-grid-2">
               <div class="param-row">
-                <div class="param-label"><span>CLOCK AND START / STOP FROM</span></div>
+                <div class="param-label"><span>MIDI CLOCK FROM</span></div>
                 <select id="sel-midi-clock"></select>
+                <label id="midi-transport-box" class="mono" style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;cursor:pointer;" title="On: Start and Stop of that device start and stop the drums and the sequencers in TRIGGER TRANSPORT. Off: only its tempo is followed"><input id="midi-transport" type="checkbox" checked /> Follow its START / STOP too</label>
               </div>
               <div class="param-row">
                 <div class="param-label"><span>INTERNAL / CLOCK BPM (FOR LFO SYNC)</span></div>
@@ -4640,6 +4695,49 @@ select:focus, input:focus { border-color: var(--amber); }
 </div>
 
 <!-- MODAL: PERFORMANCES saved -->
+<div id="modal-kb" class="modal-backdrop">
+  <div class="modal-card" style="width:900px;max-width:96vw;" role="dialog" aria-modal="true" aria-label="Keyboard profile">
+    <div class="modal-head"><span class="modal-title">KEYBOARD PROFILE</span><button id="kb-close" class="hw-btn" style="padding:6px 14px;">CLOSE</button></div>
+    <div class="modal-body">
+      <div class="pf-save">
+        <label class="wide">NAME<input id="kb-name" type="text" maxlength="60" autocomplete="off" /></label>
+        <label>ENCODERS<select id="kb-encoders" title="Turn one to the right with the MIDI monitor on: values that go from 0 to 127 are a POT; always 1, 2, 3: RELATIVE 1 or 2 (to the left 65 or 127); always 65, 66: RELATIVE 3"><option value="absolute">POT 0–127</option><option value="signed">RELATIVE 1 (1 / 65)</option><option value="twos">RELATIVE 2 (1 / 127)</option><option value="offset">RELATIVE 3 (65 / 63)</option></select></label>
+        <label>BUTTONS<select id="kb-toggle" title="What they send when pressed"><option value="">127, then 0</option><option value="1">127 and 0 in turn</option></select></label>
+      </div>
+      <p id="kb-help" class="mono" role="status" style="font-size:12px;line-height:1.5;margin:10px 0;min-height:36px;"></p>
+      <div id="kb-grid"></div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;">
+        <button id="kb-clear" class="hw-btn">CLEAR CONTROL</button>
+        <button id="kb-remove" class="hw-btn danger"></button>
+        <button id="kb-save" class="hw-btn phosphor">SAVE</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="modal-pr" class="modal-backdrop">
+  <div class="modal-card" style="width:1500px;max-width:97vw;" role="dialog" aria-modal="true" aria-label="Piano roll of the take">
+    <div class="modal-head"><span class="modal-title">TAKE · PIANO ROLL</span><button id="pr-close" class="hw-btn" style="padding:6px 14px;">CLOSE</button></div>
+    <div class="modal-body">
+      <div class="pr-bar">
+        <label>STAGE <select id="pr-stage"></select></label>
+        <button id="pr-play" class="hw-btn" title="PLAY / STOP of the performance (Space)">&#9654; / &#9632;</button>
+        <button id="pr-follow" class="hw-btn active" aria-pressed="true" title="While it plays, the page turns with the red line">FOLLOW</button>
+        <label>BARS <input id="pr-bars" type="number" min="1" max="64" /></label>
+        <label>GRID <select id="pr-grid"></select></label>
+        <button id="pr-quantize" class="hw-btn" title="The beginnings of the notes go on the grid: of the selected ones, or of all">QUANTIZE</button>
+        <button id="pr-undo" class="hw-btn" title="Ctrl+Z">UNDO</button><button id="pr-redo" class="hw-btn" title="Ctrl+Y">REDO</button>
+        <button id="pr-out" class="hw-btn" title="Ctrl + wheel" aria-label="Zoom out">&minus;</button><button id="pr-in" class="hw-btn" title="Ctrl + wheel" aria-label="Zoom in">+</button>
+        <button id="pr-clear" class="hw-btn" title="Takes away bend, wheel, pressure and pedal; the notes and the presets stay">CLEAR CONTROLLERS</button>
+        <span style="flex:1;"></span>
+        <button id="pr-import" class="hw-btn" title="The notes of a MIDI file (.mid) in place of these">IMPORT MIDI</button>
+        <button id="pr-export" class="hw-btn" title="As it is heard, in a MIDI file (.mid)">EXPORT MIDI</button>
+      </div>
+      <canvas id="pr-canvas" tabindex="0" aria-label="Notes of the take"></canvas>
+      <div id="pr-scroll" tabindex="-1" aria-label="Scroll the take"><div></div></div>
+      <div id="pr-info" class="mono" style="margin-top:7px;font-size:11px;color:var(--text-1);"></div>
+    </div>
+  </div>
+</div>
 <div id="modal-pf-files" class="modal-backdrop">
   <div class="modal-card" style="width:1000px;max-width:96vw;" role="dialog" aria-modal="true" aria-label="Performances">
     <div class="modal-head"><span class="modal-title">PERFORMANCES</span><button id="pf-files-close" class="hw-btn" style="padding:6px 14px;">CLOSE</button></div>
@@ -5057,12 +5155,21 @@ select:focus, input:focus { border-color: var(--amber); }
     return dirtyChannels.has(chIdx) ? `${name} *` : name;
   }
 
+  /** Place in the active bank of the preset that a part has, -1 if it isn't there: the last one loaded, if the name is still that; else by name. */
+  function presetIndexOf(chIdx) {
+    const name = (rackState?.channels[chIdx]?.program.name || '').trim().toLowerCase();
+    const has = (pr) => pr.name.trim().toLowerCase() === name;
+    const all = rackState?.presets || [];
+    return (all.find((pr) => pr.index === (activePresetIdx[chIdx] || 0) && has(pr)) || all.find(has))?.index ?? -1;
+  }
+  const presetNumber = (chIdx) => { const i = presetIndexOf(chIdx); return i < 0 ? '---' : String(i + 1).padStart(2, '0'); };
+
   function refreshDirtyIndicators(chIdx) {
     if (!rackState || !rackState.channels[chIdx]) return;
     const name = rackState.channels[chIdx].program.name;
     if (chIdx === selectedCh) {
       const title = document.getElementById('oled-preset-title');
-      const pNum = String((activePresetIdx[selectedCh] || 0) + 1).padStart(2, '0');
+      const pNum = presetNumber(selectedCh);
       if (title) title.textContent = `${pNum} ${presetDisplayName(chIdx, name).toUpperCase()}`;
       document.getElementById('oled-preset-title-top').textContent = `${pNum} ${presetDisplayName(chIdx, name).toUpperCase()}`;
       document.getElementById('btn-save-topbar').classList.toggle('dirty', dirtyChannels.has(chIdx));
@@ -5155,6 +5262,7 @@ select:focus, input:focus { border-color: var(--amber); }
     ['InsertFx1MixScale', 'Preset FX 1 Mix x (0..base)'], ['InsertFx2MixScale', 'Preset FX 2 Mix x (0..base)'],
     ['InsertFx1Mix', 'Preset FX 1 Mix'], ['InsertFx1Param', 'Preset FX 1 Param 1'],
     ['InsertFx2Mix', 'Preset FX 2 Mix'], ['InsertFx2Param', 'Preset FX 2 Param 1'],
+    ['CompAmount', 'Comp Amount'], ['AmpGain', 'Gain (+/-24 dB)'],
     ...ENV_MOD_DESTS.map(([k, l]) => [k, l]),
     ['Lfo1Delay', 'LFO 1 Delay'], ['Lfo2Delay', 'LFO 2 Delay'],
     ['SynthSub', 'Synth Sub Level'], ['SynthNoise', 'Synth Noise Level'], ['SynthDetune', 'Synth Detune (+/-50ct)'],
@@ -5171,7 +5279,7 @@ select:focus, input:focus { border-color: var(--amber); }
     AuxASend: 'FX1 SND', AuxBSend: 'FX2 SND',
     AuxASendScale: 'FX1 SND', AuxBSendScale: 'FX2 SND', InsertFx1MixScale: 'PFX1 MIX', InsertFx2MixScale: 'PFX2 MIX',
     InsertFx1Mix: 'PFX1 MIX', InsertFx1Param: 'PFX1 P1',
-    InsertFx2Mix: 'PFX2 MIX', InsertFx2Param: 'PFX2 P1',
+    InsertFx2Mix: 'PFX2 MIX', InsertFx2Param: 'PFX2 P1', CompAmount: 'COMP', AmpGain: 'GAIN',
     Lfo1Delay: 'LFO1 DLY', Lfo2Delay: 'LFO2 DLY',
     Lfo1RateScale: 'LFO1 RT×', Lfo2RateScale: 'LFO2 RT×',
     SynthSub: 'SUB', SynthNoise: 'NOISE', SynthDetune: 'DETUNE', SynthFmAmount: 'FM AMT', SynthFmRatio: 'FM RAT', SynthPulseWidth: 'PW', SynthOscBLevel: 'B LVL', SlideTime: 'SLIDE',
@@ -5192,6 +5300,8 @@ select:focus, input:focus { border-color: var(--amber); }
     ['rng-synth-pw', ['SynthPulseWidth']],
     ['rng-synth-blevel', ['SynthOscBLevel']],
     ['rng-synth-slide', ['SlideTime']],
+    ['rng-fx-comp', ['CompAmount']],
+    ['rng-fx-amp', ['AmpGain']],
     ...[0, 1, 2].flatMap((ei) => Object.entries(ENV_STAGE_KEYS).map(([k, st]) => [`er-${ei}-${k}`, [`Env${ei + 1}${st}`]])),
     ...[0, 1].flatMap((li) => [
       [`lfo-rate-${li}`, [`Lfo${li + 1}Rate`, `Lfo${li + 1}RateScale`]],
@@ -6171,7 +6281,7 @@ select:focus, input:focus { border-color: var(--amber); }
       showToast('No presets in that category — reset to ALL');
       return;
     }
-    const curIdx = activePresetIdx[selectedCh] || 0;
+    const curIdx = presetIndexOf(selectedCh);
     const alreadyInCat = matched.some((pr) => pr.index === curIdx);
     if (!alreadyInCat && matched.length > 0) {
       await loadPresetIndexToChannel(selectedCh, matched[0].index);
@@ -6234,11 +6344,9 @@ select:focus, input:focus { border-color: var(--amber); }
       showToast('Active bank has no presets yet', true);
       return;
     }
-    const curIdx = activePresetIdx[ch] || 0;
-    // a performance brings its sounds, not their places in the bank: there the name says it
-    const name = rackState.channels[ch].program.name;
-    const known = rackState.presets.find((pr) => pr.index === curIdx)?.name === name ? -1 : list.findIndex((pr) => pr.name === name);
-    const pos = known >= 0 ? known : list.findIndex((pr) => pr.index === curIdx);
+    // a performance brings its sounds, not their places in the bank: one that isn't there begins from the first
+    const curIdx = presetIndexOf(ch);
+    const pos = list.findIndex((pr) => pr.index === curIdx);
     const target = pos >= 0
       ? list[(((pos + delta) % list.length) + list.length) % list.length]
       : (delta >= 0 ? list[0] : list[list.length - 1]);
@@ -6249,10 +6357,8 @@ select:focus, input:focus { border-color: var(--amber); }
   /** The current part's preset in the active bank (by index, else by name), or null. */
   function oledBankPreset() {
     if (!rackState || !Array.isArray(rackState.presets)) return null;
-    const name = (rackState.channels[selectedCh].program.name || '').trim().toLowerCase();
-    const byIdx = rackState.presets.find((pr) => pr.index === (activePresetIdx[selectedCh] || 0));
-    if (byIdx && byIdx.name.trim().toLowerCase() === name) return byIdx;
-    return rackState.presets.find((pr) => pr.name.trim().toLowerCase() === name) || null;
+    const i = presetIndexOf(selectedCh);
+    return rackState.presets.find((pr) => pr.index === i) || null;
   }
 
   // Main panel star: favorite state of the part's preset in the active bank
@@ -6728,7 +6834,7 @@ select:focus, input:focus { border-color: var(--amber); }
     }
     dmPush();
     renderDrums();
-    dlKeepGenerated(dlSlotNow());
+    dlShow();
     showToast(`${dmCfg.style} (${dmCfg.complex ? 'complex' : 'simple'}) -> ${dmGenToFill ? 'FILL' : `pattern ${DM_LETTERS[dmCfg.active]}`}`);
   }
 
@@ -6822,6 +6928,7 @@ select:focus, input:focus { border-color: var(--amber); }
     if (activePage === 'drums') renderDrums();
     else if (activePage === 'midi') renderTransportCcCards();
     else if (activePage === 'perform') updatePerf();
+    else if (activePage === 'seq') seqRecPad();
   }
 
   const TRANSPORT_CCS = [
@@ -6929,12 +7036,15 @@ select:focus, input:focus { border-color: var(--amber); }
   function perfTelemetry(p) {
     if (!p) return;
     pfTel = p;
-    if (!pfRevs) pfRevs = { rec: p.rec, preset: p.preset, loads: p.loads, rev: p.rev, seq: p.seq_rev, edit: p.edit, gen: p.gen };
+    if (!pfRevs) pfRevs = { rec: p.rec, preset: p.preset, browse: p.browse, loads: p.loads, rev: p.rev, seq: p.seq_rev, edit: p.edit, gen: p.gen };
     if (p.shift !== pfShift) { pfShift = p.shift; renderPerfGen(); }
     if (p.gen !== pfRevs.gen) { pfRevs.gen = p.gen; perfGenerate(p.gen % 8); }
     if (p.edit !== pfRevs.edit) { pfRevs.edit = p.edit; if (activePage === 'perform') perfSetEdit(!pfEdit); }
     if (p.rec !== pfRevs.rec) { pfRevs.rec = p.rec; recToggle(); }
     if (p.preset !== pfRevs.preset) { pfPresetSteps += p.preset - pfRevs.preset; pfRevs.preset = p.preset; perfStepPreset(); }
+    if (p.takes_rev !== pfTakesRev) { pfTakesRev = p.takes_rev; perfTakesLoad(); }
+    prTick(p);
+    if (p.browse !== pfRevs.browse) { const by = p.browse - pfRevs.browse; pfRevs.browse = p.browse; perfBrowse(by); }
     if (p.loads !== pfRevs.loads) { pfRevs.loads = p.loads; pfRevs.rev = p.rev; perfLoadedElsewhere(); }
     if (p.rev !== pfRevs.rev) { pfRevs.rev = p.rev; perfLoad(); }
     if (p.seq_rev !== pfRevs.seq) { pfRevs.seq = p.seq_rev; perfReadParts(); }
@@ -6951,6 +7061,32 @@ select:focus, input:focus { border-color: var(--amber); }
   let pfPresetSteps = 0; // asked by the keyboard and not done yet
   let pfPresetBusy = false;
   /** Another preset on the part of the selected pad: its sequences stay. */
+  // the arrows of a keyboard with a profile: another performance, loaded when they rest
+  let pfBrowse = null; // { names, at, timer }
+  let pfBrowseSteps = 0;
+  async function perfBrowse(by) {
+    if (pfTel?.playing) { showToast('Stop first, then change performance'); return; }
+    pfBrowseSteps += by;
+    if (!pfBrowse) {
+      const b = pfBrowse = { names: null, at: 0, timer: 0 };
+      try { b.names = (await invoke('performances_list')).map((f) => f.name); } catch (e) { pfBrowse = null; pfBrowseSteps = 0; showToast(String(e), true); return; }
+      const now = b.names.indexOf(pfCfg.name);
+      b.at = now < 0 && pfBrowseSteps < 0 ? 0 : now; // one that is not saved comes before the first
+    }
+    const b = pfBrowse;
+    if (!b.names) return; // the list is about to come: these steps are counted there
+    const n = b.names.length;
+    if (!n) { pfBrowse = null; pfBrowseSteps = 0; showToast('No performances saved yet'); return; }
+    b.at = (((b.at + pfBrowseSteps) % n) + n) % n;
+    pfBrowseSteps = 0;
+    showToast(`${b.names[b.at]} (${b.at + 1} / ${n})`);
+    clearTimeout(b.timer);
+    b.timer = setTimeout(() => {
+      pfBrowse = null;
+      if (!pfTel?.playing && b.names[b.at] !== pfCfg.name) perfLoadFile(b.names[b.at]);
+    }, 800);
+  }
+
   async function perfStepPreset() {
     if (pfPresetBusy) return; // the ones asked meanwhile are done together, after this
     pfPresetBusy = true;
@@ -7050,12 +7186,14 @@ select:focus, input:focus { border-color: var(--amber); }
     renderPerfGen();
     if (activePage === 'perform' && !pfEdit) perfCtlLoad();
     bar.innerHTML = pad
-      ? `<b>PAD ${pfCfg.selected + 1} · ${perfCode(pad.part)} · ${escapeHtml(perfName(pad.part))}${perfEditedSlot() === null ? '' : ` · PRESET PAD ${pad.slot + 9}`}</b>${perfPlayed(pad) ? `<button type="button" class="hw-btn" data-pf-bar="undo" title="Takes back the last preset changed on a pad (Ctrl+Z)" aria-keyshortcuts="Control+Z" ${pfPadUndos ? '' : 'disabled'}>UNDO</button>` : ''}<button type="button" class="hw-btn" data-pf-bar="seq" title="The sequence of the lower pad touched last, or of the one in use (S)">${pad.part === PF_DRUMS ? 'OPEN IN DRUMS' : 'SEQUENCER'} (S)</button><button type="button" class="hw-btn" data-pf-bar="change">CHANGE PART</button><button type="button" class="hw-btn danger" data-pf-bar="free">FREE THE PAD</button>`
+      ? `<b>PAD ${pfCfg.selected + 1} · ${perfCode(pad.part)} · ${escapeHtml(perfName(pad.part))}${perfEditedSlot() === null ? '' : ` · PRESET PAD ${pad.slot + 9}`}</b>${perfPlayed(pad) ? `<button type="button" class="hw-btn" data-pf-bar="undo" title="Takes back the last preset changed on a pad (Ctrl+Z)" aria-keyshortcuts="Control+Z" ${pfPadUndos ? '' : 'disabled'}>UNDO</button><button type="button" class="hw-btn" data-pf-bar="roll" title="What you played on the stages: notes, quantize, MIDI files">TAKES · PIANO ROLL</button>` : ''}<button type="button" class="hw-btn" data-pf-bar="seq" title="The sequence of the lower pad touched last, or of the one in use (S)">${pad.part === PF_DRUMS ? 'OPEN IN DRUMS' : 'SEQUENCER'} (S)</button>${perfMoveButtons()}${pad.part === PF_DRUMS ? '' : '<button type="button" class="hw-btn" data-pf-bar="copy" title="This sound, as it is now, on another part too: its sequence and its volume stay">SOUND TO PART…</button>'}<button type="button" class="hw-btn" data-pf-bar="change">CHANGE PART</button><button type="button" class="hw-btn danger" data-pf-bar="free">FREE THE PAD</button>`
       : `<b>PAD ${pfCfg.selected + 1} · FREE</b><button type="button" class="hw-btn phosphor" data-pf-bar="change">ASSIGN A PART</button>`;
     // only for who begins: the rest is in the tooltips and in the manual
     document.getElementById('pf-legend').textContent = pfCfg.pads.some(Boolean) || pfEdit ? '' : 'EDIT assigns the parts to the pads.';
     updatePerf();
   }
+
+  const perfMoveButtons = () => [[-1, '◀', 'before'], [1, '▶', 'after']].map(([by, arrow, where]) => `<button type="button" class="hw-btn" data-pf-bar="move" data-by="${by}" ${pfCfg.selected + by < 0 || pfCfg.selected + by > 7 ? 'disabled' : ''} title="Changes places with the pad ${where}: part, MIDI channel, sound, sequences, stages and takes. With the transport stopped" aria-label="Move ${where}">${by < 0 ? `${arrow} MOVE` : `MOVE ${arrow}`}</button>`).join('');
 
   const PF_TRANSPORT = { fade_in_on: false, fade_in: 2, stop: 'Now', stop_bars: 1, fade_out: 2 };
   function renderPerfTransport() {
@@ -7145,12 +7283,16 @@ select:focus, input:focus { border-color: var(--amber); }
       // on but its sequence is still to start: armed
       const armed = isOn && (!playing || (seq && step === SEQ_STOPPED));
       const tone = i === pfCfg.selected && !pfEdit ? `red${isOn ? '' : ' dim'}` : waits || armed ? 'amber' : isOn ? 'green' : 'sky';
-      paint(el, `${tone}${waits ? ' waits' : ''}${cur}`);
+      const takeOn = isOn && !waits && !p.presets?.some(Boolean) ? perfTakeOn(p) : ''; // with presets, on the pad 9-16 that is on
+      paint(el, `${tone}${waits ? ' waits' : ''}${takeOn ? ` take-${takeOn}` : ''}${cur}`);
       el.setAttribute('aria-pressed', String(isOn));
-      set(el.querySelector('[data-kind]'), p.part === PF_DRUMS ? '' : seq ? 'SEQ' : 'LIVE');
+      const take = perfTakeNow(p);
+      set(el.querySelector('[data-kind]'), (isOn && perfTakeSays(p, take, left)) || (p.part === PF_DRUMS ? '' : seq ? 'SEQ' : 'LIVE'));
       set(el.querySelector('[data-state]'), waits ? `${isOn ? 'OUT' : 'IN'} ${left}` : armed ? 'READY' : isOn ? 'ON' : 'OFF');
       const len = rackState?.channels[p.part]?.program.sequence?.length || 16;
-      el.querySelector('.pf-prog').style.width = step === SEQ_STOPPED ? '0' : `${Math.min(100, ((step + 1) / len) * 100)}%`;
+      const prog = el.querySelector('.pf-prog');
+      prog.classList.toggle('rec', Boolean(take?.rec));
+      prog.style.width = take ? `${(take.x * 100).toFixed(1)}%` : step === SEQ_STOPPED ? '0' : `${Math.min(100, ((step + 1) / len) * 100)}%`;
     });
     const pad = pfPad();
     const drums = pad?.part === PF_DRUMS;
@@ -7169,24 +7311,86 @@ select:focus, input:focus { border-color: var(--amber); }
       const isOn = pfHas(on, pad.part) || !pfCfg.enabled;
       const moves = pfHas(pending, pad.part); // the part enters or leaves, and its sequence with it
       const lit = single || (chosen && (isOn || moves));
-      paint(el, `${waits || (lit && moves) ? 'orange waits' : lit ? 'orange' : 'filled'}${lrn}`);
-      const kind = drums && chosen && dmTel?.playing && dmTel.fill === 2 ? 'FILL' : single ? '1×' : played ? 'ON' : 'LOOP';
+      const takeOn = played && chosen && isOn && !moves ? perfTakeOn(pad) : '';
+      const unsaved = played && chosen && pfHas(pfTel.unsaved || 0, pad.part);
+      paint(el, `${waits || (lit && moves) ? 'orange waits' : lit ? 'orange' : 'filled'}${takeOn ? ` take-${takeOn}` : unsaved ? ' unsaved' : ''}${lrn}`);
+      const says = unsaved ? 'Changed since: SAVE the preset, or STORE the stage, to keep it here. Touching another pad and back, the change is lost' : '';
+      if (el.title !== says) el.title = says;
+      const kind = drums && chosen && dmTel?.playing && dmTel.fill === 2 ? 'FILL' : single ? '1×' : takeOn ? (takeOn === 'once' ? 'TAKE 1×' : 'TAKE LOOP') : played ? 'ON' : 'LOOP';
       set(el.querySelector('[data-state]'), waits || (lit && moves && !isOn) ? `${kind} IN ${left}` : lit && moves ? `OUT ${left}` : lit ? kind : chosen ? 'OFF' : '');
+    }
+    const fill = document.getElementById('pf-fill');
+    if (fill) {
+      fill.classList.toggle('armed', Boolean(dmTel?.playing) && dmTel.fill === 1);
+      fill.classList.toggle('active', Boolean(dmTel?.playing) && dmTel.fill === 2);
+      fill.classList.toggle('pf-learning', dmLearnArmed === DL_FILL);
+      set(fill, dmLearnOf(DL_FILL) ? 'FILL •' : 'FILL');
     }
     updateStages();
     document.querySelectorAll('#view-perform [data-pf-act], #pf-quant').forEach((b) => {
-      b.classList.toggle('pf-learning', dmLearnArmed === DL_PERF + Number(b.dataset.pfAct ?? b.dataset.pfLearn));
+      const act = Number(b.dataset.pfAct ?? b.dataset.pfLearn);
+      b.classList.toggle('pf-learning', dmLearnArmed === ({ [PA_SOLO]: DL_SOLO, [PA_TAKE]: DL_TAKE }[act] ?? DL_PERF + act));
     });
     document.getElementById('pf-shift').classList.toggle('pf-learning', dmLearnArmed === DL_CTL + 33);
     document.querySelectorAll('#pf-live [data-pf-ctl]').forEach((el) => el.classList.toggle('pf-learning', dmLearnArmed === pfCtlLearn(Number(el.dataset.pfCtl))));
   }
 
   // ---------- STAGES: pads 1-8 with their sequences, stored and recalled together (`perf_view` has the same rules)
-  const PA_STAGE = 100, PF_STORE = 8;
+  const PA_STAGE = 100, PF_STORE = 8, PA_TAKE = 110;
+  let pfTakes = { takes: [], undo: [] }; // of the stages: { bars, notes, part, once, quantize, on }
+  let pfTakesRev = null;
+  const perfTakesLoad = () => { if (IS_TAURI) invoke('perf_takes').then((t) => { pfTakes = t; updatePerf(); }).catch(() => {}); };
+
+  /** REC TAKE: what it can't do is said here. */
+  function perfTouchTake() {
+    if (!pfCfg.enabled) { showToast('PERFORMANCE is off (●)', true); return; }
+    if (!pfCfg.pads.some((p) => p && perfPlayed(p))) { showToast('No pad has a part played from the keyboard (MIDI channel 1)', true); return; }
+    if (!pfCfg.stages?.[pfTel.stage]) { showToast('A take is of a stage: choose one, or STORE it first', true); return; }
+    if (!pfTel.take) showToast(pfTel.playing ? 'REC TAKE: begins with your first note' : 'REC TAKE: PLAY, then it begins with your first note');
+    perfPress(PA_TAKE);
+  }
+
+  /** FILL of the drums, as on their page. */
+  function perfTouchFill() {
+    if (!pfCfg.pads.some((p) => p?.part === PF_DRUMS)) { showToast('FILL: no pad has the DRUMS'); return; }
+    if (!dmTel?.playing) { showToast('FILL: with the drums playing'); return; }
+    if (IS_TAURI) invoke('drum_fill', { now: dmCfg?.fill_mode === 'Now' });
+  }
+
   /** A pad as it will be after the next change. */
   function perfPadNow(p) {
     const slot = p.part !== PF_DRUMS ? p.slot : pfTel.drum_next !== 255 ? pfTel.drum_next : dmTel ? dmTel.pattern : dmCfg?.active;
     return { on: pfHas(pfTel.on ^ pfTel.pending, p.part), slot: slot ?? null };
+  }
+
+  /** The take that a part plays or records now: { rec, bar, bars, x: 0..1 }, or null. */
+  function perfTakeNow(p) {
+    const pos = pfTel.take_pos;
+    if (!pfTel.playing || pos === undefined || pos >= 0xFFFFFFFF) return null;
+    const bar = Math.floor(pos / PR_BAR) + 1;
+    // how long it will be isn't known yet: the bar that is being recorded
+    if (pfTel.take >= 2) return perfPlayed(p) ? { rec: true, bar, x: (pos % PR_BAR) / PR_BAR } : null;
+    // the stage pressed last may still be waiting for its change
+    const t = pfTel.stage_next === 255 ? pfTakes.takes[pfTel.stage] : null;
+    return (t?.on || (t && pfTel.take_waits)) && t.part === p.part ? { rec: false, bar, bars: t.bars, x: Math.min(1, pos / (t.bars * PR_BAR)) } : null;
+  }
+
+  /** The take of the part on this stage is on: 'once' or 'loop'; '' = off, or its single time is over (`takes::on_now`). */
+  function perfTakeOn(p) {
+    const t = pfCfg.enabled ? pfTakes.takes[pfTel.stage] : null;
+    if (!t?.on || t.part !== p.part || pfTel.take >= 2) return '';
+    const over = t.once && pfTel.playing && !pfTel.take_waits && !(pfTel.take_pos < 0xFFFFFFFF);
+    return over ? '' : t.once ? 'once' : 'loop';
+  }
+
+  /** What the pad says of the take its part has on this stage; '' = none. `left`: beats to the change. */
+  function perfTakeSays(p, now, left) {
+    if (now?.rec) return `● REC ${now.bar}`;
+    const t = pfCfg.enabled ? pfTakes.takes[pfTel.stage] : null;
+    if (t?.part !== p.part) return '';
+    if (pfTel.take_waits) return `TAKE ${t.on ? (t.once ? '1×' : 'LOOP') : 'OUT'} ${left}`;
+    if (!t.on) return 'TAKE OFF';
+    return now ? `${t.once ? '1×' : 'TAKE'} ${now.bar}/${now.bars}` : `TAKE ${t.once ? '1×' : 'LOOP'}`;
   }
 
   function perfStageLook(n) {
@@ -7214,12 +7418,21 @@ select:focus, input:focus { border-color: var(--amber); }
       const own = pfCfg.stages?.[n]?.name;
       const label = own ? `${n + 1} · ${own}` : `STAGE ${n + 1}`;
       if (b.textContent !== label) { b.textContent = label; b.className = ''; } // the title too
-      const c = `hw-btn ${look}${dmLearnArmed === DL_STAGE + n ? ' pf-learning' : ''}`;
+      const take = pfTakes.takes[n];
+      const rec = pfTel.take >= 2 && pfTel.stage === n && pfTel.stage_next === 255;
+      const c = `hw-btn ${look}${take ? ` take${take.on ? '' : ' mute'}` : ''}${rec ? ' rec' : ''}${dmLearnArmed === DL_STAGE + n ? ' pf-learning' : ''}`;
       if (b.className !== c) {
         b.className = c;
         b.title = look === 'empty' ? `Stage ${n + 1} is free: STORE, then touch it` : look === 'edited' ? `Stage ${n + 1}${own ? `, ${own}` : ''}, changed since it was recalled: touch to go back to it, or STORE and touch to keep the changes` : `Stage ${n + 1}${own ? `, ${own}` : ''}: touch to recall it. Right-click: name, MIDI Learn, empty it`;
+        if (take) b.title += ` · ● take of ${take.bars} bar${take.bars > 1 ? 's' : ''}`;
       }
     });
+    const takeBtn = document.getElementById('pf-take');
+    takeBtn.disabled = !pfCfg.enabled;
+    takeBtn.classList.toggle('on', pfTel.take >= 2);
+    takeBtn.classList.toggle('wait', pfTel.take === 1 || pfTel.take === 3);
+    takeBtn.classList.toggle('pf-learning', dmLearnArmed === DL_TAKE);
+    takeBtn.setAttribute('aria-pressed', String(Boolean(pfTel.take)));
     const store = document.getElementById('pf-store');
     store.classList.toggle('on', Boolean(pfTel.store));
     store.setAttribute('aria-pressed', String(Boolean(pfTel.store)));
@@ -7233,6 +7446,467 @@ select:focus, input:focus { border-color: var(--amber); }
     perfPress(PA_STAGE + n);
   }
 
+  // ---------- PIANO ROLL of the take of a stage (core/src/takes.rs): 960 ticks a quarter
+  const PR_BAR = 3840, PR_BARS = 64, PR_ROW = 13, PR_KEYS = 46, PR_TOP = 34, PR_VEL = 58;
+  const PR_GRIDS = [['1/4', 960], ['1/8', 480], ['1/8T', 320], ['1/16', 240], ['1/16T', 160], ['1/32', 120], ['OFF', 1]];
+  // { stage, part, bars, notes: [{ at, len, n, v, sel }], other: [[at, what]], undo, redo, first, rev, sent, x, y, zoom, drag }
+  let pr = null;
+
+  function prModel(take) {
+    const open = {}, notes = [], other = [];
+    for (const [at, w] of take.events) {
+      if (w.On) { const n = { at, len: 1, n: w.On[0], v: w.On[1], sel: false }; open[n.n] = n; notes.push(n); }
+      else if (w.Off !== undefined) { const n = open[w.Off]; if (n) { n.len = Math.max(1, at - n.at); delete open[w.Off]; } }
+      else other.push([at, w]);
+    }
+    return { part: take.part, bars: take.bars, notes, other };
+  }
+
+  /** As it is saved: a note ends where the next one of the same key begins, or with the take. */
+  function prTake(m) {
+    const end = m.bars * PR_BAR;
+    const next = {};
+    const events = m.other.filter(([at]) => at < end).map((e) => [...e]);
+    [...m.notes].sort((a, b) => b.at - a.at).forEach((n) => {
+      if (n.at >= end || next[n.n] === n.at) return; // the same note twice at once is one
+      const off = Math.min(end, n.at + n.len, next[n.n] ?? end);
+      events.push([n.at, { On: [n.n, n.v] }], [off, { Off: n.n }]);
+      next[n.n] = n.at;
+    });
+    const order = ([, w]) => (w.Off !== undefined ? 0 : w.On ? 2 : 1);
+    events.sort((a, b) => a[0] - b[0] || order(a) - order(b));
+    return { part: m.part, bars: m.bars, events };
+  }
+
+  const prCopy = () => ({ bars: pr.bars, notes: pr.notes.map((n) => ({ ...n })), other: pr.other });
+  const prGrid = () => Number(document.getElementById('pr-grid').value) || 1;
+  const prSnap = (t) => { const g = prGrid(); return Math.floor(t / g) * g; };
+  const prSelected = () => pr.notes.filter((n) => n.sel);
+
+  /** Before a change: UNDO comes back here. */
+  function prMark() {
+    pr.undo.push(prCopy());
+    if (pr.undo.length > 100) pr.undo.shift();
+    pr.redo = [];
+  }
+
+  /** After it: the stage plays it at once, also while it goes. One at a time, the last there is. */
+  async function prSend() {
+    const p = pr;
+    prDraw();
+    prBar();
+    p.want = true;
+    if (p.busy) return;
+    p.busy = true;
+    try {
+      while (p.want) {
+        p.want = false;
+        const take = prTake(p);
+        const shown = await invoke('perf_take_put', { stage: p.stage, take, first: p.first });
+        [p.first, p.rev, p.sent] = [false, shown.rev, JSON.stringify(take)];
+        pfTakes = shown;
+      }
+    } catch (e) { showToast(String(e), true); } finally { p.busy = false; }
+    updatePerf();
+  }
+
+  function prStep(from, to) {
+    if (!pr[from].length) return;
+    pr[to].push(prCopy());
+    Object.assign(pr, pr[from].pop());
+    prSend();
+  }
+
+  async function prOpen(stage) {
+    if (!IS_TAURI) { showToast('The takes are in the desktop build'); return; }
+    if (!pfCfg.stages?.[stage]) { showToast('A take is of a stage: STORE it first', true); return; }
+    let t = null;
+    try { t = await invoke('perf_take_get', { stage }); } catch (e) { showToast(String(e), true); return; }
+    const part = t?.take.part ?? pfCfg.pads.find((p) => p && perfPlayed(p))?.part;
+    if (part === undefined) { showToast('No pad has a part played from the keyboard (MIDI channel 1)', true); return; }
+    const m = t ? prModel(t.take) : { part, bars: 4, notes: [], other: [] };
+    pr = { ...m, stage, undo: [], redo: [], first: true, rev: pfTakesRev ?? 0, sent: t && JSON.stringify(t.take), x: 0, y: 60, zoom: 0, drag: null, len: 0 };
+    document.getElementById('modal-pr').classList.add('open');
+    document.getElementById('pr-stage').innerHTML = pfCfg.stages.map((s, n) => (s ? `<option value="${n}">${n + 1}${s.name ? ` · ${escapeHtml(s.name)}` : ''}${pfTakes.takes[n] ? ' ●' : ''}</option>` : '')).join('');
+    document.getElementById('pr-stage').value = String(stage);
+    prFit();
+    prBar();
+    prDraw();
+    document.getElementById('pr-canvas').focus();
+  }
+
+  function prClose() {
+    pr = null;
+    document.getElementById('modal-pr').classList.remove('open');
+  }
+
+  /** All the bars, up to eight, and the notes in the middle. */
+  function prFit() {
+    const { w, h } = prSize();
+    pr.zoom = Math.max(0.005, (w - PR_KEYS) / (Math.min(8, pr.bars) * PR_BAR));
+    const ns = pr.notes.map((n) => n.n);
+    const mid = ns.length ? (Math.min(...ns) + Math.max(...ns)) / 2 : 60;
+    pr.x = 0;
+    pr.y = prClampY(Math.round(mid + prRows(h) / 2));
+  }
+
+  function prSize() {
+    const c = document.getElementById('pr-canvas');
+    return { w: c.clientWidth || 900, h: c.clientHeight || 420 };
+  }
+  const prRows = (h) => (h - PR_TOP - PR_VEL) / PR_ROW;
+  /** The key of the highest row. */
+  const prClampY = (y) => Math.max(Math.ceil(prRows(prSize().h)) - 1, Math.min(127, y));
+  const prX = (t) => PR_KEYS + (t - pr.x) * pr.zoom;
+  const prT = (x) => (x - PR_KEYS) / pr.zoom + pr.x;
+  const prY = (n) => PR_TOP + (pr.y - n) * PR_ROW;
+  const prN = (y) => pr.y - Math.floor((y - PR_TOP) / PR_ROW);
+  function prClampX() {
+    const seen = (prSize().w - PR_KEYS) / pr.zoom;
+    pr.x = Math.max(0, Math.min(pr.x, pr.bars * PR_BAR - seen));
+  }
+
+  /** The scroll bar where the notes are. */
+  function prScrollShow() {
+    const s = document.getElementById('pr-scroll');
+    const wide = `${Math.round(pr.bars * PR_BAR * pr.zoom)}px`;
+    if (s.firstElementChild.style.width !== wide) s.firstElementChild.style.width = wide;
+    const left = Math.round(pr.x * pr.zoom);
+    if (Math.abs(s.scrollLeft - left) > 1) s.scrollLeft = left;
+  }
+
+  /** The page turns when the line goes out of it. Who has scrolled elsewhere stays there, until it comes. */
+  let prFollows = true;
+  function prFollow(was) {
+    if (!prFollows || pr.drag || pr.head == null) return;
+    const seen = (prSize().w - PR_KEYS) / pr.zoom;
+    const inside = (t) => t >= pr.x && t < pr.x + seen;
+    if (inside(pr.head) || (was != null && !inside(was))) return;
+    const bar = Math.floor(pr.head / PR_BAR) * PR_BAR; // the page begins with a bar, if it can
+    pr.x = pr.head - bar < seen / 2 ? bar : pr.head;
+    prClampX();
+  }
+
+  /** The buttons and the line below. */
+  function prBar() {
+    const el = (id) => document.getElementById(id);
+    if (document.activeElement !== el('pr-bars')) el('pr-bars').value = String(pr.bars);
+    el('pr-undo').disabled = !pr.undo.length;
+    el('pr-redo').disabled = !pr.redo.length;
+    el('pr-export').disabled = !pr.notes.length;
+    el('pr-clear').disabled = !pr.other.length;
+    const sel = prSelected().length;
+    const q = pfTakes.takes[pr.stage]?.quantize;
+    el('pr-quantize').textContent = sel ? `QUANTIZE ${sel}` : 'QUANTIZE ALL';
+    el('pr-info').textContent = `${pr.notes.length} notes${sel ? `, ${sel} selected` : ''}${q ? ` · it plays quantized at 1/${16 / q} (menu of the stage): here is what was recorded` : ''} · click: add · drag: move, or its end · drag on an empty place: select · Del, Ctrl+A, Ctrl+Z, arrows`;
+  }
+
+  function prDraw() {
+    if (!pr) return;
+    const c = document.getElementById('pr-canvas'), { w, h } = prSize(), dpr = window.devicePixelRatio || 1;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    prScrollShow();
+    const g = c.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = '#05070a';
+    g.fillRect(0, 0, w, h);
+    const bottom = h - PR_VEL, end = pr.bars * PR_BAR;
+    g.save();
+    g.beginPath(); g.rect(PR_KEYS, 0, w - PR_KEYS, h); g.clip();
+    for (let n = pr.y; prY(n) < bottom; n--) {
+      if ([1, 3, 6, 8, 10].includes(((n % 12) + 12) % 12)) { g.fillStyle = '#0b0f15'; g.fillRect(PR_KEYS, prY(n), w, PR_ROW); }
+      if (n % 12 === 0) { g.fillStyle = '#263242'; g.fillRect(PR_KEYS, prY(n) + PR_ROW - 1, w, 1); }
+    }
+    const step = [prGrid(), 960, PR_BAR].find((s) => s * pr.zoom >= 7) || PR_BAR;
+    for (let t = Math.floor(pr.x / step) * step; prX(t) < w && t <= end; t += step) {
+      g.fillStyle = t % PR_BAR === 0 ? '#4b5b70' : t % 960 === 0 ? '#263242' : '#151c26';
+      g.fillRect(prX(t), t % PR_BAR === 0 ? 0 : PR_TOP, 1, h);
+      if (t % PR_BAR === 0 && t < end) { g.fillStyle = '#93a4ba'; g.font = '11px monospace'; g.fillText(String(t / PR_BAR + 1), prX(t) + 4, 12); }
+    }
+    // the pedal as a line, the presets with their pad, bend and wheels as dots
+    let down = null;
+    const pedal = (from, to) => { g.fillStyle = '#7a5bb0'; g.fillRect(prX(from), 26, Math.max(2, (to - from) * pr.zoom), 4); };
+    pr.other.forEach(([at, o]) => {
+      if (o.Pedal === true) down ??= at;
+      else if (o.Pedal === false) { if (down !== null) pedal(down, at); down = null; }
+      else if (o.Preset !== undefined) { g.fillStyle = '#ff9f1c'; g.font = '10px monospace'; g.fillText(`P${o.Preset + 9}`, prX(at) + 2, 23); g.fillRect(prX(at), 14, 1, 12); }
+      else { g.fillStyle = '#3f7fa8'; g.fillRect(prX(at), 20, 2, 3); }
+    });
+    if (down !== null) pedal(down, end);
+    g.save();
+    g.beginPath(); g.rect(PR_KEYS, PR_TOP, w, bottom - PR_TOP); g.clip();
+    pr.notes.forEach((n) => {
+      g.fillStyle = n.sel ? '#ffd166' : `rgba(20,241,178,${0.35 + (n.v / 127) * 0.65})`;
+      g.fillRect(prX(n.at), prY(n.n) + 1, Math.max(3, n.len * pr.zoom - 1), PR_ROW - 2);
+    });
+    g.restore();
+    g.fillStyle = '#0a0e13';
+    g.fillRect(PR_KEYS, bottom, w, PR_VEL);
+    pr.notes.forEach((n) => {
+      const v = (n.v / 127) * (PR_VEL - 6);
+      g.fillStyle = n.sel ? '#ffd166' : '#14b88a';
+      g.fillRect(prX(n.at), h - v, 4, v);
+    });
+    if (pr.drag?.box) { const b = pr.drag.box; g.strokeStyle = '#ffd166'; g.strokeRect(Math.min(b.x0, b.x1), Math.min(b.y0, b.y1), Math.abs(b.x1 - b.x0), Math.abs(b.y1 - b.y0)); }
+    g.fillStyle = 'rgba(0,0,0,0.55)';
+    g.fillRect(prX(end), 0, w, h);
+    if (pr.head != null) { g.fillStyle = '#ff5c66'; g.fillRect(prX(pr.head), 0, 2, h); }
+    g.restore();
+    for (let n = pr.y; prY(n) < bottom; n--) {
+      const black = [1, 3, 6, 8, 10].includes(((n % 12) + 12) % 12);
+      g.fillStyle = black ? '#1a212b' : '#c9d3df';
+      g.fillRect(0, prY(n), PR_KEYS - 4, PR_ROW - 1);
+      if (n % 12 === 0) { g.fillStyle = '#0a0d11'; g.font = '10px monospace'; g.fillText(midiNoteName(n), 6, prY(n) + PR_ROW - 3); }
+    }
+    g.fillStyle = '#05070a'; g.fillRect(0, 0, PR_KEYS, PR_TOP); g.fillRect(0, bottom, PR_KEYS, PR_VEL);
+    g.fillStyle = '#93a4ba'; g.font = '10px monospace'; g.fillText('VEL', 8, bottom + 16);
+  }
+
+  /** From the telemetry: the line that moves; and a recording just made on the stage that is open. */
+  function prTick(p) {
+    if (!pr) return;
+    const head = p.playing && p.stage === pr.stage && p.stage_next === 255 && p.take_pos < 0xFFFFFFFF ? p.take_pos : null;
+    if (head !== pr.head) {
+      const was = pr.head;
+      pr.head = head;
+      prFollow(was);
+      prDraw();
+    }
+    if (p.takes_rev > pr.rev && !pr.busy && !pr.drag) {
+      const was = pr;
+      was.rev = p.takes_rev;
+      invoke('perf_take_get', { stage: was.stage }).then((t) => {
+        if (pr !== was || was.busy || was.drag) return;
+        const now = t && JSON.stringify(t.take);
+        if (now !== was.sent) {
+          prMark();
+          Object.assign(was, t ? prModel(t.take) : { notes: [], other: [] }, { sent: now, first: true });
+          prFit();
+        }
+        prBar();
+        prDraw();
+      }).catch(() => {});
+    }
+  }
+
+  function prHear(n) {
+    const note = n.n;
+    const play = (noteOn) => invoke('channel_trigger_note', { channel: pr?.part ?? n.part, note, velocity: noteOn ? n.v : 0, noteOn, direct: true }).catch(() => {});
+    n = { ...n, part: pr.part };
+    play(true);
+    setTimeout(() => play(false), 220);
+  }
+
+  const prAt = (x, y) => [...pr.notes].reverse().find((n) => y >= prY(n.n) && y < prY(n.n) + PR_ROW && x >= prX(n.at) - 1 && x <= prX(n.at) + Math.max(7, n.len * pr.zoom));
+
+  function prDown(x, y, more) {
+    const { h } = prSize();
+    if (x < PR_KEYS) { if (y > PR_TOP && y < h - PR_VEL) prHear({ n: prN(y), v: 100 }); return; }
+    if (y >= h - PR_VEL) { prMark(); pr.drag = { vel: true, x }; prVelocity(x, y); return; }
+    if (y < PR_TOP) return;
+    const hit = prAt(x, y);
+    if (!hit) { pr.drag = { box: { x0: x, y0: y, x1: x, y1: y }, more, moved: false }; return; }
+    if (more) { hit.sel = !hit.sel; prBar(); prDraw(); return; }
+    if (!hit.sel) pr.notes.forEach((n) => { n.sel = n === hit; });
+    prMark();
+    const size = x > prX(hit.at) + Math.max(7, hit.len * pr.zoom) - 6;
+    pr.drag = { hit, size, x, y, was: prSelected().map((n) => ({ n, at: n.at, len: n.len, key: n.n })), moved: false };
+    if (!size) prHear(hit);
+    prBar();
+    prDraw();
+  }
+
+  function prVelocity(x, y) {
+    const { h } = prSize();
+    const v = Math.max(1, Math.min(127, Math.round(((h - y) / (PR_VEL - 6)) * 127)));
+    const lo = Math.min(x, pr.drag.x) - 5, hi = Math.max(x, pr.drag.x) + 5;
+    const near = pr.notes.filter((n) => prX(n.at) >= lo - 2 && prX(n.at) <= hi);
+    const sel = near.filter((n) => n.sel);
+    (sel.length ? sel : near).forEach((n) => { n.v = v; pr.drag.moved = true; });
+    pr.drag.x = x;
+    prDraw();
+  }
+
+  function prMove(x, y) {
+    const d = pr.drag;
+    if (!d) return;
+    if (d.vel) { prVelocity(x, y); return; }
+    if (d.box) {
+      Object.assign(d.box, { x1: x, y1: y });
+      d.moved ||= Math.abs(x - d.box.x0) + Math.abs(y - d.box.y0) > 5;
+      if (d.moved) prDraw();
+      return;
+    }
+    const g = prGrid(), end = pr.bars * PR_BAR;
+    const by = (x - d.x) / pr.zoom;
+    if (!d.moved && Math.abs(x - d.x) + Math.abs(y - d.y) < 4) return;
+    d.moved = true;
+    const mine = d.was.find((w) => w.n === d.hit);
+    if (d.size) {
+      const len = Math.max(g > 1 ? g : 10, Math.round((mine.at + mine.len + by) / g) * g - mine.at) - mine.len;
+      d.was.forEach((w) => { w.n.len = Math.max(10, Math.min(end - w.at, w.len + len)); });
+    } else {
+      // the one held goes on the grid, the others with it; none goes out
+      let dt = Math.round((mine.at + by) / g) * g - mine.at;
+      if (Math.abs(x - d.x) < 4) dt = 0;
+      let dn = Math.round((d.y - y) / PR_ROW);
+      dt = Math.max(-Math.min(...d.was.map((w) => w.at)), Math.min(dt, end - 1 - Math.max(...d.was.map((w) => w.at))));
+      dn = Math.max(-Math.min(...d.was.map((w) => w.key)), Math.min(dn, 127 - Math.max(...d.was.map((w) => w.key))));
+      const key = d.hit.n;
+      d.was.forEach((w) => { w.n.at = w.at + dt; w.n.n = w.key + dn; });
+      if (d.hit.n !== key) prHear(d.hit);
+    }
+    prDraw();
+  }
+
+  function prUp() {
+    const d = pr?.drag;
+    if (!d) return;
+    pr.drag = null;
+    if (d.box) {
+      const { x0, y0, x1, y1 } = d.box;
+      if (d.moved) {
+        const [a, b] = [Math.min(x0, x1), Math.max(x0, x1)], [hi, lo] = [prN(Math.min(y0, y1)), prN(Math.max(y0, y1))];
+        pr.notes.forEach((n) => {
+          const inside = n.n <= hi && n.n >= lo && prX(n.at + n.len) >= a && prX(n.at) <= b;
+          n.sel = inside || Boolean(d.more && n.sel);
+        });
+      } else if (prSelected().length && !d.more) pr.notes.forEach((n) => { n.sel = false; }); // the first click only lets go
+      else {
+        const at = prSnap(prT(x0)), n = prN(y0);
+        if (at >= 0 && at < pr.bars * PR_BAR && n >= 0 && n <= 127) {
+          prMark();
+          const g = prGrid();
+          const note = { at, len: Math.min(pr.bars * PR_BAR - at, pr.len || (g > 1 ? g : 240)), n, v: 100, sel: false };
+          pr.notes.push(note);
+          prHear(note);
+          prSend();
+          return;
+        }
+      }
+      prBar();
+      prDraw();
+      return;
+    }
+    if (!d.moved) { pr.undo.pop(); prBar(); prDraw(); return; } // only a touch
+    if (d.size) pr.len = d.hit.len;
+    prSend();
+  }
+
+  function prChange(change) {
+    prMark();
+    change();
+    prSend();
+  }
+
+  /** The beginnings go on the grid, and the notes keep their length. */
+  function prQuantize() {
+    const g = prGrid(), end = pr.bars * PR_BAR, sel = prSelected();
+    if (g === 1) { showToast('Choose a grid first'); return; }
+    prChange(() => (sel.length ? sel : pr.notes).forEach((n) => { n.at = Math.min(Math.round(n.at / g) * g, end - g); }));
+  }
+
+  function prKey(e) {
+    if (!pr || !document.getElementById('modal-pr').classList.contains('open')) return;
+    if (e.target.closest?.('input, select')) { if (e.key === 'Escape') e.target.blur(); return; }
+    const ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(), sel = prSelected(), end = pr.bars * PR_BAR;
+    if (ctrl && k === 'z') prStep(...(e.shiftKey ? ['redo', 'undo'] : ['undo', 'redo']));
+    else if (ctrl && k === 'y') prStep('redo', 'undo');
+    else if (ctrl && k === 'a') { pr.notes.forEach((n) => { n.sel = true; }); prBar(); prDraw(); }
+    else if (k === 'escape') { if (sel.length) { sel.forEach((n) => { n.sel = false; }); prBar(); prDraw(); } else prClose(); }
+    else if ((k === 'delete' || k === 'backspace') && sel.length) prChange(() => { pr.notes = pr.notes.filter((n) => !n.sel); });
+    else if ((k === 'arrowup' || k === 'arrowdown') && sel.length) {
+      const by = (k === 'arrowup' ? 1 : -1) * (e.shiftKey ? 12 : 1);
+      if (sel.every((n) => n.n + by >= 0 && n.n + by <= 127)) prChange(() => sel.forEach((n) => { n.n += by; }));
+    } else if ((k === 'arrowleft' || k === 'arrowright') && sel.length) {
+      const by = (k === 'arrowright' ? 1 : -1) * (prGrid() > 1 ? prGrid() : 10);
+      if (sel.every((n) => n.at + by >= 0 && n.at + by < end)) prChange(() => sel.forEach((n) => { n.at += by; }));
+    } else if (k === ' ') { if (!e.repeat) perfPress(0); }
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  function prBind() {
+    const el = (id) => document.getElementById(id), c = el('pr-canvas');
+    const at = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    el('pr-grid').innerHTML = PR_GRIDS.map(([n, t]) => `<option value="${t}"${t === 240 ? ' selected' : ''}>${n}</option>`).join('');
+    c.addEventListener('pointerdown', (e) => { if (!pr || e.button) return; c.focus(); c.setPointerCapture?.(e.pointerId); prDown(...at(e), e.shiftKey || e.ctrlKey); });
+    c.addEventListener('pointermove', (e) => {
+      if (!pr) return;
+      const [x, y] = at(e);
+      if (pr.drag) { prMove(x, y); return; }
+      const n = prAt(x, y);
+      c.style.cursor = !n || x < PR_KEYS ? 'crosshair' : x > prX(n.at) + Math.max(7, n.len * pr.zoom) - 6 ? 'ew-resize' : 'grab';
+    });
+    c.addEventListener('pointerup', prUp);
+    c.addEventListener('pointercancel', prUp);
+    c.addEventListener('wheel', (e) => {
+      if (!pr) return;
+      e.preventDefault();
+      const [x] = at(e), side = e.shiftKey ? e.deltaY || e.deltaX : e.deltaX;
+      if (e.ctrlKey) prZoom(e.deltaY < 0 ? 1.25 : 0.8, x);
+      else if (side) { pr.x += side / pr.zoom / 2; prClampX(); prDraw(); }
+      else { pr.y = prClampY(pr.y - Math.sign(e.deltaY) * 3); prDraw(); }
+    }, { passive: false });
+    window.addEventListener('keydown', prKey, true);
+    window.addEventListener('resize', () => { if (pr) { prClampX(); prDraw(); } });
+    el('pr-scroll').addEventListener('scroll', () => {
+      if (!pr) return;
+      const left = el('pr-scroll').scrollLeft;
+      if (Math.abs(left - Math.round(pr.x * pr.zoom)) <= 1) return; // it was moved from here
+      pr.x = left / pr.zoom;
+      prClampX();
+      prDraw();
+    });
+    el('pr-follow').addEventListener('click', () => {
+      prFollows = !prFollows;
+      el('pr-follow').classList.toggle('active', prFollows);
+      el('pr-follow').setAttribute('aria-pressed', String(prFollows));
+    });
+    el('pr-close').addEventListener('click', prClose);
+    el('pr-stage').addEventListener('change', (e) => prOpen(Number(e.target.value)));
+    el('pr-grid').addEventListener('change', prDraw);
+    el('pr-bars').addEventListener('change', (e) => {
+      const bars = Math.max(1, Math.min(PR_BARS, parseInt(e.target.value, 10) || pr.bars));
+      e.target.value = String(bars);
+      if (bars !== pr.bars) { prChange(() => { pr.bars = bars; pr.notes = pr.notes.filter((n) => n.at < bars * PR_BAR); }); prClampX(); prDraw(); }
+    });
+    el('pr-quantize').addEventListener('click', prQuantize);
+    el('pr-undo').addEventListener('click', () => prStep('undo', 'redo'));
+    el('pr-redo').addEventListener('click', () => prStep('redo', 'undo'));
+    el('pr-in').addEventListener('click', () => prZoom(1.5));
+    el('pr-out').addEventListener('click', () => prZoom(1 / 1.5));
+    el('pr-play').addEventListener('click', () => perfPress(0));
+    el('pr-clear').addEventListener('click', () => prChange(() => { pr.other = pr.other.filter(([, w]) => w.Preset !== undefined); }));
+    el('pr-export').addEventListener('click', async () => {
+      const own = pfCfg.stages?.[pr.stage]?.name;
+      try {
+        const to = await invoke('perf_take_export', { stage: pr.stage, name: `${pfCfg.name || 'Performance'} - ${own || `Stage ${pr.stage + 1}`}` });
+        if (to) showToast(`Saved: ${to}`);
+      } catch (e) { showToast(String(e), true); }
+    });
+    el('pr-import').addEventListener('click', async () => {
+      const p = pr;
+      try {
+        const got = await invoke('perf_take_import', { part: p.part });
+        if (!got || pr !== p) return;
+        prChange(() => { const m = prModel(got[0]); Object.assign(p, { bars: m.bars, notes: m.notes, other: m.other }); });
+        prFit();
+        prDraw();
+        showToast(got[1] > 1 ? `The file has ${got[1]} tracks: this is the one with the most notes` : `${p.notes.length} notes, ${p.bars} bar${p.bars > 1 ? 's' : ''}`);
+      } catch (e) { showToast(String(e), true); }
+    });
+  }
+
+  function prZoom(by, x = PR_KEYS) {
+    const { w } = prSize(), t = prT(x);
+    pr.zoom = Math.max((w - PR_KEYS) / (pr.bars * PR_BAR), Math.min(1, pr.zoom * by));
+    pr.x = t - (x - PR_KEYS) / pr.zoom;
+    prClampX();
+    prDraw();
+  }
+
   // ---------- EDIT: what goes on a pad
   let pfPickDone = null;
   function perfPick(title, options, done) {
@@ -7240,6 +7914,49 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('pf-pick').innerHTML = options.map((o, i) => `<button type="button" data-pf-pick="${i}"><small>${escapeHtml(o.small)}</small>${escapeHtml(o.name)}</button>`).join('');
     pfPickDone = (i) => done(options[i].value);
     document.getElementById('modal-pf-add').classList.add('open');
+  }
+
+  /** The sound of a part, as it is now, on another one too: its sequence and its mixer stay. */
+  function copySoundFrom(from) {
+    const parts = Array.from({ length: 16 }, (_, c) => c).filter((c) => c !== from);
+    perfPick(`${perfName(from)}: ALSO ON PART…`, parts.map((c) => ({ value: c, small: `${perfCode(c)} · CH ${c + 1}`, name: perfName(c) })), async (to) => {
+      if (!IS_TAURI) return;
+      try {
+        await invoke('part_copy_sound', { from, to });
+        rackState = await invoke('get_full_state');
+        activePresetIdx[to] = activePresetIdx[from];
+        setChannelDirty(to, dirtyChannels.has(from));
+        syncAllViewsFromChannel();
+        if (activePage === 'perform') renderPerf();
+        showToast(`${perfName(to)} is on part ${to + 1} too`);
+      } catch (e) { showToast(String(e), true); }
+    });
+  }
+
+  /** EDIT: the pad selected and the one beside it change places, and their parts with them. */
+  async function perfMovePad(by) {
+    const from = pfCfg.selected, to = from + by;
+    if (!IS_TAURI || to < 0 || to > 7) return;
+    if (pfTel.playing) { showToast('Stop the performance first', true); return; }
+    try {
+      const over = await invoke('perf_move_pad', { from, to });
+      if (over) {
+        const [x, y] = over;
+        const now = (p) => (p === x ? y : p === y ? x : p);
+        [activePresetIdx[x], activePresetIdx[y]] = [activePresetIdx[y], activePresetIdx[x]];
+        const [dx, dy] = [dirtyChannels.has(x), dirtyChannels.has(y)];
+        setChannelDirty(x, dy);
+        setChannelDirty(y, dx);
+        if (dmCfg.tracks.some((t) => now(t.part) !== t.part)) { dmCfg.tracks.forEach((t) => { t.part = now(t.part); }); dmPush(true); }
+        const bits = (m) => { const both = ((m >> x) ^ (m >> y)) & 1; return both ? m ^ (1 << x) ^ (1 << y) : m; };
+        if (splitCfg.splits.some((s) => bits(s.parts) !== s.parts)) { splitCfg.splits.forEach((s) => { s.parts = bits(s.parts); }); await splitPush(); }
+      }
+      rackState = await invoke('get_full_state');
+      pfCfg = await invoke('perf_get');
+      pfPadUndos = 0;
+      syncAllViewsFromChannel();
+      renderPerf();
+    } catch (e) { showToast(String(e), true); }
   }
 
   const perfOwnSequence = (part) => ({ name: `${perfName(part)} · own`, sequence: JSON.parse(JSON.stringify(rackState.channels[part].program.sequence)) });
@@ -7616,7 +8333,6 @@ select:focus, input:focus { border-color: var(--amber); }
       dmPutPattern(k, dmStylePattern(dmCfg.style, dmCfg.complex, dmCfg.humanize));
       pfPattern = k;
       dmPush(true);
-      dlKeepGenerated(k);
       renderPerf();
       showToast(`Pattern ${DM_LETTERS[k]}: ${dmCfg.style} (${dmCfg.complex ? 'complex' : 'simple'})`);
       return;
@@ -7628,7 +8344,6 @@ select:focus, input:focus { border-color: var(--amber); }
     q.length = g.length;
     const name = seqGenerateInto(q);
     if (!name) { showToast('Nothing to generate with these settings', true); return; }
-    seqSessionAdd(name, q, pad.part, true);
     pfUndo = { i, part: pad.part, k, seq: old };
     await perfPutSequence(i, k, { name, sequence: q });
     showToast(`Pad ${k + 9}: ${name}`);
@@ -7665,7 +8380,7 @@ select:focus, input:focus { border-color: var(--amber); }
   }
 
   // ---------- encoders and faders under the pads (core/src/perf_controls.rs): values are 0..1
-  const DL_CTL = DL_PERF + 22, DL_STAGE = DL_CTL + 34, DL_PAN = DL_STAGE + 9, DL_SOLO = DL_PAN + 8, PA_SOLO = 109, PF_MASTER = 32, PF_PAN = 33, PF_UNITY = 1 / 1.4;
+  const DL_CTL = DL_PERF + 22, DL_STAGE = DL_CTL + 34, DL_PAN = DL_STAGE + 9, DL_SOLO = DL_PAN + 8, DL_TAKE = DL_SOLO + 2, PA_SOLO = 109, PF_MASTER = 32, PF_PAN = 33, PF_UNITY = 1 / 1.4;
   const PF_PARAMS = [['Cutoff', 'CUTOFF'], ['Resonance', 'RESONANCE'], ['Morph', 'MORPH'], ['Drive', 'DRIVE'], ['Attack', 'ATTACK'], ['Decay', 'DECAY'], ['Release', 'RELEASE'],
     ['Sub', 'SUB'], ['Noise', 'NOISE'], ['Detune', 'DETUNE'], ['Fm', 'FM AMOUNT'], ['Reverb', 'REVERB'], ['Delay', 'DELAY'], ['Insert1Mix', 'FX 1 MIX'], ['Insert2Mix', 'FX 2 MIX'],
     ['Insert1Param', 'FX 1 PARAM'], ['Insert2Param', 'FX 2 PARAM'], ['Compressor', 'COMPRESSOR'], ['Gain', 'GAIN'], ['Pan', 'PAN'], ['Density', 'DENSITY']];
@@ -7751,7 +8466,8 @@ select:focus, input:focus { border-color: var(--amber); }
   function drawPerfCtl() {
     const box = document.getElementById('pf-strips');
     const pads = pfCtl?.pads || [];
-    const key = JSON.stringify(pads.map((p) => p && p.ctls.map((c) => pfParamName(c.param, p.part))));
+    const drums = (i) => pfCfg.pads[i]?.part === PF_DRUMS; // `pads` has the part whose mixer it is
+    const key = JSON.stringify(pads.map((p, i) => p && [drums(i), ...p.ctls.map((c) => pfParamName(c.param, p.part))]));
     if (key !== pfStripsFor || !box.children.length) {
       pfStripsFor = key;
       box.innerHTML = Array.from({ length: 8 }, (_, i) => {
@@ -7761,7 +8477,7 @@ select:focus, input:focus { border-color: var(--amber); }
         const dial = (k) => slider(k, k === 4 ? 'pf-enc pf-pan' : 'pf-enc', escapeHtml(pfParamName(p.ctls[k].param, p.part)), `<span>${escapeHtml(pfParamName(p.ctls[k].param, p.part))}</span>
             <svg viewBox="0 0 40 38" aria-hidden="true"><path d="${describeSvgArc(20, 20, 16.5, -135, 135)}" fill="none" stroke="#1d2632" stroke-width="3.4"/><path class="arc" fill="none" stroke="${PF_ENC_COLORS[k]}" stroke-width="3.4" stroke-linecap="round"/><circle cx="20" cy="20" r="11.5" fill="#1a1f27" stroke="#090b0e" stroke-width="1.5"/><line class="tip" x1="20" y1="10.5" x2="20" y2="15.5" stroke="${PF_ENC_COLORS[k]}" stroke-width="2.2" stroke-linecap="round"/></svg><b></b>`);
         return `<div class="pf-strip"><div class="pf-of"></div>${[0, 1, 2].map(dial).join('')}
-          <div class="pf-vol">${dial(4)}${slider(3, 'pf-fader', 'volume', '<div class="pf-track"><div class="pf-unity"></div><span class="pf-peak"></span><i></i></div><b></b>')}</div></div>`;
+          <div class="pf-vol">${drums(i) ? `<div class="pf-panfill">${dial(4)}<button type="button" id="pf-fill" class="hw-btn" aria-keyshortcuts="F" title="FILL (F): the whole next bar, or at once if the DRUMS page says NOW. A new one each time, if none is written there. Right-click: MIDI Learn">FILL</button></div>` : dial(4)}${slider(3, 'pf-fader', 'volume', '<div class="pf-track"><div class="pf-unity"></div><span class="pf-peak"></span><i></i></div><b></b>')}</div></div>`;
       }).join('');
     }
     // whose controls they are: the row of the sequences is between them and the pads of the parts
@@ -8993,6 +9709,24 @@ select:focus, input:focus { border-color: var(--amber); }
     menu.querySelector('input')?.blur(); // a name being written is kept
     menu.remove();
   }
+  /** The take in the menu of a stage. */
+  function perfTakeMenu(stage) {
+    const t = pfTakes.takes[stage];
+    const item = (m, text) => `<button type="button" role="menuitem" data-m="${m}">${text}</button>`;
+    const undo = pfTakes.undo[stage] ? item('take-undo', 'Undo take') : '';
+    const roll = item('roll', t ? 'Piano roll…' : 'New take in the piano roll…');
+    if (!t) return roll + undo;
+    return `<div>● Take: ${t.bars} bar${t.bars > 1 ? 's' : ''}, ${t.notes} notes, P${String(t.part + 1).padStart(2, '0')}</div>
+      ${roll}${item('take-on', t.on ? 'Take: ON' : 'Take: OFF')}${item('take-once', t.once ? 'Plays ONCE' : 'Plays in LOOP')}
+      <div>Quantize, only while it plays</div><select data-take-q aria-label="Quantize the take">${[[0, 'OFF'], [1, '1/16'], [2, '1/8']].map(([v, n]) => `<option value="${v}"${t.quantize === v ? ' selected' : ''}>${n}</option>`).join('')}</select>
+      ${undo}${item('take-delete', 'Delete take')}`;
+  }
+
+  function perfTakeAsk(stage, what) {
+    if (!IS_TAURI) return;
+    invoke('perf_take', { stage, what }).then((t) => { pfTakes = t; updatePerf(); }).catch((e) => showToast(String(e), true));
+  }
+
   function perfMenu(x, y, action, name, enc, stage = null) {
     perfCloseMenu();
     const l = dmLearnOf(DL_PERF + action);
@@ -9002,7 +9736,7 @@ select:focus, input:focus { border-color: var(--amber); }
     menu.id = 'pf-menu';
     menu.className = 'pf-menu';
     menu.setAttribute('role', 'menu');
-    menu.innerHTML = `<div>${escapeHtml(name)}<br>${escapeHtml(src)}</div><button type="button" role="menuitem" data-m="learn">${armed ? 'Stop learning' : 'MIDI Learn'}</button><button type="button" role="menuitem" data-m="clear" ${l ? '' : 'disabled'}>Remove MIDI</button>${stage !== null ? `<button type="button" role="menuitem" data-m="empty">Empty the stage</button><div>Name</div><input type="text" maxlength="24" autocomplete="off" aria-label="Name of the stage" placeholder="Stage ${stage + 1}" value="${escapeHtml(pfCfg.stages[stage].name || '')}" />` : ''}${enc
+    menu.innerHTML = `<div>${escapeHtml(name)}<br>${escapeHtml(src)}</div><button type="button" role="menuitem" data-m="learn">${armed ? 'Stop learning' : 'MIDI Learn'}</button><button type="button" role="menuitem" data-m="clear" ${l ? '' : 'disabled'}>Remove MIDI</button>${stage !== null ? `<button type="button" role="menuitem" data-m="empty">Empty the stage</button><div>Name</div><input type="text" maxlength="24" autocomplete="off" aria-label="Name of the stage" placeholder="Stage ${stage + 1}" value="${escapeHtml(pfCfg.stages[stage].name || '')}" />${perfTakeMenu(stage)}` : ''}${enc
       ? `<div>Moves</div><select aria-label="What the encoder moves">${pfMoves(enc)}</select>` : ''}`;
     document.body.appendChild(menu);
     menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - menu.offsetWidth - 6))}px`;
@@ -9011,7 +9745,18 @@ select:focus, input:focus { border-color: var(--amber); }
       const what = e.target.closest('[data-m]')?.dataset.m;
       if (!what) return;
       perfCloseMenu();
-      if (what === 'empty') { perfChange((c) => { c.stages[stage] = null; }); return; }
+      if (what === 'empty') {
+        if (pfTakes.takes[stage]) perfTakeAsk(stage, 'Delete');
+        perfChange((c) => { c.stages[stage] = null; });
+        return;
+      }
+      if (what === 'roll') { prOpen(stage); return; }
+      if (what.startsWith('take-')) {
+        const t = pfTakes.takes[stage];
+        const set = (own) => ({ Set: { once: null, quantize: null, on: null, ...own } });
+        perfTakeAsk(stage, { 'take-on': () => set({ on: !t.on }), 'take-once': () => set({ once: !t.once }), 'take-undo': () => 'Undo', 'take-delete': () => 'Delete' }[what]());
+        return;
+      }
       if (!IS_TAURI) return;
       if (what === 'clear') {
         dmLearn = await invoke('drum_learn_clear', { action: DL_PERF + action });
@@ -9037,7 +9782,11 @@ select:focus, input:focus { border-color: var(--amber); }
         if (e.key === 'Enter' || e.key === 'Escape') perfCloseMenu();
       });
     }
-    menu.querySelector('select')?.addEventListener('change', (e) => {
+    menu.querySelector('[data-take-q]')?.addEventListener('change', (e) => {
+      perfCloseMenu();
+      perfTakeAsk(stage, { Set: { once: null, quantize: Number(e.target.value), on: null } });
+    });
+    menu.querySelector('select:not([data-take-q])')?.addEventListener('change', (e) => {
       const param = e.target.value;
       perfCloseMenu();
       perfChange((c) => {
@@ -9050,12 +9799,16 @@ select:focus, input:focus { border-color: var(--amber); }
   }
 
   function bindPerf() {
+    prBind();
     const view = document.getElementById('view-perform');
     const grid = document.getElementById('pf-pads');
+    let pfTouchedSelected = false; // the pad was the selected one before this touch, which hasn't switched a take off
     // pointerdown, not click: no delay, and several fingers at once
     grid.addEventListener('pointerdown', (e) => {
       if (e.button || pfEdit) return;
       const pad = e.target.closest('[data-pf-i]');
+      const part = pfCfg.pads[Number(pad?.dataset.pfI)];
+      pfTouchedSelected = pfCfg.selected === Number(pad?.dataset.pfI) && !(part && perfTakeOn(part));
       if (pad) perfPadTouched(Number(pad.dataset.pfI), pfShift || e.shiftKey);
     });
     grid.addEventListener('click', (e) => {
@@ -9113,19 +9866,27 @@ select:focus, input:focus { border-color: var(--amber); }
     });
     view.addEventListener('click', (e) => {
       const b = e.target.closest('[data-pf-act]');
-      if (b) perfPress(Number(b.dataset.pfAct));
+      if (b) { if (b.id === 'pf-take') perfTouchTake(); else perfPress(Number(b.dataset.pfAct)); }
+      if (e.target.closest('#pf-fill')) perfTouchFill();
       const stage = e.target.closest('[data-pf-stage]');
       if (stage) perfTouchStage(Number(stage.dataset.pfStage));
       const bar = e.target.closest('[data-pf-bar]');
       if (bar?.dataset.pfBar === 'seq') perfOpenSequencer();
       if (bar?.dataset.pfBar === 'undo') perfUndoPad();
+      if (bar?.dataset.pfBar === 'roll') {
+        const first = pfCfg.stages?.findIndex((s, n) => s && pfTakes.takes[n]);
+        prOpen(pfCfg.stages?.[pfTel.stage] ? pfTel.stage : Math.max(0, first ?? 0));
+      }
+      if (bar?.dataset.pfBar === 'move') perfMovePad(Number(bar.dataset.by));
+      if (bar?.dataset.pfBar === 'copy') copySoundFrom(pfPad().part);
       if (bar?.dataset.pfBar === 'change') perfAssignPart();
       if (bar?.dataset.pfBar === 'free') perfChange((c) => { c.pads[c.selected] = null; });
     });
     view.addEventListener('contextmenu', (e) => {
-      const el = e.target.closest('[data-pf-i], [data-pf-act], [data-pf-learn], [data-pf-ctl], [data-pf-shift], [data-pf-stage]');
+      const el = e.target.closest('[data-pf-i], [data-pf-act], [data-pf-learn], [data-pf-ctl], [data-pf-shift], [data-pf-stage], #pf-fill');
       if (!el) return;
       e.preventDefault();
+      if (el.id === 'pf-fill') { perfMenu(e.clientX, e.clientY, DL_FILL - DL_PERF, 'FILL'); return; }
       if (el.dataset.pfStage !== undefined) {
         const n = Number(el.dataset.pfStage);
         perfMenu(e.clientX, e.clientY, DL_STAGE - DL_PERF + n, n === PF_STORE ? 'STORE' : `STAGE ${n + 1}`, null, pfCfg.stages?.[n] ? n : null);
@@ -9142,8 +9903,9 @@ select:focus, input:focus { border-color: var(--amber); }
         return;
       }
       const i = el.dataset.pfI === undefined ? null : Number(el.dataset.pfI);
-      // a long touch had already pressed the pad: pressed again, nothing changes
-      if (i !== null && i < 8 && !pfEdit && e.pointerType === 'touch' && pfCfg.pads[i]) perfPress(PA_PAD + i);
+      // a long touch had already pressed the pad: pressed again, nothing changes (if it only selected, neither)
+      if (pfTouchedSelected && i !== null && i < 8 && !pfEdit && e.pointerType === 'touch' && pfCfg.pads[i]) perfPress(PA_PAD + i);
+      if (el.id === 'pf-take') { perfMenu(e.clientX, e.clientY, DL_TAKE - DL_PERF, 'REC TAKE'); return; }
       if (el.id === 'pf-solo') { perfMenu(e.clientX, e.clientY, DL_SOLO - DL_PERF, 'SOLO'); return; }
       const action = i === null ? Number(el.dataset.pfAct ?? el.dataset.pfLearn) : PA_PAD + i;
       perfMenu(e.clientX, e.clientY, action, i === null ? ['PLAY', 'PERFORMANCE', 'PREV', 'NEXT', 'CHANGE', 'EDIT'][action] : `PAD ${i + 1}`);
@@ -9373,7 +10135,7 @@ select:focus, input:focus { border-color: var(--amber); }
     for (let i = dlMine.length - 1; i >= 0 && dlMine.length + n > DL_MAX; i--) if (dlMine[i].auto) dlMine.splice(i, 1);
     return Math.max(0, DL_MAX - dlMine.length);
   }
-  /** `auto`: GENERATE and VARIATION keep it, not the user. The row, or null. */
+  /** STORE; `auto`: MAKE A VARIATION of the window, and what older versions kept of each GENERATE. The row, or null. */
   async function dlKeep(name, pattern, auto, more = {}) {
     if (!pattern.hits.length || !(await dlReady())) return null;
     const old = dlMine.find((x) => dlKey(x.pattern) === dlKey(pattern));
@@ -9389,12 +10151,6 @@ select:focus, input:focus { border-color: var(--amber); }
     dlShow();
     return e;
   }
-  /** A pattern just generated on a slot goes in the library too. */
-  function dlKeepGenerated(slot) {
-    const { pattern } = dlRead(slot);
-    dlKeep(`${dmCfg.style} ${dmCfg.complex ? 'complex' : 'simple'}`, pattern, true, slot === 'fill' ? { category: 'Fill' } : {}).then((e) => { if (e) { dlLoaded = e.id; dlShow(); } });
-  }
-
   async function dlFetch() {
     if (!(await dlReady())) return;
     if (IS_TAURI) {
@@ -9653,15 +10409,10 @@ select:focus, input:focus { border-color: var(--amber); }
     const from = again ? dlVar.from : now;
     const { pattern, changed } = dmVary(from.pattern, Number(document.getElementById('dm-var-much').value));
     if (!changed) { showToast('This pattern leaves no room for a variation: try MORE'); return; }
-    const more = slot === 'fill' ? { category: 'Fill' } : {};
-    // the one it comes from is not lost
-    if (!again) await dlKeep(from.name || `${dmCfg.style} ${dlSlotName(slot)}`, from.pattern, true, more);
     dlVar = { slot, from, to: dlKey(pattern) };
     dlWrite(slot, pattern, dmVarName(from.name));
-    const kept = await dlKeep(dmVarName(from.name), pattern, true, more);
-    if (kept) dlLoaded = kept.id;
     dlShow();
-    showToast(`Variation on ${slot === 'fill' ? 'the FILL' : dlSlotName(slot)}: ${changed} step${changed === 1 ? '' : 's'} changed`);
+    showToast(`Variation on ${slot === 'fill' ? 'the FILL' : dlSlotName(slot)}: ${changed} step${changed === 1 ? '' : 's'} changed · STORE keeps it in the library`);
   }
 
   function dmVariationUndo() {
@@ -10333,7 +11084,7 @@ select:focus, input:focus { border-color: var(--amber); }
   // ==================== TEMPLATES (PRESET FX + controllers, MODULATION MATRIX) ====================
   // Saved by name in templates.json; applied to the current part's preset.
   const FX_CORD_DESTS = new Set(['AuxASend', 'AuxBSend', 'InsertFx1Mix', 'InsertFx1Param', 'InsertFx2Mix', 'InsertFx2Param',
-    'AuxASendScale', 'AuxBSendScale', 'InsertFx1MixScale', 'InsertFx2MixScale']);
+    'AuxASendScale', 'AuxBSendScale', 'InsertFx1MixScale', 'InsertFx2MixScale', 'CompAmount', 'AmpGain']);
   const TPL_STORAGE_KEY = 'sycore_z16_templates';
   let presetTemplates = { fx: [], matrix: [] };
   let tplKind = 'fx';
@@ -10570,7 +11321,7 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('rng-master-gain').value = String(masterVal);
     document.getElementById('val-master-gain').textContent = `${Math.round(masterVal * 100)}%`;
 
-    const pNum = String((activePresetIdx[selectedCh] || 0) + 1).padStart(2, '0');
+    const pNum = presetNumber(selectedCh);
     document.getElementById('oled-preset-title').textContent = `${pNum} ${presetDisplayName(selectedCh, p.name).toUpperCase()}`;
     document.getElementById('oled-preset-title-top').textContent = `${pNum} ${presetDisplayName(selectedCh, p.name).toUpperCase()}`;
     document.getElementById('btn-save-topbar').classList.toggle('dirty', dirtyChannels.has(selectedCh));
@@ -10596,7 +11347,7 @@ select:focus, input:focus { border-color: var(--amber); }
       prevBtn.title = 'Previous Preset (Q or PageUp)';
       nextBtn.title = 'Next Preset (W or PageDown)';
     } else {
-      const pos = filteredList.findIndex((pr) => pr.index === (activePresetIdx[selectedCh] || 0));
+      const pos = filteredList.findIndex((pr) => pr.index === presetIndexOf(selectedCh));
       oledCatLbl.textContent = pos >= 0 ? mainCategoryFilter : (p.category || 'SYNTH');
       oledCatBadge.textContent = pos >= 0
         ? `FLT ${pos + 1}/${filteredList.length}`
@@ -13097,7 +13848,11 @@ select:focus, input:focus { border-color: var(--amber); }
   }
 
   async function refreshMidiList(retry) {
-    if (IS_TAURI) midiPorts = await invoke(retry === true ? 'midi_refresh' : 'midi_list_devices');
+    if (IS_TAURI) {
+      const was = midiPorts;
+      midiPorts = await invoke(retry === true ? 'midi_refresh' : 'midi_list_devices');
+      kbPages(was);
+    }
     midiKeysShow();
     renderMidiPorts();
   }
@@ -13105,12 +13860,161 @@ select:focus, input:focus { border-color: var(--amber); }
   /** Where a learned control comes from: '' when any input will do. */
   const midiPortName = (id) => (!id ? '' : midiPorts.inputs.find((p) => p.id === id)?.name || 'an input not connected');
 
+  // ---------- KEYBOARD PROFILES: pads, faders and encoders of any keyboard for the app (not in the plugin)
+  const KB_PAGES = ['THE PART', 'PANS', 'REVERBS'];
+  const kbRow = (does, n, name) => Array.from({ length: n }, (_, i) => [`${does} ${i + 1}`, `${name} ${i + 1}`]);
+  const KB_GROUPS = [
+    ['PADS · 1–8 the pads of the performance, 9–16 the presets of the part', kbRow('pad', 16, 'PAD')],
+    ['FADERS', [...kbRow('fader', 8, 'FADER'), ['fader 9', 'MASTER']]],
+    ['BUTTONS · the stages of the performance, the mutes of the rack', [...kbRow('button', 8, 'BUTTON'), ['button 9', 'STORE / SEQ']]],
+    ['ENCODERS', [...kbRow('knob', 8, 'ENC'), ['page', 'ENC. PAGE']]],
+    ['THE OTHERS', [['play', 'PLAY'], ['stop', 'STOP'], ['rec', 'REC'], ['switch', 'PERF / RACK'], ['track -', 'PART −'], ['track +', 'PART +'], ['preset -', 'PRESET −'], ['preset +', 'PRESET +'], ['arrow -', 'PERF. −'], ['arrow +', 'PERF. +']]],
+  ];
+  const kbSends = (c) => `${c.cc != null ? `CC ${c.cc}` : `NOTE ${c.note}`}${c.channel ? ` CH ${c.channel}` : ''}`;
+  let kbEdit = null; // { id, own, ready, input, profile, wait: what is being taught, taught: [sent], timer }
+
+  /** The line of an input with its profile: first those made for it. */
+  function kbLine(p, i) {
+    const all = midiPorts.keyboards;
+    if (!all || p.id === 0) return '';
+    const fits = (k) => k.profile.matches.some((m) => p.name.toLowerCase().includes(m));
+    const opts = (list) => list.map((k) => `<option value="${escapeHtml(k.id)}"${k.id === p.keyboard ? ' selected' : ''}>${escapeHtml(k.profile.name)}${k.own ? ' (yours)' : ' (not tried)'}</option>`).join('');
+    const now = all.find((k) => k.id === p.keyboard);
+    const mine = all.filter(fits);
+    return `<div class="midi-kb"><span>KEYBOARD PROFILE</span><select data-kb-set="${i}" aria-label="Keyboard profile of ${escapeHtml(p.name)}" title="Pads, faders, encoders and buttons play the PERFORMANCE or the rack"><option value="">None: notes and MIDI Learn</option>${mine.length ? `<optgroup label="For this keyboard">${opts(mine)}</optgroup>` : ''}<optgroup label="Others">${opts(all.filter((k) => !fits(k)))}</optgroup></select>
+      ${now ? `<button type="button" class="hw-btn" data-kb-edit="${i}">EDIT</button><button type="button" class="hw-btn" data-kb-export="${i}">EXPORT</button><span>ENCODERS: ${KB_PAGES[p.page] || ''}</span>` : `<button type="button" class="hw-btn" data-kb-new="${i}">NEW</button><button type="button" class="hw-btn" data-kb-import="${i}">IMPORT</button>`}
+      ${now?.profile.setup ? `<p>${escapeHtml(now.profile.setup)}</p>` : ''}</div>`;
+  }
+
+  /** The list came again: says what the encoders move, if it was changed from the keyboard. */
+  function kbPages(was) {
+    midiPorts.inputs.forEach((p) => {
+      const old = was.inputs.find((x) => x.id === p.id);
+      if (old && p.keyboard && old.keyboard === p.keyboard && old.page !== p.page) showToast(`Encoders: ${KB_PAGES[p.page]}`);
+    });
+  }
+
+  function kbOpen(input) {
+    const k = midiPorts.keyboards.find((x) => x.id === input.keyboard);
+    if (!k) return;
+    kbEdit = { id: k.id, own: k.own, ready: k.ready, input: input.name, profile: structuredClone(k.profile), wait: null, taught: [], timer: 0 };
+    document.getElementById('kb-name').value = k.profile.name;
+    document.getElementById('kb-encoders').value = k.profile.encoders;
+    document.getElementById('kb-toggle').value = k.profile.toggle ? '1' : '';
+    const rm = document.getElementById('kb-remove');
+    rm.textContent = k.ready ? 'BACK TO THE READY ONE' : 'DELETE PROFILE';
+    rm.style.display = k.own ? '' : 'none';
+    kbRender();
+    document.getElementById('modal-kb').classList.add('open');
+  }
+
+  function kbRender() {
+    const { profile, wait } = kbEdit;
+    const of = (does) => profile.controls.find((c) => c.does === does);
+    const byMackie = (does) => profile.mackie && !/^(pad|page|switch)/.test(does);
+    document.getElementById('kb-grid').innerHTML = KB_GROUPS.map(([title, cells]) => `<div class="kb-group"><b>${title}</b><div class="kb-cells">${cells.map(([does, name]) => {
+      const c = of(does);
+      return `<button type="button" data-kb-does="${does}" class="${c || byMackie(does) ? 'set' : ''}${wait === does ? ' wait' : ''}" aria-pressed="${wait === does}">${name}<small>${wait === does ? 'MOVE IT…' : c ? kbSends(c) : byMackie(does) ? 'MACKIE' : '—'}</small></button>`;
+    }).join('')}</div></div>`).join('');
+    document.getElementById('kb-help').textContent = wait
+      ? 'Move or press that control on the keyboard: then it goes to the next one of the row. Click the same place again to stop.'
+      : 'Click a place, then move the control of the keyboard that goes there. What the keyboard doesn’t have stays empty. Pads on the same MIDI channel as the keys take their notes away from the keys: give the pads a channel of their own.';
+    document.getElementById('kb-clear').disabled = !wait || !of(wait);
+  }
+
+  function kbWait(does) {
+    const e = kbEdit;
+    clearTimeout(e.timer);
+    e.wait = does;
+    kbRender();
+    invoke('keyboard_catch', { name: does ? e.input : null }).catch(() => {});
+    if (does) e.timer = setTimeout(kbPoll, 120);
+  }
+
+  async function kbPoll() {
+    const e = kbEdit;
+    if (!e?.wait) return;
+    let c = null;
+    try { c = await invoke('keyboard_caught'); } catch (_) { /* next time */ }
+    if (kbEdit !== e || !e.wait) return;
+    if (c && kbTeach(c)) return;
+    e.timer = setTimeout(kbPoll, 120);
+  }
+
+  /** False: it is not a new control (the last one still moving, the touch of a Mackie fader). */
+  function kbTeach(c) {
+    const e = kbEdit;
+    if (e.taught.includes(kbSends(c)) || (e.profile.mackie && c.note >= 104 && c.note <= 112)) return false;
+    e.taught.push(kbSends(c));
+    // without a channel it was for any
+    const same = (x) => x.note == c.note && x.cc == c.cc && (!x.channel || x.channel === c.channel);
+    e.profile.controls = e.profile.controls.filter((x) => x.does !== e.wait && !same(x));
+    e.profile.controls.push({ ...c, does: e.wait });
+    const row = KB_GROUPS.map(([, cells]) => cells.map(([d]) => d)).find((r) => r.includes(e.wait));
+    kbWait(row[row.indexOf(e.wait) + 1] || null);
+    return true;
+  }
+
+  function kbClose() {
+    if (kbEdit) kbWait(null);
+    kbEdit = null;
+    document.getElementById('modal-kb').classList.remove('open');
+  }
+
+  function kbBind() {
+    const el = (id) => document.getElementById(id);
+    const run = async (work) => {
+      try {
+        const now = await work();
+        if (now) { midiPorts = now; renderMidiPorts(); }
+        return now;
+      } catch (e) { showToast(String(e), true); return null; }
+    };
+    el('midi-inputs').addEventListener('change', (e) => {
+      const i = e.target.dataset?.kbSet;
+      if (i !== undefined) run(() => invoke('midi_set_keyboard', { name: midiPorts.inputs[Number(i)].name, id: e.target.value || null }));
+    });
+    el('midi-inputs').addEventListener('click', async (e) => {
+      const d = e.target.closest('button')?.dataset;
+      if (!d) return;
+      const input = midiPorts.inputs[Number(d.kbEdit ?? d.kbNew ?? d.kbExport ?? d.kbImport)];
+      if (!input) return;
+      const again = () => midiPorts.inputs.find((p) => p.id === input.id);
+      if (d.kbEdit) kbOpen(input);
+      else if (d.kbNew) {
+        const profile = { format: 'sycore-z16-keyboard', version: 1, name: input.name, matches: [input.name.toLowerCase()], setup: '', mackie: false, encoders: 'absolute', toggle: false, controls: [] };
+        if (await run(() => invoke('keyboard_new', { name: input.name, profile }))) kbOpen(again());
+      } else if (d.kbExport) {
+        try { const to = await invoke('keyboard_export', { id: input.keyboard }); if (to) showToast(`Saved: ${to}`); } catch (err) { showToast(String(err), true); }
+      } else await run(() => invoke('keyboard_import', { name: input.name }));
+    });
+    el('kb-grid').addEventListener('click', (e) => {
+      const does = e.target.closest('[data-kb-does]')?.dataset.kbDoes;
+      if (!does) return;
+      kbEdit.taught = [];
+      kbWait(does === kbEdit.wait ? null : does);
+    });
+    el('kb-clear').addEventListener('click', () => {
+      kbEdit.profile.controls = kbEdit.profile.controls.filter((c) => c.does !== kbEdit.wait);
+      kbWait(null);
+    });
+    el('kb-save').addEventListener('click', async () => {
+      const profile = { ...kbEdit.profile, name: el('kb-name').value.trim() || kbEdit.profile.name, encoders: el('kb-encoders').value, toggle: !!el('kb-toggle').value };
+      if (await run(() => invoke('keyboard_save', { id: kbEdit.id, profile }))) { kbClose(); showToast(`${profile.name}: saved`); }
+    });
+    el('kb-remove').addEventListener('click', async () => {
+      if (await run(() => invoke('keyboard_remove', { id: kbEdit.id }))) kbClose();
+    });
+    el('kb-close').addEventListener('click', kbClose);
+    el('modal-kb').addEventListener('keydown', (e) => { if (e.key === 'Escape') kbClose(); });
+  }
+
   function renderMidiPorts() {
     const box = document.getElementById('midi-inputs');
     box.innerHTML = !IS_TAURI ? '<div class="off">Web preview: use AUDITION or the keymap</div>'
       : !midiPorts.inputs.length ? '<div class="off">No MIDI device connected</div>'
         : midiPorts.inputs.map((p, i) => `<div class="${p.role === 'Off' ? 'off' : ''}"><span>${escapeHtml(p.name)}${!p.connected ? '<small>NOT CONNECTED</small>' : p.busy ? '<small>USED BY ANOTHER PROGRAM</small>' : ''}</span>
-            ${p.id === 0 ? '<span class="off">The DAW gives the MIDI</span>' : `<span class="midi-roles" role="group" aria-label="${escapeHtml(p.name)}">${MIDI_ROLES.map(([r, t, info]) => `<button type="button" class="hw-btn${p.role === r ? ' active' : ''}" data-midi-role="${r}" data-i="${i}" aria-pressed="${p.role === r}" title="${info}">${t}</button>`).join('')}</span>`}</div>`).join('');
+            ${p.id === 0 ? '<span class="off">The DAW gives the MIDI</span>' : `<span class="midi-roles" role="group" aria-label="${escapeHtml(p.name)}">${MIDI_ROLES.map(([r, t, info]) => `<button type="button" class="hw-btn${p.role === r ? ' active' : ''}" data-midi-role="${r}" data-i="${i}" aria-pressed="${p.role === r}" title="${info}">${t}</button>`).join('')}</span>`}${kbLine(p, i)}</div>`).join('');
     const lk = midiPorts.launchkey; // the app only, and only while it is connected
     const lkBox = document.getElementById('midi-launchkey');
     lkBox.style.display = lk ? '' : 'none';
@@ -13120,6 +14024,11 @@ select:focus, input:focus { border-color: var(--amber); }
     clock.innerHTML = `<option value="">No MIDI clock</option>${midiPorts.inputs.filter((p) => p.role !== 'Off').map((p) => `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}</option>`).join('')}`;
     clock.value = midiPorts.clock || '';
     clock.disabled = midiPorts.inputs.some((p) => p.id === 0);
+    const transport = document.getElementById('midi-transport');
+    transport.checked = !midiPorts.clock_only;
+    transport.disabled = !midiPorts.clock;
+    // in the plugin the DAW has its own transport
+    document.getElementById('midi-transport-box').style.display = clock.disabled ? 'none' : 'flex';
   }
 
   function formatMidiMonTime(d) {
@@ -13541,6 +14450,7 @@ select:focus, input:focus { border-color: var(--amber); }
     });
     document.getElementById('btn-oled-loader').addEventListener('click', () => openLoaderModal(selectedCh));
     document.getElementById('btn-oled-e4b').addEventListener('click', () => triggerOpenE4b(selectedCh));
+    document.getElementById('btn-oled-copy').addEventListener('click', (e) => { e.stopPropagation(); copySoundFrom(selectedCh); });
     document.getElementById('btn-oled-fav').addEventListener('click', (e) => { e.stopPropagation(); toggleOledFavorite(); });
 
     const audBtn = document.getElementById('btn-oled-audition');
@@ -14095,6 +15005,7 @@ select:focus, input:focus { border-color: var(--amber); }
     // MIDI & Audio Settings
     document.getElementById('btn-midi-refresh').addEventListener('click', () => refreshMidiList(true));
     document.getElementById('btn-midi-cc-export').addEventListener('click', exportMidiCcJson);
+    kbBind();
     document.getElementById('midi-inputs').addEventListener('click', async (e) => {
       const b = e.target.closest('[data-midi-role]');
       if (!b || !IS_TAURI) return;
@@ -14121,6 +15032,11 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('sel-midi-clock').addEventListener('change', async (e) => {
       if (!IS_TAURI) return;
       try { midiPorts = await invoke('midi_set_clock', { name: e.target.value || null }); renderMidiPorts(); } catch (err) { showToast(String(err), true); }
+    });
+    document.getElementById('midi-transport').addEventListener('change', async (e) => {
+      if (!IS_TAURI) return;
+      try { midiPorts = await invoke('midi_set_transport', { on: e.target.checked }); } catch (err) { showToast(String(err), true); }
+      renderMidiPorts();
     });
     document.getElementById('inp-bpm').addEventListener('change', (e) => {
       const bpm = Math.max(30, Math.min(300, parseFloat(e.target.value) || 120));
@@ -15142,6 +16058,11 @@ select:focus, input:focus { border-color: var(--amber); }
   let seqEdit = false; // the steps can be changed
   let seqRecCh = null; // part being recorded
   const seqRecHeld = new Set(); // keys down since the step was reached: together they are a chord
+  let seqRecLong = 1; // steps of the note being played
+  let seqRecAuto = true;
+  const SEQ_REC_AUTO_KEY = 'sycore_z16_seq_rec_auto';
+  const SEQ_REC_STEP = 255; // in place of a note: the pedal, or the pad learned for the rests
+  const DL_SEQ_STEP = 86;
   const SEQ_REC_CH_KEY = 'sycore_z16_seq_rec_ch';
 
   function seqSetEdit(on) {
@@ -15163,25 +16084,67 @@ select:focus, input:focus { border-color: var(--amber); }
     renderSeqEditor();
   }
 
+  /** Another step: what is still held is not of it. */
+  function seqRecFresh() { seqRecHeld.clear(); seqRecLong = 1; }
+
   /** Step recording on the current part, from step 1; the engine sends the notes played (`seqRecNote`). */
   function seqRecord(on) {
     if (!on && seqRecCh === null) return;
     if (on && !IS_TAURI) { showToast('Recording runs in the desktop app', true); return; }
     seqRecCh = on ? selectedCh : null;
-    seqRecHeld.clear();
+    seqRecFresh();
+    if (!on && dmLearnArmed === DL_SEQ_STEP) seqRecLearn();
     if (IS_TAURI) invoke('seq_record', { channel: seqRecCh, midiChannel: Number(document.getElementById('sel-seq-rec-ch').value) }).catch((e) => showToast(String(e), true));
     document.getElementById('view-seq').classList.toggle('rec', on);
     document.getElementById('seq-rec-bar').style.display = on ? '' : 'none';
     const b = document.getElementById('btn-seq-rec');
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', String(on));
-    if (on) seqSelect(0);
+    if (on) { seqRecPad(); seqSelect(0); }
+  }
+
+  /** A tie from before would cover this step: it ends here. */
+  function seqRecCut() {
+    const q = seqOf();
+    const from = seqTieCover(q).get(seqSel);
+    if (from !== undefined) q.steps[from] = { ...q.steps[from], tie: true, tie_steps: seqSel - from };
+  }
+
+  /** No key down: an empty step, and on. Keys down: their step is one longer. */
+  function seqRecRest() {
+    if (!seqRecHeld.size) {
+      seqRecCut();
+      seqSetStep(seqSel, { active: false, tie: false, tie_steps: 0 });
+      seqRecFresh();
+      seqRecStep(1);
+    } else if (seqSel + seqRecLong < seqOf().length) {
+      seqRecLong++;
+      seqSetStep(seqSel, { tie: true, tie_steps: seqRecLong });
+    } else showToast('The note is already as long as the sequence allows');
+  }
+
+  /** The button that learns a pad for the rests. */
+  function seqRecPad() {
+    const b = document.getElementById('btn-seq-rec-pad'), l = dmLearnOf(DL_SEQ_STEP), wait = dmLearnArmed === DL_SEQ_STEP;
+    b.textContent = wait ? 'PRESS THE PAD…' : l ? `REST PAD: ${dmLearnSrc(l)}` : 'LEARN REST PAD';
+    b.classList.toggle('active', wait);
+    b.title = `A pad, a key or a button of the MIDI keyboard for REST. It does it only while recording${l ? '. Right-click: forget it' : ''}`;
+  }
+
+  function seqRecLearn() {
+    dmLearnArmed = dmLearnArmed === DL_SEQ_STEP ? null : DL_SEQ_STEP;
+    invoke('drum_learn_arm', { action: dmLearnArmed }).catch((e) => showToast(String(e), true));
+    seqRecPad();
   }
 
   /** A key of the MIDI keyboard while recording; `vel` 0 = released. */
   function seqRecNote(key, vel) {
     if (seqRecCh === null || seqRecCh !== selectedCh) return;
-    if (!vel) { seqRecHeld.delete(key); return; }
+    if (key === SEQ_REC_STEP) { seqRecRest(); return; }
+    if (!vel) {
+      if (seqRecHeld.delete(key) && !seqRecHeld.size && seqRecAuto) seqRecStep(1);
+      return;
+    }
     const q = seqOf();
     // what is heard is what was played, also with a TRANSPOSE
     const note = Math.max(0, Math.min(127, key - (q.transpose || 0)));
@@ -15194,16 +16157,16 @@ select:focus, input:focus { border-color: var(--amber); }
       seqSetStep(seqSel, { notes: [...st.notes, note].sort((a, b) => a - b), velocity: Math.max(st.velocity, vel) });
       return;
     }
-    // a tie from before would cover this step: it ends here
-    const from = seqTieCover(q).get(seqSel);
-    if (from !== undefined) q.steps[from] = { ...q.steps[from], tie: true, tie_steps: seqSel - from };
+    seqRecLong = 1;
+    seqRecCut();
     seqSetStep(seqSel, { active: true, notes: [note], velocity: vel, tie: false, tie_steps: 0 });
   }
 
   function seqRecStep(dir) {
     const len = seqOf().length;
-    seqRecHeld.clear(); // a key still down is not part of the next step
-    seqSelect((Math.min(seqSel, len - 1) + dir + len) % len);
+    const by = dir > 0 ? seqRecLong : dir;
+    seqRecFresh();
+    seqSelect((Math.min(seqSel, len - 1) + by + len) % len);
   }
 
   function initSeqRecord() {
@@ -15216,13 +16179,31 @@ select:focus, input:focus { border-color: var(--amber); }
       sel.blur(); // N is for the steps
     });
     document.getElementById('btn-seq-rec').addEventListener('click', (e) => { e.currentTarget.blur(); seqRecord(seqRecCh === null); });
+    const auto = document.getElementById('btn-seq-rec-auto');
+    const showAuto = () => { auto.classList.toggle('active', seqRecAuto); auto.setAttribute('aria-pressed', String(seqRecAuto)); };
+    try { seqRecAuto = localStorage.getItem(SEQ_REC_AUTO_KEY) !== '0'; } catch (_) {}
+    showAuto();
+    auto.addEventListener('click', () => {
+      seqRecAuto = !seqRecAuto;
+      try { localStorage.setItem(SEQ_REC_AUTO_KEY, seqRecAuto ? '1' : '0'); } catch (_) {}
+      showAuto();
+      auto.blur();
+    });
+    document.getElementById('btn-seq-rec-rest').addEventListener('click', (e) => { e.currentTarget.blur(); seqRecRest(); });
+    const pad = document.getElementById('btn-seq-rec-pad');
+    pad.addEventListener('click', () => { pad.blur(); seqRecLearn(); });
+    pad.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (dmLearnOf(DL_SEQ_STEP)) invoke('drum_learn_clear', { action: DL_SEQ_STEP }).then((m) => { dmLearn = m; seqRecPad(); }).catch((err) => showToast(String(err), true));
+    });
     document.getElementById('btn-seq-rec-next').addEventListener('click', (e) => { e.currentTarget.blur(); seqRecStep(1); });
     document.getElementById('btn-seq-edit').addEventListener('click', () => seqSetEdit(!seqEdit));
     window.addEventListener('keydown', (e) => {
       if (seqRecCh === null || e.ctrlKey || e.altKey || e.metaKey || document.querySelector('.modal-backdrop.open')) return;
       if (e.target.closest?.('textarea, select, input:not([type="range"]):not([type="checkbox"])')) return;
       if (e.key === 'n' || e.key === 'N') { if (!e.repeat) seqRecStep(e.shiftKey ? -1 : 1); }
-      else if (e.key === 'Delete') { seqRecHeld.clear(); seqSetStep(seqSel, { active: false, tie: false, tie_steps: 0 }); }
+      else if (e.key === 'p' || e.key === 'P') { if (!e.repeat) seqRecRest(); }
+      else if (e.key === 'Delete') { seqRecFresh(); seqSetStep(seqSel, { active: false, tie: false, tie_steps: 0 }); }
       else if (e.key === 'Escape') seqRecord(false);
       else return;
       e.preventDefault();
@@ -15742,7 +16723,7 @@ select:focus, input:focus { border-color: var(--amber); }
       if (!seqEdit) {
         const cell = e.target.closest('[data-si]');
         if (!cell) return;
-        seqRecHeld.clear();
+        seqRecFresh();
         seqSelect(Number(cell.dataset.si));
         const st = seqOf().steps[seqSel];
         if (st.active && seqPlayheads[selectedCh] === SEQ_STOPPED) seqAudition(st);
@@ -15833,8 +16814,10 @@ select:focus, input:focus { border-color: var(--amber); }
     // sequence library
     document.getElementById('btn-seq-store').addEventListener('click', () => {
       const q = seqOf();
-      seqSessionAdd(`${rackState.channels[selectedCh].program.name} · CH ${selectedCh + 1}`, q, selectedCh, false);
-      showToast('Sequence stored in the library');
+      // as GENERATE made it, with its name; edited since, with the one of the sound
+      const made = seqMade[selectedCh] && JSON.parse(seqMade[selectedCh])[0];
+      const own = made && seqLibKey({ name: made, sequence: q }) === seqMade[selectedCh];
+      if (seqSessionAdd(own ? made : `${rackState.channels[selectedCh].program.name} · CH ${selectedCh + 1}`, q, selectedCh, own)) showToast('Sequence stored in the library');
     });
     initSeqLibrary();
     seqSessionLoad();
@@ -15894,8 +16877,8 @@ select:focus, input:focus { border-color: var(--amber); }
       if (!name) { showToast('Nothing to generate with these settings', true); return; }
       pushSeq();
       renderSeqView();
-      seqSessionAdd(name, q, selectedCh, true);
-      showToast(`Generated ${q.length} steps · ${g.style} · ${g.key} ${g.scale} (kept in the library)`);
+      seqMade[selectedCh] = seqLibKey({ name, sequence: q });
+      showToast(`Generated ${q.length} steps · ${g.style} · ${g.key} ${g.scale} · STORE keeps it in the library`);
     });
   }
 
@@ -16034,18 +17017,22 @@ select:focus, input:focus { border-color: var(--amber); }
     return Math.max(0, SEQ_SESSION_MAX - seqSession.length);
   }
 
-  /** `auto`: a GENERATE keeps it, not the user. */
-  function seqSessionAdd(name, q, part, auto) {
+  /** What the last GENERATE made on each channel, as `seqLibKey`. */
+  const seqMade = {};
+
+  /** STORE. `made`: as GENERATE made it. Those with `auto` are of when every GENERATE was kept. False: no room. */
+  function seqSessionAdd(name, q, part, made) {
     if (!seqSessionRoom(1)) {
       showToast(`Not kept: the library is full (${SEQ_SESSION_MAX} sequences of yours)`, true);
-      return;
+      return false;
     }
     const seqCopy = JSON.parse(JSON.stringify(q));
     delete seqCopy.trigger;
-    const category = SEQ_BASS_STYLES.includes(auto && q.gen?.style) ? 'Bass' : (rackState.channels[part]?.program.category || 'User').trim() || 'User';
-    seqSession.unshift({ id: seqNewId(), name, category, created: new Date().toISOString(), bpm: rackState.bpm, auto, sequence: seqCopy });
+    const category = SEQ_BASS_STYLES.includes(made && q.gen?.style) ? 'Bass' : (rackState.channels[part]?.program.category || 'User').trim() || 'User';
+    seqSession.unshift({ id: seqNewId(), name, category, created: new Date().toISOString(), bpm: rackState.bpm, auto: false, sequence: seqCopy });
     seqSessionPersist();
     renderSeqSession();
+    return true;
   }
 
   /** Reads the factory sequences (once) and those of the saved performances. */
@@ -18196,7 +19183,10 @@ select:focus, input:focus { border-color: var(--amber); }
       const key = e.key === 'k' || e.key === 'K';
       const arm = e.key === 'a' || e.key === 'A';
       const solo = (e.key === 'o' || e.key === 'O') && activePage === 'perform';
-      if (!(delta || seqDelta || mode || key || arm || seq || tempo || solo) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
+      const take = (e.key === 'c' || e.key === 'C') && activePage === 'perform' && !pfEdit;
+      const fill = (e.key === 'f' || e.key === 'F') && activePage === 'perform' && !pfEdit;
+      const edit = (e.key === 'd' || e.key === 'D') && activePage === 'perform';
+      if (!(delta || seqDelta || mode || key || arm || seq || tempo || solo || take || fill || edit) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
       // S also from the list of the sequences for a pad
       if (splashOpen || document.querySelector(`.modal-backdrop.open${seq ? ':not(#modal-pf-seq:not(.presets))' : ''}`)) return;
       // where a text is written, or in an open list, they keep their own meaning; not on a slider or a button
@@ -18210,6 +19200,9 @@ select:focus, input:focus { border-color: var(--amber); }
         if (pfCfg.enabled) perfPress(PA_SOLO); else showToast('SOLO: turn PERFORMANCE on first');
         return;
       }
+      if (take) { if (!e.repeat) perfTouchTake(); return; }
+      if (fill) { if (!e.repeat) perfTouchFill(); return; }
+      if (edit) { if (!e.repeat) document.getElementById('pf-edit').click(); return; }
       if (tempo) { if (!e.repeat) editTempo(); return; }
       if (seq) {
         if (e.repeat) return;

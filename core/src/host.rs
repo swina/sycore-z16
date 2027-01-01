@@ -1215,6 +1215,464 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Part 1 played by hand, alone, with two empty stages. A tick is 25 frames, a bar 96000.
+    fn take_rig(dir: &Path) -> Rig {
+        let mut rig = perf_rig(dir, [SeqTriggerMode::Manual; 2], &[(0, true), (1, true)]);
+        let core = &rig.inst.core;
+        core.telemetry.midi_in_parts[0].store(1, Ordering::Relaxed);
+        let mut cfg = core.performance();
+        cfg.quant = crate::performance::PerfQuant::Bar;
+        cfg.stages = (0..8).map(|i| (i < 3).then(crate::performance::PerfStage::default)).collect();
+        core.set_performance(cfg, false);
+        session::perf_press(core, crate::performance::PA_STAGE);
+        rig.frames(64);
+        rig
+    }
+
+    fn note(on: bool, note: u8) -> AudioCommand {
+        if on { AudioCommand::NoteOn { channel: 0, note, velocity: 100 } } else { AudioCommand::NoteOff { channel: 0, note } }
+    }
+
+    fn hand_made(events: Vec<crate::takes::Event>, bars: u32) -> crate::takes::Takes {
+        use crate::takes::{StageTake, Take};
+        vec![Some(StageTake { take: Take { part: 0, bars, events }, once: false, quantize: 0, on: true })]
+    }
+
+    #[test]
+    fn a_take_plays_on_its_frame_in_loop_or_once_and_leaves_nothing() {
+        use crate::takes::{self, What::*};
+        let dir = temp("take_play");
+        let mut rig = take_rig(&dir);
+        let core = Arc::clone(&rig.inst.core);
+        takes::restore(&core, hand_made(vec![(960, On(60, 100)), (1920, Off(60))], 1));
+        core.send(PLAY);
+        // beat 2 to beat 3 of each bar
+        for bar in 0..3 {
+            let first = rig.frames(48_000).expect("silent");
+            assert!((24_000..24_080).contains(&first), "bar {bar}: {first}");
+            rig.frames(24_000);
+            assert_eq!(rig.frames(24_000), None, "bar {bar}: the note goes on");
+        }
+        // the tempo changes halfway: the take follows
+        rig.frames(12_000);
+        core.send(AudioCommand::SetBpm(60.0));
+        let first = rig.frames(40_000).expect("silent");
+        assert!((12_000..25_000).contains(&first), "{first}");
+        core.send(AudioCommand::SetBpm(120.0));
+        // STOP with the note down, and again from the beginning
+        core.send(AudioCommand::SeqTransport { play: false });
+        rig.frames(20_000);
+        assert_eq!((rig.frames(48_000), rig.voices()), (None, 0));
+        takes::set(&core, 0, Some(true), None, None);
+        core.send(PLAY);
+        assert!((24_000..24_080).contains(&rig.frames(96_000).expect("silent")));
+        assert_eq!(rig.frames(96_000), None, "once");
+        takes::set(&core, 0, Some(false), None, Some(false));
+        rig.frames(64);
+        assert_eq!(rig.frames(96_000), None, "off");
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The preset pad that the played part has on: a touch switches the take off, two put it on once, three in loop;
+    /// from the next bar. With the take off, a touch is for the part.
+    #[test]
+    fn the_pad_switches_its_take_once_or_in_loop() {
+        use crate::performance::PA_PAD;
+        use crate::takes::{self, What::*};
+        let dir = temp("take_pad");
+        let mut rig = take_rig(&dir);
+        let core = Arc::clone(&rig.inst.core);
+        let bank = Arc::clone(&rig.inst.bank);
+        lock_unpoisoned(&core.shadow_channels)[0].program.name = "First".into();
+        session::perf_assign_preset(&core, &bank, 0, 0, None).unwrap();
+        session::perf_select(&core, 0);
+        let mode = || takes::get(&core, 0).map(|t| (t.on, t.once)).unwrap();
+        let part_on = || core.telemetry.perf_on.load(Ordering::Relaxed) & 1 != 0;
+        let press = |rig: &mut Rig, action: u8, times: usize| {
+            std::thread::sleep(Duration::from_millis(400));
+            for _ in 0..times {
+                session::perf_press(&core, action);
+                rig.frames(500);
+            }
+        };
+        takes::restore(&core, hand_made(vec![(960, On(60, 100)), (1920, Off(60))], 1));
+        core.send(PLAY);
+        rig.frames(30_000); // the note is down
+        // the pad of the part only selects
+        press(&mut rig, PA_PAD, 1);
+        assert_eq!(mode(), (true, false));
+        // off: the note goes on to its end, the next bar is silent; the part stays, for the hands
+        press(&mut rig, SLOT_1, 1);
+        assert_eq!(mode(), (false, false));
+        assert!(core.telemetry.take_waits.load(Ordering::Relaxed));
+        assert!(rig.frames(500).is_some());
+        rig.frames(96_000 - 31_500 + 64);
+        assert!(!core.telemetry.take_waits.load(Ordering::Relaxed) && part_on());
+        assert_eq!(rig.frames(50_000), None, "off");
+        core.send(note(true, 72));
+        assert!(rig.frames(2_000).is_some(), "played by hand");
+        core.send(note(false, 72));
+        rig.frames(8_000);
+        // two touches: a single time from the next bar, then silence, and again
+        for _ in 0..2 {
+            press(&mut rig, SLOT_1, 2);
+            assert_eq!((mode(), takes::on_now(&core, 0)), ((true, true), Some((0, true))));
+            rig.frames(96_000 - 60_000 - 1_064);
+            assert!((23_900..24_080).contains(&rig.frames(48_000).expect("once")));
+            rig.frames(48_000);
+            assert_eq!(rig.frames(60_064), None, "played once");
+            assert!(takes::on_now(&core, 0).is_none() && part_on());
+        }
+        // three: in loop
+        press(&mut rig, SLOT_1, 3);
+        assert_eq!((mode(), takes::on_now(&core, 0)), ((true, false), Some((0, false))));
+        rig.frames(96_000 - 60_064 - 1_500);
+        for _ in 0..2 {
+            assert!((23_900..24_080).contains(&rig.frames(48_000).expect("in loop")));
+            rig.frames(48_000);
+        }
+        // always the same, whatever there was
+        for (times, want) in [(2, (true, true)), (2, (true, true)), (3, (true, false)), (3, (true, false)), (1, (false, false)), (3, (true, false))] {
+            press(&mut rig, SLOT_1, times);
+            assert_eq!(mode(), want, "{times}");
+        }
+        rig.frames(96_000);
+        assert!(part_on());
+        // stopped, at once. With the take off already the touch is for the part, that comes back with the take
+        core.send(AudioCommand::SeqTransport { play: false });
+        rig.frames(20_000);
+        press(&mut rig, SLOT_1, 1);
+        assert_eq!((mode(), part_on(), core.telemetry.take_waits.load(Ordering::Relaxed)), ((false, false), true, false));
+        press(&mut rig, SLOT_1, 1);
+        assert_eq!((mode(), part_on()), ((false, false), false));
+        press(&mut rig, SLOT_1, 2);
+        assert_eq!((mode(), part_on()), ((true, true), true));
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn hands_and_take_hold_the_same_note_and_the_pedal() {
+        use crate::takes::{self, What::*};
+        let dir = temp("take_hands");
+        let mut rig = take_rig(&dir);
+        let core = Arc::clone(&rig.inst.core);
+        takes::restore(&core, hand_made(vec![(0, On(60, 100)), (960, Off(60)), (1920, Pedal(true)), (1920, On(62, 100)), (2000, Off(62)), (2000, Bend(0.5))], 1));
+        core.send(PLAY);
+        rig.frames(12_000);
+        core.send(note(true, 60));
+        rig.frames(6_000);
+        core.send(note(false, 60)); // the take still has it
+        rig.frames(1_000);
+        assert!(rig.frames(500).is_some());
+        core.send(note(true, 60));
+        rig.frames(8_500); // past the end of that of the take
+        assert!(rig.frames(500).is_some(), "the hand still has it");
+        core.send(note(false, 60));
+        rig.frames(2_000);
+        assert_eq!(rig.frames(5_000), None);
+        // beat 3: a short note with the pedal down until the end of the loop
+        rig.frames(48_000);
+        assert!(rig.frames(500).is_some());
+        // the take of the second time has no hand on it: ends on beat 2, and the pedal is up
+        rig.frames(13_000 + 24_000);
+        assert_eq!(rig.frames(4_000), None);
+        // to a stage without a take, with the note of the take down
+        rig.frames(24_000);
+        session::perf_press(&core, crate::performance::PA_STAGE + 1);
+        rig.frames(60_000);
+        assert_eq!((rig.frames(96_000), rig.voices()), (None, 0));
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn one_pass_records_each_stage() {
+        use crate::performance::{PA_STAGE, PA_TAKE};
+        use crate::takes::{self, What::*, REC_ARMED, REC_OFF, REC_ON};
+        let dir = temp("take_rec");
+        let mut rig = take_rig(&dir);
+        let core = Arc::clone(&rig.inst.core);
+        let heard = || std::thread::sleep(Duration::from_millis(60)); // the control thread
+        let state = || core.telemetry.take_state.load(Ordering::Relaxed);
+        let events = |i: usize| lock_unpoisoned(&core.takes).takes.get(i).cloned().flatten().map(|t| (t.take.bars, t.take.events));
+        session::perf_press(&core, PA_TAKE);
+        rig.frames(64);
+        assert_eq!(state(), REC_ARMED);
+        core.send(PLAY);
+        rig.frames(25 * 480);
+        assert_eq!(state(), REC_ARMED, "it waits for the first note");
+        core.send(note(true, 60));
+        rig.frames(25 * 240);
+        assert_eq!(state(), REC_ON);
+        core.send(note(false, 60));
+        // to stage 2: a note a moment before the change belongs to it
+        session::perf_press(&core, PA_STAGE + 1);
+        rig.frames(96_000 - 25 * 720 - 25 * 40);
+        core.send(note(true, 64));
+        rig.frames(25 * 40 + 25 * 960);
+        core.send(note(false, 64));
+        rig.frames(48_000);
+        // and back to 1, which plays what was just recorded and isn't written again
+        session::perf_press(&core, PA_STAGE);
+        rig.frames(24_064);
+        heard();
+        let near = |a: Option<(u32, Vec<takes::Event>)>, bars: u32, want: &[takes::Event]| {
+            let (b, got) = a.expect("no take");
+            assert_eq!((b, got.len()), (bars, want.len()), "{got:?}");
+            assert!(got.iter().zip(want).all(|(g, w)| g.1 == w.1 && g.0.abs_diff(w.0) <= 1), "{got:?}");
+        };
+        let one = [(480, On(60, 100)), (720, Off(60))];
+        near(events(0), 1, &one);
+        near(events(1), 1, &[(0, On(64, 100)), (960, Off(64))]);
+        let first = rig.frames(20_000).expect("the take doesn't play");
+        assert!((11_800..12_100).contains(&first), "{first}");
+        core.send(note(true, 70));
+        rig.frames(500);
+        core.send(note(false, 70));
+        // stage 3 has nothing played on it: no take. REC TAKE ends with the bar
+        session::perf_press(&core, PA_STAGE + 2);
+        rig.frames(96_000);
+        session::perf_press(&core, PA_TAKE);
+        rig.frames(1_000);
+        assert_eq!(state(), REC_OFF);
+        rig.frames(96_000);
+        heard();
+        assert_eq!((state(), events(2)), (REC_OFF, None));
+        near(events(0), 1, &one);
+
+        // saved, read again, and by the versions before
+        let setup = session::current_setup(&core, "x");
+        let json = serde_json::to_string(&setup).unwrap();
+        let back: crate::bank_manager::MultiSetup = serde_json::from_str(&json).unwrap();
+        let old: crate::bank_manager::MultiSetup = serde_json::from_str(&json.replacen("\"takes\"", "\"unknown\"", 1)).unwrap();
+        assert!(old.takes.is_empty() && back.takes == setup.takes && back.takes[1].is_some());
+        // recorded again: a new one, and UNDO
+        core.send(AudioCommand::SeqTransport { play: false });
+        session::perf_press(&core, PA_STAGE);
+        session::perf_press(&core, PA_TAKE);
+        core.send(PLAY);
+        rig.frames(24_000);
+        core.send(note(true, 72));
+        rig.frames(24_000);
+        core.send(AudioCommand::SeqTransport { play: false });
+        rig.frames(64);
+        heard();
+        near(events(0), 1, &[(960, On(72, 100)), (3840, Off(72))]);
+        takes::undo(&core, 0);
+        near(events(0), 1, &one);
+        takes::undo(&core, 0);
+        assert_eq!(events(0).unwrap().1.len(), 2);
+        assert_eq!(events(0).unwrap().1[0].1, On(72, 100));
+        // a file without takes takes them away
+        session::restore_multi_setup(&core, old);
+        assert_eq!(events(0), None);
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_sound_goes_on_another_part_too() {
+        let dir = temp("copy_sound");
+        let rig = Rig::new(&dir);
+        let core = Arc::clone(&rig.inst.core);
+        {
+            let chs = &mut lock_unpoisoned(&core.shadow_channels);
+            (chs[0].program.name, chs[0].program.filter.cutoff_hz) = ("Mine".into(), 777.0);
+            chs[3].program.sequence.normalize();
+            chs[3].program.sequence.steps[2].active = true;
+            (chs[3].mix.level, chs[3].mix.seq_enabled) = (0.3, true);
+        }
+        session::set_part_macro(&core, 0, 2, 0.5);
+        session::copy_sound(&core, 0, 3).unwrap();
+        let chs = lock_unpoisoned(&core.shadow_channels);
+        let to = &chs[3];
+        assert_eq!((to.program.name.as_str(), to.program.filter.cutoff_hz, to.mix.level, to.mix.seq_enabled, to.program.sequence.steps[2].active), ("Mine", 777.0, 0.3, true, true));
+        assert!((core.telemetry.part_macro(3, 2) - 0.5).abs() < 1e-3 && chs[0].program.name == "Mine");
+        drop(chs);
+        assert!(session::copy_sound(&core, 0, 0).is_err() && session::copy_sound(&core, 0, 16).is_err());
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Two pads change places with their parts, in the stages and in the takes too; back, all is as before.
+    #[test]
+    fn pads_change_places_with_their_parts() {
+        use crate::performance::{StagePad, PA_STAGE, PA_STORE};
+        use crate::takes::What::*;
+        let dir = temp("move_pad");
+        let mut rig = take_rig(&dir);
+        let core = Arc::clone(&rig.inst.core);
+        for (i, name) in ["Solo", "Low"].into_iter().enumerate() {
+            let ch = &mut lock_unpoisoned(&core.shadow_channels)[i];
+            (ch.program.name, ch.mix.level) = (name.into(), 0.2 + 0.1 * i as f32);
+        }
+        core.telemetry.ch_preset_idx[0].store(7, Ordering::Relaxed);
+        session::set_part_macro(&core, 0, 1, 0.5);
+        core.edit_performance(|c| {
+            c.pads[7] = Some(PerfPad { part: PERF_DRUMS, on: false, slot: None, seqs: Vec::new(), presets: Vec::new(), params: PerfParam::DEFAULTS });
+            c.selected = 0;
+        });
+        core.set_performance(core.performance().sanitize(), false);
+        [PA_STORE, PA_STAGE].into_iter().for_each(|a| session::perf_press(&core, a));
+        crate::takes::restore(&core, hand_made(vec![(960, On(60, 100)), (1920, Off(60))], 1));
+        let all = || {
+            let s = session::current_setup(&core, "");
+            let names: Vec<_> = s.channels.iter().take(6).map(|c| (c.program.name.clone(), c.mix.level)).collect();
+            let macros: Vec<_> = (0..6).map(|p| (core.telemetry.part_macro(p, 1) * 100.0).round()).collect();
+            (names, macros, s.performance, s.takes)
+        };
+        let parts = || core.performance().pads.iter().map(|p| p.as_ref().map(|p| p.part)).collect::<Vec<_>>();
+        let before = all();
+        core.send(PLAY);
+        rig.frames(500);
+        assert!(session::perf_move_pad(&core, 0, 1).is_err(), "while it plays");
+        core.send(AudioCommand::SeqTransport { play: false });
+        rig.frames(500);
+
+        assert_eq!(session::perf_move_pad(&core, 0, 1), Ok(Some((0, 1))));
+        let now = all();
+        assert_eq!((now.0[0].0.as_str(), now.0[1].0.as_str(), now.1[0], now.1[1]), ("Low", "Solo", 0.0, 50.0));
+        assert!((now.0[1].1 - 0.2).abs() < 1e-6);
+        assert_eq!((&parts()[..2], core.performance().selected, core.telemetry.ch_preset_idx[1].load(Ordering::Relaxed)), (&[Some(0), Some(1)][..], 1, 7));
+        assert_eq!(now.3[0].as_ref().unwrap().take.part, 1, "the take goes with its sound");
+        assert!(matches!(core.performance().stages[0].as_ref().unwrap().pads[1], Some(StagePad { part: 1, .. })));
+        assert_eq!(core.telemetry.perf_stage.load(Ordering::Relaxed), 0);
+        session::perf_move_pad(&core, 1, 0).unwrap();
+        rig.frames(500);
+        assert_eq!(all(), before);
+
+        // to a free pad: it becomes the part of that number. With the drums only the pads change
+        assert_eq!(session::perf_move_pad(&core, 1, 4), Ok(Some((1, 4))));
+        assert_eq!((parts()[1], parts()[4], all().0[4].0.as_str()), (None, Some(4), "Low"));
+        assert_eq!(session::perf_move_pad(&core, 4, 7), Ok(None));
+        assert_eq!((parts()[4], parts()[7]), (Some(PERF_DRUMS), Some(4)));
+        assert!(session::perf_move_pad(&core, 2, 3).is_err() && session::perf_move_pad(&core, 0, 8).is_err());
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Armed, it waits for the first note as long as it takes: the take begins with the bar of that note.
+    #[test]
+    fn a_recording_begins_with_the_first_note() {
+        use crate::performance::PA_TAKE;
+        use crate::takes::{self, What::*, REC_ARMED, REC_ENDING, REC_OFF, REC_ON};
+        let dir = temp("take_first");
+        let mut rig = take_rig(&dir);
+        let core = Arc::clone(&rig.inst.core);
+        let state = || core.telemetry.take_state.load(Ordering::Relaxed);
+        takes::restore(&core, hand_made(vec![(0, On(50, 100)), (3000, Off(50))], 1));
+        core.send(PLAY);
+        rig.frames(30_000);
+        session::perf_press(&core, PA_TAKE);
+        // two bars and a beat without playing: nothing is recorded, and the old take goes on
+        rig.frames(66_000 + 96_000 + 24_000);
+        assert_eq!(state(), REC_ARMED);
+        assert!(rig.frames(500).is_some());
+        // beat 2 and a bit of the bar now going, 980 ticks: the old one is silent from here
+        core.send(note(true, 72));
+        rig.frames(12_000);
+        core.send(note(false, 72));
+        rig.frames(12_000);
+        assert_eq!(state(), REC_ON);
+        assert_eq!(rig.frames(10_000), None, "the old take goes on");
+        session::perf_press(&core, PA_TAKE);
+        rig.frames(1_000);
+        assert_eq!(state(), REC_ENDING);
+        rig.frames(36_564); // the bar is over
+        std::thread::sleep(Duration::from_millis(60));
+        assert_eq!(state(), REC_OFF);
+        let got = takes::get(&core, 0).unwrap().take;
+        assert_eq!((got.bars, got.events.len()), (1, 2));
+        assert!((978..=984).contains(&got.events[0].0) && got.events[0].1 == On(72, 100), "{got:?}");
+        // and it plays where it was played
+        let first = rig.frames(48_000).expect("silent");
+        assert!((24_000..25_000).contains(&first), "{first}");
+        // a touch of C while it waits calls it off
+        for want in [REC_ARMED, REC_OFF] {
+            session::perf_press(&core, PA_TAKE);
+            rig.frames(500);
+            assert_eq!(state(), want);
+        }
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_preset_pad_keeps_the_sound_that_was_saved_or_stored() {
+        use crate::performance::{PA_STAGE, PA_STORE};
+        let dir = temp("pad_sound");
+        let mut rig = take_rig(&dir);
+        let core = Arc::clone(&rig.inst.core);
+        let bank = Arc::clone(&rig.inst.bank);
+        let detune = |v: Option<f32>| {
+            let p = &mut lock_unpoisoned(&core.shadow_channels)[0].program;
+            p.synth.detune_cents = v.unwrap_or(p.synth.detune_cents);
+            p.synth.detune_cents
+        };
+        let mut press = |action| {
+            std::thread::sleep(Duration::from_millis(360)); // two quick ones are another thing
+            session::perf_press(&core, action);
+            rig.frames(64);
+        };
+        // P9 and P11, two sounds
+        for (slot, cents) in [(0, 5.0), (2, 30.0)] {
+            detune(Some(cents));
+            lock_unpoisoned(&core.shadow_channels)[0].program.name = format!("Sound {slot}");
+            session::perf_assign_preset(&core, &bank, 0, slot, None).unwrap();
+        }
+        session::perf_select(&core, 0);
+        // changed and nothing else: it blinks, and the pad has the one of before
+        let unsaved = || {
+            // looked at a few times a second, by another thread: two whole rounds from now, however slow
+            let from = core.telemetry.pad_watch.load(Ordering::Relaxed);
+            while core.telemetry.pad_watch.load(Ordering::Relaxed) < from + 34 {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            core.telemetry.pads_unsaved.load(Ordering::Relaxed) == 1
+        };
+        assert!(!unsaved());
+        detune(Some(20.0));
+        assert!(unsaved());
+        press(SLOT_1);
+        assert!(!unsaved());
+        press(SLOT_1 + 2);
+        assert_eq!(detune(None), 30.0);
+        // saved as a preset, also with another name
+        detune(Some(9.0));
+        lock_unpoisoned(&core.shadow_channels)[0].program.name = "New name".into();
+        session::keep_on_pad(&core, 0, "Sound 2");
+        press(SLOT_1);
+        assert_eq!(detune(None), 5.0);
+        press(SLOT_1 + 2);
+        assert_eq!((detune(None), core.performance().pads[0].as_ref().unwrap().presets[2].as_ref().unwrap().name.as_str()), (9.0, "New name"));
+        // STORE is enough
+        detune(Some(12.0));
+        press(PA_STORE);
+        press(PA_STAGE + 4);
+        assert!(!unsaved());
+        press(SLOT_1);
+        press(SLOT_1 + 2);
+        assert_eq!(detune(None), 12.0);
+        press(SLOT_1);
+        press(PA_STAGE + 4);
+        assert_eq!((detune(None), unsaved()), (12.0, false), "the encoders of the stage are not a change");
+        detune(Some(13.0));
+        press(PA_STAGE + 4);
+        assert!(unsaved(), "the stage puts back only the encoders");
+        // another preset loaded on the part is not the pad's
+        detune(Some(50.0));
+        lock_unpoisoned(&core.shadow_channels)[0].program.name = "Other".into();
+        press(PA_STORE);
+        press(PA_STAGE + 5);
+        press(SLOT_1);
+        press(SLOT_1 + 2);
+        assert_eq!(detune(None), 12.0);
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn presets_on_the_played_part_and_controllers_in_a_stage() {
         use crate::performance::{PA_STAGE, PA_STORE};
@@ -1420,6 +1878,38 @@ mod tests {
         core.telemetry.perf_ctl[0].store(128, Ordering::Relaxed);
         perf_controls::set_from_midi(&core, 0);
         assert_eq!(lock_unpoisoned(&core.shadow_channels)[0].program.filter.cutoff_hz.round(), 20_000.0);
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Modulation Matrix -> GAIN and COMP AMOUNT of the preset's output.
+    #[test]
+    fn cords_move_the_gain_and_the_compressor() {
+        use crate::modulation_matrix::{ModDest, ModMatrixSlot, ModSource};
+        let dir = temp("cord_out");
+        let mut rig = Rig::new(&dir);
+        // level in dB and gain reduction of a held note, with the wheel at `wheel`
+        let mut hear = |dest: ModDest, amount: f32, wheel: u8| {
+            let mut p = lock_unpoisoned(&rig.inst.core.shadow_channels)[0].program.clone();
+            p.fx.slot1.enabled = false;
+            p.fx.slot2.enabled = false;
+            (p.fx.master_fx1_send, p.fx.master_fx2_send, p.fx.limiter, p.fx.comp_amount, p.fx.amp_gain_db) = (0.0, 0.0, false, 0.0, 0.0);
+            p.mod_matrix = [ModMatrixSlot::default(); crate::modulation_matrix::MOD_SLOTS];
+            p.mod_matrix[0] = ModMatrixSlot { source: ModSource::ModWheel, amount, dest };
+            p.synth.analog_drift = 0.0;
+            session::apply_channel_program(&rig.inst.core, 0, p);
+            rig.run(40, &[(0, [0xB0, 1, wheel]), (0, [0x90, 48, 127])]);
+            let held = rig.run(200, &[]);
+            let gr = rig.inst.core.telemetry.ch_comp_gr[0][2].load(Ordering::Relaxed);
+            rig.run(400, &[(0, [0x80, 48, 0])]);
+            (20.0 * (held.iter().map(|s| s * s).sum::<f32>() / held.len() as f32).sqrt().max(1e-9).log10(), gr)
+        };
+        let plain = hear(ModDest::AmpGain, -0.5, 0);
+        let (down, up) = (hear(ModDest::AmpGain, -0.5, 127), hear(ModDest::AmpGain, 0.25, 127));
+        assert!((plain.0 - down.0 - 12.0).abs() < 1.0 && (up.0 - plain.0 - 6.0).abs() < 1.0, "{plain:?} {down:?} {up:?}");
+        assert!(hear(ModDest::AmpGain, 1.0, 127).0 - plain.0 < 13.0, "+12 dB at the most, as the knob");
+        let (off, on) = (hear(ModDest::CompAmount, 0.9, 0), hear(ModDest::CompAmount, 0.9, 127));
+        assert!(off.1 == 0 && on.1 > 300 && (off.0 - plain.0).abs() < 0.5, "{off:?} {on:?}");
         drop(rig);
         let _ = std::fs::remove_dir_all(&dir);
     }

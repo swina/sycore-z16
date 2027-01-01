@@ -39,7 +39,7 @@ pub fn is_slow(cmd: &str) -> bool {
     cmd.ends_with("_dialog")
         || matches!(
             cmd,
-            "drum_load_sample" | "drum_import_midi" | "drum_synth_kit" | "sf2_pick_files" | "sf2_import_files"
+            "perf_take_export" | "perf_take_import" | "drum_load_sample" | "drum_import_midi" | "drum_synth_kit" | "sf2_pick_files" | "sf2_import_files"
                 | "seq_session_export" | "seq_session_import" | "seq_export_midi" | "seq_factory" | "performance_sequences"
                 | "drum_patterns_export" | "drum_patterns_import" | "drum_patterns_midi" | "drum_patterns_factory" | "drum_patterns_saved"
                 | "e4b_merge_to_bank" | "bank_pack_import"
@@ -68,6 +68,7 @@ fn drum_preset_path(inst: &HostInstance, name: &str) -> Result<PathBuf, String> 
 pub(crate) fn rename_program(inst: &HostInstance, c: usize, a: &Value) -> Result<ChannelProgram, String> {
     let (name, category): (String, Option<String>) = (arg(a, "presetName")?, arg(a, "category")?);
     let mut chs = lock_unpoisoned(&inst.core.shadow_channels);
+    let was = chs[c].program.name.clone();
     let armed = chs[c].mix.seq_enabled;
     let p = &mut chs[c].program;
     p.seq_armed = armed;
@@ -78,7 +79,10 @@ pub(crate) fn rename_program(inst: &HostInstance, c: usize, a: &Value) -> Result
     if let Some(cat) = category.filter(|c| !c.trim().is_empty()) {
         p.category = cat.trim().to_string();
     }
-    Ok(p.clone())
+    let p = p.clone();
+    drop(chs);
+    session::keep_on_pad(&inst.core, c, &was);
+    Ok(p)
 }
 
 /// Runs one command; `None`: not one of these.
@@ -257,7 +261,7 @@ fn run(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> Result<Opt
             let m = session::current_setup(core, name);
             let chs = lock_unpoisoned(&core.shadow_channels).clone();
             let (ccs, values) = (std::array::from_fn(|i| m.macros[i].cc), std::array::from_fn(|i| m.macros[i].value));
-            ok(bank().save_multi_setup(&path, m.name, m.bpm, &chs, &m.bus_config, &ccs, &values, m.performance, m.perf_presets, m.part_macros, arg(a, "collectSamples")?)?)?
+            ok(bank().save_multi_setup(&path, m.name, m.bpm, &chs, &m.bus_config, &ccs, &values, m.performance, m.perf_presets, m.part_macros, m.takes, arg(a, "collectSamples")?)?)?
         }
         "multi_load_dialog" => {
             let dir = Some(bank().multis_dir.clone());
@@ -564,6 +568,19 @@ fn run(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> Result<Opt
                 lock_unpoisoned(&core.filter_origin)[part] = origin;
             }
             snapshot(part)?
+        }
+        "perf_take_export" => {
+            let (stage, name): (usize, String) = (arg(a, "stage")?, arg(a, "name")?);
+            let take = crate::takes::get(core, stage).ok_or("No take on this stage")?;
+            let bpm = core.telemetry.bpm_hundredths.load(std::sync::atomic::Ordering::Relaxed) as f32 / 100.0;
+            let file = Some(format!("{}.mid", seq_library::file_stem(&name)));
+            let path = picked!(ui.save_file(FileQuery { name: file, ..query("MIDI file (.mid)", &["mid"]) }));
+            std::fs::write(&path, crate::takes::to_midi(&take, bpm, &name)).map_err(|e| format!("Failed to write '{}': {e}", path.display()))?;
+            ok(path)?
+        }
+        "perf_take_import" => {
+            let path = picked!(pick(query("MIDI file", &["mid", "midi"])));
+            ok(crate::takes::from_midi(&std::fs::read(&path).map_err(|e| format!("Failed to read: {e}"))?, arg(a, "part")?)?)?
         }
         "drum_import_midi" => {
             let path = picked!(pick(query("MIDI file", &["mid", "midi"])));

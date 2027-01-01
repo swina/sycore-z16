@@ -5,6 +5,7 @@
 | [**User manual**](MANUAL.md) | Everything, page by page |
 | [**Performance**](PERFORMANCE.md) | Playing live: pads, stages, presets, recording |
 | [**Performance with a Launchkey MK4**](LAUNCHKEY.md) | The same with your hands on the keyboard |
+| [**Other MIDI keyboards**](KEYBOARDS.md) | Profiles for Arturia, M-Audio, Nektar and Mackie Control, and how to teach yours |
 | [**Master**](MASTER.md) | From a recording to a file to publish |
 | [**Drum Machine**](DRUM_MACHINE.md) | Patterns, fills, song chain, kits |
 

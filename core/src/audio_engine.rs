@@ -14,6 +14,7 @@ use crate::zplane_filter::ZPlaneParams;
 use crossbeam_channel::{bounded, Receiver, Sender};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
+use crate::takes::{self, Do, PlayTakes, What};
 use crate::sequencer::{
     SeqDirection, SeqKeyMode, SeqPattern, SeqRuntime, SeqTrigger, SeqTriggerMode, SEQ_MAX_NOTES, SEQ_MAX_STEPS, SEQ_STEP_STOPPED,
 };
@@ -115,6 +116,7 @@ pub struct SharedTelemetry {
     /// channel sound on the part and go to the page, which writes them in the steps
     pub seq_rec: AtomicU32,
     /// What was played: (note, velocity), velocity 0 = released
+    /// Or `midi_parser::SEQ_REC_STEP` in place of the note
     pub seq_rec_notes: (Sender<(u8, u8)>, Receiver<(u8, u8)>),
     /// The rack as a keyboard plays it
     pub rack: crate::rack_control::RackState,
@@ -168,6 +170,8 @@ pub struct SharedTelemetry {
     /// Presets forward less presets back asked by a controller for the selected part: the page, that has
     /// the list, loads them
     pub perf_preset: std::sync::atomic::AtomicI32,
+    /// The same for the performances, from a keyboard without a display of ours: the page shows the choice
+    pub perf_browse: std::sync::atomic::AtomicI32,
     /// SHIFT of the page; a sequence pad pressed with it: presses counted * 8 + pad (0..=7)
     pub perf_shift: AtomicBool,
     /// SOLO of the PERFORMANCE page: not saved, and the mixer's own is not touched
@@ -182,6 +186,16 @@ pub struct SharedTelemetry {
     pub perf_stage_next: AtomicU8,
     /// The stage recalled or stored last (255 = none): the pads may have been changed since
     pub perf_stage: AtomicU8,
+    /// REC TAKE (`takes::REC_*`); the takes were changed
+    pub take_state: AtomicU8,
+    /// Where the take is, in its ticks; `u32::MAX` = none plays
+    pub take_pos: AtomicU32,
+    /// A take goes on or off at the next change
+    pub take_waits: AtomicBool,
+    /// Parts (a bit each) whose sound was changed since their preset pad put it on: the pad would bring back the old one
+    pub pads_unsaved: AtomicU32,
+    pub(crate) pad_watch: AtomicU32,
+    pub takes_rev: AtomicU32,
     pub perf_gen: AtomicU32,
     /// Learned controllers of the PERFORMANCE encoders and sliders: value + 1 still to apply (0 = none)
     pub perf_ctl: [AtomicU8; crate::perf_controls::CTL_COUNT as usize],
@@ -271,6 +285,7 @@ impl SharedTelemetry {
             perf_loads: AtomicU32::new(0),
             perf_rec: AtomicU32::new(0),
             perf_preset: Default::default(),
+            perf_browse: Default::default(),
             perf_shift: AtomicBool::new(false),
             perf_solo: AtomicBool::new(false),
             perf_solo_parts: AtomicU32::new(0),
@@ -278,6 +293,12 @@ impl SharedTelemetry {
             perf_store: AtomicBool::new(false),
             perf_stage_next: AtomicU8::new(255),
             perf_stage: AtomicU8::new(255),
+            take_state: AtomicU8::new(0),
+            take_waits: AtomicBool::new(false),
+            take_pos: AtomicU32::new(u32::MAX),
+            pads_unsaved: AtomicU32::new(0),
+            pad_watch: AtomicU32::new(0),
+            takes_rev: AtomicU32::new(0),
             perf_gen: AtomicU32::new(0),
             perf_ctl: std::array::from_fn(|_| AtomicU8::new(0)),
             perf_ctl_rev: AtomicU32::new(0),
@@ -409,6 +430,7 @@ impl SharedTelemetry {
                 loads: self.perf_loads.load(Ordering::Relaxed),
                 rec: self.perf_rec.load(Ordering::Relaxed),
                 preset: self.perf_preset.load(Ordering::Relaxed),
+                browse: self.perf_browse.load(Ordering::Relaxed),
                 ctl_rev: self.perf_ctl_rev.load(Ordering::Relaxed),
                 macro_rev: self.macro_rev.load(Ordering::Relaxed),
                 shift: self.perf_shift.load(Ordering::Relaxed),
@@ -416,6 +438,11 @@ impl SharedTelemetry {
                 store: self.perf_store.load(Ordering::Relaxed),
                 stage_next: self.perf_stage_next.load(Ordering::Relaxed),
                 stage: self.perf_stage.load(Ordering::Relaxed),
+                take: self.take_state.load(Ordering::Relaxed),
+                take_pos: self.take_pos.load(Ordering::Relaxed),
+                take_waits: self.take_waits.load(Ordering::Relaxed),
+                unsaved: self.pads_unsaved.load(Ordering::Relaxed),
+                takes_rev: self.takes_rev.load(Ordering::Relaxed),
                 gen: self.perf_gen.load(Ordering::Relaxed),
             },
             comp_gr_db: std::array::from_fn(|i| std::array::from_fn(|k| self.ch_comp_gr[i][k].load(Ordering::Relaxed) as f32 / 100.0)),
@@ -489,6 +516,12 @@ pub struct PerfTelemetry {
     pub loads: u32,
     pub rec: u32,
     pub preset: i32,
+    pub browse: i32,
+    pub take: u8,
+    pub take_pos: u32,
+    pub take_waits: bool,
+    pub unsaved: u32,
+    pub takes_rev: u32,
     pub on: u32,
     pub pending: u32,
     pub playing: bool,
@@ -694,6 +727,16 @@ pub enum AudioCommand {
     SetPerformance { cfg: PerfPlay, restore: bool },
     /// A PERFORMANCE pad pressed.
     PerfToggle { pad: usize },
+    /// The stage that is on, or comes at the next change
+    PerfStage(Option<u8>),
+    /// The takes of the stages, and which ones are new (a bit each)
+    SetTakes { takes: Box<PlayTakes>, changed: u8 },
+    /// From the next change
+    SetTakesLater(Box<PlayTakes>),
+    /// REC TAKE on this part; `None`: the recording ends with the bar
+    RecTake(Option<u8>),
+    /// A preset pad pressed on the part, for the recording
+    TakePreset { part: u8, slot: u8 },
     /// Another sequence for a part: from step 1 at the next change when it is playing, else at once.
     /// `once`: slot of a sequence played a single time, after which the part's own comes back.
     PerfSeq { part: usize, seq: Box<SeqPattern>, once: Option<u8> },
@@ -1283,6 +1326,8 @@ struct RtRestore {
     drum: Box<DrumPlay>,
     dm_gc_tx: Sender<Box<DrumPlay>>,
     seq_gc_tx: Sender<Box<SeqPattern>>,
+    takes: takes::Player,
+    take_gc_tx: Sender<Box<PlayTakes>>,
 }
 
 /// Fade of what the transport plays; the parts played from the keyboard keep their level.
@@ -1329,6 +1374,8 @@ struct RtDspState {
     insert_fx2: Vec<InsertFxProcessor>,
     /// Preset compressor per channel (after the insert FX)
     comps: Vec<Compressor>,
+    /// AMP GAIN (linear) and COMP AMOUNT as they are now, with their modulation: they follow it in about 2 ms
+    ch_out: [(f32, f32); NUM_CHANNELS],
     /// Preset AMP + LIMITER per channel (after the insert FX)
     limiters: Vec<crate::voice_engine::PresetLimiter>,
     ch_lfo1: [LfoState; NUM_CHANNELS],
@@ -1360,6 +1407,8 @@ struct RtDspState {
     perf_once: [Option<u8>; NUM_CHANNELS],
     perf_back: [Option<Box<SeqPattern>>; NUM_CHANNELS],
     perf_dm_back: Option<u8>,
+    takes: takes::Player,
+    take_gc_tx: Sender<Box<PlayTakes>>,
     /// Sequence being tried out: its part, and what comes back after it
     audition: Option<(usize, Box<SeqPattern>)>,
     /// The Drum Machine as it is, while another pattern is heard in its place
@@ -1457,6 +1506,7 @@ impl RtDspState {
                 .map(|_| InsertFxProcessor::new(sample_rate))
                 .collect(),
             comps: (0..NUM_CHANNELS).map(|_| Compressor::new()).collect(),
+            ch_out: [(1.0, 0.0); NUM_CHANNELS],
             limiters: (0..NUM_CHANNELS)
                 .map(|_| crate::voice_engine::PresetLimiter::new(sample_rate))
                 .collect(),
@@ -1495,6 +1545,8 @@ impl RtDspState {
             perf_once: [None; NUM_CHANNELS],
             perf_back: std::array::from_fn(|_| None),
             perf_dm_back: None,
+            takes: restore.takes,
+            take_gc_tx: restore.take_gc_tx,
             audition: None,
             dm_own: None,
             perf_leave_after: 0,
@@ -1554,10 +1606,10 @@ impl RtDspState {
                     velocity,
                 } => {
                     if channel < NUM_CHANNELS {
-                        self.latch_note_on(channel, note, velocity);
+                        self.hand_on(channel, note, velocity);
                     }
                 }
-                AudioCommand::NoteOff { channel, note } => self.note_off_in(channel, note),
+                AudioCommand::NoteOff { channel, note } => self.hand_off(channel, note),
                 AudioCommand::SetKeyboardSplit(cfg) => {
                     let acts = self.split_rt.release_all(&self.keyboard_split);
                     self.play_split(&acts);
@@ -1639,6 +1691,7 @@ impl RtDspState {
                 AudioCommand::PitchBend { channel, value } => {
                     if channel < NUM_CHANNELS {
                         self.ch_ctrl[channel].pitch_bend = value.clamp(-1.0, 1.0);
+                        self.takes.played(channel, self.perf.ticks(), What::Bend(value));
                     }
                 }
                 AudioCommand::PortamentoTime { channel, value } => {
@@ -1654,24 +1707,28 @@ impl RtDspState {
                 AudioCommand::ModWheel { channel, value } => {
                     if channel < NUM_CHANNELS {
                         self.ch_ctrl[channel].mod_wheel = value.clamp(0.0, 1.0);
+                        self.takes.played(channel, self.perf.ticks(), What::Wheel(value));
                     }
                 }
                 AudioCommand::Aftertouch { channel, value } => {
                     if channel < NUM_CHANNELS {
                         self.ch_ctrl[channel].aftertouch = value.clamp(0.0, 1.0);
+                        self.takes.played(channel, self.perf.ticks(), What::Pressure(value));
                     }
                 }
                 AudioCommand::Sustain { channel, held } => {
                     if channel < NUM_CHANNELS {
-                        self.ch_sustain[channel] = held;
-                        if !held {
-                            self.voice_pool.release_sustain(channel);
-                        }
+                        let bit = 1u16 << channel;
+                        self.takes.hand_pedal = if held { self.takes.hand_pedal | bit } else { self.takes.hand_pedal & !bit };
+                        self.takes.played(channel, self.perf.ticks(), What::Pedal(held));
+                        self.pedals(channel);
                     }
                 }
                 AudioCommand::AllNotesOff { channel } => {
                     if channel < NUM_CHANNELS {
                         self.ch_sustain[channel] = false;
+                        self.takes.hand[channel] = 0;
+                        self.takes.hand_pedal &= !(1 << channel);
                         self.voice_pool.all_notes_off_channel(channel);
                     }
                 }
@@ -1687,6 +1744,7 @@ impl RtDspState {
                     for s in &mut self.ch_sustain {
                         *s = false;
                     }
+                    (self.takes.held, self.takes.pedal, self.takes.hand, self.takes.hand_pedal) = (0, false, [0; NUM_CHANNELS], 0);
                     self.voice_pool.panic_all();
                 }
                 AudioCommand::SetBpm(bpm) => {
@@ -1831,6 +1889,10 @@ impl RtDspState {
                     }
                     self.dm_rt.clock_reset();
                     self.perf.clock_reset();
+                    if self.perf.playing {
+                        self.take_rest(None);
+                        self.takes.restart(0.0);
+                    }
                 }
                 AudioCommand::AuditionOn { channel, note, velocity } => {
                     if channel < NUM_CHANNELS {
@@ -1914,6 +1976,34 @@ impl RtDspState {
                     if pad <= PERF_DRUMS as usize && self.perf.toggle(pad) {
                         self.perf_apply(true);
                     }
+                }
+                AudioCommand::PerfStage(stage) => {
+                    let at = if self.perf.waits() && stage.is_some() { None } else { Some(if self.perf.playing { self.perf.ticks() } else { 0.0 }) };
+                    let was = self.takes.part();
+                    if self.takes.choose(stage, at, self.perf.playing) {
+                        self.take_rest(was);
+                    }
+                }
+                AudioCommand::SetTakes { takes, changed } => {
+                    self.takes_settle(); // these have also what was waiting
+                    let was = self.takes.part();
+                    let (old, rest) = self.takes.set(takes, changed, self.perf.ticks());
+                    if rest {
+                        self.take_rest(was);
+                    }
+                    let _ = self.take_gc_tx.try_send(old);
+                }
+                AudioCommand::SetTakesLater(takes) => {
+                    if let Some(old) = self.takes.set_later(takes) {
+                        let _ = self.take_gc_tx.try_send(old);
+                    }
+                    if !self.perf.waits() {
+                        self.takes_settle();
+                    }
+                }
+                AudioCommand::RecTake(part) => self.takes.arm(part),
+                AudioCommand::TakePreset { part, slot } => {
+                    self.takes.played(part as usize, self.perf.ticks(), What::Preset(slot));
                 }
                 AudioCommand::SeqToggle { channel } => {
                     if channel < NUM_CHANNELS {
@@ -2029,7 +2119,8 @@ impl RtDspState {
 
     /// The parts that the transport plays now: sequences and drums.
     fn fade_parts(&self) -> u16 {
-        let seqs = (0..NUM_CHANNELS)
+        let take = self.takes.part().filter(|_| self.perf.cfg.enabled).map_or(0, |p| 1u16 << p);
+        let seqs = take | (0..NUM_CHANNELS)
             .filter(|&c| self.ch_ctrl[c].mix.seq_enabled && self.trigger_mode(c) == SeqTriggerMode::Transport)
             .fold(0, |m, c| m | 1u16 << c);
         if self.perf.has(PERF_DRUMS as usize) || self.dm.follow_transport {
@@ -2064,6 +2155,7 @@ impl RtDspState {
         if play && !self.perf.playing {
             self.fade = PerfFade::OFF;
             self.perf.start();
+            self.takes.start();
         } else if !play {
             self.perf_halt();
         }
@@ -2100,6 +2192,9 @@ impl RtDspState {
             if self.seq[pad].playing {
                 self.seq_stop(pad);
             }
+            if self.takes.part() == Some(pad as u8) {
+                self.take_rest(None);
+            }
             self.latch_release(pad, 0);
         }
     }
@@ -2128,6 +2223,11 @@ impl RtDspState {
     fn perf_configure(&mut self, cfg: PerfPlay, restore: bool) {
         let before: [SeqTriggerMode; NUM_CHANNELS] = std::array::from_fn(|c| self.trigger_mode(c));
         self.perf.configure(cfg, restore);
+        if !self.perf.cfg.enabled {
+            self.take_rest(None);
+            self.takes.stop(self.perf.ticks());
+            self.takes_settle();
+        }
         for c in 0..NUM_CHANNELS {
             let now = self.trigger_mode(c);
             // joined with the transport stopped, or left while its own trigger is a key nobody holds
@@ -2291,6 +2391,11 @@ impl RtDspState {
 
     /// The transport stops: what was waiting is taken for the next start, single times are over.
     fn perf_halt(&mut self) {
+        if self.perf.playing {
+            self.take_rest(None);
+            self.takes.stop(self.perf.ticks());
+        }
+        self.takes_settle();
         self.perf.stop();
         (self.fade.step, self.fade.stop_bars, self.fade.stop_at_end) = (0.0, 0, false);
         for part in 0..NUM_CHANNELS {
@@ -2351,6 +2456,129 @@ impl RtDspState {
             self.perf_take_waiting();
             self.perf_apply(true);
         }
+        if self.perf.stepped && self.perf.cfg.enabled {
+            if change {
+                self.takes_settle();
+            }
+            let now = self.perf.ticks();
+            let was = self.takes.part();
+            if (change && self.takes.change(now)) | self.takes.sixteenth(now, self.perf.on_bar) {
+                self.take_rest(was);
+            }
+        }
+    }
+
+    /// The takes that were waiting for the change are on.
+    fn takes_settle(&mut self) {
+        let was = self.takes.part();
+        if let Some((old, rest)) = self.takes.settle(self.perf.ticks()) {
+            if rest {
+                self.take_rest(was);
+            }
+            let _ = self.take_gc_tx.try_send(old);
+        }
+    }
+
+    fn takes_process_due(&mut self) {
+        if !self.perf.playing || !self.perf.cfg.enabled {
+            return;
+        }
+        let now = self.perf.ticks() + 0.5 / self.perf.frames_per_tick();
+        while let Some(what) = self.takes.due(now) {
+            match what {
+                Do::Rest(part) => self.take_rest(Some(part)),
+                Do::Event(part, what) => self.take_play(part as usize, what),
+            }
+        }
+    }
+
+    fn take_frames_to_event(&self) -> usize {
+        if !self.perf.playing || !self.perf.cfg.enabled {
+            return usize::MAX;
+        }
+        // further than the 16th now playing it is asked again there, with its tempo
+        self.takes.next_at().map_or(usize::MAX, |at| ((at - self.perf.ticks()) * self.perf.frames_per_tick()).ceil().max(1.0) as usize)
+    }
+
+    fn take_play(&mut self, part: usize, what: What) {
+        let ctrl = &mut self.ch_ctrl[part];
+        match what {
+            What::On(note, vel) => {
+                self.takes.held |= 1u128 << note;
+                self.latch_note_on(part, note, vel);
+            }
+            What::Off(note) => self.take_note_off(part, note),
+            What::Bend(v) => (ctrl.pitch_bend, self.takes.moved[0]) = (v, Some(v)),
+            What::Wheel(v) => (ctrl.mod_wheel, self.takes.moved[1]) = (v, Some(v)),
+            What::Pressure(v) => (ctrl.aftertouch, self.takes.moved[2]) = (v, Some(v)),
+            What::Pedal(down) => {
+                self.takes.pedal = down;
+                self.pedals(part);
+            }
+            What::Preset(_) => {} // the control thread has been told
+        }
+    }
+
+    /// The end of a note of the take: not if a hand holds it too.
+    fn take_note_off(&mut self, part: usize, note: u8) {
+        let bit = 1u128 << note;
+        if self.takes.held & bit != 0 {
+            self.takes.held &= !bit;
+            if self.takes.hand[part] & bit == 0 {
+                self.note_off_in(part, note);
+            }
+        }
+    }
+
+    /// Nothing of the take goes on sounding. `part`: the one it played, `None` = the one it plays.
+    fn take_rest(&mut self, part: Option<u8>) {
+        let Some(part) = part.or(self.takes.part()).map(|p| p as usize) else { return };
+        while self.takes.held != 0 {
+            self.take_note_off(part, self.takes.held.trailing_zeros() as u8);
+        }
+        if std::mem::take(&mut self.takes.pedal) {
+            self.pedals(part);
+        }
+        // back at rest, unless a hand has moved them since
+        let moved = std::mem::take(&mut self.takes.moved);
+        let ctrl = &mut self.ch_ctrl[part];
+        for (now, left) in [&mut ctrl.pitch_bend, &mut ctrl.mod_wheel, &mut ctrl.aftertouch].into_iter().zip(moved) {
+            if left == Some(*now) {
+                *now = 0.0;
+            }
+        }
+    }
+
+    /// The pedal is down if the hands or the take have it down.
+    fn pedals(&mut self, ch: usize) {
+        let down = self.takes.hand_pedal & (1 << ch) != 0 || (self.takes.pedal && self.takes.part() == Some(ch as u8));
+        self.ch_sustain[ch] = down;
+        if !down {
+            self.voice_pool.release_sustain(ch);
+        }
+    }
+
+    fn hand_on(&mut self, ch: usize, note: u8, velocity: u8) {
+        let note = note.min(127);
+        self.takes.hand[ch] |= 1u128 << note;
+        let was = self.takes.part();
+        if self.takes.played(ch, self.perf.ticks(), What::On(note, velocity)) {
+            self.take_rest(was);
+        }
+        self.latch_note_on(ch, note, velocity);
+    }
+
+    /// A key let go: its sound ends, if the take doesn't hold the same note.
+    fn hand_off(&mut self, ch: usize, note: u8) {
+        if ch >= NUM_CHANNELS {
+            return;
+        }
+        let note = note.min(127);
+        self.takes.hand[ch] &= !(1u128 << note);
+        self.takes.played(ch, self.perf.ticks(), What::Off(note));
+        if self.takes.part() != Some(ch as u8) || self.takes.held & (1u128 << note) == 0 {
+            self.note_off_in(ch, note);
+        }
     }
 
     /// Sequencers in Transport trigger mode (SEQ armed) start / stop with the transport.
@@ -2386,6 +2614,7 @@ impl RtDspState {
         if self.dm_leads() {
             self.fade = PerfFade::OFF;
             self.perf.start();
+            self.takes.start();
             for c in 0..NUM_CHANNELS {
                 if self.seq[c].playing && self.trigger_mode(c) == SeqTriggerMode::Transport {
                     self.seq_stop(c); // restart from step 1 with the drums
@@ -2510,9 +2739,9 @@ impl RtDspState {
                     continue;
                 }
                 if vel > 0 {
-                    self.latch_note_on(p, note, vel);
+                    self.hand_on(p, note, vel);
                 } else {
-                    self.note_off_in(p, note);
+                    self.hand_off(p, note);
                 }
             }
         }
@@ -2936,14 +3165,16 @@ impl RtDspState {
             awake_ch_count += 1;
 
             // Preset AMP + LIMITER (a channel that skipped a chunk starts with a clean delay line)
-            let amp_gain = crate::voice_engine::db_to_gain(fx_cfg.amp_gain_db.clamp(-24.0, 12.0));
+            let amp_db = fx_cfg.amp_gain_db.clamp(-24.0, 12.0);
+            let amp_gain = crate::voice_engine::db_to_gain(amp_db);
             let lim_on = fx_cfg.limiter;
             let lim_ceiling = crate::voice_engine::db_to_gain(fx_cfg.limiter_ceiling_db.clamp(-24.0, 0.0));
             if !lim_was_running {
                 self.limiters[c].reset();
                 self.comps[c].gr_db = 0.0;
             }
-            let comp_on = fx_cfg.comp_amount > 0.0;
+            let (mut out_to, mut out_known) = ((amp_gain, 0.0), lim_was_running);
+            let glide = (500.0 / sr).min(1.0);
             let [comp_amount, comp_attack, comp_release] =
                 [fx_cfg.comp_amount, fx_cfg.comp_attack, fx_cfg.comp_release].map(|v| v.clamp(0.0, 1.0));
             self.limiters[c].running = true;
@@ -3005,6 +3236,17 @@ impl RtDspState {
                 }
                 self.ch_mod_counter[c] = (self.ch_mod_counter[c] + 1) & 31;
                 let ch_mod = self.ch_cached_mod[c];
+                if i == 0 || self.ch_mod_counter[c] == 1 {
+                    out_to.0 = if ch_mod.amp_gain_db == 0.0 { amp_gain } else { crate::voice_engine::db_to_gain((amp_db + ch_mod.amp_gain_db).clamp(-48.0, 12.0)) };
+                    out_to.1 = (comp_amount + ch_mod.comp_amount).clamp(0.0, 1.0);
+                    if !std::mem::replace(&mut out_known, true) {
+                        self.ch_out[c] = out_to;
+                    }
+                }
+                let out = &mut self.ch_out[c];
+                let toward = |now: f32, to: f32| if (to - now).abs() < 1e-4 { to } else { now + (to - now) * glide };
+                *out = (toward(out.0, out_to.0), toward(out.1, out_to.1));
+                let (gain_now, comp_now) = *out;
 
                 let (mut fx_l, mut fx_r) = if has_voice {
                     self.ch_accum_buf[ch_base + i]
@@ -3035,13 +3277,13 @@ impl RtDspState {
                     );
                 }
 
-                if comp_on {
-                    let g = self.comps[c].gain(fx_l.abs().max(fx_r.abs()), comp_amount, comp_attack, comp_release, sr);
+                if comp_now > 0.0 || self.comps[c].gr_db > 1e-3 {
+                    let g = self.comps[c].gain(fx_l.abs().max(fx_r.abs()), comp_now, comp_attack, comp_release, sr);
                     fx_l *= g;
                     fx_r *= g;
                 }
-                fx_l *= amp_gain;
-                fx_r *= amp_gain;
+                fx_l *= gain_now;
+                fx_r *= gain_now;
                 if lim_on {
                     (fx_l, fx_r) = self.limiters[c].process(fx_l, fx_r, lim_ceiling);
                 }
@@ -3311,8 +3553,9 @@ impl RtDspState {
             self.perf_process_due();
             self.seq_process_due();
             self.dm_process_due();
+            self.takes_process_due();
             let mut chunk_frames = (total_frames - frame_offset).min(MAX_CHUNK_FRAMES);
-            let to_event = self.seq_frames_to_event().min(self.dm_rt.frames_to_event()).min(self.perf.frames_to_event());
+            let to_event = self.seq_frames_to_event().min(self.dm_rt.frames_to_event()).min(self.perf.frames_to_event()).min(self.take_frames_to_event());
             if to_event > 0 && to_event < chunk_frames {
                 chunk_frames = to_event;
             }
@@ -3342,6 +3585,10 @@ impl RtDspState {
         self.telemetry.perf_on.store(self.perf.cfg.on, Ordering::Relaxed);
         self.telemetry.perf_pending.store(self.perf.pending, Ordering::Relaxed);
         self.telemetry.perf_playing.store(self.perf.playing, Ordering::Relaxed);
+        self.telemetry.take_state.store(self.takes.state(), Ordering::Relaxed);
+        let take_pos = if self.perf.playing && self.perf.cfg.enabled { self.takes.position(self.perf.ticks()) } else { None };
+        self.telemetry.take_pos.store(take_pos.unwrap_or(u32::MAX), Ordering::Relaxed);
+        self.telemetry.take_waits.store(self.takes.waits(), Ordering::Relaxed);
         self.telemetry.perf_stopping.store(self.fade.stop_bars > 0 || self.fade.stop_at_end, Ordering::Relaxed);
         self.telemetry.perf_pos.store(self.perf.position(), Ordering::Relaxed);
         let waiting = self.perf_seq.iter().enumerate().fold(0u32, |m, (c, s)| m | (s.is_some() as u32) << c);
@@ -3432,6 +3679,11 @@ pub struct EngineCore {
     pub(crate) perf_wait: Mutex<Option<crate::session::StageWait>>,
     /// The controls as the last stage left them
     pub(crate) perf_base: Mutex<Option<crate::perf_controls::Base>>,
+    /// Sounds of the parts as their preset pads put them on
+    pub(crate) pad_sounds: Mutex<Vec<crate::session::PadSoundNow>>,
+    pub(crate) takes: Mutex<takes::Shelf>,
+    pub(crate) take_news: (Sender<takes::News>, Receiver<takes::News>),
+    take_gc_tx: Sender<Box<PlayTakes>>,
     pub(crate) perf_before: Mutex<[Option<(Option<u8>, SeqPattern)>; NUM_CHANNELS]>,
     /// Last pad pressed, when, and what it did (two quick presses = a single time)
     pub(crate) perf_last: Mutex<Option<(u8, Instant, crate::session::Pressed)>>,
@@ -3459,6 +3711,7 @@ impl EngineCore {
         let (prog_gc_tx, prog_gc_rx) = bounded::<Arc<ChannelProgram>>(128);
         let (dm_gc_tx, dm_gc_rx) = bounded::<Box<DrumPlay>>(64);
         let (seq_gc_tx, seq_gc_rx) = bounded::<Box<SeqPattern>>(64);
+        let (take_gc_tx, take_gc_rx) = bounded::<Box<PlayTakes>>(64);
 
         // Non-RT garbage collector thread: ensures SampleBuffer/ChannelProgram heap drops NEVER occur on the audio thread!
         let (gc_stop, gc_stop_rx) = bounded::<()>(0);
@@ -3475,6 +3728,9 @@ impl EngineCore {
                     if msg.is_err() { break; }
                 }
                 recv(seq_gc_rx) -> msg => {
+                    if msg.is_err() { break; }
+                }
+                recv(take_gc_rx) -> msg => {
                     if msg.is_err() { break; }
                 }
             }
@@ -3495,6 +3751,10 @@ impl EngineCore {
             dm_gc_tx,
             seq_gc_tx,
             perf_presets: Mutex::default(),
+            pad_sounds: Mutex::default(),
+            takes: Mutex::default(),
+            take_news: bounded(4096),
+            take_gc_tx,
             perf_undo: Mutex::default(),
             perf_wait: Mutex::default(),
             perf_base: Mutex::default(),
@@ -3589,6 +3849,8 @@ impl EngineCore {
             drum: Box::new(self.shadow_drum.lock().map(|g| *g).unwrap_or_default()),
             dm_gc_tx: self.dm_gc_tx.clone(),
             seq_gc_tx: self.seq_gc_tx.clone(),
+            takes: takes::Player::new(takes::to_play(&crate::lock_unpoisoned(&self.takes).takes), Some(self.telemetry.perf_stage.load(Ordering::Relaxed)).filter(|s| *s < 8), self.take_news.0.clone()),
+            take_gc_tx: self.take_gc_tx.clone(),
         }
     }
 

@@ -29,6 +29,10 @@ pub struct PadView {
     pub look: PadLook,
     /// It changes at the next bar (or beat...): blinks
     pub waits: bool,
+    /// The preset on it was changed and not saved: blinks slowly
+    pub edited: bool,
+    /// The take of the played part is on, and this is the pad it has on now: blinks, orange if it plays once (true), white in loop
+    pub take: Option<bool>,
     /// The part whose sequences are on pads 9-16
     pub selected: bool,
 }
@@ -103,6 +107,7 @@ pub fn view(core: &EngineCore) -> PerfView {
     let playing = t.perf_playing.load(Ordering::Relaxed);
     let has = |mask: u32, part: u8| mask & (1 << part) != 0;
     let drum_part = core.drum_part();
+    let take = crate::takes::on_now(core, t.perf_stage.load(Ordering::Relaxed) as usize);
     // in this order, as in `session::perf_slot`
     let channels = lock_unpoisoned(&core.shadow_channels);
     let cfg = lock_unpoisoned(&core.shadow_perf);
@@ -117,7 +122,7 @@ pub fn view(core: &EngineCore) -> PerfView {
             true if !playing || to_start => PadLook::Ready,
             true => PadLook::On,
         };
-        v.pads[i] = PadView { look, waits: has(pending, pad.part), selected: i == cfg.selected as usize };
+        v.pads[i] = PadView { look, waits: has(pending, pad.part), edited: false, take: take.filter(|(part, _)| cfg.enabled && is_on && *part == pad.part && !pad.has_presets()).map(|(_, once)| once), selected: i == cfg.selected as usize };
     }
 
     v.storing = t.perf_store.load(Ordering::Relaxed);
@@ -178,7 +183,7 @@ pub fn view(core: &EngineCore) -> PerfView {
             (_, true) => PadLook::Loop,
             _ => PadLook::Filled,
         };
-        v.pads[PERF_PADS + k as usize] = PadView { look, waits: next || (lit && moves), selected: false };
+        v.pads[PERF_PADS + k as usize] = PadView { look, waits: next || (lit && moves), edited: chosen && pad.has_presets() && has(load(&t.pads_unsaved), pad.part), take: take.filter(|(part, _)| cfg.enabled && chosen && is_on && *part == pad.part && pad.has_presets()).map(|(_, once)| once), selected: false };
     }
     v
 }
@@ -230,7 +235,7 @@ mod tests {
         t.perf_pending.store(1 << 1, Ordering::Relaxed);
         session::perf_select(&core, 1);
         let v = view(&core);
-        assert_eq!((v.pads[1], v.pads[8]), (PadView { look: On, waits: true, selected: true }, PadView { look: Loop, waits: true, selected: false }));
+        assert_eq!((v.pads[1], v.pads[8]), (PadView { look: On, waits: true, edited: false, take: None, selected: true }, PadView { look: Loop, waits: true, edited: false, take: None, selected: false }));
         // a single time, then the pad off
         t.perf_once[1].store(3, Ordering::Relaxed);
         assert_eq!(view(&core).pads[11].look, Once);

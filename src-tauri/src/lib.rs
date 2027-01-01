@@ -1,5 +1,6 @@
 mod audio_engine;
 mod daw_bridge;
+mod keyboards;
 mod launchkey;
 mod midi_router;
 mod player;
@@ -238,10 +239,73 @@ fn perf_show_preset(state: State<'_, AppState>, pad: usize, slot: usize) -> Perf
     state.audio.performance()
 }
 
+/// EDIT: two pads change places, and their parts with them: which ones.
+#[tauri::command]
+fn perf_move_pad(state: State<'_, AppState>, from: usize, to: usize) -> Result<Option<(u8, u8)>, String> {
+    session::perf_move_pad(&state.audio, from, to)
+}
+
+/// The sound of a part on another one too.
+#[tauri::command]
+fn part_copy_sound(state: State<'_, AppState>, from: usize, to: usize) -> Result<(), String> {
+    session::copy_sound(&state.audio, from, to)
+}
+
 /// Takes back the last `perf_edit_pad`: the pad and slot, if there was one.
 #[tauri::command]
 fn perf_undo_pad(state: State<'_, AppState>) -> Option<(usize, usize)> {
     session::perf_undo_pad(&state.audio)
+}
+
+/// The takes of the stages: how long, and how they play.
+#[tauri::command]
+fn perf_takes(state: State<'_, AppState>) -> z16_core::takes::ShownTakes {
+    z16_core::takes::shown(&state.audio)
+}
+
+#[tauri::command]
+fn perf_take(state: State<'_, AppState>, stage: usize, what: z16_core::takes::Asked) -> z16_core::takes::ShownTakes {
+    z16_core::takes::ask(&state.audio, stage, what)
+}
+
+/// The take of a stage, for the piano roll.
+#[tauri::command]
+fn perf_take_get(state: State<'_, AppState>, stage: usize) -> Option<z16_core::takes::StageTake> {
+    z16_core::takes::get(&state.audio, stage)
+}
+
+#[tauri::command]
+fn perf_take_put(state: State<'_, AppState>, stage: usize, take: z16_core::takes::Take, first: bool) -> z16_core::takes::ShownTakes {
+    z16_core::takes::put(&state.audio, stage, take, first)
+}
+
+/// Returns the path, or None when the dialog is cancelled.
+#[tauri::command]
+async fn perf_take_export(app: AppHandle, stage: usize, name: String) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let take = z16_core::takes::get(&state.audio, stage).ok_or("No take on this stage")?;
+        let bpm = state.audio.telemetry.bpm_hundredths.load(Ordering::Relaxed) as f32 / 100.0;
+        let file = format!("{}.mid", seq_library::file_stem(&name));
+        let Some(fp) = app.dialog().file().add_filter("MIDI file (.mid)", &["mid"]).set_file_name(file).blocking_save_file() else { return Ok(None) };
+        let path = fp.into_path().map_err(|e| format!("Invalid path: {e}"))?;
+        std::fs::write(&path, z16_core::takes::to_midi(&take, bpm, &name)).map_err(|e| format!("Failed to write '{}': {e}", path.display()))?;
+        Ok(Some(path.to_string_lossy().to_string()))
+    })
+    .await
+    .map_err(|e| format!("Export task failed: {e}"))?
+}
+
+/// A MIDI file as a take, not put on the stage yet, and how many tracks with notes it has.
+#[tauri::command]
+async fn perf_take_import(app: AppHandle, part: u8) -> Result<Option<(z16_core::takes::Take, usize)>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(fp) = app.dialog().file().add_filter("MIDI file", &["mid", "midi"]).blocking_pick_file() else { return Ok(None) };
+        let path = fp.into_path().map_err(|e| format!("Invalid path: {e}"))?;
+        z16_core::takes::from_midi(&std::fs::read(&path).map_err(|e| format!("Failed to read: {e}"))?, part).map(Some)
+    })
+    .await
+    .map_err(|e| format!("Import task failed: {e}"))?
 }
 
 /// A control of the page pressed (`performance::PA_*`).
@@ -916,7 +980,7 @@ fn drum_kits() -> [drum_kit::KitInfo; 3] {
     drum_kit::Kit::ALL.map(drum_kit::Kit::info)
 }
 
-/// Builds a kit (the Synth Kit if it isn't said which) on `part`: one key zone per Drum Machine track.
+/// Builds a kit (the Synth Kit if it isn't said which) on `part`: one key zone per Drum Machine track, and the other GM drum notes.
 #[tauri::command]
 async fn drum_synth_kit(state: State<'_, AppState>, part: usize, kit: Option<drum_kit::Kit>) -> Result<ChannelSnapshot, String> {
     if part >= NUM_CHANNELS {
@@ -1336,6 +1400,14 @@ fn midi_set_clock(state: State<'_, AppState>, name: Option<String>) -> MidiDevic
     state.midi.list()
 }
 
+/// Whether Start / Stop of that input are followed too, or only its tempo.
+#[tauri::command]
+fn midi_set_transport(state: State<'_, AppState>, on: bool) -> MidiDeviceList {
+    let s = state.midi.set_transport(on);
+    save_midi_settings(&state, s);
+    state.midi.list()
+}
+
 /// The pads choose the parts of the rack from now on: the keys play the one chosen, unless it is
 /// switched off afterwards.
 fn keys_with_the_rack(state: &AppState, was: &MidiSettings, now: &MidiSettings) {
@@ -1353,6 +1425,77 @@ fn midi_set_launchkey(state: State<'_, AppState>, when: launchkey::LaunchkeyUse)
     keys_with_the_rack(&state, &was, &s);
     save_midi_settings(&state, s);
     state.midi.list()
+}
+
+/// The profile of the keyboard on an input (`None`: only notes and MIDI Learn).
+#[tauri::command]
+fn midi_set_keyboard(state: State<'_, AppState>, name: String, id: Option<String>) -> MidiDeviceList {
+    let s = state.midi.set_keyboard(&name, id);
+    save_midi_settings(&state, s);
+    state.midi.list()
+}
+
+/// Saves a profile; one of the ready ones is hidden by it.
+#[tauri::command]
+fn keyboard_save(state: State<'_, AppState>, id: String, profile: keyboards::Profile) -> Result<MidiDeviceList, String> {
+    keyboards::save(&state.default_data_dir, &id, &profile)?;
+    state.midi.keyboard_changed(&id);
+    Ok(state.midi.list())
+}
+
+/// A profile of its own for the keyboard on an input, to be taught.
+#[tauri::command]
+fn keyboard_new(state: State<'_, AppState>, name: String, profile: keyboards::Profile) -> Result<MidiDeviceList, String> {
+    let id = keyboards::free_id(&state.default_data_dir, &profile.name);
+    keyboards::save(&state.default_data_dir, &id, &profile)?;
+    Ok(midi_set_keyboard(state, name, Some(id)))
+}
+
+/// Deletes the user's profile: a ready one is again as it was.
+#[tauri::command]
+fn keyboard_remove(state: State<'_, AppState>, id: String) -> Result<MidiDeviceList, String> {
+    keyboards::remove(&state.default_data_dir, &id)?;
+    state.midi.keyboard_changed(&id);
+    Ok(state.midi.list())
+}
+
+#[tauri::command]
+async fn keyboard_export(app: AppHandle, id: String) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let profile = keyboards::get(&app.state::<AppState>().default_data_dir, &id).ok_or("The profile is not there any more")?;
+        let picked = app.dialog().file().add_filter("Keyboard profile (.json)", &["json"]).set_file_name(format!("{id}.json")).blocking_save_file();
+        let Some(fp) = picked else { return Ok(None) };
+        let path = fp.into_path().map_err(|e| format!("Invalid path: {e}"))?;
+        std::fs::write(&path, keyboards::to_json(&profile)?).map_err(|e| format!("Failed to write '{}': {e}", path.display()))?;
+        Ok(Some(path.to_string_lossy().to_string()))
+    })
+    .await
+    .map_err(|e| format!("Export task failed: {e}"))?
+}
+
+/// Puts the profile of a file on an input; `None`: the dialog is cancelled.
+#[tauri::command]
+async fn keyboard_import(app: AppHandle, name: String) -> Result<Option<MidiDeviceList>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(fp) = app.dialog().file().add_filter("Keyboard profile (.json)", &["json"]).blocking_pick_file() else { return Ok(None) };
+        let path = fp.into_path().map_err(|e| format!("Invalid path: {e}"))?;
+        let state = app.state::<AppState>();
+        let id = keyboards::import(&state.default_data_dir, &path)?;
+        Ok(Some(midi_set_keyboard(state, name, Some(id))))
+    })
+    .await
+    .map_err(|e| format!("Import task failed: {e}"))?
+}
+
+/// The next control moved on this input is for `keyboard_caught`, and does nothing; `None`: as always.
+#[tauri::command]
+fn keyboard_catch(state: State<'_, AppState>, name: Option<String>) {
+    state.midi.catch(name.as_deref());
+}
+
+#[tauri::command]
+fn keyboard_caught(state: State<'_, AppState>) -> Option<keyboards::Caught> {
+    state.midi.caught()
 }
 
 /// Replaces a channel's step sequence (edits and Generate from the UI).
@@ -2399,6 +2542,7 @@ fn rename_channel_program(
     category: Option<&str>,
 ) -> ChannelProgram {
     let mut chs = lock_unpoisoned(&state.audio.shadow_channels);
+    let was = chs[channel].program.name.clone();
     let seq_armed = chs[channel].mix.seq_enabled;
     let prog = &mut chs[channel].program;
     prog.seq_armed = seq_armed;
@@ -2409,7 +2553,10 @@ fn rename_channel_program(
     if let Some(cat) = category.map(str::trim).filter(|c| !c.is_empty()) {
         prog.category = cat.to_string();
     }
-    prog.clone()
+    let prog = prog.clone();
+    drop(chs);
+    session::keep_on_pad(&state.audio, channel, &was);
+    prog
 }
 
 #[tauri::command]
@@ -3142,6 +3289,7 @@ async fn multi_save_dialog(
     let performance = state.audio.performance();
     let perf_presets = session::used_presets(&state.audio, &performance);
     let part_macros = session::own_macros(&state.audio);
+    let takes = z16_core::takes::used(&state.audio, &performance);
     let bank = Arc::clone(&state.bank);
     let saved = tauri::async_runtime::spawn_blocking(move || {
         lock_unpoisoned(&bank).save_multi_setup(
@@ -3155,6 +3303,7 @@ async fn multi_save_dialog(
             Some(performance),
             perf_presets,
             part_macros,
+            takes,
             collect_samples,
         )
     })
@@ -3245,6 +3394,7 @@ pub fn run() {
                 audio.cmd_tx.clone(),
                 pc_tx,
                 Arc::clone(&audio.telemetry),
+                default_data_dir.clone(),
             ));
 
             // Program Change (0xC0 + Bank Select) without locking the MIDI / audio threads
@@ -3278,10 +3428,11 @@ pub fn run() {
             }
             let midi_cfg = match (dev_cfg.midi, dev_cfg.midi_in) {
                 (m, Some(name)) if m.inputs.is_empty() && m.clock.is_none() => {
-                    MidiSettings { clock: Some(name.clone()), inputs: vec![InputSetting { name, role: InputRole::Play }], ..m }
+                    MidiSettings { clock: Some(name.clone()), inputs: vec![InputSetting { name, role: InputRole::Play, keyboard: None }], ..m }
                 }
                 (m, _) => m,
             };
+            midi.set_core(Arc::clone(&audio));
             midi.set_settings(midi_cfg);
             // devices plugged in later, or again, open by themselves
             let midi_watch = Arc::clone(&midi);
@@ -3413,7 +3564,16 @@ pub fn run() {
             midi_refresh,
             midi_set_input,
             midi_set_clock,
+            midi_set_transport,
             midi_set_launchkey,
+            midi_set_keyboard,
+            keyboard_save,
+            keyboard_new,
+            keyboard_remove,
+            keyboard_export,
+            keyboard_import,
+            keyboard_catch,
+            keyboard_caught,
             midi_panic,
             open_manual,
             midi_set_monitor,
@@ -3443,6 +3603,14 @@ pub fn run() {
             perf_get,
             perf_set,
             perf_press,
+            perf_takes,
+            perf_move_pad,
+            part_copy_sound,
+            perf_take,
+            perf_take_get,
+            perf_take_put,
+            perf_take_export,
+            perf_take_import,
             perf_assign_preset,
             perf_edit_pad,
             perf_show_preset,

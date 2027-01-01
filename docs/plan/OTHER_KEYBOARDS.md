@@ -1,7 +1,12 @@
 # Plan: other MIDI keyboards
 
-State: **not started**. Written 2026-12-28, for a version after 1.1.0. Branch to make: `controllers`, from `controller-mode` (or from `main` once
-that is merged).
+State: **written, not tried on any real keyboard** (2026-12-29, branch `controllers`). Guide: `docs/manual/KEYBOARDS.md`.
+
+Decided: one profile for each input (the second port of a keyboard has its own); encoder pages with a button, or TRACK / PAN / SEND of Mackie
+Control; the other eight pads with the banks of the keyboard; the app only, not the plugin.
+
+Left: a try with the WORLDE MINI (pads, knobs, teaching, unplugging), and with a user for each ready profile; the numbers of the transport buttons
+of the Nektar and the notes of the pads of the Oxygen, not in their guides.
 
 ## Aim
 

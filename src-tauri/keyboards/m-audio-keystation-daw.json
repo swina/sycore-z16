@@ -1,0 +1,11 @@
+{
+  "format": "sycore-z16-keyboard",
+  "version": 1,
+  "name": "M-Audio Keystation MK3: transport and arrows",
+  "matches": [
+    "keystation"
+  ],
+  "mackie": true,
+  "setup": "Choose it on the second input of the keyboard (port 2, or MIDIIN2 in its name). On the keyboard: Advanced, DAW, + or - until their lights are green (Mackie Control), Enter.",
+  "controls": []
+}

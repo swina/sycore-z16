@@ -253,7 +253,13 @@ pub fn dispatch(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> R
             session::perf_show_preset(core, arg(a, "pad")?, arg(a, "slot")?);
             return ok(core.performance());
         }
+        "perf_move_pad" => return ok(session::perf_move_pad(core, arg(a, "from")?, arg(a, "to")?)?),
+        "part_copy_sound" => session::copy_sound(core, arg(a, "from")?, arg(a, "to")?)?,
         "perf_undo_pad" => return ok(session::perf_undo_pad(core)),
+        "perf_takes" => return ok(crate::takes::shown(core)),
+        "perf_take_get" => return ok(crate::takes::get(core, arg(a, "stage")?)),
+        "perf_take_put" => return ok(crate::takes::put(core, arg(a, "stage")?, arg(a, "take")?, arg(a, "first")?)),
+        "perf_take" => return ok(crate::takes::ask(core, arg(a, "stage")?, arg(a, "what")?)),
         "perf_press" => session::perf_press(core, arg(a, "action")?),
         "drum_patterns_load" => return Ok(inst.drum_patterns.load()),
         "drum_audition" => session::audition_drums(core, &lock_unpoisoned(&inst.drum), arg(a, "pattern")?),
