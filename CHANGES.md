@@ -2,6 +2,10 @@
 
 Every change, newest first, with date and branch.
 
+## 2027-01-01 · main — Version 1.2.0
+
+- The branches `controllers`, `seq-record` and `stage-takes`: takes, other keyboards, step recording, and what came after. Release notes updated.
+
 ## 2027-01-01 · stage-takes — Sequence and Pattern Library: only what is stored
 
 - **GENERATE**, in the Step Sequencer and on the pads of PERFORMANCE, doesn't add to the library any more: **STORE** does. A sequence stored as

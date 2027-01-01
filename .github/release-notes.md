@@ -1,12 +1,16 @@
 16-channel multitimbral sampler and synthesizer with morphing filters, step sequencers and drum machine. As a standalone app, and on Windows also as a VST3 / CLAP plugin. From the sound to the finished track, without leaving the program.
 
-## New in 1.1.1
+## New in 1.2.0
 
-- **PERFORMANCE, encoders**: they can move the **MIDI A–P** controls that the sound's Modulation Matrix uses, on their part only (right-click, *Moves*). Beside reverb, delay and the inserts it says when one of these controls has them.
-- **PERFORMANCE, stages**: the button blinks slowly also when an encoder, a pan or a volume was moved and isn't stored. A performance is loaded on its **stage 1**, and **PLAY** begins from there.
-- The values that a controller gives to one part are saved, and stay when the audio device changes.
-- **Cloud Harbour**, a new version of the demo. It comes with a new installation; who has 1.1.0 keeps the old one.
-- A performance saved with an encoder on MIDI A–P doesn't open in 1.1.0.
+- **Takes**: **● TAKE** (`C`) records what you play on the keyboard for each **stage**, and it comes back with it. Recording waits for your **first note**. On the pad you are playing: one touch and the take is off, two and it plays **once**, three and it is in **loop**, so you can take turns with it. With a **piano roll** to edit it, and MIDI files in and out.
+- **PERFORMANCE**: **FILL** for the drums (`F`), **EDIT** with `D`, pads that **change places** with their parts and MIDI channels, the **sound of a part on another one**, and pads that blink when their sound has changes not saved.
+- **Other MIDI keyboards** (app): profiles for Arturia, M-Audio, Nektar and Mackie Control, and an editor to teach any other. They were made from published information and **nobody has tried them yet** on those keyboards: reports are welcome.
+- **Sequencer**: recording from the keyboard goes on by itself (**AUTO**), with rests from the pedal or a pad.
+- **Modulation Matrix**: **Gain** and **Comp Amount** are destinations.
+- **Drum kits** answer to more General MIDI notes, for the drum machines and keyboards that play them from outside. FILL with no fill written makes a new one.
+- **Libraries**: sequences and patterns go in only with **STORE**, no longer at every GENERATE.
+- **MIDI clock**: the tempo of a device can be followed without its START / STOP.
+- Version 1.1.1 opens performances with takes, without the takes. A preset, bank or performance that uses Gain or Comp Amount in the matrix doesn't open there.
 
 ## What is in it
 
@@ -17,11 +21,11 @@
 - **Drum Machine** with three kits (electronic, acoustic, percussion) and a **Pattern Library**: yours and about 200 of the factory, MIDI in and out, and **VARIATION**, which makes new patterns from any of them.
 - **REC** and **Master** (app): what you hear in a 24-bit WAV, then a file to publish: loudness for streaming, clubs or CD, true-peak limiter, equalizer, compressor in three bands, A / B against the original at the same loudness, and **MP3**.
 - **Setlist** (app): MP3, WAV and FLAC tracks with a crossfade, each with its performance.
-- **Novation Launchkey MK4** (app) without any MIDI Learn: it plays the performance, and the rack too. MIDI Learn for any other controller.
-- **Without the mouse**: a key for each page (F1–F12), **Q** / **W** for the presets, **S** the sequencer, **O** solo, **Ctrl+S** saves, and more in the manual.
-- **Guides**: [Performance](https://github.com/swina/sycore-z16/blob/v1.1.1/docs/manual/PERFORMANCE.md), [Launchkey](https://github.com/swina/sycore-z16/blob/v1.1.1/docs/manual/LAUNCHKEY.md), [Drum Machine](https://github.com/swina/sycore-z16/blob/v1.1.1/docs/manual/DRUM_MACHINE.md), [Master](https://github.com/swina/sycore-z16/blob/v1.1.1/docs/manual/MASTER.md).
+- **Novation Launchkey MK4** (app) without any MIDI Learn: it plays the performance, and the rack too. Profiles for other keyboards, and MIDI Learn for any controller.
+- **Without the mouse**: a key for each page (F1–F12), **Q** / **W** for the presets, **S** the sequencer, **O** solo, **C** a take, **F** a fill, **Ctrl+S** saves, and more in the manual.
+- **Guides**: [Performance](https://github.com/swina/sycore-z16/blob/v1.2.0/docs/manual/PERFORMANCE.md), [Launchkey](https://github.com/swina/sycore-z16/blob/v1.2.0/docs/manual/LAUNCHKEY.md), [other keyboards](https://github.com/swina/sycore-z16/blob/v1.2.0/docs/manual/KEYBOARDS.md), [Drum Machine](https://github.com/swina/sycore-z16/blob/v1.2.0/docs/manual/DRUM_MACHINE.md), [Master](https://github.com/swina/sycore-z16/blob/v1.2.0/docs/manual/MASTER.md).
 
-Everything is in the [manual](https://github.com/swina/sycore-z16/blob/v1.1.1/docs/manual/MANUAL.md), and every change in `CHANGES.md`. If you tried an earlier build, the demos you have stay as they are: the new ones come with a new installation.
+Everything is in the [manual](https://github.com/swina/sycore-z16/blob/v1.2.0/docs/manual/MANUAL.md), and every change in `CHANGES.md`. If you tried an earlier build, the demos you have stay as they are: the new ones come with a new installation.
 
 ## Download
 
