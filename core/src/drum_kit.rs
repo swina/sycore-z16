@@ -1,7 +1,7 @@
 //! DRUM MACHINE sounds and files: the procedural kits (one-shot samples rendered here and in
 //! `drum_voices`, written as WAV files, played as key zones of the drum part) and the MIDI file import.
 
-use crate::drum_machine::{DmStep, DmSteps, DM_STEPS, DM_TRACKS, T_CYM, DM_TRACK_NOTES, DM_TRACK_NAMES};
+use crate::drum_machine::{DmStep, DmSteps, DM_STEPS, DM_TRACKS, DM_TRACK_NAMES, DM_TRACK_NOTES, T_CHH, T_CYM, T_HTOM, T_KICK, T_LTOM, T_SNARE};
 use crate::modulation_matrix::EnvParams;
 use crate::drum_voices;
 use crate::shared_file::write_atomic;
@@ -274,7 +274,22 @@ pub fn drum_program(name: &str, zones: Vec<KeyZone>) -> ChannelProgram {
     p
 }
 
-/// Renders a kit into its folder (WAV files) and gives it as a preset, a zone per track note in `notes`.
+/// The other GM drum notes a kit answers to, for what plays it from outside (SY.CORE Rig has a tom on 41):
+/// the note, the track whose sound it plays, and by how many semitones.
+const GM_EXTRA_NOTES: [(u8, usize, i8); 9] = [
+    (35, T_KICK, 0),
+    (40, T_SNARE, 0),
+    (41, T_LTOM, -4),
+    (43, T_LTOM, -2),
+    (44, T_CHH, 0),
+    (47, T_LTOM, 2),
+    (48, T_HTOM, -2),
+    (51, T_CYM, 0),
+    (57, T_CYM, 0),
+];
+
+/// Renders a kit into its folder (WAV files) and gives it as a preset, a zone per track note in `notes`
+/// and one for each of `GM_EXTRA_NOTES` that no track has.
 pub fn build_kit(kit: Kit, app_dir: &Path, notes: &[u8; DM_TRACKS]) -> Result<ChannelProgram, String> {
     let dir = kit.dir(app_dir);
     std::fs::create_dir_all(&dir).map_err(|e| format!("Kit folder: {}", e))?;
@@ -294,6 +309,12 @@ pub fn build_kit(kit: Kit, app_dir: &Path, notes: &[u8; DM_TRACKS]) -> Result<Ch
         ));
         let n = notes[role].min(127);
         zones.push(KeyZone::from_sample(role as u32 + 1, buf, n, n, n));
+    }
+    for (note, role, semitones) in GM_EXTRA_NOTES {
+        if let (false, Some(sample)) = (notes.contains(&note), zones[role].sample.clone()) {
+            let root = (note as i8 - semitones) as u8;
+            zones.push(KeyZone::from_sample(zones.len() as u32 + 1, sample, note, note, root));
+        }
     }
     Ok(drum_program(kit.name(), zones))
 }
@@ -395,6 +416,26 @@ mod tests {
             assert!(hz[0] < 90.0 && hz[5] < hz[6] && hz[6] < 300.0, "{kit:?} {hz:?}");
             assert!([3, 4, 7, 10].iter().all(|&r| hz[r] > 3000.0), "{kit:?} {hz:?}");
         }
+    }
+
+    /// The extra GM notes play the sound the MIDI import gives them, and never cover a track's note.
+    #[test]
+    fn a_kit_answers_to_the_other_gm_notes() {
+        let dir = std::env::temp_dir().join(format!("z16_kit_gm_{}", std::process::id()));
+        let on = |p: &ChannelProgram, n: u8| p.zones.iter().filter(|z| z.low_key <= n && n <= z.high_key).cloned().collect::<Vec<_>>();
+        let kit = build_kit(Kit::Synth, &dir, &DM_TRACK_NOTES).unwrap();
+        for (note, role, semitones) in GM_EXTRA_NOTES {
+            let z = on(&kit, note);
+            assert_eq!((z.len(), track_for_note(note, &DM_TRACK_NOTES)), (1, role), "{note}");
+            assert_eq!((z[0].sample_path.as_str(), note as i8 - z[0].root_key as i8), (kit.zones[role].sample_path.as_str(), semitones), "{note}");
+        }
+        // a track moved to 41 has it alone
+        let mut notes = DM_TRACK_NOTES;
+        notes[T_HTOM] = 41;
+        let moved = build_kit(Kit::Synth, &dir, &notes).unwrap();
+        let z = on(&moved, 41);
+        assert_eq!((z.len(), z[0].id, z[0].root_key), (1, T_HTOM as u32 + 1, 41));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2026-12-30 · stage-takes — Drum kits: the other GM notes
+
+- The three kits also answer to the GM notes 35, 40, 41, 43, 44, 47, 48, 51 and 57, which were silent: **Tom 2 of SY.CORE Rig** (41) is heard,
+  lower than its Tom 1 (45). A kit already loaded or saved keeps its zones: put it on again with **KITS…**.
+
 ## 2026-12-30 · stage-takes — MIDI: the clock without START / STOP
 
 - MIDI SETTINGS: **Follow its START / STOP too**, under **MIDI CLOCK FROM**. Off, Z-16 follows the tempo of that device and doesn't start its own

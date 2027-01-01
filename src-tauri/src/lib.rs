@@ -968,7 +968,7 @@ fn drum_kits() -> [drum_kit::KitInfo; 3] {
     drum_kit::Kit::ALL.map(drum_kit::Kit::info)
 }
 
-/// Builds a kit (the Synth Kit if it isn't said which) on `part`: one key zone per Drum Machine track.
+/// Builds a kit (the Synth Kit if it isn't said which) on `part`: one key zone per Drum Machine track, and the other GM drum notes.
 #[tauri::command]
 async fn drum_synth_kit(state: State<'_, AppState>, part: usize, kit: Option<drum_kit::Kit>) -> Result<ChannelSnapshot, String> {
     if part >= NUM_CHANNELS {
