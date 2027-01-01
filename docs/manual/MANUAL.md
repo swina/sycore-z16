@@ -351,7 +351,7 @@ The **keyboard** icon in the top bar starts the recording, one step at a time, f
 
 ### Sequence Library
 
-All the sequences in one place: **yours** (`seq_session.json`, up to 500), the **600 of the factory**, made for the demo performances and always there, and those on the pads of your **saved performances**. Every GENERATE is kept among yours; **STORE** keeps the edited sequence. When yours are 500, the oldest generated ones make room; what you stored, renamed or imported is never removed.
+All the sequences in one place: **yours** (`seq_session.json`, up to 500), the **600 of the factory**, made for the demo performances and always there, and those on the pads of your **saved performances**. Only **STORE** keeps a sequence there, as generated or as you edited it: a **GENERATE** takes the place of the one before, so STORE first the one you like. The library of older versions has also those of every GENERATE: to take them away, choose **Mine · generated** in the window, **SELECT ALL**, **DELETE**. When yours are 500 the oldest of those make room; what you stored, renamed or imported is never removed.
 
 - **`◀` / `▶`** — Walk through the library as it is filtered and sorted in its window: each press loads the previous / next sequence on the current part at once; the label shows its position (its name if you stay on it).
 - **LIBRARY…** — Opens the window:
@@ -826,7 +826,7 @@ Changes made with the knobs go on the pad when you **save the preset**, or **STO
 ### SHIFT: generate
 - Tap **⇧** (it stays on until tapped again), or hold it with a finger, and touch a pad **9–16**: a new sequence is written on it, with the sequencer's GENERATE; on **DRUMS**, a new pattern, with the Drum Machine's GENERATE. **Shift + click** on a pad does the same.
 - Meanwhile the bar at the bottom has the settings: **STYLE**, **ROOT** (the note it is built on, with its octave: `C2` for a bass, `C4` for an arpeggio) and scale, **CHORDS** (*OFF*, *CHORDS*, or *ALT*: a chord and a single note in turn), **NOTES** (how many) and **STEPS** for a part; **STYLE** and SIMPLE / COMPLEX for the drums. **UNDO** brings back what the last GENERATE replaced.
-- On a pad that is playing in loop, the new sequence takes over at the next change; a drum pattern at once. On the others it is only written: touch the pad, without SHIFT, to play it. Generated sequences are kept in the Sequence Library too.
+- On a pad that is playing in loop, the new sequence takes over at the next change; a drum pattern at once. On the others it is only written: touch the pad, without SHIFT, to play it. It stays on the pad, and is saved with the performance; to have it in the Sequence Library too, open it in the Step Sequencer (`S`) and **STORE**.
 - **SHIFT + pad 1–8** only selects, also a part without sequences. With MIDI Learn, SHIFT is on while its note or button is held.
 
 ### Encoders and faders (under the pads, not in EDIT)

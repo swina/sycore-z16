@@ -2,6 +2,12 @@
 
 Every change, newest first, with date and branch.
 
+## 2027-01-01 · stage-takes — Sequence and Pattern Library: only what is stored
+
+- **GENERATE**, in the Step Sequencer and on the pads of PERFORMANCE, doesn't add to the library any more: **STORE** does. A sequence stored as
+  generated has its style and key as name. Those kept before stay, under *Mine · generated*.
+- The same in the Drum Machine: **GENERATE** and **VARIATION** don't add to the Pattern Library. *MAKE A VARIATION*, in its window, does as before.
+
 ## 2027-01-01 · stage-takes — PERFORMANCE: move the parts, a sound on another part
 
 - EDIT: **◀ MOVE ▶** changes a pad with the one beside it, with its part: MIDI channel, sound, mixer, sequences, stages, takes, drum tracks and split.

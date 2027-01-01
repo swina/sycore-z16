@@ -6834,7 +6834,7 @@ select:focus, input:focus { border-color: var(--amber); }
     }
     dmPush();
     renderDrums();
-    dlKeepGenerated(dlSlotNow());
+    dlShow();
     showToast(`${dmCfg.style} (${dmCfg.complex ? 'complex' : 'simple'}) -> ${dmGenToFill ? 'FILL' : `pattern ${DM_LETTERS[dmCfg.active]}`}`);
   }
 
@@ -8333,7 +8333,6 @@ select:focus, input:focus { border-color: var(--amber); }
       dmPutPattern(k, dmStylePattern(dmCfg.style, dmCfg.complex, dmCfg.humanize));
       pfPattern = k;
       dmPush(true);
-      dlKeepGenerated(k);
       renderPerf();
       showToast(`Pattern ${DM_LETTERS[k]}: ${dmCfg.style} (${dmCfg.complex ? 'complex' : 'simple'})`);
       return;
@@ -8345,7 +8344,6 @@ select:focus, input:focus { border-color: var(--amber); }
     q.length = g.length;
     const name = seqGenerateInto(q);
     if (!name) { showToast('Nothing to generate with these settings', true); return; }
-    seqSessionAdd(name, q, pad.part, true);
     pfUndo = { i, part: pad.part, k, seq: old };
     await perfPutSequence(i, k, { name, sequence: q });
     showToast(`Pad ${k + 9}: ${name}`);
@@ -10137,7 +10135,7 @@ select:focus, input:focus { border-color: var(--amber); }
     for (let i = dlMine.length - 1; i >= 0 && dlMine.length + n > DL_MAX; i--) if (dlMine[i].auto) dlMine.splice(i, 1);
     return Math.max(0, DL_MAX - dlMine.length);
   }
-  /** `auto`: GENERATE and VARIATION keep it, not the user. The row, or null. */
+  /** STORE; `auto`: MAKE A VARIATION of the window, and what older versions kept of each GENERATE. The row, or null. */
   async function dlKeep(name, pattern, auto, more = {}) {
     if (!pattern.hits.length || !(await dlReady())) return null;
     const old = dlMine.find((x) => dlKey(x.pattern) === dlKey(pattern));
@@ -10153,12 +10151,6 @@ select:focus, input:focus { border-color: var(--amber); }
     dlShow();
     return e;
   }
-  /** A pattern just generated on a slot goes in the library too. */
-  function dlKeepGenerated(slot) {
-    const { pattern } = dlRead(slot);
-    dlKeep(`${dmCfg.style} ${dmCfg.complex ? 'complex' : 'simple'}`, pattern, true, slot === 'fill' ? { category: 'Fill' } : {}).then((e) => { if (e) { dlLoaded = e.id; dlShow(); } });
-  }
-
   async function dlFetch() {
     if (!(await dlReady())) return;
     if (IS_TAURI) {
@@ -10417,15 +10409,10 @@ select:focus, input:focus { border-color: var(--amber); }
     const from = again ? dlVar.from : now;
     const { pattern, changed } = dmVary(from.pattern, Number(document.getElementById('dm-var-much').value));
     if (!changed) { showToast('This pattern leaves no room for a variation: try MORE'); return; }
-    const more = slot === 'fill' ? { category: 'Fill' } : {};
-    // the one it comes from is not lost
-    if (!again) await dlKeep(from.name || `${dmCfg.style} ${dlSlotName(slot)}`, from.pattern, true, more);
     dlVar = { slot, from, to: dlKey(pattern) };
     dlWrite(slot, pattern, dmVarName(from.name));
-    const kept = await dlKeep(dmVarName(from.name), pattern, true, more);
-    if (kept) dlLoaded = kept.id;
     dlShow();
-    showToast(`Variation on ${slot === 'fill' ? 'the FILL' : dlSlotName(slot)}: ${changed} step${changed === 1 ? '' : 's'} changed`);
+    showToast(`Variation on ${slot === 'fill' ? 'the FILL' : dlSlotName(slot)}: ${changed} step${changed === 1 ? '' : 's'} changed · STORE keeps it in the library`);
   }
 
   function dmVariationUndo() {
@@ -16827,8 +16814,10 @@ select:focus, input:focus { border-color: var(--amber); }
     // sequence library
     document.getElementById('btn-seq-store').addEventListener('click', () => {
       const q = seqOf();
-      seqSessionAdd(`${rackState.channels[selectedCh].program.name} · CH ${selectedCh + 1}`, q, selectedCh, false);
-      showToast('Sequence stored in the library');
+      // as GENERATE made it, with its name; edited since, with the one of the sound
+      const made = seqMade[selectedCh] && JSON.parse(seqMade[selectedCh])[0];
+      const own = made && seqLibKey({ name: made, sequence: q }) === seqMade[selectedCh];
+      if (seqSessionAdd(own ? made : `${rackState.channels[selectedCh].program.name} · CH ${selectedCh + 1}`, q, selectedCh, own)) showToast('Sequence stored in the library');
     });
     initSeqLibrary();
     seqSessionLoad();
@@ -16888,8 +16877,8 @@ select:focus, input:focus { border-color: var(--amber); }
       if (!name) { showToast('Nothing to generate with these settings', true); return; }
       pushSeq();
       renderSeqView();
-      seqSessionAdd(name, q, selectedCh, true);
-      showToast(`Generated ${q.length} steps · ${g.style} · ${g.key} ${g.scale} (kept in the library)`);
+      seqMade[selectedCh] = seqLibKey({ name, sequence: q });
+      showToast(`Generated ${q.length} steps · ${g.style} · ${g.key} ${g.scale} · STORE keeps it in the library`);
     });
   }
 
@@ -17028,18 +17017,22 @@ select:focus, input:focus { border-color: var(--amber); }
     return Math.max(0, SEQ_SESSION_MAX - seqSession.length);
   }
 
-  /** `auto`: a GENERATE keeps it, not the user. */
-  function seqSessionAdd(name, q, part, auto) {
+  /** What the last GENERATE made on each channel, as `seqLibKey`. */
+  const seqMade = {};
+
+  /** STORE. `made`: as GENERATE made it. Those with `auto` are of when every GENERATE was kept. False: no room. */
+  function seqSessionAdd(name, q, part, made) {
     if (!seqSessionRoom(1)) {
       showToast(`Not kept: the library is full (${SEQ_SESSION_MAX} sequences of yours)`, true);
-      return;
+      return false;
     }
     const seqCopy = JSON.parse(JSON.stringify(q));
     delete seqCopy.trigger;
-    const category = SEQ_BASS_STYLES.includes(auto && q.gen?.style) ? 'Bass' : (rackState.channels[part]?.program.category || 'User').trim() || 'User';
-    seqSession.unshift({ id: seqNewId(), name, category, created: new Date().toISOString(), bpm: rackState.bpm, auto, sequence: seqCopy });
+    const category = SEQ_BASS_STYLES.includes(made && q.gen?.style) ? 'Bass' : (rackState.channels[part]?.program.category || 'User').trim() || 'User';
+    seqSession.unshift({ id: seqNewId(), name, category, created: new Date().toISOString(), bpm: rackState.bpm, auto: false, sequence: seqCopy });
     seqSessionPersist();
     renderSeqSession();
+    return true;
   }
 
   /** Reads the factory sequences (once) and those of the saved performances. */

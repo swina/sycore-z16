@@ -94,7 +94,7 @@ Every pattern in one place, to use it again anywhere: **yours** (up to 500), abo
 | **VARIATION** | Makes another pattern from this one, with the same backbone: accents, first kick, backbeat and strong beats stay, some of the weak hits move, silent tracks stay silent. *A little*, *Medium* or *More*. Press it again for another variation of the same pattern |
 | **UNDO** | Back to the pattern the variation comes from |
 
-GENERATE and VARIATION keep in the library what they make (*Mine · generated*), and VARIATION the pattern it started from. When yours are 500 the oldest generated ones make room; what you stored, renamed or imported is never removed.
+Only **STORE** keeps a pattern there: GENERATE and VARIATION write on the slot, and **UNDO** brings back the one a variation comes from. What older versions kept of each GENERATE is under *Mine · generated*: **SELECT ALL**, **DELETE** takes it away. When yours are 500 the oldest of those make room; what you stored, renamed or imported is never removed.
 
 In the window:
 
