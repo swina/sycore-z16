@@ -239,6 +239,18 @@ fn perf_show_preset(state: State<'_, AppState>, pad: usize, slot: usize) -> Perf
     state.audio.performance()
 }
 
+/// EDIT: two pads change places, and their parts with them: which ones.
+#[tauri::command]
+fn perf_move_pad(state: State<'_, AppState>, from: usize, to: usize) -> Result<Option<(u8, u8)>, String> {
+    session::perf_move_pad(&state.audio, from, to)
+}
+
+/// The sound of a part on another one too.
+#[tauri::command]
+fn part_copy_sound(state: State<'_, AppState>, from: usize, to: usize) -> Result<(), String> {
+    session::copy_sound(&state.audio, from, to)
+}
+
 /// Takes back the last `perf_edit_pad`: the pad and slot, if there was one.
 #[tauri::command]
 fn perf_undo_pad(state: State<'_, AppState>) -> Option<(usize, usize)> {
@@ -3592,6 +3604,8 @@ pub fn run() {
             perf_set,
             perf_press,
             perf_takes,
+            perf_move_pad,
+            part_copy_sound,
             perf_take,
             perf_take_get,
             perf_take_put,

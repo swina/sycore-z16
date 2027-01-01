@@ -907,6 +907,12 @@ Only in the app. Makes a finished file of a recording. **MASTER** in the top bar
 - **LIMITER**: **Clean** for most music; **Loud** (the one of *Club*) lowers only the peaks and not what is round them, so a high loudness costs less, but a strong bass is a little distorted.
 - You can go on playing in the meantime; **STOP** leaves no file.
 
+### Move the parts, copy a sound
+In **EDIT** (`D`), with a pad chosen:
+
+- **◀ MOVE** / **MOVE ▶**: the pad changes places with the one beside it, and the parts with them: sound, mixer, sequences, stages and takes. The part takes the **number of its new place, and so its MIDI channel**: on pad 1 (channel 1) there is always the one you play from the keyboard. Only with the transport stopped; the same button the other way takes it back. The DRUMS change pad and stay on part 10.
+- **SOUND TO PART…**: puts the sound, as it is now with your changes and its MIDI A–P, on another part too. The sequence, the volume and the rest of that part stay. It can't be undone: the list says what each part has now. Outside the performance it is **⧉** beside the name of the preset, on the MAIN page.
+
 ### NEW…
 Begins a performance from nothing. It takes the place of the one that is on, so it asks for a second click; the new one has no name until you save it.
 

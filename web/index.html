@@ -3155,6 +3155,7 @@ select:focus, input:focus { border-color: var(--amber); }
                 <button id="btn-preset-next" class="oled-step-btn" title="Next Preset">&#9660;</button>
               </div>
               <button id="btn-oled-fav" class="oled-fav-btn" title="Add to favorites">&#9734;</button>
+              <button id="btn-oled-copy" class="oled-fav-btn" title="Put this sound on another part too, as it is now" aria-label="Copy the sound to another part">&#10697;</button>
               <button id="btn-oled-open-loader" class="oled-title-btn" title="Click to browse Presets, .E4B Banks, .SFZ, or .WAV folders">
                 <div id="oled-preset-title" class="oled-title">01 MORPH ACID LEAD</div>
                 <div class="oled-subline">
@@ -7178,12 +7179,14 @@ select:focus, input:focus { border-color: var(--amber); }
     renderPerfGen();
     if (activePage === 'perform' && !pfEdit) perfCtlLoad();
     bar.innerHTML = pad
-      ? `<b>PAD ${pfCfg.selected + 1} · ${perfCode(pad.part)} · ${escapeHtml(perfName(pad.part))}${perfEditedSlot() === null ? '' : ` · PRESET PAD ${pad.slot + 9}`}</b>${perfPlayed(pad) ? `<button type="button" class="hw-btn" data-pf-bar="undo" title="Takes back the last preset changed on a pad (Ctrl+Z)" aria-keyshortcuts="Control+Z" ${pfPadUndos ? '' : 'disabled'}>UNDO</button><button type="button" class="hw-btn" data-pf-bar="roll" title="What you played on the stages: notes, quantize, MIDI files">TAKES · PIANO ROLL</button>` : ''}<button type="button" class="hw-btn" data-pf-bar="seq" title="The sequence of the lower pad touched last, or of the one in use (S)">${pad.part === PF_DRUMS ? 'OPEN IN DRUMS' : 'SEQUENCER'} (S)</button><button type="button" class="hw-btn" data-pf-bar="change">CHANGE PART</button><button type="button" class="hw-btn danger" data-pf-bar="free">FREE THE PAD</button>`
+      ? `<b>PAD ${pfCfg.selected + 1} · ${perfCode(pad.part)} · ${escapeHtml(perfName(pad.part))}${perfEditedSlot() === null ? '' : ` · PRESET PAD ${pad.slot + 9}`}</b>${perfPlayed(pad) ? `<button type="button" class="hw-btn" data-pf-bar="undo" title="Takes back the last preset changed on a pad (Ctrl+Z)" aria-keyshortcuts="Control+Z" ${pfPadUndos ? '' : 'disabled'}>UNDO</button><button type="button" class="hw-btn" data-pf-bar="roll" title="What you played on the stages: notes, quantize, MIDI files">TAKES · PIANO ROLL</button>` : ''}<button type="button" class="hw-btn" data-pf-bar="seq" title="The sequence of the lower pad touched last, or of the one in use (S)">${pad.part === PF_DRUMS ? 'OPEN IN DRUMS' : 'SEQUENCER'} (S)</button>${perfMoveButtons()}${pad.part === PF_DRUMS ? '' : '<button type="button" class="hw-btn" data-pf-bar="copy" title="This sound, as it is now, on another part too: its sequence and its volume stay">SOUND TO PART…</button>'}<button type="button" class="hw-btn" data-pf-bar="change">CHANGE PART</button><button type="button" class="hw-btn danger" data-pf-bar="free">FREE THE PAD</button>`
       : `<b>PAD ${pfCfg.selected + 1} · FREE</b><button type="button" class="hw-btn phosphor" data-pf-bar="change">ASSIGN A PART</button>`;
     // only for who begins: the rest is in the tooltips and in the manual
     document.getElementById('pf-legend').textContent = pfCfg.pads.some(Boolean) || pfEdit ? '' : 'EDIT assigns the parts to the pads.';
     updatePerf();
   }
+
+  const perfMoveButtons = () => [[-1, '◀', 'before'], [1, '▶', 'after']].map(([by, arrow, where]) => `<button type="button" class="hw-btn" data-pf-bar="move" data-by="${by}" ${pfCfg.selected + by < 0 || pfCfg.selected + by > 7 ? 'disabled' : ''} title="Changes places with the pad ${where}: part, MIDI channel, sound, sequences, stages and takes. With the transport stopped" aria-label="Move ${where}">${by < 0 ? `${arrow} MOVE` : `MOVE ${arrow}`}</button>`).join('');
 
   const PF_TRANSPORT = { fade_in_on: false, fade_in: 2, stop: 'Now', stop_bars: 1, fade_out: 2 };
   function renderPerfTransport() {
@@ -7904,6 +7907,49 @@ select:focus, input:focus { border-color: var(--amber); }
     document.getElementById('pf-pick').innerHTML = options.map((o, i) => `<button type="button" data-pf-pick="${i}"><small>${escapeHtml(o.small)}</small>${escapeHtml(o.name)}</button>`).join('');
     pfPickDone = (i) => done(options[i].value);
     document.getElementById('modal-pf-add').classList.add('open');
+  }
+
+  /** The sound of a part, as it is now, on another one too: its sequence and its mixer stay. */
+  function copySoundFrom(from) {
+    const parts = Array.from({ length: 16 }, (_, c) => c).filter((c) => c !== from);
+    perfPick(`${perfName(from)}: ALSO ON PART…`, parts.map((c) => ({ value: c, small: `${perfCode(c)} · CH ${c + 1}`, name: perfName(c) })), async (to) => {
+      if (!IS_TAURI) return;
+      try {
+        await invoke('part_copy_sound', { from, to });
+        rackState = await invoke('get_full_state');
+        activePresetIdx[to] = activePresetIdx[from];
+        setChannelDirty(to, dirtyChannels.has(from));
+        syncAllViewsFromChannel();
+        if (activePage === 'perform') renderPerf();
+        showToast(`${perfName(to)} is on part ${to + 1} too`);
+      } catch (e) { showToast(String(e), true); }
+    });
+  }
+
+  /** EDIT: the pad selected and the one beside it change places, and their parts with them. */
+  async function perfMovePad(by) {
+    const from = pfCfg.selected, to = from + by;
+    if (!IS_TAURI || to < 0 || to > 7) return;
+    if (pfTel.playing) { showToast('Stop the performance first', true); return; }
+    try {
+      const over = await invoke('perf_move_pad', { from, to });
+      if (over) {
+        const [x, y] = over;
+        const now = (p) => (p === x ? y : p === y ? x : p);
+        [activePresetIdx[x], activePresetIdx[y]] = [activePresetIdx[y], activePresetIdx[x]];
+        const [dx, dy] = [dirtyChannels.has(x), dirtyChannels.has(y)];
+        setChannelDirty(x, dy);
+        setChannelDirty(y, dx);
+        if (dmCfg.tracks.some((t) => now(t.part) !== t.part)) { dmCfg.tracks.forEach((t) => { t.part = now(t.part); }); dmPush(true); }
+        const bits = (m) => { const both = ((m >> x) ^ (m >> y)) & 1; return both ? m ^ (1 << x) ^ (1 << y) : m; };
+        if (splitCfg.splits.some((s) => bits(s.parts) !== s.parts)) { splitCfg.splits.forEach((s) => { s.parts = bits(s.parts); }); await splitPush(); }
+      }
+      rackState = await invoke('get_full_state');
+      pfCfg = await invoke('perf_get');
+      pfPadUndos = 0;
+      syncAllViewsFromChannel();
+      renderPerf();
+    } catch (e) { showToast(String(e), true); }
   }
 
   const perfOwnSequence = (part) => ({ name: `${perfName(part)} · own`, sequence: JSON.parse(JSON.stringify(rackState.channels[part].program.sequence)) });
@@ -9826,6 +9872,8 @@ select:focus, input:focus { border-color: var(--amber); }
         const first = pfCfg.stages?.findIndex((s, n) => s && pfTakes.takes[n]);
         prOpen(pfCfg.stages?.[pfTel.stage] ? pfTel.stage : Math.max(0, first ?? 0));
       }
+      if (bar?.dataset.pfBar === 'move') perfMovePad(Number(bar.dataset.by));
+      if (bar?.dataset.pfBar === 'copy') copySoundFrom(pfPad().part);
       if (bar?.dataset.pfBar === 'change') perfAssignPart();
       if (bar?.dataset.pfBar === 'free') perfChange((c) => { c.pads[c.selected] = null; });
     });
@@ -14408,6 +14456,7 @@ select:focus, input:focus { border-color: var(--amber); }
     });
     document.getElementById('btn-oled-loader').addEventListener('click', () => openLoaderModal(selectedCh));
     document.getElementById('btn-oled-e4b').addEventListener('click', () => triggerOpenE4b(selectedCh));
+    document.getElementById('btn-oled-copy').addEventListener('click', (e) => { e.stopPropagation(); copySoundFrom(selectedCh); });
     document.getElementById('btn-oled-fav').addEventListener('click', (e) => { e.stopPropagation(); toggleOledFavorite(); });
 
     const audBtn = document.getElementById('btn-oled-audition');

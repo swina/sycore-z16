@@ -1472,6 +1472,87 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[test]
+    fn a_sound_goes_on_another_part_too() {
+        let dir = temp("copy_sound");
+        let rig = Rig::new(&dir);
+        let core = Arc::clone(&rig.inst.core);
+        {
+            let chs = &mut lock_unpoisoned(&core.shadow_channels);
+            (chs[0].program.name, chs[0].program.filter.cutoff_hz) = ("Mine".into(), 777.0);
+            chs[3].program.sequence.normalize();
+            chs[3].program.sequence.steps[2].active = true;
+            (chs[3].mix.level, chs[3].mix.seq_enabled) = (0.3, true);
+        }
+        session::set_part_macro(&core, 0, 2, 0.5);
+        session::copy_sound(&core, 0, 3).unwrap();
+        let chs = lock_unpoisoned(&core.shadow_channels);
+        let to = &chs[3];
+        assert_eq!((to.program.name.as_str(), to.program.filter.cutoff_hz, to.mix.level, to.mix.seq_enabled, to.program.sequence.steps[2].active), ("Mine", 777.0, 0.3, true, true));
+        assert!((core.telemetry.part_macro(3, 2) - 0.5).abs() < 1e-3 && chs[0].program.name == "Mine");
+        drop(chs);
+        assert!(session::copy_sound(&core, 0, 0).is_err() && session::copy_sound(&core, 0, 16).is_err());
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Two pads change places with their parts, in the stages and in the takes too; back, all is as before.
+    #[test]
+    fn pads_change_places_with_their_parts() {
+        use crate::performance::{StagePad, PA_STAGE, PA_STORE};
+        use crate::takes::What::*;
+        let dir = temp("move_pad");
+        let mut rig = take_rig(&dir);
+        let core = Arc::clone(&rig.inst.core);
+        for (i, name) in ["Solo", "Low"].into_iter().enumerate() {
+            let ch = &mut lock_unpoisoned(&core.shadow_channels)[i];
+            (ch.program.name, ch.mix.level) = (name.into(), 0.2 + 0.1 * i as f32);
+        }
+        core.telemetry.ch_preset_idx[0].store(7, Ordering::Relaxed);
+        session::set_part_macro(&core, 0, 1, 0.5);
+        core.edit_performance(|c| {
+            c.pads[7] = Some(PerfPad { part: PERF_DRUMS, on: false, slot: None, seqs: Vec::new(), presets: Vec::new(), params: PerfParam::DEFAULTS });
+            c.selected = 0;
+        });
+        core.set_performance(core.performance().sanitize(), false);
+        [PA_STORE, PA_STAGE].into_iter().for_each(|a| session::perf_press(&core, a));
+        crate::takes::restore(&core, hand_made(vec![(960, On(60, 100)), (1920, Off(60))], 1));
+        let all = || {
+            let s = session::current_setup(&core, "");
+            let names: Vec<_> = s.channels.iter().take(6).map(|c| (c.program.name.clone(), c.mix.level)).collect();
+            let macros: Vec<_> = (0..6).map(|p| (core.telemetry.part_macro(p, 1) * 100.0).round()).collect();
+            (names, macros, s.performance, s.takes)
+        };
+        let parts = || core.performance().pads.iter().map(|p| p.as_ref().map(|p| p.part)).collect::<Vec<_>>();
+        let before = all();
+        core.send(PLAY);
+        rig.frames(500);
+        assert!(session::perf_move_pad(&core, 0, 1).is_err(), "while it plays");
+        core.send(AudioCommand::SeqTransport { play: false });
+        rig.frames(500);
+
+        assert_eq!(session::perf_move_pad(&core, 0, 1), Ok(Some((0, 1))));
+        let now = all();
+        assert_eq!((now.0[0].0.as_str(), now.0[1].0.as_str(), now.1[0], now.1[1]), ("Low", "Solo", 0.0, 50.0));
+        assert!((now.0[1].1 - 0.2).abs() < 1e-6);
+        assert_eq!((&parts()[..2], core.performance().selected, core.telemetry.ch_preset_idx[1].load(Ordering::Relaxed)), (&[Some(0), Some(1)][..], 1, 7));
+        assert_eq!(now.3[0].as_ref().unwrap().take.part, 1, "the take goes with its sound");
+        assert!(matches!(core.performance().stages[0].as_ref().unwrap().pads[1], Some(StagePad { part: 1, .. })));
+        assert_eq!(core.telemetry.perf_stage.load(Ordering::Relaxed), 0);
+        session::perf_move_pad(&core, 1, 0).unwrap();
+        rig.frames(500);
+        assert_eq!(all(), before);
+
+        // to a free pad: it becomes the part of that number. With the drums only the pads change
+        assert_eq!(session::perf_move_pad(&core, 1, 4), Ok(Some((1, 4))));
+        assert_eq!((parts()[1], parts()[4], all().0[4].0.as_str()), (None, Some(4), "Low"));
+        assert_eq!(session::perf_move_pad(&core, 4, 7), Ok(None));
+        assert_eq!((parts()[4], parts()[7]), (Some(PERF_DRUMS), Some(4)));
+        assert!(session::perf_move_pad(&core, 2, 3).is_err() && session::perf_move_pad(&core, 0, 8).is_err());
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Armed, it waits for the first note as long as it takes: the take begins with the bar of that note.
     #[test]
     fn a_recording_begins_with_the_first_note() {

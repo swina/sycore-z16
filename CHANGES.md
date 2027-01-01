@@ -2,6 +2,11 @@
 
 Every change, newest first, with date and branch.
 
+## 2027-01-01 · stage-takes — PERFORMANCE: move the parts, a sound on another part
+
+- EDIT: **◀ MOVE ▶** changes a pad with the one beside it, with its part: MIDI channel, sound, mixer, sequences, stages, takes, drum tracks and split.
+- **SOUND TO PART…** in EDIT, and **⧉** on the MAIN page: the sound of a part, as it is now, on another one too. Its sequence and volume stay.
+
 ## 2027-01-01 · stage-takes — Modulation Matrix: GAIN and COMP AMOUNT
 
 - Two new **destinations**: **Gain** (±24 dB on AMP GAIN, up to +12 dB) and **Comp Amount** of the preset's compressor. From LFOs, MIDI A–P, wheel,

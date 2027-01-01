@@ -253,6 +253,8 @@ pub fn dispatch(inst: &HostInstance, ui: &dyn UiHost, cmd: &str, a: &Value) -> R
             session::perf_show_preset(core, arg(a, "pad")?, arg(a, "slot")?);
             return ok(core.performance());
         }
+        "perf_move_pad" => return ok(session::perf_move_pad(core, arg(a, "from")?, arg(a, "to")?)?),
+        "part_copy_sound" => session::copy_sound(core, arg(a, "from")?, arg(a, "to")?)?,
         "perf_undo_pad" => return ok(session::perf_undo_pad(core)),
         "perf_takes" => return ok(crate::takes::shown(core)),
         "perf_take_get" => return ok(crate::takes::get(core, arg(a, "stage")?)),

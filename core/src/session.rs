@@ -344,6 +344,102 @@ pub(crate) fn set_part_macro(audio: &EngineCore, part: usize, index: usize, valu
     audio.send(AudioCommand::SetPartMacro { part, index, value });
 }
 
+/// The sound of a part, as it is now, on another one too, with its MIDI A..P. The sequence, the volume and the rest of
+/// the other part stay.
+pub fn copy_sound(audio: &EngineCore, from: usize, to: usize) -> Result<(), String> {
+    if from >= NUM_CHANNELS || to >= NUM_CHANNELS || from == to {
+        return Err("Invalid part".to_string());
+    }
+    let program = {
+        let chs = lock_unpoisoned(&audio.shadow_channels);
+        let own = &chs[to];
+        ChannelProgram { sequence: own.program.sequence.clone(), seq_armed: own.mix.seq_enabled, seq_inherited: own.program.seq_inherited, ..chs[from].program.clone() }
+    };
+    let origin = lock_unpoisoned(&audio.filter_origin)[from];
+    put_channel_program(audio, to, &program);
+    lock_unpoisoned(&audio.filter_origin)[to] = origin;
+    for (i, v) in audio.telemetry.macros_of(from).into_iter().enumerate() {
+        set_part_macro(audio, to, i, v);
+    }
+    let idx = &audio.telemetry.ch_preset_idx;
+    idx[to].store(idx[from].load(Ordering::Relaxed), Ordering::Relaxed);
+    Ok(())
+}
+
+/// Pads `a` and `b` of the PERFORMANCE (0-7) change places, and so do their parts: the number of a part stays that
+/// of its place, and with it its MIDI channel. Sounds, mixer, sequences, stages and takes go along. The DRUMS and a
+/// part that isn't on the pad of its number keep theirs. The parts that changed over, if any, are for who has
+/// the drums and the split. Only with the transport stopped.
+pub fn perf_move_pad(audio: &EngineCore, a: usize, b: usize) -> Result<Option<(u8, u8)>, String> {
+    use crate::performance::{PERF_DRUMS, PERF_PADS};
+    if a == b || a >= PERF_PADS || b >= PERF_PADS {
+        return Err("Invalid pad".to_string());
+    }
+    let t = &audio.telemetry;
+    if t.perf_playing.load(Ordering::Relaxed) {
+        return Err("Stop the performance first".to_string());
+    }
+    let mut setup = current_setup(audio, "");
+    let Some(cfg) = setup.performance.as_mut() else { return Err("No performance".to_string()) };
+    let part = |i: usize| cfg.pads[i].as_ref().map(|p| p.part);
+    let used = |n: usize| cfg.pads.iter().flatten().any(|p| p.part as usize == n);
+    // a free pad stands for the part with its number, if that is on no other pad
+    let over = match (part(a), part(b)) {
+        (None, None) => return Err("The pads are free".to_string()),
+        (Some(x), Some(y)) if x != PERF_DRUMS && y != PERF_DRUMS => Some((x, y)),
+        (Some(x), None) if x as usize == a && !used(b) => Some((x, b as u8)),
+        (None, Some(y)) if y as usize == b && !used(a) => Some((a as u8, y)),
+        _ => None,
+    };
+    let now = |p: u8| match over {
+        Some((x, y)) if p == x => y,
+        Some((x, y)) if p == y => x,
+        _ => p,
+    };
+    let unsaved: Vec<u8> = cfg.pads.iter().flatten().filter(|p| p.has_presets() && pad_unsaved(audio, p.part)).map(|p| now(p.part)).collect();
+    cfg.pads.swap(a, b);
+    cfg.pads.iter_mut().flatten().for_each(|p| p.part = now(p.part));
+    for s in cfg.stages.iter_mut().flatten() {
+        s.pads.resize(PERF_PADS, None);
+        s.values.resize(PERF_PADS, Vec::new());
+        s.pads.swap(a, b);
+        s.values.swap(a, b);
+        s.pads.iter_mut().flatten().for_each(|p| p.part = now(p.part));
+    }
+    cfg.selected = match cfg.selected as usize {
+        s if s == a => b as u8,
+        s if s == b => a as u8,
+        s => s as u8,
+    };
+    let preset_parts: Vec<u8> = cfg.pads.iter().flatten().filter(|p| p.has_presets()).map(|p| p.part).collect();
+    setup.takes.iter_mut().flatten().for_each(|s| s.take.part = now(s.take.part));
+    let mut origins = *lock_unpoisoned(&audio.filter_origin);
+    if let Some((x, y)) = over {
+        let (x, y) = (x as usize, y as usize);
+        setup.channels.swap(x, y);
+        origins.swap(x, y);
+        if !setup.part_macros.is_empty() {
+            setup.part_macros.swap(x, y);
+        }
+        let idx = &t.ch_preset_idx;
+        let was = idx[x].swap(idx[y].load(Ordering::Relaxed), Ordering::Relaxed);
+        idx[y].store(was, Ordering::Relaxed);
+    }
+    let stage = t.perf_stage.load(Ordering::Relaxed);
+    restore_multi_setup(audio, setup);
+    *lock_unpoisoned(&audio.filter_origin) = origins;
+    lock_unpoisoned(&audio.perf_before).iter_mut().for_each(|b| *b = None);
+    preset_parts.iter().for_each(|&p| pad_sound_is(audio, p, unsaved.contains(&p)));
+    if stage != 255 {
+        t.perf_stage.store(stage, Ordering::Relaxed);
+        audio.send(AudioCommand::PerfStage(Some(stage)));
+        crate::perf_controls::set_base(audio);
+    }
+    t.perf_ctl_rev.fetch_add(1, Ordering::Relaxed);
+    t.perf_rev.fetch_add(1, Ordering::Relaxed);
+    Ok(over)
+}
+
 pub fn renamed(setup: MultiSetup, name: &str) -> MultiSetup {
     MultiSetup { name: name.to_string(), ..setup }
 }
