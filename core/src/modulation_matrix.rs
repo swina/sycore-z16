@@ -555,6 +555,9 @@ pub enum ModDest {
     /// SLIDE (portamento) time, on the SLIDE knob's curve: +/-100 % moves the knob position over
     /// its whole range (0 ms .. 5 s), so a preset with SLIDE 0 can still glide through a cord.
     SlideTime,
+    /// Output of the preset, whole part: AMP GAIN (+/-100 % = +/-24 dB) and COMP AMOUNT (offset, 0..1)
+    AmpGain,
+    CompAmount,
     /// Cord-to-Cord modulation: modulates the amount of Modulation Matrix Slot 01..16
     Coord01,
     Coord02,
@@ -786,6 +789,8 @@ pub struct ModTotals {
     pub synth_osc_b_level: f32,
     /// SLIDE knob position offset (-1..1 of the 0..5 s curve)
     pub slide_pos: f32,
+    pub amp_gain_db: f32,
+    pub comp_amount: f32,
     /// FX scale cords (Aux A, Aux B, Insert 1 mix, Insert 2 mix): product of their factors
     pub fx_scale: [f32; 4],
     pub fx_scale_on: [bool; 4],
@@ -828,6 +833,9 @@ const SYNTH_PW_MOD_RANGE: f32 = 0.45;
 /// SynthFmRatio at +/-100 % adds +/-7.5 (the FM RATIO knob's full range, 0.5..8)
 pub const SYNTH_FM_RATIO_MOD_RANGE: f32 = 7.5;
 
+/// AmpGain at +/-100 %
+pub const AMP_GAIN_MOD_RANGE_DB: f32 = 24.0;
+
 /// Adds a modulation value `v` (source x amount) to the total of `dest`.
 #[inline]
 fn apply_mod_dest(out: &mut ModTotals, dest: ModDest, v: f32) {
@@ -861,6 +869,8 @@ fn apply_mod_dest(out: &mut ModTotals, dest: ModDest, v: f32) {
         ModDest::SynthPulseWidth => out.synth_pw += v * SYNTH_PW_MOD_RANGE,
         ModDest::SynthOscBLevel => out.synth_osc_b_level += v,
         ModDest::SlideTime => out.slide_pos += v,
+        ModDest::AmpGain => out.amp_gain_db += v * AMP_GAIN_MOD_RANGE_DB,
+        ModDest::CompAmount => out.comp_amount += v,
         d => {
             if let Some((e, st)) = d.env_target() {
                 out.env[e].stage[st] += v * ENV_STAGE_MOD_RANGE[st];

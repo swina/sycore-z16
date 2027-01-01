@@ -2,6 +2,13 @@
 
 Every change, newest first, with date and branch.
 
+## 2027-01-01 · stage-takes — Modulation Matrix: GAIN and COMP AMOUNT
+
+- Two new **destinations**: **Gain** (±24 dB on AMP GAIN, up to +12 dB) and **Comp Amount** of the preset's compressor. From LFOs, MIDI A–P, wheel,
+  aftertouch and SEQ P1–P8, without clicks; also as DEST of the sequence parameters, and in the PRESET FX templates.
+- Velocity, Key and envelopes don't move them: they are of the whole part, as the effects.
+- Version 1.1.1 and earlier don't know them: a preset that uses them is not for those.
+
 ## 2026-12-30 · stage-takes — PERFORMANCE: a take begins with the first note
 
 - **● TAKE** waits for the first note played: the take begins with the bar of that note, without the empty bars before it, also in each stage of

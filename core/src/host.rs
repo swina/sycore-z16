@@ -1801,6 +1801,38 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Modulation Matrix -> GAIN and COMP AMOUNT of the preset's output.
+    #[test]
+    fn cords_move_the_gain_and_the_compressor() {
+        use crate::modulation_matrix::{ModDest, ModMatrixSlot, ModSource};
+        let dir = temp("cord_out");
+        let mut rig = Rig::new(&dir);
+        // level in dB and gain reduction of a held note, with the wheel at `wheel`
+        let mut hear = |dest: ModDest, amount: f32, wheel: u8| {
+            let mut p = lock_unpoisoned(&rig.inst.core.shadow_channels)[0].program.clone();
+            p.fx.slot1.enabled = false;
+            p.fx.slot2.enabled = false;
+            (p.fx.master_fx1_send, p.fx.master_fx2_send, p.fx.limiter, p.fx.comp_amount, p.fx.amp_gain_db) = (0.0, 0.0, false, 0.0, 0.0);
+            p.mod_matrix = [ModMatrixSlot::default(); crate::modulation_matrix::MOD_SLOTS];
+            p.mod_matrix[0] = ModMatrixSlot { source: ModSource::ModWheel, amount, dest };
+            p.synth.analog_drift = 0.0;
+            session::apply_channel_program(&rig.inst.core, 0, p);
+            rig.run(40, &[(0, [0xB0, 1, wheel]), (0, [0x90, 48, 127])]);
+            let held = rig.run(200, &[]);
+            let gr = rig.inst.core.telemetry.ch_comp_gr[0][2].load(Ordering::Relaxed);
+            rig.run(400, &[(0, [0x80, 48, 0])]);
+            (20.0 * (held.iter().map(|s| s * s).sum::<f32>() / held.len() as f32).sqrt().max(1e-9).log10(), gr)
+        };
+        let plain = hear(ModDest::AmpGain, -0.5, 0);
+        let (down, up) = (hear(ModDest::AmpGain, -0.5, 127), hear(ModDest::AmpGain, 0.25, 127));
+        assert!((plain.0 - down.0 - 12.0).abs() < 1.0 && (up.0 - plain.0 - 6.0).abs() < 1.0, "{plain:?} {down:?} {up:?}");
+        assert!(hear(ModDest::AmpGain, 1.0, 127).0 - plain.0 < 13.0, "+12 dB at the most, as the knob");
+        let (off, on) = (hear(ModDest::CompAmount, 0.9, 0), hear(ModDest::CompAmount, 0.9, 127));
+        assert!(off.1 == 0 && on.1 > 300 && (off.0 - plain.0).abs() < 0.5, "{off:?} {on:?}");
+        drop(rig);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn the_preset_compressor_evens_out_velocities() {
         let dir = temp("comp");

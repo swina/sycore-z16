@@ -165,6 +165,8 @@ fn dest_name(d: ModDest) -> String {
         ModDest::FilterResonance => "Resonance".into(),
         ModDest::FilterMorph => "Filter Morph".into(),
         ModDest::FilterDrive => "Filter Drive".into(),
+        ModDest::AmpGain => "Gain".into(),
+        ModDest::CompAmount => "Compressor".into(),
         d => format!("{d:?}"),
     }
 }

@@ -1374,6 +1374,8 @@ struct RtDspState {
     insert_fx2: Vec<InsertFxProcessor>,
     /// Preset compressor per channel (after the insert FX)
     comps: Vec<Compressor>,
+    /// AMP GAIN (linear) and COMP AMOUNT as they are now, with their modulation: they follow it in about 2 ms
+    ch_out: [(f32, f32); NUM_CHANNELS],
     /// Preset AMP + LIMITER per channel (after the insert FX)
     limiters: Vec<crate::voice_engine::PresetLimiter>,
     ch_lfo1: [LfoState; NUM_CHANNELS],
@@ -1504,6 +1506,7 @@ impl RtDspState {
                 .map(|_| InsertFxProcessor::new(sample_rate))
                 .collect(),
             comps: (0..NUM_CHANNELS).map(|_| Compressor::new()).collect(),
+            ch_out: [(1.0, 0.0); NUM_CHANNELS],
             limiters: (0..NUM_CHANNELS)
                 .map(|_| crate::voice_engine::PresetLimiter::new(sample_rate))
                 .collect(),
@@ -3162,14 +3165,16 @@ impl RtDspState {
             awake_ch_count += 1;
 
             // Preset AMP + LIMITER (a channel that skipped a chunk starts with a clean delay line)
-            let amp_gain = crate::voice_engine::db_to_gain(fx_cfg.amp_gain_db.clamp(-24.0, 12.0));
+            let amp_db = fx_cfg.amp_gain_db.clamp(-24.0, 12.0);
+            let amp_gain = crate::voice_engine::db_to_gain(amp_db);
             let lim_on = fx_cfg.limiter;
             let lim_ceiling = crate::voice_engine::db_to_gain(fx_cfg.limiter_ceiling_db.clamp(-24.0, 0.0));
             if !lim_was_running {
                 self.limiters[c].reset();
                 self.comps[c].gr_db = 0.0;
             }
-            let comp_on = fx_cfg.comp_amount > 0.0;
+            let (mut out_to, mut out_known) = ((amp_gain, 0.0), lim_was_running);
+            let glide = (500.0 / sr).min(1.0);
             let [comp_amount, comp_attack, comp_release] =
                 [fx_cfg.comp_amount, fx_cfg.comp_attack, fx_cfg.comp_release].map(|v| v.clamp(0.0, 1.0));
             self.limiters[c].running = true;
@@ -3231,6 +3236,17 @@ impl RtDspState {
                 }
                 self.ch_mod_counter[c] = (self.ch_mod_counter[c] + 1) & 31;
                 let ch_mod = self.ch_cached_mod[c];
+                if i == 0 || self.ch_mod_counter[c] == 1 {
+                    out_to.0 = if ch_mod.amp_gain_db == 0.0 { amp_gain } else { crate::voice_engine::db_to_gain((amp_db + ch_mod.amp_gain_db).clamp(-48.0, 12.0)) };
+                    out_to.1 = (comp_amount + ch_mod.comp_amount).clamp(0.0, 1.0);
+                    if !std::mem::replace(&mut out_known, true) {
+                        self.ch_out[c] = out_to;
+                    }
+                }
+                let out = &mut self.ch_out[c];
+                let toward = |now: f32, to: f32| if (to - now).abs() < 1e-4 { to } else { now + (to - now) * glide };
+                *out = (toward(out.0, out_to.0), toward(out.1, out_to.1));
+                let (gain_now, comp_now) = *out;
 
                 let (mut fx_l, mut fx_r) = if has_voice {
                     self.ch_accum_buf[ch_base + i]
@@ -3261,13 +3277,13 @@ impl RtDspState {
                     );
                 }
 
-                if comp_on {
-                    let g = self.comps[c].gain(fx_l.abs().max(fx_r.abs()), comp_amount, comp_attack, comp_release, sr);
+                if comp_now > 0.0 || self.comps[c].gr_db > 1e-3 {
+                    let g = self.comps[c].gain(fx_l.abs().max(fx_r.abs()), comp_now, comp_attack, comp_release, sr);
                     fx_l *= g;
                     fx_r *= g;
                 }
-                fx_l *= amp_gain;
-                fx_r *= amp_gain;
+                fx_l *= gain_now;
+                fx_r *= gain_now;
                 if lim_on {
                     (fx_l, fx_r) = self.limiters[c].process(fx_l, fx_r, lim_ceiling);
                 }

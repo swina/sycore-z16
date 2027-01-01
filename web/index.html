@@ -5250,6 +5250,7 @@ select:focus, input:focus { border-color: var(--amber); }
     ['InsertFx1MixScale', 'Preset FX 1 Mix x (0..base)'], ['InsertFx2MixScale', 'Preset FX 2 Mix x (0..base)'],
     ['InsertFx1Mix', 'Preset FX 1 Mix'], ['InsertFx1Param', 'Preset FX 1 Param 1'],
     ['InsertFx2Mix', 'Preset FX 2 Mix'], ['InsertFx2Param', 'Preset FX 2 Param 1'],
+    ['CompAmount', 'Comp Amount'], ['AmpGain', 'Gain (+/-24 dB)'],
     ...ENV_MOD_DESTS.map(([k, l]) => [k, l]),
     ['Lfo1Delay', 'LFO 1 Delay'], ['Lfo2Delay', 'LFO 2 Delay'],
     ['SynthSub', 'Synth Sub Level'], ['SynthNoise', 'Synth Noise Level'], ['SynthDetune', 'Synth Detune (+/-50ct)'],
@@ -5266,7 +5267,7 @@ select:focus, input:focus { border-color: var(--amber); }
     AuxASend: 'FX1 SND', AuxBSend: 'FX2 SND',
     AuxASendScale: 'FX1 SND', AuxBSendScale: 'FX2 SND', InsertFx1MixScale: 'PFX1 MIX', InsertFx2MixScale: 'PFX2 MIX',
     InsertFx1Mix: 'PFX1 MIX', InsertFx1Param: 'PFX1 P1',
-    InsertFx2Mix: 'PFX2 MIX', InsertFx2Param: 'PFX2 P1',
+    InsertFx2Mix: 'PFX2 MIX', InsertFx2Param: 'PFX2 P1', CompAmount: 'COMP', AmpGain: 'GAIN',
     Lfo1Delay: 'LFO1 DLY', Lfo2Delay: 'LFO2 DLY',
     Lfo1RateScale: 'LFO1 RT×', Lfo2RateScale: 'LFO2 RT×',
     SynthSub: 'SUB', SynthNoise: 'NOISE', SynthDetune: 'DETUNE', SynthFmAmount: 'FM AMT', SynthFmRatio: 'FM RAT', SynthPulseWidth: 'PW', SynthOscBLevel: 'B LVL', SlideTime: 'SLIDE',
@@ -5287,6 +5288,8 @@ select:focus, input:focus { border-color: var(--amber); }
     ['rng-synth-pw', ['SynthPulseWidth']],
     ['rng-synth-blevel', ['SynthOscBLevel']],
     ['rng-synth-slide', ['SlideTime']],
+    ['rng-fx-comp', ['CompAmount']],
+    ['rng-fx-amp', ['AmpGain']],
     ...[0, 1, 2].flatMap((ei) => Object.entries(ENV_STAGE_KEYS).map(([k, st]) => [`er-${ei}-${k}`, [`Env${ei + 1}${st}`]])),
     ...[0, 1].flatMap((li) => [
       [`lfo-rate-${li}`, [`Lfo${li + 1}Rate`, `Lfo${li + 1}RateScale`]],
@@ -11039,7 +11042,7 @@ select:focus, input:focus { border-color: var(--amber); }
   // ==================== TEMPLATES (PRESET FX + controllers, MODULATION MATRIX) ====================
   // Saved by name in templates.json; applied to the current part's preset.
   const FX_CORD_DESTS = new Set(['AuxASend', 'AuxBSend', 'InsertFx1Mix', 'InsertFx1Param', 'InsertFx2Mix', 'InsertFx2Param',
-    'AuxASendScale', 'AuxBSendScale', 'InsertFx1MixScale', 'InsertFx2MixScale']);
+    'AuxASendScale', 'AuxBSendScale', 'InsertFx1MixScale', 'InsertFx2MixScale', 'CompAmount', 'AmpGain']);
   const TPL_STORAGE_KEY = 'sycore_z16_templates';
   let presetTemplates = { fx: [], matrix: [] };
   let tplKind = 'fx';
